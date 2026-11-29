@@ -105,6 +105,413 @@
 
 ## 6. 当前状态（⚠️ 实时更新区，每次开发后刷新）
 
+**分支 `release`｜缓存版本 `20261101c → 20261119a → 20261119b → 20261119c → 20261119d → 20261119e → 20261119f → 20261120a → 20261120b → 20261120c → 20261120d → 20261120e → 20261120f → 20261120g → 20261120h → 20261123a → 20261125a → 20261125b → 20261125c → 20261125d → 20261126a → 20261126b → 20261127a → 20261127b → 20261127c`｜数据 version `67` / 2082 题｜更新时间：2026-11-29 (+08)**
+
+- **每日扩充 2026-11-29 d/e/f（瘦叶子补充，经典主题 70/70 已满）**：三链各 7 题共 +21——npm 包管理与工程化（cat 73，前端）、JMeter 性能测试（cat 114，测试）、Scala 函数式编程（cat 23，编程语言）；数据 v64→v67 / 2061→**2082 题**，id 2104–2124；来源全部真实可访问 URL（docs.npmjs.com / jmeter.apache.org / docs.scala-lang.org / scala-lang.org API）逐一核验；`published.json` 与 21 个分享页经 GitHub Contents API 推送 release+main 均 200，README 追加 3 行过闸门推送双分支 200；本地 commit `9d8f7247`（题+页）、`0a7c4165`（README）。注：今日早轮 a/b/c（Spring Cloud Alibaba / 搜索系统 / Oracle）+21 已上线至 2061 题 v64。
+- **2082 三云专线主备路由与双层配额（20261127c）**：新增百度云题 2082（故障排查题，数据 v61），按原 Word 19 节结构录入背景、拓扑、主备路由成因、BGP 路由双层配额踩坑、排查过程、处置与经验；配图 `assets/q/q2082-topology.jpg`；客户名、人员姓名、配额申请 ID、实例 ID、端口、跳线位置与机房名称均已脱敏。
+- **2078 Xid109 复盘补充（20261127b）**：题 2078 补充 Xid 109 触发机制、warn 级澄清、device plugin 忽略列表事实核对、事件处理时间线、根治方案、对客口径与红线、Xid 速查、经验与行动项（数据 v60）；新增配图 `assets/diagrams/gpu-xid109-timeline.svg`、`assets/diagrams/gpu-xid109-chain.svg`；客户、节点、宿主机、SN、群号、人名均替换为角色。
+- **2081 百舸 GPU 任务调度失败（20261127a）**：新增百度云题 2081（故障排查题，数据 v59），按原 Word 结构录入现象、节点资源、因果链、调度公式、排查步骤和百舸架构背景；配图 `assets/diagrams/aihc-sched-pending.svg`；客户名、资源池名称与 ID、节点 ID、队列 ID 均已脱敏。
+- **2080 现场作业流程补充（20261126b）**：题 2080 新增「硬盘寄出上云：现场作业流程」小节和配图 `assets/diagrams/disk-ship-onsite-flow.svg`（数据 v58）；电话打码、地址只到区县。
+- **2080 物理硬盘上云案例（20261126a）**：「百度云」新增方案设计题 2080（数据 v57），配图 `assets/diagrams/disk-to-bos-flow.svg`，批次 `tools/batches/2026-11-26-a.json`；敏感信息已替换为角色和占位符。
+- **2075-2079 排版整理（20261125d）**：五道百度云案例题答案改为分节标题、步骤小标题和加粗标签，内容不变（数据 v56）；`tools/gen-share-pages.js` 新增表格解析与 h3-h5/表格样式，`css/style.css` 调整 `.md h3/h4`。
+- **2079 百舸 CLI 创建人显示 root 案例（20261125c）**：「百度云」分类新增题 2079（故障排查题），讲 AK/SK 实际代表主账号身份（临时凭证 userId = domainId）导致创建人显示 root、在 IAM 子用户详情页创建专属 AK/SK 的解决方法、文档口径与内部结论的区分、客户回复和密钥治理；新增图 `assets/diagrams/iam-aksk-root-identity.svg`；截图中的任务、队列、资源池、AK、userId、内部主机名和账号名均未入库；批次 `tools/batches/2026-11-25-b.json`；数据 version 55 / 2037 题。
+- **2078 控制台截图（20261125b）**：题 2078「题目背景」新增截图 `assets/q/q2078-console-unavailable.jpg`（节点状态「不可用 / 自愈中」）；节点 ID、资源队列和 IP 已遮盖；数据 version 54 / 2036 题。
+- **2078 GPU 节点 Xid 109 案例（20261125a）**：「百度云」分类新增题 2078（故障排查题），讲 GPU 节点因 HAS 和 DP 对 Xid 109 分级过高被反复误判下线、HAS 降级 + DP 升级治理、驱动层日志收集与升级、客户沟通闭环；新增图 `assets/diagrams/gpu-xid109-layers.svg`；Xid 109 定义按 NVIDIA 官方目录校正；已脱敏；批次 `tools/batches/2026-11-25-a.json`；数据 version 53 / 2036 题。
+- **2077 EGA 实战案例（20261123a）**：「百度云」分类新增题 2077（故障排查题），讲出口网关加速 EGA 原理、接入、开发机与分布式训练使用、域名已开白但因区域出口限制连不上 ChatGPT 的根因与换北京出口的处理、验证矩阵和模板；新增图 `assets/diagrams/ega-flow.svg`、`assets/diagrams/ega-egress-region.svg`；已脱敏；批次 `tools/batches/2026-11-23-a.json`；数据 version 52 / 2035 题。
+- **2076 客户实际链路（20261120h）**：题 2076 题干和答案改为客户实际链路「苏州办公网 → 苏州火山云 → 苏州百度云 → 北京百度云」，新增「客户实际网络链路」小节与图 `assets/diagrams/baige-customer-path.svg`；真实网段已脱敏；数据 version 51 / 2034 题。
+- **2076 对等连接素材（20261120g）**：题 2076 答案新增「对等连接配置核对（控制台截图要点）」与拓扑图 `assets/diagrams/baige-peering-topology.svg`；客户 VPC 名称和网段已脱敏为示例；数据 version 50 / 2034 题。
+- **百度云分类与百舸 SSH 超时题（20261120f）**：「云原生与DevOps」下新增叶子分类「百度云」（id 285，排在华为云之后）；新增题 2076（故障排查题，岗位：公有云售后技术支持 / 网络运维 / SRE），讲开发机只有 BLB 内网地址时，专线经跨地域对等连接访问超时的分段排查与 CSN 方案；题 2075 从 Kubernetes 归入百度云；批次 `tools/batches/2026-11-20-b.json`；数据 version 49 / 2034 题。
+- **百舸开发机镜像拉取故障题（20261120e）**：新增题 2075（故障排查题，Kubernetes 分类，岗位：公有云售后技术支持 / MLOps / SRE），来自真实工单改写，已去除实例名、ID、Pod 名、存储地址和内部案例号；批次 `tools/batches/2026-11-20-a.json`；数据 version 48 / 2033 题。
+- **AI 编程工具与软件测试方向（20261120d）**：新增第 14、15 个方向「AI 编程工具」12 章（`js/docs/aicoding.js`）与「软件测试」12 章（`js/docs/testing.js`），已登记到 docs-data / docs-loader / bundle-app / validate-docs / render-check；新增示意图 24 张（aic-* 与 ts-*）；教程共 15 个方向 202 章。
+- **系统设计方向与 AI 面试题（20261120c）**：新增第 13 个方向「系统设计」18 章（`js/docs/sysdesign.js`，已登记到 docs-data / docs-loader / bundle-app / validate-docs / render-check）；AI 方向新增面试题专章上下 2 章；教程共 178 章；新增示意图 19 张（sd-* 与 ai-interview-*）。
+- **AI 名词与概念教程（20261120b）**：AI 方向新增 6 章（概念地图、神经网络名词、大模型名词、应用开发名词、80 词速查表、算力与工程名词），AI 方向 16 章，教程共 158 章；新增示意图 ai-family / nn-training / llm-lifecycle / ai-precision。
+- **教程新方向（20261120a）**：新增 AI 大模型应用（10 章）、Python（10）、Go（11）、大数据（8）、算法与数据结构（12），教程共 12 个方向 152 章；新文件 `js/docs/{ai,python,golang,bigdata,algo}.js`，示意图由 `tools/gen-doc-diagrams.py` 生成。
+
+- **首页与移动端（20261119f）**：首页不再空闲预热教程数据（只在进 /docs 或悬停/触摸教程链接时加载）；`Cloud.fetchShard` 有进行中请求去重；400px 以下顶栏完整显示品牌名；`.more` 链接与 toast 关闭键点击区 ≥32px；加载屏上限 3s。
+- **路由（20261119e）**：`/feedback`、`/random` 已加入 `_worker.js` `SPA_ROUTE_RE`，直接打开不再 404；新增前端路由时记得同步这里。404 页改用 `h1`。
+- **教程（20261119c）**：44 章通用标题「原理与底层机制 / 规范与标准 / 实战 / 覆盖广度」改为各章主题标题，章末统一「⚠ 常见误区 / ✅ 自检清单 / 📚 延伸阅读」；新增 36 张配图 `assets/diagrams/docs/*.svg`（生成器 `tools/gen-doc-diagrams.py`，改图后重跑即可）。
+- **内容修正**：#209/#210/#222/#223/#235/#238 仅归属岗位 142；#211–#221 移除岗位 133（题量归零，`p/133.html` 删除）；#224 移除岗位 141；9 道笔记式标题改为问句。
+- **内容修正（v46）**：9 道空题干已补；#239 及 23 道 null 标签题已补标签（全库 0 道无标签）；#236/#237/#239 标题改为问句，#236 题型改为开放讨论题；#217/#219 答案首字截断已修。
+- **措辞**：关于页 / 用户协议改为「持续抽检与修订，部分题目已人工复核」（`js/app.js`、`js/legal.js` → `terms.html`）。
+- **爬虫（20261119d）**：所有 AI 爬虫已放开（`robots.txt`、`_worker.js` `BOT_RE`，`AI_EXCLUSION_RE` 已删除）；SEO 批量抓取工具、脚本与无头客户端仍拦截，`/data/` 对所有爬虫关闭。
+- **岗位（v47）**：0 题岗位 133「数字孪生开发工程师」已从 `published.json` 与 `seed.js` 删除，现 137 个岗位。
+- **遗留**：「未复核」答案复核（`reviewedAt` 仅 80/2032，需逐题人工复核，不能批量打标）；`bundle-js.py` 检查模式在 HEAD 上即报过期（源文件 CRLF 与 bundle LF 不一致），bundle 只手工同步改动文案。
+
+**分支 `fix/perf-seo`（未合入 release、未上线）｜缓存版本 `20261101b → 20261101c`｜数据 version `44` / 2032 题｜更新时间：2026-11-18 (+08)**
+
+- **加载屏 5 秒上限**：`Boot.start()` 显示加载屏后 5 秒强制 `reveal()`；提前撤屏时若 `#main` 为空先放 `.skeleton` 占位，`route()` 渲染时覆盖。代码雨约 20fps，`prefers-reduced-motion` 下不绘制（`loader.css` 同步隐藏 `#boot-rain`）。
+- **内联脚本加载器**：超时 `TIMEOUTS=[15000,20000,30000,30000,30000]`，重试仍 4 次。没有改成并行重试：`async=false` 按插入顺序执行，卡住的元素不移除会挡住后面的 bundle。
+- **分享页**：`gen-share-pages.js` 的 `.wrap` 底部固定预留 `calc(120px + env(safe-area-inset-bottom))`，删去 `.guide-on .wrap`。注意：本地重跑生成器会顺带改 sitemap 和题目正文，本次只提交了这两行 CSS 的变化。
+- **待用户决定**：线上 sitemap 条数复核、大陆 CDN/备案、「未复核」答案的复核。
+
+**最新 release commit：见 git log（feat: 重复题合并 + 岗位星级 + 小测配置 + SEO 修复；晚间追加答案质量维度面板）｜缓存版本 `20261026b → 20261101a → 20261101b`｜数据 version `44` / 2032 题｜更新时间：2026-11-01 19:30 (+08)**
+**晚间追加（缓存 20261101b）**
+
+- **答案质量维度面板**：详情页展开答案后，答案区顶部 `.aq-panel` 显示客观维度——内容深度（<150 简略 / 150–300 基础 / 300–800 适中 / ≥800 详细）、是否含示例/代码、来源类型、是否人工复核、最近更新时间；答案超 30 天未更新且未复核时提示「结合官方文档理解」。静态分享页 `q/*.html` 同步输出纯文本版本（生成器 `answerQualityMeta()`）。CSS 新增 `.aq-*` 样式组。ui-regression 新增 `.aq-panel` 可见性与维度断言。
+
+**本轮内容（可信度 + 找题效率专项）**
+
+- **重复题合并（version 44）**：`q/11 → q/110`（Python list/tuple）、`q/65 → q/165`（数组/链表）等 42 条 removedQuestions 重定向，题库 2034 → **2032**；岗位关联取并集，sitemap 同步剔除旧题（2426 条），旧静态页已清理。
+- **岗位星级修正**：技术栈星级按「掌握深度」区分——了解 ★★★☆☆ / 熟悉 ★★★★☆ / 精通 ★★★★★（之前一律五星，误导学习优先级）。
+- **限时小测可配置**：新增岗位 / 难度 / 题数（5–50）选择器，默认仍是全库随机，支持参数直链；ui-regression 已覆盖。
+- **质量分标注**：AI 分数展示改为「参考分」，避免用户误当权威评分（内容深度展示为后续项）。
+- **SEO**：题目动态页 canonical 指向唯一静态页 `/q/<id>`；分享页 meta description 补全；42 个失效旧页清理防僵尸页。
+- **OG 封面**：补齐 84 张缺失封面（Windows 下 gen-og-images.py 增加微软雅黑字体路径；仅新增 84 张提交，旧 1927 张为避免字体差异二进制翻新未重生成）。
+- **工具链**：ui-regression.mjs 本地服务器启动检测改为端口探活（Python 3.13 不再输出 Serving HTTP 横幅导致 1.2s 定时假就绪）。
+- **验证**：smoke 26/26、data-audit 无异常、pages-guard 51/51、ui-regression 7/7、build-pages version=41/count=2011/sitemap=2402 全部通过。
+
+**最新 release commit：`879c28e`（data 合并: canonical 1929 题 + 布局/缓存/教程/分享修复）｜缓存版本 `20261021x → y`｜数据 version `26` / 1929 题｜更新时间：2026-10-24 18:16 (+08)**
+**本轮内容（全项调整）**
+
+- **数据合并**：线上自动扩充 1929、本地 1887；新增 42 题 common diff 0、无重名；以 **1929** 为 canonical（version 26），重新生成 42 张 OG、1929 个 q 页、sitemap **2310**、质量报告（短答案 107 / 无来源 274 / 未复核 1849）。
+- **发布守卫**：构建缺新题 OG 时用 #1 封面占位并告警，避免自动扩充导致整批部署失败；自动扩充任务已在 10:25 停止，当前 head 无自动提交。
+- **布局**：首页学习区 `>1440px` 双列、`<=1440px` 单列；1261/1920 验证无横向溢出。
+- **缓存**：新增 `https://itinterview.com.cn/?resetCache=1` 自助修复（只注销 SW/Clear CacheStorage，不动 IndexedDB）；教程 hover 预取。
+- **路由/分享**：`/help`、`/docs` 缺模块时显示加载并主动催 extra；`sharecard.js` 移入关键 bundle，详情页分享不再等 extra。
+- **验证**：线上 index 20261021y、version 26/count 1929、sitemap 2310/images 1929；Actions run 40085222592 **success**。
+- **产物**：data/OG/q/c/p/index/sw/css/js bundles/README/HANDOVER。
+- **注意**：普通窗口若仍加载旧缓存，打开 `/?resetCache=1`；真实 `views/favorites` 仍多为种子数据，下一步接 Worker 真实统计。
+
+**最新 release commit：`a050051`（fix(layout): 学习进度卡片强制约束在容器内）｜缓存版本 `20261021s → 20261021t`｜数据 version `19` / 1887 题｜更新时间：2026-10-23 10:31 (+08)**
+**本轮内容（学习进度区仍出屏幕）**
+
+- 在 1280px 单列修复基础上，给 `.home-learning` / 其 `.grid-cols-2` / 卡片加 `width:100%; max-width:100%; min-width:0`，卡片 `overflow:hidden`；热力图不再用 min-content 撑开父级。
+- 学习区在所有宽度固定单列，避免超宽窗口/125% 缩放下「今日 5 题」右列被裁切。
+- 验证：本地 1253px 两张卡均 961px；线上 index 20261021t、css bundle 200（含 `home-learning .card` 规则）；Actions run 39889897333 **success**。
+- **注意**：用户本机 `DB.db.questions.count()` 仍为 1561（线上 1887），旧 Service Worker/本地缓存需注销并 `Cloud.syncNow()`；与布局问题分开。
+
+**最新 release commit：`c0e014e`（fix(layout): 首页学习卡窄桌面单列）｜缓存版本 `20261021r → 20261021s`｜数据 version `19` / 1887 题｜更新时间：2026-10-22 22:20 (+08)**
+**本轮内容（Chrome 13 寸/125% 缩放首页右侧看不到）**
+
+- **现象**：截图在 CSS 视口约 1000–1250px 时，首页「学习打卡」+「今日 5 题」两列卡片的右列被挤出屏幕；属于响应式布局问题，不是数据问题。
+- **修复**：`@media (max-width:1280px)` 下 `.home-learning > .grid-cols-2` 改单列；快捷入口 6→3 列、岗位链接 3→2 列；1100px 以下统计卡 4→2 列。1253px 实测两张学习卡均 961px 宽、`docSW=innerWidth`，无横向溢出。
+- **验证**：本地 1253px CDP 检查通过；线上 index 20261021s、`css/bundle.css` 200 且含 `max-width: 1280px`；Actions run 39794103536 **success**。
+- **附带**：用户本机 `DB.db.questions.count()` 显示 1561（线上 1887），说明浏览器本地题库/旧 Service Worker 仍是旧版；已提示注销 SW + `Cloud.syncNow()` 更新。启动优化与 JS 压缩仍在（cache r→s）。
+- **产物**：`css/home.css`、`css/bundle.css`、`index.html`、`sw.js`、`README.md`。
+
+**最新 release commit：`1244bc2`（perf(启动): JS bundle Terser 压缩 + 回访本机优先）｜缓存版本 `20261021q → 20261021r`｜数据 version `19` / 1887 题｜更新时间：2026-10-22 21:54 (+08)**
+**本轮内容（用户反馈「打开仍慢」/ 只有 boomr marks）**
+
+- **诊断**：用户提供的 `performance.getEntriesByType("mark")` 只有 4 个 `boomr:*`（Cloudflare Web Analytics），没有 `boot:start`，说明应用 JS 还没下载/执行到 init；慢在**脚本加载**，不是本地数据库或云端题库同步。
+- **回访本机优先**（`cc6ea08`）：本机 ≥400 题时跳过启动期 `fetchMeta`，直接渲染本机题库；云端检查延后 1.2s 后台；首次访客 fetchMeta 6s→2.5s，Boot 先到 8%/15%。
+- **JS 压缩**（`1244bc2`）：Terser compress+mangle 4 个 bundle：app 492→**327KB**、core 176→86KB、extra 403→299KB、vendor 179→177KB；关键路径约 -30%。线上 gzip：app **105KB** / core **12.7KB** / vendor **57.6KB**，关键 JS 约 **175KB**（此前约 260–270KB）。
+- **验证**：index 20261021r；`bundle-app.js?v=20261021r` 200（gzip 105KB）；构建 guard 51、smoke 26；Deploy job 完成 success（GitHub run 39788490822 记录仍显示 in_progress，站点已实际更新）。
+- **仍需用户侧确认**：强制刷新一次后第二次打开是否变快；若 Network 面板里 `bundle-vendor/core/app` 仍长时间 pending，属于网络/Cloudflare 链路；检查是否启用 Cloudflare Rocket Loader（会延迟/改写脚本），建议关闭。
+- **产物**：`js/bundle/*.js`（压缩）、`index.html`、`sw.js`、`README.md`、`js/app.js`、`js/cloud.js`。
+
+**最新 release commit：`cc6ea08`（perf(启动): 回访本机优先，云端更新后台化）｜缓存版本 `20261021p → 20261021q`｜数据 version `19` / 1887 题｜更新时间：2026-10-22 21:21 (+08)**
+**本轮内容（解决启动卡 0% / 每次打开慢）**
+
+- **根因**：启动时先 `Cloud.fetchMeta()`（最多 6s）再判断是否 seed/同步；回访用户即使本机已有 1887 题，也要等网络探测，截图里的 0% 就卡在这一步；之后还可能等完整云端同步。
+- **回访快速路径**：本机题目数 ≥400 时跳过启动期 meta 探测，直接 `Services.reload()` 渲染本机题库；云端版本检查延后 1.2s 后台执行，有更新再静默 reload + toast。
+- **首访体验**：`fetchMeta` 超时 6s→2.5s；Boot 进度在探测前先到 8%/15%，不再长时间停在 0%；本机无数据时仍走 seed/云端兜底。
+- **无网络**：回访仍能立即打开本地题库；后台同步失败不影响首屏。
+- **验证**：构建 guard 51、smoke 26；线上 index 20261021q、bundle-app 含 localFast/检查本机题库；Actions run 39785907810 **success**。
+- **产物**：`js/app.js`、`js/cloud.js`、`js/bundle/bundle-app.js`、`index.html`、`sw.js`、`README.md`。
+- **说明**：首次访问仍需下载题库数据（约 1MB gzip manifest/快照），不可能完全离线即时；回访/二次打开应明显变快。如果仍慢，需抓 `performance.getEntriesByType("mark")` 的 boot 阶段判断是网络还是本地数据。
+
+**最新 release commit：`85829d3`（quality: 再重写 30 道高浏览短答案 / version 19）｜缓存版本 `20261021o → 20261021p`｜数据 version `19` / 1887 题｜更新时间：2026-10-22 17:39 (+08)**
+**本轮内容（第三批 30 道质量重写）**
+
+- 30 道短答案/manual 来源题：JS 原型链/事件代理/Promise/async、Redis 过期淘汰/Cluster、Shell、需求分析、K8s 资源/HPA/Pod 控制器、Docker Compose、Code Review、Spring AOP/IoC、AI Agent、Vue Composition、聚簇索引、行为面试、二叉树遍历、排序、OKR、虚拟 DOM、Linux 网络、Prompt 原则、Python GIL、团队冲突、MySQL B+ 树、Java GC。
+- 重写答案+补官方来源+写入 reviewedAt；短答案 133→**107**，无 http 来源 304→**274**，未复核 1837→1807；题库仍 1887，version 18→19，缓存 o→p。
+- **验证**：split + build guard 51、smoke 26；线上 index 20261021p、version 19/count 1887、q/119 200、quality 107/274；Actions run 39757035439 **success**。
+- **产物**：data 文件、30 个 q 页、`tools/rewrite_quality_30.py`、`docs/content-quality-2026-10-22.md`、`README.md`、`index.html`、`sw.js`。
+- **进度**：Top20 + 两批各 30，共 **80 道**高浏览题已重写；剩 107 条短答案 / 274 条无来源。下一步可继续下一批 30，或按真实统计重排。
+
+**最新 release commit：`40006ae`（quality: 重写下一批 30 道高浏览短答案 / version 18）｜缓存版本 `20261021n → 20261021o`｜数据 version `18` / 1887 题｜更新时间：2026-10-22 17:30 (+08)**
+**本轮内容（下一批 30 道高浏览短答案）**
+
+- 按浏览量继续取 30 道短答案/manual 来源题：Transformer、技术分享、Linux 进程/文件命令、Kafka ISR、React key、JS 闭包/事件循环、MySQL 索引/SQL 优化、Docker 网络、HTTP/1.1/2/3、Python 上下文/列表元组/生成器、synchronized/线程池/反射、技术方案、HTML5 API、K8s ConfigMap/Secret/Service/滚动更新、Linux 监控、Redis 分布式锁/Session、三大范式、TCP 流控/拥塞、RAG、Spring Boot。
+- 重写答案并补官方来源；30 题写入 `reviewedAt`。短答案 159→**133**，无 http 来源 334→**304**，未复核 1867→1837；题库仍 1887，version 17→18，缓存 n→o。
+- **验证**：split + build guard 51、smoke 26；线上 index 20261021o、version 18/count 1887（短暂边缘缓存后已刷新）、q/184 200（Transformer 自注意力内容）、quality-report 200（短答案 133 / 无来源 304）；Actions run 39755658190 **success**。
+- **产物**：data 文件、30 个 q 页、`tools/rewrite_next30.py`、`docs/content-quality-2026-10-22.md`、`README.md`、`index.html`、`sw.js`。
+- **下一步**：剩 133 条短答案 / 304 条无来源；继续按浏览量修下一批 30，或接真实统计重排。
+
+**最新 release commit：`381d13a`（quality: 重写 Top 20 高浏览题 / version 17）｜缓存版本 `20261021m → 20261021n`｜数据 version `17` / 1887 题｜更新时间：2026-10-22 16:57 (+08)**
+**本轮内容（Top 20 高浏览题重写）**
+
+- 按种子浏览量取 Top 20（薪资谈判、Kafka 顺序、JS this、DP、InnoDB/MyISAM、LLM 微调、Vue 响应式、Spring Boot 异步/事务/拦截器/MyBatis、HTTPS、深拷贝、Scrum、Java 异常、MySQL JOIN/MVCC、DNS、哈希表、栈/队列），答案补到 400–600 字，加入机制/取舍/常见坑，来源换官方文档；修正明显错配岗位关联，写入 `reviewedAt`/`reviewedBy`。
+- 质量指标：短答案 174→**159**，无 http 来源 354→**334**，未复核 1887→1867；近重复仍 0；题库数据量仍 1887（version 16→17）。
+- **构建**：q 20 页 + 全部 p 页重新生成；sitemap 2262；OG 1887；缓存 m→n。
+- **验证**：线上 index 20261021n、version 17/count 1887、q/197 200（答案含“总包”6 处）、quality-report 200（短答案 159/来源 334）；Actions run 39751532581 **success**。
+- **产物**：data 文件、20 个 q 页、全部 p 页、`tools/rewrite_top20.py`、`docs/content-quality-2026-10-22.md`、`README.md`、`index.html`、`sw.js`。
+- **下一步**：剩余短答案 159 / 无来源 334；建议继续按浏览量修 Top 30，而不是扩题；同时接真实统计重排优先级。
+
+**最新 release commit：`eb29434`（feat(题库): 第四批 8 岗位各补 4 题 / 1887 / version 16）｜缓存版本 `20261021l → 20261021m`｜数据 version `16` / 1887 题｜更新时间：2026-10-22 16:39 (+08)**
+**本轮内容（题库第四批，全部岗位补齐）**
+
+- **新增 32 题**（ID `1896–1927`，每岗 4 题）：.NET（async 状态机、LINQ/IQueryable、DI 生命周期、EF Core 跟踪/N+1）；UI/UX（尼尔森启发式、移动导航、无障碍、设计交付）；数据采集（CDC、Kafka Connect、断点续传/幂等、埋点 SDK）；新兴方向（Rust async、WebAssembly、边缘计算、零信任）；游戏服务端（分区/跨服、反外挂、Redis 排行榜、匹配）；编译器（SSA、寄存器分配、JIT/AOT、内联/常量传播/DCE）；CV（BatchNorm、数据增强、分割类型、NMS/mAP）；移动端架构（组件化、跨端选型、弱网、App 安全）。
+- **全部 142 个岗位 ≥5 题**（最低 AI产品工程师 5 题）；总题库 1855→**1887**；data version 15→16；OG 1887；sitemap 2229→**2262**；缓存 l→m。
+- **验证**：batch dry-run 32 新增 0 跳过；构建 guard 51、smoke 26；线上 index 20261021m、version 16/count 1887、q/1896 200、c/184 200/6 题、sitemap 2262/images 1887；Actions run 39749195559 **success**（另有 docs run）。
+- **产物**：data 文件、`assets/og/q/1896–1927.jpg`、`q/1896–1927.html`、10 个受影响 c 页、8 个 p 页、`tools/batches/2026-10-22-d.json`、`sitemap.xml`、`index.html`、`sw.js`、`README.md`。
+- **状态**：四批内容扩充完成，全站 1887 题、281 分类、142 岗位且每岗位至少 5 题；后续建议做内容质量抽检/用户反馈迭代，而非继续盲目扩量。
+
+**最新 release commit：`7efd93d`（feat(题库): 第三批 8 岗位各补 4 题 / 1855 / version 15）｜缓存版本 `20261021k → 20261021l`｜数据 version `15` / 1855 题｜更新时间：2026-10-22 15:28 (+08)**
+**本轮内容（题库第三批扩充）**
+
+- **新增 32 题**（ID `1864–1895`，每岗 4 题）：UX（菲茨/希克、任务分析、原型保真度、防呆）；AR/VR（晕动症、SLAM/平面检测、手部追踪/手柄、90fps/注视点）；PHP（Composer PSR-4、Session 并发、OPcache/JIT、SQL/XSS/CSRF）；Unreal（GC/UPROPERTY、RPC/属性复制、DrawCall/LOD/Nanite/Lumen、模块热更新）；Windows（FSMO/域信任、PerfMon/ETW、IIS 500.19、WSUS）；CTO（技术战略、OKR/绩效、自研 vs 采购、研发效能）；React Native（FlatList、原生模块线程、CodePush、混合导航/状态）；Prompt（注入、结构化 JSON、Few-shot/CoT、版本评测）。
+- **岗位题量**：UX/AR/PHP/Unreal/Windows/CTO 6，RN/Prompt 7；总题库 1823→**1855**；data version 14→15；OG 1855；sitemap 2193→**2229**（32 题页 + 4 分类页转可索引）；缓存 k→l。
+- **验证**：batch dry-run 32 新增 0 跳过；构建 guard 51、smoke 26；线上 index 20261021l、version 15/count 1855、q/1864 200、c/237 200/5 题、sitemap 2229/images 1855；Actions run 39740577776 **success**。
+- **产物**：data 文件、`assets/og/q/1864–1895.jpg`、`q/1864–1895.html`、10 个受影响 c 页、8 个 p 页、`tools/batches/2026-10-22-c.json`、`sitemap.xml`、`index.html`、`sw.js`、`README.md`。
+- **剩余题量 <5 岗位**：8 个（.NET、UI/UX、数据采集、新兴方向、游戏服务端、编译器、CV、移动端架构师，均 3–4 题）；下一批可一次补齐。
+
+**最新 release commit：`8548167`（feat(题库): 第二批 8 岗位各补 4 题 / 1823 / version 14）｜缓存版本 `20261021j → 20261021k`｜数据 version `14` / 1823 题｜更新时间：2026-10-22 15:14 (+08)**
+**本轮内容（题库第二批扩充）**
+
+- **新增 32 题**（ID `1832–1863`，每岗 4 题）：AI产品（Prompt/RAG/微调、成功指标、幻觉/隐私、Agent 编排）；B端（权限模型、审批流、多租户、客户成功）；C端（会员订阅、社区冷启动、推荐指标、增长实验）；企业软件产品（产品化 vs 定制、数据迁移、SLA、售前 PoC）；业务数据分析（A/B 样本量、指标体系、归因、数据质量）；BI（指标/报表分层、星型/雪花、看板、行级权限）；云方案（6R、Landing Zone、FinOps、混合云网络）；企业架构（单体现代化、主数据、架构度量、并购整合）。
+- **岗位题量**：AI产品/B端 5；C端/企业软件/业务分析/BI/云方案/企业架构 6；总题库 1791→**1823**。
+- **构建**：data version 13→14；OG 1823；q 1823；sitemap 2160→**2193**（32 题页 + c/266 转可索引）；c 页 281（可索引 222 / noindex 59）；p 页 142；缓存 j→k。
+- **验证**：batch dry-run 32 新增 0 跳过；构建 guard 51、smoke 26；线上 index 20261021k、version 14/count 1823、q/1832 200、c/266 canonical self 且 5 题、sitemap 2193/images 1823；Actions run 39739016658 **success**。
+- **产物**：data 文件、`assets/og/q/1832–1863.jpg`、`q/1832–1863.html`、7 个受影响 c 页、8 个 p 页、`tools/batches/2026-10-22-b.json`、`sitemap.xml`、`index.html`、`sw.js`、`README.md`。
+- **剩余题量 <5 岗位**：16 个（UX交互、AR/VR、PHP、Unreal、Windows运维、React Native、Prompt、移动端架构等）；第三批建议优先 2 题岗位。
+
+**最新 release commit：`cc2993d`（feat(题库): 8 岗位各补 4 题 / 1791 / version 13）｜缓存版本 `20261021i → 20261021j`｜数据 version `13` / 1791 题｜更新时间：2026-10-22 14:54 (+08)**
+**本轮内容（题库第一批扩充，用户确认的 8 个题量不足岗位）**
+
+- **新增 32 题**（ID `1800–1831`，每岗 4 题）：PCB（DDR Fly-by/Leveling、跨分割回流、过孔 stub/背钻、共模/差模 EMC）；UI（卡片分类/树测试、可用性测试、空/错/载状态、B 端表格）；视觉（色彩系统/对比度、图标系统、动效、响应式图片）；量化（因子 IC/IR/分层、MVO/风险平价/BL、滑点/冲击成本、协整配对）；强化学习（DQN replay/target、GAE/A2C/A3C/PPO、SAC、Sim2Real）；研究科学家（研究问题、训练稳定性、error analysis、生成模型评估）；低代码（表单/流程引擎、出码 vs 运行时、版本/灰度/回滚、大页面性能）；解决方案架构（遗留集成、混合云容灾、容量/成本、等保/数据跨境）。
+- **岗位题量**：PCB 6、UI 7、视觉 7、量化 6、RL 6、研究科学家 6、低代码 6、解决方案架构 6；全部题库 1759→**1791**。
+- **构建产物**：OG 封面 1791 张；q 分享页 1791；sitemap 2124→**2160**（新增 32 题页 + 分类 280/282/283/284 转为可索引）；c 页 281（可索引 221 / noindex 60）；p 页 142；data version 12→13；缓存 i→j。
+- **验证**：batch dry-run 32 新增 0 跳过；构建 guard 51、smoke 26；线上 index 20261021j、version 13/count 1791、q/1800 200、c/280 canonical self 且 6 题、sitemap 2160/images 1791、OG 200；Actions run 39736689384 **success**。
+- **产物**：`data/published.json`、manifest/shards/version、`assets/og/q/1800–1831.jpg`、`q/1800–1831.html`、8 个受影响 c/p 页、`tools/batches/2026-10-22-a.json`、`sitemap.xml`、`index.html`、`sw.js`、`README.md`。
+- **下一步**：可继续第二批扩题（建议优先剩余题量 <5 的岗位）或真实多轮线上性能采样（本轮线上 3 轮受链路波动，部分超时）。
+
+**补充：多轮性能采样（2026-10-22）**：`tools/perf-audit.mjs --runs=3` 本地 gzip + 4G 中位数——FCP 0.86–0.95s，首页 LCP 3.36s（加载动画），列表/详情 LCP 0.86–0.94s（加载壳），CLS 0.004，TBT 121–700ms，总传输 734KB（JS 487KB）。线上 4G 3 轮受中国大陆到 Cloudflare 链路波动影响，首页/列表仅 1/3 完整加载、详情 3/3；部分请求 TTFB 6–29s，未作为稳定中位数。报告 `docs/perf-audit.json`（base 为本地 gzip，note 已注明）。工具新增 `base` 字段；后续可在境外探针/WebPageTest 复测线上。
+**最新 release commit：`94c5f1f`（a11y: 深色 SVG + 图表 alt + 焦点复核）｜缓存版本 `20261021h → 20261021i`｜数据 version `12` / 1759 题｜更新时间：2026-10-22 14:18 (+08)**
+**本轮内容（按用户指定顺序，P2#9 无障碍细节）**
+
+- **深色 SVG**：`css/style.css` 给 `.md img[src*="/assets/diagrams/"]` 加 `invert(.9) hue-rotate(180deg) saturate(.85) contrast(.95)`，6 张白底图解在深色模式不刺眼；Markdown alt 保留。
+- **图表 alt**：仪表盘 4 张分布图、访客地域、岗位难度、技术体系分类图补 `role="img"` + `aria-label`（如「岗位题目难度分布图」）。
+- **焦点/键盘**：复核现有 `U.modal` 已具备 `role=dialog`/`aria-modal`、Tab 焦点陷阱、Esc 关闭、关闭后焦点回到触发按钮；全站 `:focus-visible` 与 `skip-link` 保留，无需重复改。
+- **验证**：本地 headless 打开 `#/question/1790` 切 dark，图解 `filter` 计算值正确、`alt=MySQL 索引下推示意`；`#/position/42` 的 `#pos-chart` 为 `role=img` + `aria-label=岗位题目难度分布图`；构建 guard 51、smoke 26；线上 index 20261021i、bundle.css 含 hue-rotate、bundle-app 含图表 aria；Actions run 39733063254 **success**。
+- **产物**：`css/style.css`、`css/bundle.css`、`js/app.js`、`js/bundle/bundle-app.js`、`index.html`、`sw.js`、`README.md`；数据未变。
+- **状态**：按用户指定顺序的 9 项（P0#1-3、P1#4-6、P2#7-9）全部完成；后续可做真实多轮性能采样或内容扩充批次。
+
+**最新 release commit：`d400ab2`（feat(管理): 报错批量处理 + 内容质量状态 + 审计日志）｜缓存版本 `20261021g → 20261021h`｜数据 version `12` / 1759 题｜更新时间：2026-10-22 13:50 (+08)**
+**本轮内容（按用户指定顺序，P2#8 管理端效率）**
+
+- **报错批量**：报错反馈新增每卡复选框、全选本页、已选计数；批量标记已修复 / 批量忽略（写 `rejected`，备注前缀「忽略：」）/ 批量重新打开；前端逐条调用现有 `/admin/reports/:id/status`，未新增 Worker 接口；单条/批量操作写审计。
+- **内容质量状态**：`#/admin/quality` 每行新增「标记复核 / 忽略 / 恢复」；`iti_quality_reviewed_v1` / `iti_quality_ignored_v1` 存本机，支持显示/隐藏已忽略并实时计数；忽略后行从默认视图隐藏，可恢复。
+- **审计日志**：新增 `#/admin/audit`（侧栏管理区），记录报错处理、内容质量、帐号管理（角色/启停/重置密码）等操作；支持搜索、导出 JSON、清空；本机最多 300 条，页面明确“用于回溯，不作为服务端安全审计”。
+- **验证**：本地管理员页测试——忽略来源失效记录后该行隐藏、显示已忽略计数 1、可恢复；审计页出现 `quality.ignore · 忽略 src:413` 记录；构建 guard 51、smoke 26；线上 index 20261021h、bundle-extra 含「批量忽略」；Actions run 39730220978 **success**。
+- **产物**：`js/app.js`、`js/bundle/bundle-app.js`、`js/account.js`、`js/bundle/bundle-extra.js`、`js/submit.js`、`index.html`、`sw.js`、`README.md`；数据未变。
+- **下一步**：按顺序进入 P2#9「无障碍细节」（深色模式 SVG 图解、弹窗焦点陷阱、键盘 Tab、图表 alt）。
+
+**最新 release commit：`4c4ec46`（feat(SEO/分享): 图片 sitemap + 2 题分类 noindex + 分享二维码）｜缓存版本 `20261021f → 20261021g`｜数据 version `12` / 1759 题｜更新时间：2026-10-22 10:45 (+08)**
+**本轮内容（按用户指定顺序，P2#7 SEO / 分享）**
+
+- **图片 sitemap**：`sitemap.xml` 增加 `xmlns:image` 与 1759 个 `<image:image>`（`assets/og/q/<id>.jpg`），`<url>` 仍为 2124；`xmllint` 校验通过。
+- **2 题分类策略**：`tools/gen-share-pages.js` 现在生成 281 个分类页——**≥3 题的 217 个可索引并进 sitemap**；2 题的 64 个也生成，但 `robots=noindex,follow` 且 canonical 指向父分类（无父页则指向 SPA `/category?cat=`），避免 thin content 被索引；1 题及以下仍由父分类聚合。
+- **分享二维码**：分享弹窗新增本地二维码（`vendor/qrcode.min.js`，112×112 canvas，指向 `https://itinterview.com.cn/q/<id>`），不依赖外部二维码服务；加载失败不影响图片/链接分享。
+- **验证**：本地分享弹窗 `#sc-qr-wrap` display=flex、canvas 112；线上 `/c/100` 200 且 noindex + canonical `/c/96`；线上 sitemap 200（images=1759 / urls=2124）；`vendor/qrcode.min.js` 200；构建 4065 文件，guard 51、smoke 26；Actions run 39712398025 **success**。
+- **产物**：`js/app.js`、`js/bundle/bundle-app.js`、`index.html`、`sw.js`、`vendor/qrcode.min.js`、`tools/gen-share-pages.js`、`sitemap.xml`、64 个 `c/*.html`、`README.md`；数据未变。
+- **下一步**：按顺序进入 P2#8「管理端效率」（报错批量处理/忽略、内容质量状态、审计日志）。
+
+**最新 release commit：`a9d4ef7`（perf(首屏): CSS 合并 + 静态加载壳 + extra 延后）｜缓存版本 `20261021e → 20261021f`｜数据 version `12` / 1759 题｜更新时间：2026-10-22 10:25 (+08)**
+**本轮内容（按用户指定顺序，P1#6 首屏性能实测）**
+
+- **工具**：`tools/perf-audit.mjs`（Chrome CDP；移动端 390×844 / 4G 1.6Mbps / 4x CPU；FCP/LCP/CLS/TBT/DCL/Load/传输量/最大资源）；`tools/bundle-css.py`（7 个首屏 CSS 合 1，源文件保留）。
+- **优化**：① 首屏 CSS 7 请求→1（`css/bundle.css`，gzip 约 41KB）；② `#boot-loader` 改为 CSS 默认显示（深链/回访 `boot-skip` 提前隐藏），首访不再等 JS 才出现；③ `bundle-extra` 改 `requestIdleCallback` 延后；④ `data/manifest.json` 改 `preload`；⑤ 移除关键脚本 preload（实测与动态 loader 重复下载）。
+- **实测**：本地 gzip + 4G：FCP 0.91–1.01s，首页 LCP 3.15s（加载动画），列表/详情 LCP 0.91–0.94s（加载壳），CLS 0.004，TBT 122–406ms，总传输 731KB（JS 484KB）。线上 4G 冷启单次：FCP 4.28–6.26s（LCP 为加载壳，受网络波动），TBT 85–738ms，传输 493–888KB。报告 `docs/perf-audit.json`。
+- **验证**：构建 guard 51、smoke 26；线上 `index` 20261021f、`css/bundle.css` 200（cf-cache HIT / gzip）、无旧 7 个 CSS 链接；Actions run 39711217633 **success**。
+- **注意**：本轮尝试给 deploy workflow 加 `bundle-css.py` 步骤，但 GitHub Token 无 `workflow` scope，未提交该文件；`css/bundle.css` 已生成并提交，CSS 改动后需手动 `python3 tools/bundle-css.py --write` 再部署。
+- **下一步**：按顺序进入 P2#7「SEO / 分享」（OG 图片 sitemap、2 题分类页策略、分享二维码）。
+
+**最新 release commit：`c384379`（feat(搜索): 保存筛选 + 分类/岗位二次筛选 + 零结果推荐）｜缓存版本 `20261021d → 20261021e`｜数据 version `12` / 1759 题｜更新时间：2026-10-22 10:02 (+08)**
+**本轮内容（按用户指定顺序，P1#5 搜索/筛选可保存）**
+
+- **保存筛选**：题目列表新增「存筛选」，把关键词/难度/题型/来源/状态/分类/岗位/排序保存到本机 `iti_saved_filters_v1`；最多 8 组，保存后列表上方一键打开、可删除；空条件不允许保存，同名条件覆盖名称。
+- **二次筛选**：结果页新增「全部分类」（含子分类）与「全部岗位」下拉，按技术栈匹配；筛选角标计数、URL（`fcat`/`fpos`）同步；排序时不再绕过二次筛选。
+- **零结果推荐**：相关分类/相关岗位/相关标签 + 带题量的热门分类/热门岗位 + 「清除全部筛选」；不再只给热门词。
+- **修复**：`?diff=` 直达时下拉框选中但筛选未生效——现在初始化 filters 会带上 `q.diff`（同时补 `q.type`/`q.status`）。
+- **验证**：本地 headless 保存「Redis 中级」→ 列表出现 chip → 点击回到 `q=Redis&diff=中级`；分类筛选 1759→120、岗位筛选 369、排序保持；零结果页出现热门分类题量（Web前端 176 / 云原生 175 / 数据库 168）与热门岗位；构建 guard 51、smoke 26；线上 index 20261021e、bundle-app 含「已保存筛选/清除全部筛选」；Actions run 39709055012 **success**。
+- **产物**：`js/app.js`、`js/bundle/bundle-app.js`、`index.html`、`sw.js`、`README.md`；题库数据未变。
+- **下一步**：按顺序进入 P1#6「首屏性能实测」（首页/题目列表/详情 LCP/INP，按实测再决定预取/拆包/懒加载）。
+
+**最新 release commit：`4ef48a7`（feat(模拟面试): 复盘建议 + 错题本联动）｜缓存版本 `20261021c → 20261021d`｜数据 version `12` / 1759 题｜更新时间：2026-10-21 22:06 (+08)**
+**本轮内容（按用户指定顺序，P1#4 模拟面试复盘）**
+
+- **报告建议**：面试结束页新增「下一步建议」——① 不熟悉/不会自动进错题本（原有行为）显式提示数量 + `/practice?scope=weak&mode=seq` 直达；② 按薄弱分类聚合（最多 2 个）直达分类顺序刷；③ 回到当前岗位的「基础 → 进阶 → 冲刺」题单；④ 本次未抽到的必考技术栈（明确“只是没抽到，不代表不会”）。
+- **逐题结果**：新增折叠表，逐题显示「掌握/不熟悉/不会/未标记」+ 题目链接；报告 MD 同步补充建议与逐题结果。
+- **验证**：本地 headless 完整跑 5 题模拟面试（3 不会 + 2 不熟悉），报告显示“本次 5 题已自动加入错题本”，并出现薄弱分类 / 岗位题单 / 未覆盖技术栈 / 逐题结果；构建 guard 51、smoke 26；线上 index 20261021d、bundle-app 含「下一步建议/逐题结果」；Actions run 39613724019 **success**。
+- **产物**：`js/app.js`、`js/bundle/bundle-app.js`、`index.html`、`sw.js`、`README.md`；题库数据未变。
+- **下一步**：按顺序进入 P1#5「搜索/筛选可保存」（保存常用筛选、结果二次筛选、零结果推荐）。
+
+**最新 release commit：`34066af`（feat(账号): 忘记密码 + Resend 邮件重置）｜缓存版本 `20261021b → 20261021c`｜Worker Version `74f216cb-40f8-4eed-800c-6b4a8e4ef27c`｜数据 version `12`｜更新时间：2026-10-21 21:53 (+08)**
+**本轮内容（按用户指定顺序，P0#3 账号找回密码）**
+
+- **Resend**：已注册/验证域名 `itinterview.com.cn`，DKIM/SPF/MX/CNAME 已写入 Cloudflare 并 verified；Worker Secret 已设置 `RESEND_API_KEY`、`RESEND_FROM=IT面试题库 <noreply@itinterview.com.cn>`。`tools/setup-resend.mjs` 已保留（dry-run / `--apply` 自动写 DNS，后续换域名可复用）。
+- **Worker**（`74f216cb`）：新增 `POST /auth/forgot`（Resend 发信；已注册/未注册都返回相同成功；邮箱 3 次/小时 + IP 10 次/小时限流）、`POST /auth/reset`（token 30 分钟、一次性、只存 SHA-256；重置后删全部会话）。新增 D1 `password_resets` 表（自愈建表）。
+- **前端**（`20261021c`）：登录页「忘记密码？」→ 邮箱弹窗；邮件链接 `/#/account?reset=<token>` → 重置密码页（8-72 位、二次确认）；成功后清本机会话回登录页。
+- **验证**：Resend 域名 `verified`；自定义域名实际发信成功；`/auth/forgot` 对未知邮箱返回 200、对真实邮箱发信成功；临时用户预先插入 reset 记录后 `/auth/reset` 200，测试用户/重置记录/session 已清理。线上 `index` 20261021c、bundle-extra 含「忘记密码/设置新密码」；`/auth/reset` 非法 token 400。Actions run 39611719304 **success**。
+- **安全**：`.resend-key` / `.cf-token` 本轮用完将删除；Cloudflare Token 建议 Revoke（expires 2026-10-21 23:59），Resend Key 如不再用于自动化也建议轮换。
+- **下一步**：按顺序进入 P1#4「模拟面试复盘」（错题自动入错题本 + 报告建议 + 可选 AI 追问）。
+
+**最新 release commit：`68568db`（feat(岗位): 岗位题单 + 题量偏少提示）｜缓存版本 `20261021a → 20261021b`｜数据 version `12` / 1759 题｜更新时间：2026-10-21 16:36 (+08)**
+**本轮内容（按用户指定顺序，P0#2 岗位题单从「有题」到「够刷」）**
+
+- **岗位详情页**：新增「岗位题单」——按「基础 → 进阶 → 冲刺」三阶段生成（各最多 8 题、按 id 去重），每阶段列题目链接/难度，并提供「按题单顺序刷」入口（`/practice?scope=pos&pos=<id>&mode=seq`）。
+- **题量偏少提示**：岗位题量 <5 时，岗位列表卡片显示「题量偏少」标签；详情页题单展示现有全部题，并推荐同阶段题量更足的相邻岗位（如 PCB → 硬件工程师 77 题 / 数字电路 20 / 嵌入式硬件 8）。当前 32 个岗位 <5 题（含新补的 PCB/UI/量化/强化学习等）。
+- **核心岗位**：Java 后端 369 题、前端 241、算法 159、运维 148、后端开发 484，题单可直接按顺序刷；题量不足的岗位有明确提示，不再“点进去只有两道题”却无解释。
+- **验证**：本地 headless 打开 `#/position/42`：出现「岗位题单 / 基础 8 题 / 进阶 8 题」；`#/position/4`（PCB）：出现“题量偏少，目前只有 2 题”+ 相邻岗位（硬件工程师 77 题等）；线上 `index` 20261021b、bundle-app 含「岗位题单/题量偏少」；Actions run 39570421747 **success**。
+- **产物**：`js/app.js`、`js/bundle/bundle-app.js`、`index.html`、`sw.js`、`README.md`；题库数据未变（version 12/1759）。
+- **下一步 P0#3 账号找回密码**：需要先定邮件服务（Resend / Cloudflare Email / 自建 SMTP）或先做“忘记密码→联系管理员”的兜底；当前 Worker token 已过期，正式发信接口部署需要新 Cloudflare 授权。
+
+**最新 release commit：`6e0ff64`（feat(质量): 内容质量体检报告 + 管理端 #/admin/quality）｜缓存版本 `20261020b → 20261021a`｜数据 version `12` / 1759 题｜更新时间：2026-10-21 16:00 (+08)**
+**本轮内容（按用户指定顺序，P0#1 内容质量二期）**
+
+- **新工具**：`tools/content-audit.py` 全库体检并输出 `data/quality-report.json`：① 同分类标题近重复（difflib ≥0.82，含精确重复）；② 来源 URL 并发探测（404/410=失效，403/超时=未知）；③ 答案偏短（有效文字 <200）；④ 无 http 来源；⑤ 未复核/AI 0 分统计。`--no-net` 可跳过来源探测。
+- **管理端**：新增 `#/admin/quality`（本地管理员）——概览卡 + 近重复对（可跳编辑页）+ 来源失效 + 答案偏短 + 无来源清单；仪表盘「内容质量待办」增加「完整报告」入口。
+- **首次报告**：1759 题 / 近重复 0 对 / 来源失效 19 / 未知来源 193 / 答案偏短 174 / 无来源 354 / 未复核 1759 / AI 0 分 1289。报告只做初筛，不自动下架；来源失效多为历史题（如美团/ sklearn 旧文档路径）。
+- **验证**：本地管理端页面渲染 1759/0/19/174/354/1759；构建 guard 51 / smoke 26；线上 `data/quality-report.json` 200 且 summary 一致；`index` 20261021a；Actions run 39565928681 **success**。
+- **产物**：`data/quality-report.json`、`tools/content-audit.py`、`js/app.js`、`js/bundle/bundle-app.js`、`index.html`、`sw.js`、`README.md`。下一步按顺序做 P0#2「岗位题单从有题到够刷」。
+
+**最新 release commit：`d9c6c84`（feat(题库): 经典高频图解 10 题）｜页面版本 `20261020b`（本轮无 JS/CSS 变化）｜数据 version `11 → 12`｜题库 1749 → **1759**｜更新时间：2026-10-21 10:05 (+08)**
+**本轮内容（用户要求「经典、高质量、不重复、答案可带图」）**
+
+- **批次**：`tools/batches/2026-10-21-c.json`，10 题，ID **1790~1799**；每题都避开现有重复标题，覆盖：
+  - MySQL 索引下推（ICP）→ 回表/EXPLAIN `Using index condition`
+  - Linux `fork` 写时复制（COW）→ 页表/缺页异常
+  - Kubernetes Pod 生命周期 → startup/readiness/liveness + preStop/优雅下线
+  - Raft 日志复制与 commitIndex → 日志匹配/多数派提交/分区恢复
+  - Linux CFS 调度 → vruntime/红黑树/nice 权重
+  - 接雨水（LeetCode 42）→ 双指针正确性证明 + 代码
+  - 二分查找边界 → 循环不变量/lower_bound/死循环
+  - Top K → 小顶堆 O(n log k) vs 快速选择
+  - 并查集 → 路径压缩/按秩合并/判环
+  - ZGC → 着色指针/读屏障/与 G1 的区别
+- **图解**：新增 6 张本地 SVG，直接内嵌在答案 Markdown 中（不依赖外链）：
+  `assets/diagrams/mysql-icp.svg`、`cow-fork.svg`、`k8s-pod-lifecycle.svg`、`raft-log.svg`、`trapping-rain.svg`、`zgc.svg`。
+- **数据**：version **12** / `publishedAt=1792548134153` / count **1759**；manifest/7 shards 同步。
+- **产物**：新增 10 张 OG 封面 `assets/og/q/1790~1799.jpg`；q 页 1759；sitemap 2124；README 自动扩充记录。
+- **验证**：dry 10 新增/0 跳过；build 指纹一致 / 1759 封面 / guard 51；smoke 26/26；线上 `q/1790` 200 且答案内包含 `<img src="/assets/diagrams/mysql-icp.svg">`；SVG 无 UA 也 200（`image/svg+xml`）；`q/1799` 200、`q/1800` 404；`build-info` version 12 / q=1759 / sitemap=2124；Actions run 39530822915 **success**。
+
+**最新 release commit：`4f0d561`（feat(题库): 补齐全部 0 题岗位 24 题）｜页面版本 `20261020b`（本轮无 JS/CSS 变化）｜数据 version `10 → 11`｜题库 1725 → **1749**｜更新时间：2026-10-21 09:48 (+08)**
+**本轮内容（用户指令「全部补」：把剩余 12 个 0 题岗位一次补齐）**
+
+- **批次**：`tools/batches/2026-10-21-b.json`，24 题，ID **1766~1789**；12 个原 0 题岗位各 2 题：PCB设计工程师、UI设计师、视觉设计师、企业软件产品经理、C端产品经理、业务数据分析师、量化分析师、强化学习工程师、研究科学家、低代码平台开发工程师、解决方案架构师、企业架构师。**全站 0 题岗位清零**。
+- **新增分类**：为承载新方向新增 5 个叶子分类（分类 276→281）：**硬件与PCB设计**（嵌入式与物联网）、**UI与视觉设计**（产品与项目管理）、**量化金融**（计算机科学基础）、**强化学习**（人工智能与机器学习）、**低代码平台**（Web前端开发）。
+- **内容方向**：PCB 叠层/阻抗/电源完整性/去耦；设计系统 Token/移动表单/栅格字体/品牌规范落地；B端需求调研与优先级；C端漏斗留存与需求洞察；指标口径/维度建模/SQL 窗口函数；回测偏差/夏普回撤；MDP/Q-learning/PPO/离线 RL；实验设计/论文复现；低代码 DSL/渲染器/物料/多租户/沙箱；解决方案架构与 PoC；企业架构四层对齐/治理/技术债。来源 Altium·Material·WCAG·NN/g·Atlassian·Kimball·Mode·QuantStart·Investopedia·Spinning Up·SB3·Reproducibility Checklist·Papers with Code·lowcode-engine·AWS Well-Architected·Martin Fowler·TOGAF。
+- **数据**：`data/published.json` version **11**、`publishedAt=1792547077690`、count **1749**；version.json / manifest / 7 shards 同步 version 11。
+- **产物**：新增 24 张 OG 封面 `assets/og/q/1766~1789.jpg`；q 页 1749；c 页 217（分类页有 ≥3 题的 thin-content 门槛，2 题的新分类不单独生成 c 页，由父分类页聚合）；p 页 **142**（全部岗位）；sitemap **2114**；README 自动扩充记录。
+- **验证**：dry 24 新增/0 跳过；build 通过（指纹一致 / 1749 封面 / guard 51）；smoke 26/26；线上 version 11/count 1749；`q/1766`（PCB）200、`q/1789`（企业架构）200、`q/1790` 404；p/4、52、54、57、59、79、80、107、115、131、138、139 全部 200；`c/281` 200（≥3 题的新分类）；`build-info` q=1749 / c=217 / p=142 / sitemap=2114；Actions run 39529144598 **success**。
+
+**最新 release commit：`9db4d13`（feat(题库): 补充软件测试/测试架构师 12 题）｜页面版本 `20261020b`（本轮无 JS/CSS 变化）｜数据 version `9 → 10`｜题库 1713 → **1725**｜更新时间：2026-10-21 09:40 (+08)**
+**本轮内容（用户指令「补充题目」；按 intake-plan 在「软件测试」低题量域 + 零覆盖岗位「测试架构师」做深度补充）**
+
+- **批次**：`tools/batches/2026-10-21-a.json`，12 题，ID **1754~1765**。
+  - 10 道测试架构师方向（高级/中级）：多团队分层测试策略与质量门禁、测试平台四层架构、Pact 消费者驱动契约测试、质量度量体系、测试环境与数据治理、全链路压测、AI/LLM 辅助测试、混沌工程、微服务可测试性评审、3 人 QA 团队 0→1 质量体系。
+  - 2 道初级基本功（功能测试/测试理论基础）：测试用例四要素与合格预期结果、冒烟/回归/验收的区别与接力。
+  - 岗位覆盖：**测试架构师 0 题 → 10 题**；所有题带权威来源（Martin Fowler / Pact / DORA / Testcontainers / Grafana k6 / Google Testing Blog / Chaos Mesh / Google SRE / ISTQB），分类/岗位由 `enrich_questions.py` 解析校验。
+- **数据**：`data/published.json` version **10**、`publishedAt=1792546589940`、count **1725**；`version.json` / `manifest.json` / 7 个 shards 同步 version 10（1713→1725）。
+- **产物**：新增 12 张逐题 OG 封面 `assets/og/q/1754~1765.jpg`；q 页由 Pages 构建生成 1725 个；sitemap 2077 条；c/p 页 216/130。README「自动扩充记录」已登记。
+- **验证**：`enrich_questions --dry` 通过（12 新增/0 跳过）；`build-pages` 通过（数据指纹一致 / 1725 张封面齐全 / 1725 q 页 / sitemap 2077 / guard 51 条）；`smoke-test` 26/26。线上 `data/version.json` version 10/count 1725；`q/1754` 200 且标题正确、OG 指向 `assets/og/q/1754.jpg`；`q/1765` 200、`q/1766` 404；`build-info` q=1725/sitemap=2077；Actions run 39528413302 **success**。
+- **备注**：题库数据 version 10；前端缓存版本仍 `20261020b`，访客无需强刷即可在题库更新后拉到新数据（version.json 网络优先）。q/1754~1765 覆盖旧孤儿页 1754~1774 中对应 ID；1766~1774 已被构建 prune 为 404。
+
+**最新 release commit：`6d73b8f`（fix(反馈/分享): AI 自动驳回不进人工队列 + 微信图片抓取 403 修复）｜缓存版本 `20261020a → 20261020b`｜数据 version `9`｜更新时间：2026-10-20 15:35 (+08)**
+**本轮内容（用户反馈：AI 判无关的内容不该再到管理端审核；微信粘贴链接看不到预览图）**
+
+- **AI 自动驳回不进人工队列**：`js/submit.js` 的管理端报错页在渲染前过滤 `status=rejected && ai_verdict ∈ {irrelevant,spam,abuse}` 的记录；「已驳回/全部」不再展示这些 AI 自动拦截项，也不显示「已驳回」计数，页面加说明「AI 自动拦截的内容不进入人工队列」。D1 仍保留这些内部记录用于 3 次封号/限流计次，管理 UI 不展示；人工只处理真实用户反馈。
+- **微信/QQ 预览图 403 修复**：根因是 `cloudflare/pages/_worker.js` 对所有路径做 UA 过滤，微信/QQ 的图片抓取代理有时**不带 UA**，`empty-ua` 直接 403；现在 `/assets/*` 不参与 UA 过滤（图片是公开资源）。q 页补 `og:image:type` 与 `rel="image_src"`，增强旧解析器兼容。
+- **验证**：线上 `q/62`（WeChat UA）200 且含 `og:image` 900×472 / type / image_src；`assets/og/q/62.jpg` **无 UA 请求也 200**（23.5KB image/jpeg）；`index` 含 `20261020b`；Actions run 39387251465 **success**。
+- **微信说明**：微信个人聊天里**直接粘贴裸 URL 通常不会生成富卡片**，只会是文字链接；正确测试方式是：在微信内打开 `/q/62` → 右上角「…」→「分享给朋友」，或粘贴到 Telegram/QQ 看自动预览。微信按 URL 缓存旧卡片，换一道没分享过的题（如 `/q/1718`）或加 `?v=2` 可绕过旧缓存。
+- **产物**：`index.html`、`sw.js`、`js/submit.js`、`js/bundle/bundle-extra.js`、`cloudflare/pages/_worker.js`、`tools/gen-share-pages.js`、`README.md`；q 页构建时再生；题库数据未变。
+
+**最新 release commit：`335c1de`（feat(share): 1713 张逐题 OG 分享封面 + q 页 og:image）｜页面版本 `20261020a`（本轮无 JS/CSS 变化）｜数据 version `9`｜更新时间：2026-10-20 14:20 (+08)**
+**本轮内容（补做 P2#7：每题独立分享封面）**
+
+- **产物**：`assets/og/q/<id>.jpg` 共 **1713 张**，900×472（1200×630 排版后缩放），单张约 31.6KB，合计 **52.9MB**；文件数从 2170 → **3884**（Pages 上限 20000，未超）。
+- **生成器**：`tools/gen-og-images.py` 读 `data/published.json`，按题号/分类/难度/题型/标题/来源生成深蓝品牌卡；支持 `--only <id>` / `--limit N`。题库新增/改标题后重跑即可。
+- **页面接入**：`tools/gen-share-pages.js` 让 q 页 `og:image` / `twitter:image` 指向对应 `/assets/og/q/<id>.jpg`，带 900×472 尺寸与 `og:image:alt`；c/p 页继续用通用 `assets/og-cover.png`。
+- **构建保护**：`tools/build-pages.mjs` 新增 `checkOgImages()`，1713 道题缺任何一张封面直接部署失败，避免线上分享卡片 404。
+- **验证**：本地 `node tools/build-pages.mjs` 通过（3884 文件 / 51 条 guard）；线上 `q/62` 的 `og:image` 指向 `.../assets/og/q/62.jpg`（HTTP 200，`image/jpeg`，23.5KB），`q/1718` 同理；`build-info.json` 仍 version 9 / q=1713 / sitemap=2062；q/1754 仍 404。Actions run 39379436527 **success**。
+- **注意**：① 本轮只改了构建/生成器/q 页，`index.html` 与 JS bundle 不变，缓存版本仍 `20261020a`；② 首次推 Git tree 遇到 GitHub 422「not a valid blob」，等待后重试 ref 成功，最终对象 `335c1de`；③ 仓库体积 +53MB，后续每题封面可复用同一脚本。
+
+**最新 release commit：`bb0b354`（feat(体验): 报错 AI 预检 + 反馈闭环 + 复制答案 + 数据健康 + 内容质量 + 搜索/性能/无障碍）｜缓存版本 `20261020a`｜Worker Version `0e94051e-4362-4a69-b1e5-a6fdefd2ebf6`｜数据 version `9`｜更新时间：2026-10-20 11:25 (+08)**
+**本轮内容（用户要求：P0#1 报错增加 AI 相关性检查 + 无关累计封号；P0/P1/P2 其它全做）**
+
+- **Worker（已部署 `0e94051e`）**：
+  - `POST /report` 增加 DeepSeek 相关性预检：判断反馈是否在具体说本题的题干/答案/分类/来源问题；`irrelevant/spam/abuse` 直接拒绝并写 `status=rejected`；`relevant` 正常入库；AI 不可用/超时/无 Key 时 `skipped` 放行转人工（不误杀真实反馈）。
+  - 计次：登录用户 30 天内累计 3 次 AI 判定无关 → `users.status=0` + 删除该用户全部会话，返回 403「账号已被封禁」；匿名按 `ip_hash` 24 小时限流，第 3 次起 429「当前网络已被限制反馈」；第 1/2 次返回 422 并提示当前 X/3。
+  - 新增 `GET /report/status?id=&token=`（匿名凭提交返回的 32 hex 查询码看状态/备注）与 `GET /me/feedback`（登录用户按 user_id 查）；`POST /report` 返回 `{ok,id,token,ai,warning}`。
+  - `reports` 表新增 `category_name / reporter_token / ai_verdict / ai_reason / ai_checked_at`，建表自愈 + `ALTER TABLE` 兼容旧表；admin 列表返回 AI 字段。
+- **前端（`20261020a`）**：
+  - 报错弹窗：提交按钮改「检查并提交」，AI 检查中禁用；无关 422 保留内容并提示计次；封禁/限流 403/429 替换为说明页；成功保存 `{id,token}` 到本机并给「查看我的反馈」。
+  - 新增 `#/feedback`「我的反馈」页：匿名按本机 ticket + token 查状态，登录用户走 `/me/feedback`；显示待处理/已修复/未通过、备注、AI 判定。
+  - 题目答案区新增「复制答案 / 复制题目」（Markdown）+ A-/A+ 字号（本机持久化），答案区工具栏移动端吸顶。
+  - 管理端报错页展示「AI 相关/判无关/判广告/判辱骂/未判定」与理由；管理仪表盘新增「数据健康」卡（version/manifest/shards/q页/c页/p页/sitemap 一致性）与「内容质量待办」（答案过短/无来源/AI 未复核/疑似重复标题）。
+  - 搜索命中答案时结果卡显示「答案中命中」片段；题目页空闲预取下一题分片；移动端翻页行吸顶；同组上一题/下一题恢复滚动位置；新增跳过导航链接与 `prefers-reduced-motion` 降级。
+- **构建/数据健康**：`tools/build-pages.mjs` 每次构建先 `split-published.py --write`，然后强校验 published/version/manifest/shards 指纹（不一致直接失败）；自动清理已不在题库中的 q/c/p 静态页；写 `dist/data/build-info.json` 供管理端健康卡读取。线上 `q/1754~1774` 等旧页已 404，q 页 1713，sitemap 2062。
+- **验证**：Worker mock 单测覆盖 relevant / irrelevant / 3 次封号 / 匿名 3 次限流 / AI skipped / status / me feedback；线上实测（Netlify 桥）relevant → 200 `{id,token,ai:"relevant"}`、irrelevant → 422 `{strikes:1}`、临时 admin 会话 `/admin/reports`+`/me/feedback`+标记 fixed+`/report/status` 全通；测试报告 `id=3/4/5/6` 与临时 session 已从 D1 删除，`reports` 当前 0 条。Actions run 39364049834 **success**；线上首页 `20261020a`、`build-info.json`（version 9 / q=1713 / sitemap=2062）。
+- **未做/下一轮**：P2#7「逐题独立 OG 封面图」本轮只加了逐题 `og:title/description/alt`，真正逐图需要 Pillow 批量生成或 Worker 渲染流水线；其余 P0/P1/P2 已包含。
+- **安全**：本轮 Cloudflare Token 仅用于 Worker 部署，未写入仓库；`.cf-token` 已删除，请到 Cloudflare Revoke/轮换（expires 2026-10-20 23:59）。
+
+**最新 release commit：`bc7e1b9`（fix(data): 题库版本指纹对齐 version 9 + 编辑端版本单调递增 + 构建时同步分片）｜缓存版本 `20261019e → 20261019f`｜数据 version `9`｜更新时间：2026-10-19 21:30 (+08)**
+**本轮内容（用户确认「可以」修复 version.json / manifest / shards 三套版本指纹漂移）**
+
+- **根因**：① 编辑端 `js/cloud.js` 的 `exportAll` 把 `version` 硬编码成 `1`，每次「发布题库」都会把线上 `version.json` 打回 1；② 编辑端一次 GitHub Contents API 只能推一个文件，只推 `published.json` + `version.json`，7 个分片和 `manifest.json` 不会跟着走 —— 于是线上出现 `version.json=1`、`manifest/shards=8` 的漂移。
+- **修复**：① `exportAll` 改为读云端指纹 `C.fetchMeta()` 与本机 `lastPublishVersion`，取最大值 +1，不再重置；② `tools/build-pages.mjs` 每次构建先跑 `python3 tools/split-published.py --write`，编辑端发布后线上 `dist` 里的 manifest/shards/version 立即与 `published.json` 同版本；③ 仓库侧另备 `.github/workflows/sync-shards.yml`（`data/published.json` 变更后自动 split 并提交 derived 文件），但当前 git token **缺少 `workflow` scope**，GitHub 拒绝推 `.github/workflows/*`（tree API 403），故该文件留本地未提交；构建时同步已覆盖线上。
+- **当前数据**：`data/published.json` / `manifest.json` / `version.json` / 7 个 shards 全部 **version=9**、`publishedAt=1792414949499`、**1713 题**；与用户 21:02 发布的题库逐题比对 **0 处差异**（只改了 version，内容未动）。下次编辑端发布将取 9+1=10。
+- **产物**：16 个文件（`js/cloud.js`、`js/bundle/bundle-core.js`、`tools/build-pages.mjs`、`data/published/manifest/version + 7 shards`、`index.html`、`sw.js`、`README.md`）。**未覆盖**远端已有的 `q/c/p`、`docs/quality-report.md`、`data/local-backup.json`（编辑端 21:02 那批提交更新过这些）；q/c/p 由 Pages 构建时从 published 重新生成。
+- **验证**：本地 `node tools/build-pages.mjs` 通过（1713 q / 214 c / 129 p / sitemap 2062）；线上 `data/version.json`=9、`manifest`=9、`shard s00`=9、`index` 含 `20261019f`；Actions `Deploy to Cloudflare Pages` run 39259250079 **success**。
+- **注意**：线上仍存在旧版遗留的 `q/1754~1774` 页面（当前 published 里没有这些题、sitemap 也不含），不影响使用；如需清理可另开一轮 404/noindex。sitemap 当前 2062 条 = 1713 q + 214 c + 129 p + 6 静态页。
+
+**最新 release commit：`3e47d97`（feat(反馈): 站内报错反馈 + 管理端处理队列）｜缓存版本 `20261019d → 20261019e`｜Worker Version `dac28789-90de-4345-80b6-32ec3cf50748`｜更新时间：2026-10-19 21:10 (+08)**
+**本轮内容（用户反馈「报错提交 GitHub 体验不好」，选择站内反馈方案 A，WorkBuddy 会话执行）**
+
+- **背景**：GitHub Issues 对国内用户门槛高（要账号、经常打不开、跳走、没有站内处理状态）。用户确认做站内反馈，不跳 GitHub。
+- **Worker（已部署）**：`cloudflare/worker.js` 新增 `POST /report`（匿名可提交；`questionId/title/detail/contact/pageUrl`；detail 5~2000 字；蜜罐字段；IP 哈希后按 5 条/天限流）、`GET /admin/reports?status=open|fixed|rejected|all`（admin）、`POST /admin/reports/:id/status`（admin，可写 note）。`ensureReportTables` 建 `reports` 表（id/question_id/question_title/detail/contact/page_url/status/ip_hash/user_id/admin_note/created_at/updated_at + 状态/IP/题号索引），建表自愈。已用 `wrangler deploy --config cloudflare/wrangler.toml` 部署，Version ID `dac28789…`。
+- **前端**：题目详情「报错」弹窗改为站内提交（问题描述 + 可选联系方式 + 隐藏蜜罐），成功替换为「已收到反馈，编号 #N」；接口失败保留「复制反馈」兜底、不丢内容。管理端新增 `#/admin/reports`（待处理/已修复/已驳回/全部，标记状态、写备注、点题号直达题目），侧栏「站点 → 报错反馈」带待处理角标；`Submit.refreshReportsBadge` 登录后自动拉取。用户指南同步补「题目报错」「报错反馈」两条。
+- **验证**：Worker 路由用内存 D1 mock 单测通过（创建/短文本拒绝/蜜罐/无 token 403/admin 列表/状态更新/5 条限流）；线上经 Netlify 桥实测 `POST /report` → 200 `{ok,id}`、无 token `/admin/reports` → 403、临时 admin 会话列表/改状态 → 200；测试 report 与临时 session 已从 D1 删除，`reports` 当前 0 条。
+- **产物**：10 个文件（`cloudflare/worker.js`、`cloudflare/schema.sql`、`js/app.js`、`js/submit.js`、`js/guide.js`、`js/bundle/bundle-app/extra`、`index.html`、`sw.js`、`README.md`）；`q/c/p` 与 `data/*` 未改（仍 1713 题）。发布时远端已有用户 21:02 的题库发布/备份提交（`25aeeab`），本轮以它为父提交快进，未覆盖用户新数据。
+- **核验**：Actions `Deploy to Cloudflare Pages` run 39257465299 **success**；线上首页含 `20261019e`、`sw.js` VERSION `20261019e`、bundle-app 含「提交反馈/report-contact」、bundle-extra 含 `renderReports/报错反馈`。
+- **安全提醒**：Cloudflare Token 曾在对话中传递，部署后应 Revoke/Roll；Token 未写入仓库，仅用于本轮 `wrangler` 命令，默认 2026-10-19 23:59 到期。
+
+**最新 release commit：`0511412`（fix(技术体系): 搜索时计数改为匹配题数 + 父分类直属题提示）｜缓存版本 `20261019c → 20261019d`｜更新时间：2026-10-19 18:05 (+08)**
+**本轮内容（用户反馈「技术体系搜 Redis，父分类 66 与子分类 48 对不上」）**
+
+- **不是算错**：合并后「数据库与数据存储 183 → 非关系型数据库 66 → Redis 48」中，66 = Redis 48 + MongoDB 10 + HBase 2 + Cassandra 2 + 本分类直属 4 题；只是树把 <3 题的小分类（HBase/Cassandra）收起了，直属题也不在子分类行里，所以只看 48 会以为 66 错了。
+- **修复**：`treeHtml(filter)` 在搜索时把数字改成**匹配题数**——搜 Redis 时 183/66/48 变成 48/48/48；清空搜索恢复分类总题数。父分类名自身命中时展示完整子树（避免出现 0 题子节点）；父分类展开处补「本分类直属 N 题（不在子分类中）」，把 66 = 48+10+2+2+4 的差额说清楚。搜索框下提示同步改为「搜索时数字为匹配题数」。
+- **验证**：本地搜 redis → 40/40/40（线上合并后对应 48/48/48）；搜「非关系」→ 58 = Redis 40 + MongoDB 10 + HBase 2 + Cassandra 2 + 直属 4；搜「数据库」→ 167 = 75+58+10+20+直属 4；清空后恢复总题数。
+- **产物**：7 个文件（`index.html`、`sw.js`、`js/app.js`、`js/guide.js`、`js/bundle/bundle-app/extra`、`README.md`）；`q/c/p` 页面与 `data/*` 未动（仍 1713 题 / version 8）；缓存版本 `20261019d`，bundle 已重跑。
+- **核验**：Actions `Deploy to Cloudflare Pages` run 39234114104 **success**；线上首页含 `20261019d`、`sw.js` VERSION `20261019d`、`bundle-app` 含「搜索时数字为匹配题数」与「本分类直属」。用户强刷后：搜索 Redis 计数 48/48/48，清空恢复 66/183。
+
+**最新 release commit：`8336107`（fix(分享): 分享前匹配线上题号，修复本地重复题卡片与链接不一致）｜缓存版本 `20261019b → 20261019c`｜更新时间：2026-10-19 16:55 (+08)**
+**本轮内容（用户反馈「分享的题目与实际的对不上」，WorkBuddy 会话执行）**
+
+- **现象**：用户分享卡标题是「HTTP 与 HTTPS 的区别？HTTPS 的握手过程？」，卡片网址却是 `itinterview.com.cn/q/1815.html`；线上 `q/1815` 404，而线上同名题是 id 62。根因是编辑端本地库里有「同标题、id 不同」的旧题/重复题（q1815），分享弹窗直接拿本地 `q.id` 生成链接，线上没有这个 id。
+- **修复**：新增 `Cloud.fetchManifestIndex()`（只拉 `data/manifest.json` 元数据并按 id 缓存，不拉分片/整包）；`openShareDialog` 分享前先查线上 manifest：当前 id 存在就用它；不存在则按 `normTitleKey` 匹配线上同名题，改用其 id/内容生成卡片和链接；manifest 不可用时退回本地「同标题、已发布、id 更小」候选；线上确实找不到时在弹窗里明确提示「先发布/同步」。分享链接同时从 `.html` 改为无后缀 `/q/<id>`。
+- **验证**：本地合成 q1815（复制 q62 的标题/答案）→ 分享弹窗显示「已匹配线上第 #62 题」、卡片页脚为 `.../q/62`、图片正常生成；测试后已删除合成题。线上 `q/62` 200。
+- **产物**：9 个文件（`index.html`、`sw.js`、`js/cloud.js`、`js/app.js`、`js/guide.js`、`js/bundle/bundle-app/extra/core`、`README.md`）；`q/c/p` 页面与 `data/*` 未动（仍 1713 题 / version 8）；缓存版本 `20261019c`，bundle 已重跑。
+- **核验**：Actions `Deploy to Cloudflare Pages` run 39226037004 **success**；线上首页含 `20261019c`、`sw.js` VERSION `20261019c`、`bundle-app` 含 `已匹配线上第` 与 `fetchManifestIndex`、`bundle-core` 含 `fetchManifestIndex`。用户侧需强刷/重开页面后重新分享；旧卡片的 `q/1815` 链接不会自动恢复（新卡片会走 q/62）。
+
+**最新 release commit：`3fa185e`（fix(页面): 报错改站内反馈弹窗 + 启动合并重复分类）｜缓存版本 `20261019a → 20261019b`｜更新时间：2026-10-19 16:35 (+08)**
+**本轮内容（用户反馈「报错点击没反应」「技术体系搜索 Redis 显示结果重复」，WorkBuddy 会话执行）**
+
+- **报错没反应**：原实现直接 `window.open` GitHub Issue 页，国内网络/弹窗拦截下用户看不到任何可见反馈。改为**站内反馈弹窗**：先填写问题描述，底部提供「复制反馈」「打开 GitHub 提交」「关闭」；复制走 `U.copyText`，GitHub 打不开也能把内容发给站长。桌面在操作行、手机在「更多」里都能打开。
+- **Redis 重复**：不是 published.json 里真有两条 Redis（数据只有 id 33 一条），而是旧本地库/种子与云端分类 id 不一致，IndexedDB 里留下了两条同路径分类（截图里 167/58/40 与 16/8/8）。新增 `DB.migrateMergeDuplicateCategories` 启动迁移：按「父链 + 名称」分组，保留被技能引用 / 题目更多 / id 更小的分支，把另一分支的 `questions.categoryId` 与 `positionSkills.categoryId` 改挂到保留项后删除，并重定向被合并父节点的 `parentId`；每次启动都跑（无重复时只读分类表即返回），幂等。合成 3 条重复分类的测试结果：`merged=3, dupLeft=0, qCat=33, skillCat=33`。
+- **产物**：仅 9 个文件（`index.html`、`sw.js`、`js/db.js`、`js/app.js`、`js/guide.js`、`js/bundle/bundle-app/extra/core`、`README.md`）；`q/c/p` 页面与 `data/*` 未动（仍 1713 题 / version 8）；缓存版本 `20261019b`，bundle 已重跑。
+- **核验**：Actions `Deploy to Cloudflare Pages` run 39223541593 **success**；线上首页含 `20261019b`、`sw.js` VERSION `20261019b`、`bundle-core` 含 `migrateMergeDuplicateCategories`、`bundle-app` 含 `report-text`。用户侧需强刷/重开页面让新 JS 生效，迁移会在启动时自动清掉旧重复分类。
+
+**最新 release commit：`276b142`（feat(页面): 12 项页面体检修复 + q/c/p 全量重生成；代码/集合页 `b20ede5`，q 页 `8455d73`/`276b142`）｜缓存版本 `20261009g → 20261019a`｜更新时间：2026-10-19 15:45 (+08)**
+**本轮内容（用户在看到页面体检清单后回复「全做」，WorkBuddy 会话执行）**
+
+- **12 项改动**：① 桌面 Hero 搜索框 `flex` + 760px；② 详情正文/答案 780px 左对齐；③ 来源/更新合并 + 真实域名外链；④ 模拟面试岗位输入 `type=text`；⑤ 首页统计卡改为图标+数字+标签，去掉 `min(count,100)` 环形，21 改称「技术域」；⑥ 刷题计划移动端三列摘要；⑦ 技术体系树搜索（含无匹配提示）；⑧ 安装应用胶囊可关闭且仅首页；⑨ 首页示例保留 Markdown + 首访占位补分片；⑩ 移动端标题 22px + 低频操作「更多」；⑪ q 页「同分类·高频题」插值 + sitemap/canonical/内链无后缀；⑫ 关于页 title、指南 placeholder、桌面 toast 下移。
+- **关键实现**：`css/style.css`（hero/`qd-body`/`stat-tile`/`roadmap-summary`/`cat-tree-search`/`q-actions-more`/toast）、`css/home.css`（示例列表）、`js/app.js`（`srcHost`、来源 meta、树搜索 `nodeMatches/treeHtml(filter)`、统计卡、示例 hydration、更多操作、`pageAbout` title）、`js/guide.js`（指南补充分类搜索/来源/安装提示，日期 10-19）、`index.html`（安装胶囊 home-only + × + 持久关闭，版本 `20261019a`）、`sw.js`（VERSION 同步）、`tools/gen-share-pages.js`（`relatedHtml` 插值、`.html`→无后缀、0 浏览→「新题」）。`js/bundle/` 已用 `bundle-js.py --write` 重跑。
+- **产物**：q/ 1713 + c/ 214 + p/ 129 + sitemap 2062 条全量重生成；`data/*` 未动（题库 1713 / version 8）；`PAGES_GUARD_TEST` 51/51、`validate-question-data`、`smoke-test` 26/26 全过。
+- **发布通道**：GitHub Git Data API（本机 `github.com:443` 不通）。因 2066 个文件超过单次 tree 的稳妥范围，拆成 3 个快进提交：`b20ede5`（11 个代码/文档文件 + 343 个 c/p 页 + sitemap，354 文件）、`8455d73`（q/ 1~888，856 文件）、`276b142`（q/ 889~1753，857 文件）。Actions 三次 `Deploy to Cloudflare Pages` 全部 success（run 39216085136 / 39216743718 / 39217398986）。
+- **核验（全绿）**：线上 `data/version.json` 仍 version 8 / 1713；`q/1718` 200、canonical `/q/1718`、含「同分类·高频题」；`c/257` 200、canonical `/c/257`；首页含 `20261019a`；sitemap q 条目 1713、`.html` 0 条、含 q/1718；线上 `css/style.css` 含 `.hero-search{...760px}`、bundle 含 `q-actions-more/cat-tree-search/home-sample-body`、`sw.js` VERSION `20261019a`。
+
+**最新 release commit：`09938dbe`（fix(data): 修正 1718 答案中英混写，version 7→8；承数据提交 `9791143`）｜数据批次 `2026-10-19-a`（+39 题，1674→1713，version 6→8）｜更新时间：2026-10-19 14:00 (+08)**
+**本轮内容（用户「https://itinterview.com.cn，补充题目」，WorkBuddy 会话执行）**
+
+- **选域（数据驱动，不走轮转）**：按叶子分类题量排序，区块链与 Web3（6 叶、叶子合计 17 题）与嵌入式与物联网（7 叶、23 题）是全库最薄的两个域；本轮把两域全部 13 个叶子分类各补 3 题，共 39 题，分类内互挂 `relatedIds` 追问链。入库后 13 个分类题量全部 ≥5：区块链基础 6 / 以太坊 6 / Solidity 8 / Web3 开发 5 / DeFi 基础 5 / NFT 技术 5；嵌入式C 9 / 嵌入式Linux 7 / RTOS 7 / STM32 5 / MQTT 6 / 边缘计算 5 / IoT平台 5。
+- **质检**：`tools/enrich_questions.py` 严格字段校验 + 标题归一化/0.85 模糊去重 + 来源/答案结构闸门，**39 题全过、0 跳过**；`validate-question-data` 1713 题 / 276 分类 OK；`data-audit` 仅剩存量 10 题缺 body、70 个瘦分类（本批已把两域全部瘦分类消除）。来源：Bitcoin Developer Guide、ethereum.org、EIPs、Solidity/OpenZeppelin、Aave、cppreference、GNU ld/GCC、Buildroot、Linux kernel docs、FreeRTOS、ST RM/AN、OASIS MQTT、HiveMQ、EMQX、KubeEdge、k3s、AWS IoT、阿里云。
+- **产物**：新题 id `1715~1753`，max id 1753；新增 39 个 `q/` 页；6 个此前题量 <3 的 `c/` 页首次生成（245/247/248/260/261/262），9 个 `c/` 页 + 15 个 `p/` 页更新；`sitemap.xml` 的 q 条目 1713 = 题数；`data/manifest.json` 1713 / `data/shards` 7 片合计 1713 / `data/version.json` version=8 count=1713 三者自洽（published.json 3,153,708B，sha256 `6c2ec8fd…`）。
+- **同日修正**：复核发现 1718（EIP-1559）答案末尾「低 ball 交易」是中英混写，改为「出价过低的交易」，更新 `updatedAt`；为避免已缓存访客继续看到旧文本，`version` 7→8、`publishedAt` 刷新，重生成 manifest/shards/q1718。题数仍 1713、分类不变。
+- **发布通道（2026-10-19 实况）**：`github.com:443` 超时、`git fetch/push` 不可用；`api.github.com` / `codeload.github.com` / `raw.githubusercontent.com` 正常。改用 **Git Data API**：codeload 下载 release tarball 作基线 → 本地编辑 → diff 出 82 个变更 → 建 blob → 以线上 commit 为 `base_tree` 建 tree/commit → 更新 `refs/heads/release`（快进，父 `c0776ac`）。比 Contents API 适合批量文件，且不依赖 git 协议；同日修正提交 diff 12 个文件、父 `e2d038f`。**下轮沿用此通道，别在 github.com 上耗时间。**
+- **核验（全绿）**：Actions `Deploy to Cloudflare Pages` run 39206258034 对 `9791143` **success**、run 39207317364 对 `09938dbe` **success**；线上 `data/version.json` = version 8 / count 1713；release 内 `data/published.json` 3,153,708B、sha256 `6c2ec8fd…` 与本地一致；`q/1718` 已显示「出价过低的交易」、`q/1753` 标题正确、`c/262` 200、`p/125` 200；线上 `sitemap.xml` q 条目 1713 且含 q/1753；首页 200。**纯数据变更，缓存版本 `20261009g` 不动。**
+
 **最新 release commit：`9b819f4`（fix(SEO): 补齐 sitemap 与 c/p 集合页 + 修 version.json 指纹推送参数顺序）｜数据批次 `2026-10-17-d`（+18 题，1656→1674，version 5→6）｜更新时间：2026-10-17 18:55 (+08)**
 **本轮内容（用户「https://itinterview.com.cn/#/，补充题库」，WorkBuddy 会话执行）**
 
