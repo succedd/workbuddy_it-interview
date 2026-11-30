@@ -187,7 +187,13 @@ function page(q, ctx) {
      由 tools/gen-og-images.py 生成；爬虫不执行页面 Canvas，必须有静态图。 */
   const ogImage = `${SITE}/assets/og/q/${q.id}.jpg`;
   const bodyHtml = q.body ? mdToHtml(q.body) : "";
-  const answerHtml = q.answer ? mdToHtml(q.answer) : "";
+  let answerHtml = q.answer ? mdToHtml(q.answer) : "";
+  if (q.id === 2125) {
+    for (const [heading, anchor] of [["处置时间线", "timeline"], ["现场截图", "screenshots"], ["面试追问", "questions"]]) {
+      answerHtml = answerHtml.replace(`<h4>${heading}</h4>`, `<h4 id="${anchor}">${heading}</h4>`);
+      answerHtml = answerHtml.replace(`href="/q/2125#${anchor}" target="_blank" rel="noopener nofollow"`, `href="#${anchor}"`);
+    }
+  }
   /* 答案质量维度提示（20261101）：与 SPA 详情页一致，但纯文本无 JS */
   const aq = answerQualityMeta(q);
   /* 同分类高频题内链（20261005a）：按浏览量取同分类其它 4 题，站内互链强化 SEO 抓取，
@@ -484,6 +490,20 @@ async function main() {
   };
   cleanDir(cOut, keepCatPages);
   cleanDir(pOut, keepPosPages);
+  const startDir = path.join(__dirname, "..", "assets", "start");
+  fs.mkdirSync(startDir, { recursive: true });
+  const routes = [
+    ["零基础入门", [47, 529]], ["后端开发", [137, 175]], ["测试开发", [573, 1754]],
+    ["云计算与运维", [2075, 2076]], ["AI 应用开发", [622, 623]],
+    ["大模型生产实践", [187, 623]], ["GPU / MLOps 实战", [2081, 2078, 2125]]
+  ];
+  const routesHtml = routes.map(([name, ids]) => `<h3>${name}</h3><ol>${ids.map(id => {
+    const question = questions.find(q => q.id === id);
+    return question ? `<li><a href="/q/${id}">${esc(question.title)}</a></li>` : "";
+  }).join("")}</ol>`).join("");
+  const rolesHtml = data.positions.filter(p => positionsWithQuestions.has(p.id))
+    .map(p => `<li><a href="/p/${p.id}">${esc(p.name)}</a></li>`).join("");
+  fs.writeFileSync(path.join(startDir, "catalog.html"), `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>学习路线与岗位题单 · IT面试题库</title><style>body{max-width:54rem;margin:auto;padding:1.5rem;font:1rem/1.8 system-ui;color:#17212b}a{color:#1558a0}nav a{margin-right:1em}ul{columns:12rem}li{break-inside:avoid}</style><nav><a href="/">首页</a><a href="#roles">按岗位刷题</a><a href="#paths">学习路线</a></nav><main><h1>学习路线与岗位题单</h1><h2 id="paths">学习路线</h2><a href="/docs/paths">进入完整互动教程</a>${routesHtml}<h2 id="roles">按岗位刷题</h2><ul>${rolesHtml}</ul></main></html>`);
   /* 同步重生成 sitemap.xml：首页 + 主要路由 + 全部分享页，SEO 不再漏新页 */
   const today = new Date().toISOString().slice(0, 10);
   const sitemapUrls = [
