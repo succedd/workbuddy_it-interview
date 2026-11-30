@@ -5357,6 +5357,7 @@ async function pageHelp() {
         <p>按「技术方向 × 初级 / 中级 / 高级」组织的成套文档，<b>目录骨架取自官方文档</b>（OWASP、RFC、Docker / K8s / Terraform 官方文档、MySQL / Redis 手册、MDN、Oracle / Spring 参考、Python / Go 官方文档、Spark / Flink 文档、《Hello 算法》、《System Design Interview》等），按官方目录逐节展开讲解。
            每篇开头的「官方文档基线」告诉你可以对照哪份权威文档；实战案例与踩坑记录来自真实现场，读完记得做章末的练习题巩固。</p>
       </div>
+      <p><a href="/docs/paths">按目标选择学习路线 →</a></p>
       <div class="docs-dir-grid">
         ${dirs.map(d => {
           const st = dirStat(d);
@@ -5389,6 +5390,26 @@ async function pageHelp() {
     ensureCss();
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
     if (!(await ensureDocs(true))) { setMain(docsLoadFailHtml(`#/docs/${dirId}`)); return; }
+    if (dirId === "paths") {
+      const routes = [
+        ["零基础入门", "从零开始", ["py-syntax", "algo-complexity", "sql-basics"], "用 Python 统计订单，再用 SQL 分组核对结果。", 529],
+        ["后端开发", "有基本编程经验", ["syntax-collection", "index-execplan", "sd-method"], "设计订单分页接口，说明查询计划与索引选择。", 137],
+        ["测试开发", "能运行 Python", ["ts-basics", "ts-case-design", "ts-unit"], "把年龄边界用例写成自动化测试，验证错误输入。", 573],
+        ["云计算与运维", "熟悉命令行", ["fs-basics", "tcp-ip-model", "k8s-ops"], "根据 Pod 事件画出从调度到容器启动的时间线。", 2075],
+        ["AI 应用开发", "掌握 Python 基础", ["ai-api", "ai-embedding", "ai-rag"], "为三份文档做问答，检查每条回答的引用是否命中原文。", 622],
+        ["大模型生产实践", "了解 RAG 和推理接口", ["ai-serving", "ai-eval-safety", "ai-release-lab"], "交付一份带回归样本、延迟和发布决定的评测报告。", 623],
+        ["GPU / MLOps 实战", "认识 Pod 和 GPU 资源请求", ["ai-infra-terms", "k8s-ops", "ai-gpu-lab"], "对照事件与节点账本，解释为什么有四张空闲卡仍无法调度。", 2081]
+      ];
+      const chapters = new Map();
+      for (const d of window.DOCS.dirs) for (const lv of d.levels) for (const c of lv.chapters) {
+        chapters.set(c.id, `<a href="/docs/${d.id}/${lv.id}/${c.id}">${U.esc(c.title)}</a>`);
+      }
+      document.title = "学习路线 · 技术教程";
+      setMain(`<nav><a href="/docs">技术教程</a> / 学习路线</nav><h1>按目标学习</h1>${routes.map(([name, prerequisite, steps, project, question]) =>
+        `<section><h2>${name}</h2><p>起点：${prerequisite}</p><ol>${steps.map(id => `<li>${chapters.get(id)}</li>`).join("")}</ol><p><strong>实战任务</strong>　${project}</p><p><a href="/q/${question}">练习相关面试题 →</a></p></section>`
+      ).join("")}`);
+      return;
+    }
     const dir = findDir(dirId);
     if (!dir) { setMain(`<div class="empty">未找到该方向</div>`); return; }
     document.title = dir.name + " · 技术教程";

@@ -2100,7 +2100,7 @@ ${C}${C}${C}
 
   window.DOCS = {
     version: "1.3",
-    updated: "2026-11-20",
+    updated: "2026-11-30",
     // 侧栏顺序：运维/SRE → Java 后端 → 网络与操作系统 → 数据库/DBA → 前端 Web
     //           → 云原生/DevOps → 安全
     //           （安全方向正文在 js/docs/security.js、云原生/DevOps 方向在 js/docs/devops.js 中定义，

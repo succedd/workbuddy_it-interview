@@ -1787,5 +1787,89 @@ LLM 评审有偏好长回答、偏好自己风格的倾向，评分标准要写�
     ]
   };
 
+  AI.levels.find(level => level.id === "adv").chapters.push({
+    id: "ai-release-lab", title: "大模型生产实践：用回归样本决定是否发布", minutes: 20,
+    updated: "2026-11-30", applies: "Python 3 标准库，离线模拟", tags: ["发布", "RAG", "评测"],
+    terms: ["回归测试", "RAG", "延迟"],
+    body: `
+> **官方文档基线**：[Python statistics](https://docs.python.org/3/library/statistics.html) · [Google SRE 发布实践](https://sre.google/workbook/canarying-releases/)
+
+## 学习目标与准备
+
+你维护一个内部知识库。候选版本调整了检索参数，平均响应更快，能否放量？学完后，你要能拿出一条失败请求，解释它如何影响发布决定。准备 Python 3 即可，下面使用固定的模拟请求记录，便于重复实验，无须模型密钥。
+
+## 动手实验
+
+先约定交付条件。本例要求关键问题全部引用指定来源，单条端到端延迟最多 1500 毫秒。这个阈值是练习用的业务约定。每行依次保存样本名、预期引用、实际引用和耗时。保存为 evaluate.py 并运行 python3 evaluate.py。
+
+${F}python
+rows = [
+    ("退货期限", "policy-v2", "policy-v2", 900),
+    ("保修期限", "warranty-v3", "warranty-v2", 850),
+    ("运费说明", "shipping-v1", "shipping-v1", 1200),
+]
+failed = []
+for name, expected, actual, ms in rows:
+    if expected != actual or ms > 1500:
+        failed.append(name)
+print("失败样本", failed)
+print("发布决定", "暂停" if failed else "允许灰度")
+${F}
+
+## 验证与排错
+
+首次运行应看到失败样本「保修期限」和决定「暂停」。模拟修复索引后，把该行的实际引用改成 warranty-v3，再次运行应得到空列表和「允许灰度」。最后把第三条延迟改成 1700，检查报告能否单独指出运费说明超时。三次输出一起保留，分别证明质量条件和时延条件都能拦住回归。
+
+## 从实验走到生产
+
+| 观察 | 下一步 | 验收证据 |
+| --- | --- | --- |
+| 检索候选中缺少新政策 | 比对索引版本与文档入库时间 | 保存该请求的候选文档及排序 |
+| 候选正确，回答仍引用旧政策 | 核对送入模型的上下文和引用映射 | 对照实际答复逐句核验 |
+| 固定样本通过 | 向少量请求灰度并保留旧版本 | 按相同流量类型比较错误率和尾延迟 |
+
+引用命中只验证来源标识。验收还要抽查答案是否忠于原文，并加入无答案问题验证拒答。面试时说明样本如何选取、谁批准阈值，以及线上出现回归时如何把流量切回旧版本。
+`
+  }, {
+    id: "ai-gpu-lab", title: "GPU / MLOps 实战：从 Pending 到逐节点资源核算", minutes: 20,
+    updated: "2026-11-30", applies: "Python 3；集群核对需只读权限", tags: ["GPU", "Kubernetes", "MLOps"],
+    terms: ["GPU 调度", "Pending", "资源请求"],
+    body: `
+> **官方文档基线**：[Kubernetes GPU 调度](https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/) · [调试 Pending Pod](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/)
+
+## 学习目标与准备
+
+训练任务申请一台机器上的四张 GPU，资源池页面也显示四张空闲卡。为什么任务还在等待？本节用两台模拟节点练习读调度账本，再说明到集群查看哪些证据。离线练习只需要 Python 3，无须 GPU。表中的占用指已分配给 Pod 的 GPU 请求数量。
+
+## 动手实验
+
+| 节点 | 可分配总量 | 已分配请求 | 剩余 |
+| --- | --- | --- | --- |
+| A | 8 | 6 | 2 |
+| B | 8 | 6 | 2 |
+
+保存为 fit.py 并运行 python3 fit.py。先把每台节点的剩余量算出来，再筛出能够放下单个 Pod 的节点。
+
+${F}python
+nodes = {"A": (8, 6), "B": (8, 6)}
+requested = 4
+free = {name: total - used for name, (total, used) in nodes.items()}
+print("池内剩余", sum(free.values()))
+print("可容纳单个 Pod 的节点", [n for n in free if free[n] >= requested])
+${F}
+
+## 验证与排错
+
+首次应得到剩余 4、候选列表为空。把 A 的已分配请求从 6 调为 4，再运行应出现 A。这个变化模拟旧任务释放两张卡。模型只验证 GPU 数量；真实调度还要同时满足资源类型、CPU、内存、亲和性和污点等条件。
+
+1. 查看 Pod 的调度条件和最近事件，记录时间、请求的资源名及失败原因。若已经分配到节点，转查镜像拉取、卷挂载和初始化事件。
+2. 对每台候选节点核对同一资源名的 allocatable 和已分配请求。GPU 利用率反映运算忙闲，调度账本反映资源承诺，两者应分别记录。
+3. 若数量足够，按事件逐项核对标签、污点容忍以及队列配额。记录每个节点首先不满足的条件，避免把多个条件归成一句「资源不足」。
+
+## 交付与面试
+
+交付物是一张逐节点表、一条带时间的调度事件，以及重新调度后的结果。资源条件满足后，继续核对容器是否就绪、训练是否走完第一步。面试追问「把一个四卡任务拆成两个双卡 Pod 可行吗」时，还要说明训练框架是否支持多机通信、任务如何编排，以及通信开销是否可接受。
+`
+  });
   window.AI = AI;
 })();
