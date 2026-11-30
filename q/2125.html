@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？ · IT面试题库</title>
+  <meta name="description" content="案例概要：北京地域 RTX 4090 节点同一天两次报相同 GPU 故障，第一次重启后约 2 小时复发。TAM 把处理方式从「重启」升级为「清任务、报修、换机」，并盯住换机后的初始化。客户名称、群号、节点 IP、实例 ID、宿主机、SN、客户 UUID、工单号和维修单号均已脱敏。 一、题目 面试官：客户北京 80…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？ · IT面试题库">
+  <meta property="og:description" content="案例概要：北京地域 RTX 4090 节点同一天两次报相同 GPU 故障，第一次重启后约 2 小时复发。TAM 把处理方式从「重启」升级为「清任务、报修、换机」，并盯住换机后的初始化。客户名称、群号、节点 IP、实例 ID、宿主机、SN、客户 UUID、工单号和维修单号均已脱敏。 一、题目 面试官：客户北京 80…">
+  <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/2125.jpg">
+  <meta property="og:image:width" content="900">
+  <meta property="og:image:height" content="472">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？ · IT面试题库">
+  <link rel="image_src" href="https://itinterview.com.cn/assets/og/q/2125.jpg">
+  <meta property="og:url" content="https://itinterview.com.cn/q/2125">
+  <meta property="og:site_name" content="IT面试题库">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？ · IT面试题库">
+  <meta name="twitter:description" content="案例概要：北京地域 RTX 4090 节点同一天两次报相同 GPU 故障，第一次重启后约 2 小时复发。TAM 把处理方式从「重启」升级为「清任务、报修、换机」，并盯住换机后的初始化。客户名称、群号、节点 IP、实例 ID、宿主机、SN、客户 UUID、工单号和维修单号均已脱敏。 一、题目 面试官：客户北京 80…">
+  <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/2125.jpg">
+  <meta name="twitter:image:alt" content="4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？ · IT面试题库">
+  <link rel="canonical" href="https://itinterview.com.cn/q/2125">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？","text":"场景：某客户北京地域 80 卡 RTX 4090 资源池里，一台节点同一天报了两次相同的 GPU 故障。上午已经重启维修过，下午又报出来，现场想再重启结单。 已知情况 节点：RTX 4090，故障卡 gpu4（PCIe 0000:64:00.0） 故障码：GSPError_GpuFanError_PowerError_RunTopoFailed_Xid[119|154] 平台建议：先重启；重启后仍存在，再报修 当天经过：11:31 前已重启维修一次，约 13:30 同一故障复发 节点负载：节点上还有客户任务，客户尚未授权维修 请回答（作为 TAM） 1. 这次还能不能重启，为什么 2. 如何推进客户授权和报修 3. 如何防止机房再次重启结单 4. 机器最后为什么换了，换机后还要跟什么","answerCount":1,"datePublished":"2026-11-30T06:48:11.394Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"案例概要：北京地域 RTX 4090 节点同一天两次报相同 GPU 故障，第一次重启后约 2 小时复发。TAM 把处理方式从「重启」升级为「清任务、报修、换机」，并盯住换机后的初始化。客户名称、群号、节点 IP、实例 ID、宿主机、SN、客户 UUID、工单号和维修单号均已脱敏。 一、题目 面试官：客户北京 80 卡 4090 资源池里，一台节点同一天报了两次相同 GPU 故障。上午已经重启维修过，下午又报出来。现场想再重启结单。你作为 TAM，怎么判断、怎么推进、最后机器为什么换了？ 考察点 故障升级判断：重复故障不能用同一手段结单 客户授权：节点有负载时先清任务 跨团队协同：研发、产研、现场、机房、值班 结果跟进：换机完成不等于业务可交付 二、已知事实 2.1 节点身份 | 项目 | 信息 | |---|---| | 地域 / 规模 | 北京，80 卡 RTX 4090 资源池 | | 节点 IP | 10.95.x.x（已脱敏） | | 资源池 ID | aihc-（已脱敏） | | 百舸实例 ID | aihcn-（已脱敏） | | 原 BCC 实例 | i-（旧实例，已脱敏），虚机名 cce- | | 宿主机 / SN | .nlcc.baidu.com / （已脱敏） | | GPU | NVIDIA GeForce RTX 4090，故障卡 0000:64:00.0（gpu4） | | 关联工单 | TAMCase-（已脱敏） | | 换机后 BCC | i-（新实例，已脱敏） | 2.2 故障码 | 片段 | 含义 | |---|---| | GSPError | GPU 内置 GSP 固件相关错误 | | GpuFanError | 风扇状态异常 | | PowerError | 电源状态异常 | | RunTopoFailed | 拓扑检测失败 | | Xid[119\\|154] | 驱动上报 Xid 119、154（NVIDIA 文档中 119 为 GSP RPC 超时，154 为 GPU 恢复动作变更） | 平台处理建议：先重启；重启后仍然存在，再报修。 上表只是故障码字面含义。材料不支持「某个具体部件坏了」的结论。 三、时间线（2026-11-23） | 时间 | 事件 | |---|---| | 11:31 前 | 节点完成一次 Reboot 维修，这是当天第一次处理，手段是重启 | | 约 13:30 | 同一故障复发，距离重启结单约 2 小时 | | 14:34–14:39 | TAM 把告警、资源池、节点、IP、故障类型发进处理群，挂上工单，拉研发和现场一起看：一天重复 2 次相同故障，需要查根因 | | 14:47 | TAM 明确：不要再按重启处理，评估硬件级处理，例如换卡 | | 15:16 | 研发确认规则：先尝试重启；三天内已重启过，再次出现就走报修。节点仍有负载，客户未授权 | | 15:46–15:50 | TAM 协调客户清任务；研发发出宿主机和 fault_reason，写明「已经重启过，等会报修，不要直接重启交付」 | | 15:53–16:02 | 现场接口人把「不要直接重启」同步到机房，机房已回复 | | 16:12–16:13 | 产研复述标准动作：重启后依旧存在则报修。TAM 确认客户任务已清，可以报修 | | 16:14:16 | 控制台：维修步骤 RepaireAuthorized，授权后检查完成 | | 16:14:20 | 控制台：下发操作「机器维修」 | | 16:14:21 → 16:14:56 | 控制台：状态 WAIT_SPARE_MACHINE → REPLACING，维修模式 AIHCN_REPLACE | | 16:15–16:19 | 产研提醒盯住报修结果，担心机房再次重启结单；TAM 二次叮嘱现场：查根因、走维修、不要重启交付 | | 16:17:06 | 控制台：状态 CHECKING_STATUS | | 16:18 | 业务侧补充：客户开过两波 4090，都有重复报障，需要高优关注 | | 16:43:36 | 控制台：状态 MANUAL_INTERVENE，自助建议为「超过 4 小时未推进可联系 owner」 | | 17:41 | TAM 在群里确认节点已进入维修流程 | | 21:17 | 节点上 wget 内网 BOS 软件包，域名已解析，但一直卡在连接 80 端口 | | 21:22–21:23 | 换机后的新机器初始化受阻，值班同学询问客户是否封禁 80 或 443：系统包拉不下来，机器无法初始化 | | 未记录 | AMIS 通知自动换机完成：旧实例换为新实例；维修单修复方式曾登记为「机器重启」，操作人 AIHC | 四、因果链 1. 第一次按「重启可恢复」处理：11:31 前重启后暂时恢复。 2. 约 2 小时后复发：同一张卡、同一组故障码再次出现，说明重启只清掉了当下状态，没有处理硬件或固件层问题。 3. 规则切换：三天内已经重启过，再次命中就不再重启，转入报修。 4. 授权前置：节点上还有客户任务，必须先停业务、拿到授权，报修才能开始。 5. 新风险出现：标准建议仍写着「先重启」，机房可能按旧建议再次重启结单。 6. TAM 防回退：把「已重启过、禁止再重启交付」写进群，并让现场接口人当面同步机房。 7. 最终结果：不是原机重启交付，而是自动换机，旧实例替换为新实例。 五、标准答案 5.1 为什么不能再重启 当天已经用重启处理过一次，同一故障码 2 小时内复发，说明重启无效。 再重启只是重复第一次的无效动作，还会把「已恢复」的假象交给客户。 正确路径：停业务 → 客户授权 → 报修 → 现场查硬件根因或换备件/换机，不能重启结单。 5.2 TAM 在中间做什么 | 动作 | 做法 | |---|---| | 翻译告警 | 资源池、节点、IP、故障码、虚机、宿主机一次给齐，不让研发再反查 | | 判断升级 | 同一天第二次出现，主动把处理级别从「重启」抬到「报修」 | | 拿客户授权 | 节点有负载时不硬修，先让客户清任务 | | 防回退 | 书面 + 口头叮嘱现场：不要按维修单上的「机器重启」直接交付 | | 盯结果 | 报修进流程后继续看；换机后初始化被端口或软件源卡住，要接着跟 | 5.3 一句话收束 重复故障的处理级别，由「是否已经用过同一手段」决定，不由维修单默认修复方式决定。这台 4090 重启失败后，路径是：清任务 → 报修 → 换机。 六、换机后：初始化卡在 80 端口 换机完成只代表实例已替换，新节点还要完成初始化才能交付。当晚初始化时系统包拉不下来，终端现象如下： 现象分类 | 判断点 | 观察 | 说明 | |---|---|---| | DNS | 已解析到内网 BOS 地址 10.95.x.x | 不是域名解析问题 | | TCP :80 | 一直停在 connecting...，没有返回 | 属于无响应超时，不是快速报错 | | HTTP | 没有拿到任何状态码 | 不是 403/404，也不是「包不存在」 | 排查方向（按网络链路，而不是软件源内容） 1. 安全组出方向是否放通 80/443 2. 子网 ACL 是否拦截 3. VPC 路由是否能到内网 BOS 地址 4. 客户自建防火墙或策略是否封禁 80/443（值班同学 21:22 的提问即指向这一点） 边界：现有材料没有这一步的最终结论；两张截图中的主机也无法与新实例一一对应，不能据此说「新机器已恢复」或「就是客户封了端口」。 七、追问 问：维修单写的修复方式是「机器重启」，为什么你还阻止重启？ 答：维修单记录的是平台默认修复方式，不是这次的最终结论。群里研发已经确认：三天内重启过再次出现，走报修；并且明确写了「不要直接重启交付」。现场动作以最新结论为准。 问：客户为什么这么敏感？ 答：业务侧在群里说明，客户开过两波 4090，都遇到过重复报障。所以这次不能用「重启后先观察」应付，要给出硬件级处理。 问：换机完成后就结束了吗？ 答：没有。21:22 新机器初始化时系统包拉不下来，值班同学怀疑 80 或 443 被封。换机完成只说明实例已替换，不说明新节点已能交付业务。这一步的最终验证结果，现有材料里没有，不能说已经恢复。 问：wget 卡在 80 端口，你第一步查什么？ 答：先分类。域名已解析、TCP 连接无响应，是网络链路不通，不是包不存在。第一步查新实例所在安全组出方向和子网 ACL 是否放通 80/443，同时请客户确认有没有自建防火墙策略；不要先去换软件源或重装镜像。 八、材料边界 已核实 故障节点身份、故障码，当天两次发生、重启后复发 规则：三天内重启过再次出现改走报修 客户清任务、现场被要求禁止再重启交付 控制台维修流程：授权 → 机器维修 → 等待备机 → 替换中 → 检查状态 → 人工介入 17:41 进入维修，21:17 wget 卡在 80 端口，21:22 初始化受阻 最终旧实例被替换为新实例 未核实 群内 4 张截图（引用已过期）的画面内容 新实例初始化后来是否通过 Xid 119/154 的硬件根因结论 换机完成通知的精确时间 面试时不要补 不要说成「风扇坏了所以换卡」：材料只支持「重启无效后换机」，不支持具体坏件结论。 不要说成「客户封了端口」：材料只有值班同学的询问，没有确认结果。 九、简历可压缩成一句 负责大客户北京 4090 节点重复故障：同一 GPU 故障码重启后 2 小时复发，协调客户停任务并推动从重启改为报修换机，完成旧实例到新实例的替换，同时盯住换机后初始化（80 端口连接超时），避免机房再次重启结单。","url":"https://itinterview.com.cn/question/2125"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"云原生与DevOps","item":"https://itinterview.com.cn/category?cat=135"},{"@type":"ListItem","position":3,"name":"百度云","item":"https://itinterview.com.cn/category?cat=285"},{"@type":"ListItem","position":4,"name":"4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？","item":"https://itinterview.com.cn/q/2125"}]}</script>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#334155;margin:0;background:#f8fafc;line-height:1.75; }
+    .wrap { max-width:760px;margin:0 auto;padding:20px 16px calc(120px + env(safe-area-inset-bottom)); }
+    .brand { display:inline-flex;align-items:center;gap:8px;margin:18px 0 10px;color:#2563EB;font-weight:700;text-decoration:none;font-size:15px; }
+    .brand .logo { display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#2563EB,#38bdf8);color:#fff;font-family:monospace;font-weight:800; }
+    h1 { font-size:22px;line-height:1.45;color:#0f172a;margin:6px 0 10px; }
+    .chips { margin:0 0 16px; }
+    .chip { display:inline-block;background:#e2e8f0;color:#475569;border-radius:999px;padding:2px 10px;font-size:12px;margin:0 6px 6px 0; }
+    .chip.diff { background:#dbeafe;color:#1d4ed8; }
+    .chip.tag { background:#ecfdf5;color:#047857; }
+    .card { background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin:14px 0; }
+    .card h2 { font-size:13px;letter-spacing:2px;color:#94a3b8;margin:0 0 10px;font-weight:600; }
+    .card img { max-width:100%;height:auto; }
+    .card h3,.card h4 { font-size:16px;font-weight:700;color:#0f172a;margin:22px 0 8px;letter-spacing:0; }
+    .card h5 { font-size:14.5px;font-weight:700;color:#1e293b;margin:16px 0 6px; }
+    .tw { overflow-x:auto;margin:10px 0; }
+    table { border-collapse:collapse;width:100%;font-size:13.5px; }
+    th,td { border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top; }
+    th { background:#f1f5f9; }
+    pre { background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:auto;font-size:13px;line-height:1.6; }
+    code { font-family:ui-monospace,Consolas,"JetBrains Mono",monospace; }
+    p code, li code { background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:.92em; }
+    blockquote { margin:8px 0;padding:6px 12px;border-left:3px solid #93c5fd;background:#eff6ff;border-radius:0 8px 8px 0;color:#475569; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .cta-row { display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin:22px 0 10px; }
+    .cta { display:inline-flex;align-items:center;justify-content:center;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:13px 16px;font-size:15px;border:none;cursor:pointer;font-family:inherit; }
+    .cta:active { background:#1d4ed8; }
+    .cta.alt { background:#fff;color:#2563EB;border:1px solid #bfdbfe; }
+    .cta.alt:active { background:#eff6ff; }
+    @media (max-width:420px){ .cta-row { grid-template-columns:1fr; } }
+    .jumpnote { text-align:center;color:#94a3b8;font-size:12px;margin-top:8px; }
+    /* 底部读完引导条：默认藏在屏幕外，滚动接近文末时滑入（可关闭） */
+    .guide { position:fixed;left:0;right:0;bottom:0;z-index:9;transform:translateY(110%);transition:transform .35s ease;background:#fff;border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px; }
+    .guide.show { transform:translateY(0); }
+    .guide .g-text { flex:1;font-size:13px;color:#475569;line-height:1.5;min-width:0; }
+    .guide .g-text b { color:#0f172a; }
+    .guide .g-btn { flex-shrink:0;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;font-size:13px;border-radius:999px;padding:9px 14px;white-space:nowrap; }
+    .guide .g-btn:active { background:#1d4ed8; }
+    .guide .g-x { flex-shrink:0;border:none;background:none;color:#94a3b8;font-size:18px;line-height:1;padding:6px 4px;cursor:pointer;font-family:inherit; }
+    .guide .g-x:active { color:#475569; }
+    @media (prefers-reduced-motion: reduce) { .guide { transition:none; } }
+    @media (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; }
+      body { background:#0b1220;color:#cbd5e1; }
+      h1 { color:#f1f5f9; }
+      .card { background:#111a2c;border-color:#1e293b; }
+      .card h2 { color:#64748b; }
+      .card h3,.card h4,.card h5 { color:#f1f5f9; }
+      th,td { border-color:#1e293b; }
+      th { background:#0f1a2e; }
+      .chip { background:#1e293b;color:#94a3b8; }
+      .chip.diff { background:#1e3a8a;color:#bfdbfe; }
+      .chip.tag { background:#064e3b;color:#a7f3d0; }
+      p code, li code { background:#1e293b; }
+      blockquote { background:#0f1a2e;border-left-color:#1d4ed8; }
+      .guide { background:#111a2c;border-top-color:#1e293b;box-shadow:0 -6px 24px rgba(0,0,0,.45); }
+      .guide .g-text { color:#94a3b8; }
+      .guide .g-text b { color:#f1f5f9; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
+    <h1>4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？</h1>
+    <div class="chips"><span class="chip diff">高级</span><span class="chip">故障排查题</span><span class="chip">公有云售后技术支持</span><span class="chip">SRE站点可靠性工程师</span><span class="chip">云资源运维工程师</span><span class="chip tag">百度智能云</span><span class="chip tag">百舸</span><span class="chip tag">GPU</span><span class="chip tag">RTX 4090</span><span class="chip tag">Xid 119</span><span class="chip tag">Xid 154</span></div>
+    <div class="card"><h2>题目</h2><p><strong>场景</strong>：某客户北京地域 80 卡 RTX 4090 资源池里，一台节点同一天报了两次相同的 GPU 故障。上午已经重启维修过，下午又报出来，现场想再重启结单。</p>
+<p><strong>已知情况</strong></p>
+<ul>
+<li><strong>节点</strong>：RTX 4090，故障卡 gpu4（PCIe <code>0000:64:00.0</code>）</li>
+<li><strong>故障码</strong>：<code>GSPError_GpuFanError_PowerError_RunTopoFailed_Xid[119|154]</code></li>
+<li><strong>平台建议</strong>：先重启；重启后仍存在，再报修</li>
+<li><strong>当天经过</strong>：11:31 前已重启维修一次，约 13:30 同一故障复发</li>
+<li><strong>节点负载</strong>：节点上还有客户任务，客户尚未授权维修</li>
+</ul>
+<p><strong>请回答（作为 TAM）</strong></p>
+<ol>
+<li>这次还能不能重启，为什么</li>
+<li>如何推进客户授权和报修</li>
+<li>如何防止机房再次重启结单</li>
+<li>机器最后为什么换了，换机后还要跟什么</li>
+</ol></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 含示例/代码 · 来源：外部链接 · 未复核 · 近 7 天更新</div><blockquote><strong>案例概要</strong>：北京地域 RTX 4090 节点同一天两次报相同 GPU 故障，第一次重启后约 2 小时复发。TAM 把处理方式从「重启」升级为「清任务、报修、换机」，并盯住换机后的初始化。客户名称、群号、节点 IP、实例 ID、宿主机、SN、客户 UUID、工单号和维修单号均已脱敏。</blockquote>
+<h4>一、题目</h4>
+<p><strong>面试官</strong>：客户北京 80 卡 4090 资源池里，一台节点同一天报了两次相同 GPU 故障。上午已经重启维修过，下午又报出来。现场想再重启结单。你作为 TAM，怎么判断、怎么推进、最后机器为什么换了？</p>
+<p><strong>考察点</strong></p>
+<ul>
+<li>故障升级判断：重复故障不能用同一手段结单</li>
+<li>客户授权：节点有负载时先清任务</li>
+<li>跨团队协同：研发、产研、现场、机房、值班</li>
+<li>结果跟进：换机完成不等于业务可交付</li>
+</ul>
+<h4>二、已知事实</h4>
+<p><strong>2.1 节点身份</strong></p>
+<div class="tw"><table><thead><tr><th>项目</th><th>信息</th></tr></thead><tbody><tr><td>地域 / 规模</td><td>北京，80 卡 RTX 4090 资源池</td></tr><tr><td>节点 IP</td><td><code>10.95.x.x</code>（已脱敏）</td></tr><tr><td>资源池 ID</td><td><code>aihc-****</code>（已脱敏）</td></tr><tr><td>百舸实例 ID</td><td><code>aihcn-****</code>（已脱敏）</td></tr><tr><td>原 BCC 实例</td><td><code>i-**<strong></code>（旧实例，已脱敏），虚机名 <code>cce-</strong>**</code></td></tr><tr><td>宿主机 / SN</td><td><code>**<strong>.nlcc.baidu.com</code> / <code></strong>**</code>（已脱敏）</td></tr><tr><td>GPU</td><td>NVIDIA GeForce RTX 4090，故障卡 <code>0000:64:00.0</code>（gpu4）</td></tr><tr><td>关联工单</td><td><code>TAMCase-****</code>（已脱敏）</td></tr><tr><td>换机后 BCC</td><td><code>i-****</code>（新实例，已脱敏）</td></tr></tbody></table></div>
+<p><strong>2.2 故障码</strong></p>
+<pre><code class="language-text">ERROR#gpu4_4-GSPError_GpuFanError_PowerError_RunTopoFailed_Xid[119|154]</code></pre>
+<div class="tw"><table><thead><tr><th>片段</th><th>含义</th></tr></thead><tbody><tr><td><code>GSPError</code></td><td>GPU 内置 GSP 固件相关错误</td></tr><tr><td><code>GpuFanError</code></td><td>风扇状态异常</td></tr><tr><td><code>PowerError</code></td><td>电源状态异常</td></tr><tr><td><code>RunTopoFailed</code></td><td>拓扑检测失败</td></tr><tr><td>`Xid[119\</td><td>154]`</td><td>驱动上报 Xid 119、154（NVIDIA 文档中 119 为 GSP RPC 超时，154 为 GPU 恢复动作变更）</td></tr></tbody></table></div>
+<p><strong>平台处理建议</strong>：先重启；重启后仍然存在，再报修。</p>
+<blockquote>上表只是故障码字面含义。材料不支持「某个具体部件坏了」的结论。</blockquote>
+<h4>三、时间线（2026-11-23）</h4>
+<div class="tw"><table><thead><tr><th>时间</th><th>事件</th></tr></thead><tbody><tr><td>11:31 前</td><td>节点完成一次 Reboot 维修，这是当天第一次处理，手段是<strong>重启</strong></td></tr><tr><td>约 13:30</td><td><strong>同一故障复发</strong>，距离重启结单约 2 小时</td></tr><tr><td>14:34–14:39</td><td>TAM 把告警、资源池、节点、IP、故障类型发进处理群，挂上工单，拉研发和现场一起看：一天重复 2 次相同故障，需要查根因</td></tr><tr><td>14:47</td><td>TAM 明确：<strong>不要再按重启处理</strong>，评估硬件级处理，例如换卡</td></tr><tr><td>15:16</td><td>研发确认规则：先尝试重启；<strong>三天内已重启过，再次出现就走报修</strong>。节点仍有负载，客户未授权</td></tr><tr><td>15:46–15:50</td><td>TAM 协调客户清任务；研发发出宿主机和 fault_reason，写明「已经重启过，等会报修，不要直接重启交付」</td></tr><tr><td>15:53–16:02</td><td>现场接口人把「不要直接重启」同步到机房，机房已回复</td></tr><tr><td>16:12–16:13</td><td>产研复述标准动作：重启后依旧存在则报修。TAM 确认<strong>客户任务已清</strong>，可以报修</td></tr><tr><td>16:14:16</td><td>控制台：维修步骤 <code>RepaireAuthorized</code>，授权后检查完成</td></tr><tr><td>16:14:20</td><td>控制台：下发操作「机器维修」</td></tr><tr><td>16:14:21 → 16:14:56</td><td>控制台：状态 <code>WAIT_SPARE_MACHINE</code> → <code>REPLACING</code>，维修模式 <code>AIHCN_REPLACE</code></td></tr><tr><td>16:15–16:19</td><td>产研提醒盯住报修结果，担心机房再次重启结单；TAM 二次叮嘱现场：查根因、走维修、不要重启交付</td></tr><tr><td>16:17:06</td><td>控制台：状态 <code>CHECKING_STATUS</code></td></tr><tr><td>16:18</td><td>业务侧补充：客户开过两波 4090，<strong>都有重复报障</strong>，需要高优关注</td></tr><tr><td>16:43:36</td><td>控制台：状态 <code>MANUAL_INTERVENE</code>，自助建议为「超过 4 小时未推进可联系 owner」</td></tr><tr><td>17:41</td><td>TAM 在群里确认节点已进入维修流程</td></tr><tr><td>21:17</td><td>节点上 wget 内网 BOS 软件包，域名已解析，但一直卡在连接 80 端口</td></tr><tr><td>21:22–21:23</td><td>换机后的新机器初始化受阻，值班同学询问客户是否封禁 80 或 443：系统包拉不下来，机器无法初始化</td></tr><tr><td>未记录</td><td>AMIS 通知自动换机完成：旧实例换为新实例；维修单修复方式曾登记为「机器重启」，操作人 AIHC</td></tr></tbody></table></div>
+<p><img src="/assets/q/q2125-console.jpg" alt="控制台故障详情：维修模式 AIHCN_REPLACE，状态从 WAIT_SPARE_MACHINE、REPLACING、CHECKING_STATUS 到 MANUAL_INTERVENE（客户名、实例 ID、宿主机、SN 等已打码）" loading="lazy"></p>
+<h4>四、因果链</h4>
+<ol>
+<li><strong>第一次按「重启可恢复」处理</strong>：11:31 前重启后暂时恢复。</li>
+<li><strong>约 2 小时后复发</strong>：同一张卡、同一组故障码再次出现，说明重启只清掉了当下状态，没有处理硬件或固件层问题。</li>
+<li><strong>规则切换</strong>：三天内已经重启过，再次命中就不再重启，转入报修。</li>
+<li><strong>授权前置</strong>：节点上还有客户任务，必须先停业务、拿到授权，报修才能开始。</li>
+<li><strong>新风险出现</strong>：标准建议仍写着「先重启」，机房可能按旧建议再次重启结单。</li>
+<li><strong>TAM 防回退</strong>：把「已重启过、禁止再重启交付」写进群，并让现场接口人当面同步机房。</li>
+<li><strong>最终结果</strong>：不是原机重启交付，而是自动换机，旧实例替换为新实例。</li>
+</ol>
+<h4>五、标准答案</h4>
+<p><strong>5.1 为什么不能再重启</strong></p>
+<ul>
+<li>当天已经用重启处理过一次，同一故障码 <strong>2 小时内复发</strong>，说明重启无效。</li>
+<li>再重启只是重复第一次的无效动作，还会把「已恢复」的假象交给客户。</li>
+<li>正确路径：<strong>停业务 → 客户授权 → 报修 → 现场查硬件根因或换备件/换机</strong>，不能重启结单。</li>
+</ul>
+<p><strong>5.2 TAM 在中间做什么</strong></p>
+<div class="tw"><table><thead><tr><th>动作</th><th>做法</th></tr></thead><tbody><tr><td>翻译告警</td><td>资源池、节点、IP、故障码、虚机、宿主机一次给齐，不让研发再反查</td></tr><tr><td>判断升级</td><td>同一天第二次出现，主动把处理级别从「重启」抬到「报修」</td></tr><tr><td>拿客户授权</td><td>节点有负载时不硬修，先让客户清任务</td></tr><tr><td>防回退</td><td>书面 + 口头叮嘱现场：不要按维修单上的「机器重启」直接交付</td></tr><tr><td>盯结果</td><td>报修进流程后继续看；换机后初始化被端口或软件源卡住，要接着跟</td></tr></tbody></table></div>
+<p><strong>5.3 一句话收束</strong></p>
+<blockquote><strong>重复故障的处理级别，由「是否已经用过同一手段」决定，不由维修单默认修复方式决定。这台 4090 重启失败后，路径是：清任务 → 报修 → 换机。</strong></blockquote>
+<h4>六、换机后：初始化卡在 80 端口</h4>
+<p>换机完成只代表实例已替换，新节点还要完成初始化才能交付。当晚初始化时系统包拉不下来，终端现象如下：</p>
+<p><img src="/assets/q/q2125-term-1123.png" alt="11-23 21:17 节点上 wget 内网 BOS 软件包：域名已解析为内网地址，但一直停在连接 80 端口（主机名等已打码）" loading="lazy"></p>
+<p><img src="/assets/q/q2125-term-1124.png" alt="11-24 13:21 另一台节点上的同类现象：wget 同样卡在连接阶段（主机名已打码）" loading="lazy"></p>
+<p><strong>现象分类</strong></p>
+<div class="tw"><table><thead><tr><th>判断点</th><th>观察</th><th>说明</th></tr></thead><tbody><tr><td>DNS</td><td>已解析到内网 BOS 地址 <code>10.95.x.x</code></td><td>不是域名解析问题</td></tr><tr><td>TCP :80</td><td>一直停在 <code>connecting...</code>，没有返回</td><td>属于<strong>无响应超时</strong>，不是快速报错</td></tr><tr><td>HTTP</td><td>没有拿到任何状态码</td><td>不是 403/404，也不是「包不存在」</td></tr></tbody></table></div>
+<p><strong>排查方向</strong>（按网络链路，而不是软件源内容）</p>
+<ol>
+<li>安全组出方向是否放通 80/443</li>
+<li>子网 ACL 是否拦截</li>
+<li>VPC 路由是否能到内网 BOS 地址</li>
+<li>客户自建防火墙或策略是否封禁 80/443（值班同学 21:22 的提问即指向这一点）</li>
+</ol>
+<blockquote><strong>边界</strong>：现有材料没有这一步的最终结论；两张截图中的主机也无法与新实例一一对应，不能据此说「新机器已恢复」或「就是客户封了端口」。</blockquote>
+<h4>七、追问</h4>
+<p><strong>问：维修单写的修复方式是「机器重启」，为什么你还阻止重启？</strong></p>
+<p>答：维修单记录的是平台默认修复方式，不是这次的最终结论。群里研发已经确认：三天内重启过再次出现，走报修；并且明确写了「不要直接重启交付」。现场动作以最新结论为准。</p>
+<p><strong>问：客户为什么这么敏感？</strong></p>
+<p>答：业务侧在群里说明，客户开过两波 4090，都遇到过重复报障。所以这次不能用「重启后先观察」应付，要给出硬件级处理。</p>
+<p><strong>问：换机完成后就结束了吗？</strong></p>
+<p>答：没有。21:22 新机器初始化时系统包拉不下来，值班同学怀疑 80 或 443 被封。换机完成只说明实例已替换，不说明新节点已能交付业务。这一步的最终验证结果，现有材料里没有，不能说已经恢复。</p>
+<p><strong>问：wget 卡在 80 端口，你第一步查什么？</strong></p>
+<p>答：先分类。域名已解析、TCP 连接无响应，是网络链路不通，不是包不存在。第一步查新实例所在安全组出方向和子网 ACL 是否放通 80/443，同时请客户确认有没有自建防火墙策略；不要先去换软件源或重装镜像。</p>
+<h4>八、材料边界</h4>
+<p><strong>已核实</strong></p>
+<ul>
+<li>故障节点身份、故障码，当天两次发生、重启后复发</li>
+<li>规则：三天内重启过再次出现改走报修</li>
+<li>客户清任务、现场被要求禁止再重启交付</li>
+<li>控制台维修流程：授权 → 机器维修 → 等待备机 → 替换中 → 检查状态 → 人工介入</li>
+<li>17:41 进入维修，21:17 wget 卡在 80 端口，21:22 初始化受阻</li>
+<li>最终旧实例被替换为新实例</li>
+</ul>
+<p><strong>未核实</strong></p>
+<ul>
+<li>群内 4 张截图（引用已过期）的画面内容</li>
+<li>新实例初始化后来是否通过</li>
+<li>Xid 119/154 的硬件根因结论</li>
+<li>换机完成通知的精确时间</li>
+</ul>
+<p><strong>面试时不要补</strong></p>
+<ul>
+<li>不要说成「风扇坏了所以换卡」：材料只支持「重启无效后换机」，不支持具体坏件结论。</li>
+<li>不要说成「客户封了端口」：材料只有值班同学的询问，没有确认结果。</li>
+</ul>
+<h4>九、简历可压缩成一句</h4>
+<blockquote>负责大客户北京 4090 节点重复故障：同一 GPU 故障码重启后 2 小时复发，协调客户停任务并推动从重启改为报修换机，完成旧实例到新实例的替换，同时盯住换机后初始化（80 端口连接超时），避免机房再次重启结单。</blockquote></div>
+    <div class="cta-row">
+      <a class="cta" href="https://itinterview.com.cn/question/2125">练这道题</a>
+      <button class="cta alt" id="copy-link" type="button">复制链接</button>
+    </div>
+    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/2075">百度百舸创建开发机一直「部署中」，进度显示「发生过拉取镜像失败，网络异常」，怎么排查和解决？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2076">百度百舸开发机 SSH 连接超时，服务端一切正常，只有 BLB 内网地址，客户通过专线和跨地域对等连接访问，怎么排查？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2077">百度智能云出口网关加速 EGA 实战：开发机和分布式训练访问 Hugging Face/GitHub/Docker/OpenAI，域名已开白仍连不上 ChatGPT，怎么接入和排查？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2078">一台 GPU 节点为何「反复不可用」：从告警现象到多层根因定位</a><span class="rel-n">新题</span></li></ul></div>
+    <p class="jumpnote">题目与答案就在本页；收藏、批注和错题重练在应用内</p>
+  </div>
+  <div class="guide" id="guide">
+    <span class="g-text">这道题看完了？<b>连刷同类题</b>，趁热打铁效果最好</span>
+    <a class="g-btn" href="https://itinterview.com.cn/practice?scope=cat&cat=285&mode=random">进入刷题</a>
+    <button class="g-x" id="guide-x" type="button" aria-label="关闭引导">✕</button>
+  </div>
+  <script>(function(){try{var b=document.getElementById("copy-link");if(b)b.addEventListener("click",function(){var t=b.textContent;navigator.clipboard.writeText(location.href).then(function(){b.textContent="已复制";setTimeout(function(){b.textContent=t;},1500);},function(){b.textContent="复制失败";setTimeout(function(){b.textContent=t;},1500);});});}catch(e){}try{if(sessionStorage.getItem("iti_share_guide_done")==="1")return;var bar=document.getElementById("guide");if(!bar)return;var off=function(){try{sessionStorage.setItem("iti_share_guide_done","1");}catch(e){}bar.classList.remove("show");document.body.classList.remove("guide-on");};var x=document.getElementById("guide-x");if(x)x.addEventListener("click",off);var check=function(){var d=document.documentElement;var bottom=(d.scrollHeight||document.body.scrollHeight)-(window.innerHeight+(window.scrollY||d.scrollTop||0));if(bottom<=window.innerHeight*0.8){bar.classList.add("show");document.body.classList.add("guide-on");window.removeEventListener("scroll",check);}};window.addEventListener("scroll",check,{passive:true});}catch(e){}})();</script>
+</body>
+</html>
