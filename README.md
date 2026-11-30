@@ -226,6 +226,9 @@
 | 2026-11-29 | 2026-11-29-d | npm 包管理与工程化追问链（Web前端开发：依赖/版本/lock/workspaces/audit） | +7 |
 | 2026-11-29 | 2026-11-29-e | JMeter 性能测试追问链（软件测试：元件/参数化/并发/分布式/指标/瓶颈/报告） | +7 |
 | 2026-11-29 | 2026-11-29-f | Scala 函数式编程追问链（编程语言：类型系统/case class/Option/for/implicit/Future/ADT） | +7 |
+| 2026-11-30 | 2026-11-30-a | Linux 存储与文件系统追问链（操作系统与系统运维：ext4/XFS/iowait/脏页回写/du-vs-df/LVM/海量小文件/日志模式） | +7 |
+| 2026-11-30 | 2026-11-30-b | TensorFlow 训练与工程化追问链（深度学习：Keras 建模/tf.function/GradientTape/混合精度/分布式/SavedModel） | +7 |
+| 2026-11-30 | 2026-11-30-c | Objective-C Runtime 追问链（iOS开发：Category/关联对象/消息转发/KVO/Block 循环引用/Method Swizzling/GCD 死锁） | +7 |
 
 ## 部署与自定义域名
 
