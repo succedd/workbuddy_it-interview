@@ -110,7 +110,7 @@
 <li><strong>按类型/大小</strong>：<code>-type f</code> 只找文件、<code>-type d</code> 只找目录；<code>-size +100M</code> 找大于 100M 的文件。</li>
 <li><strong>按时间</strong>：<code>-mtime -7</code> 最近 7 天修改过的，<code>-mmin -60</code> 最近 60 分钟内的；常用作“找最近变更”。</li>
 <li><strong>按权限/属主</strong>：<code>-perm 644</code>、<code>-user root</code>。</li>
-<li><strong>查到即处理</strong>：<code>find . -name &#39;<em>.tmp&#39; -delete</code> 直接删；或 <code>find . -name &#39;</em>.log&#39; -exec gzip {} \;</code> 对每个结果执行命令（<code>{}</code> 占位、<code>\;</code> 表示逐条）。</li>
+<li><strong>查到即处理</strong>：<code>find . -name &#39;*.tmp&#39; -delete</code> 直接删；或 <code>find . -name &#39;*.log&#39; -exec gzip {} \;</code> 对每个结果执行命令（<code>{}</code> 占位、<code>\;</code> 表示逐条）。</li>
 <li><strong>find vs locate</strong>：find 实时遍历磁盘、最准但慢；locate 查 prebuilt 索引库、极快但不实时（需 <code>updatedb</code>），适合粗略找已知文件名。</li>
 </ul></div>
     <div class="cta-row">

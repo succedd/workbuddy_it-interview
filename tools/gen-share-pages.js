@@ -65,12 +65,15 @@ function mdToHtml(src) {
     return `\u0000BLOCK${blocks.length - 1}\u0000`;
   });
 
-  const inline = (s) => s
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+  const inline = (s) => {
+    const literals = [];
+    return s.replace(/`([^`\n]+)`/g, (_, code) => `\u0000CODE${literals.push(code) - 1}\u0000`)
     .replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (m, alt, src) => `<img src="${/^(https?:|data:|\/)/i.test(src) ? src : "/" + src}" alt="${alt}" loading="lazy">`)
     .replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, '<a href="$2" target="_blank" rel="noopener nofollow">$1</a>')
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/\u0000CODE(\d+)\u0000/g, (_, index) => `<code>${literals[index]}</code>`);
+  };
 
   const lines = withPlaceholders.split("\n");
   const out = [];
@@ -78,7 +81,7 @@ function mdToHtml(src) {
   const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
   /* GFM 表格：连续以 | 开头的行收集起来，第二行分隔线跳过 */
   let table = [];
-  const cells = (row) => row.replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => inline(c.trim()));
+  const cells = (row) => row.replace(/^\|/, "").replace(/\|\s*$/, "").replace(/\\\|/g, "&#124;").split("|").map((c) => inline(c.trim()));
   const flushTable = () => {
     if (!table.length) return;
     const rows = table.filter((r) => !/^\|?(\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*\|?$/.test(r));

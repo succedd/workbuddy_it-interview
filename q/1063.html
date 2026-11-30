@@ -109,7 +109,7 @@
 <li><strong>鉴权为什么要放网关</strong>：网关是<strong>所有流量的唯一入口</strong>，在这里统一校验能避免「每个微服务各写一遍鉴权逻辑」——<strong>安全规则收敛到一处</strong>，改一次全局生效，也减少业务服务的重复开销。</li>
 <li><strong>网关鉴权的分层职责</strong>：</li>
 </ul>
-<p>  - <strong>网关做（粗粒度）</strong>：① <strong>身份认证</strong>——校验 JWT 签名/有效期，或校验 Session/API Key；② <strong>路由级权限</strong>——这个 token 能否访问 <code>/admin/<strong></code>；③ </strong>限流与黑白名单<strong>；④ </strong>把解析出的用户信息（userId、租户、角色）通过请求头下发**（如 <code>X-User-Id</code>）；</p>
+<p>  - <strong>网关做（粗粒度）</strong>：① <strong>身份认证</strong>——校验 JWT 签名/有效期，或校验 Session/API Key；② <strong>路由级权限</strong>——这个 token 能否访问 <code>/admin/**</code>；③ <strong>限流与黑白名单</strong>；④ <strong>把解析出的用户信息（userId、租户、角色）通过请求头下发</strong>（如 <code>X-User-Id</code>）；</p>
 <p>  - <strong>业务服务做（细粒度）</strong>：数据级权限（这条订单是不是他的）、业务规则校验。<strong>网关不查业务库</strong>，否则它就成了新的瓶颈与耦合点。</p>
 <ul>
 <li><strong>安全红线（务必强调）</strong>：① <strong>网关下发的身份头必须在入口处「剥离后再重写」</strong>——如果直接信任客户端传来的 <code>X-User-Id</code>，攻击者伪造该头就能<strong>冒充任意用户</strong>，这是网关架构最常见、最严重的越权漏洞；② 不要把网关当作唯一防线，服务间调用也要有<strong>内部鉴权</strong>（mTLS / 内网签名），防止绕过网关直连；③ <strong>不要在网关缓存带用户信息的响应</strong>（见缓存头 <code>private</code> 一节）。</li>

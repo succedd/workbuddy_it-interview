@@ -109,7 +109,7 @@
 <li><strong>盒模型是什么</strong>：每个元素都被渲染成一个矩形盒子，由内到外依次是 content（内容）、padding（内边距）、border（边框）、margin（外边距）；width/height 默认只作用于 content 区域。</li>
 <li><strong>content-box（标准/W3C）</strong>：<code>实际宽度 = width + padding + border</code>。例如 width:100px、padding:10px、border:1px，实际占位 122px——加 padding 会「撑破」你设定的宽度，易引发布局溢出。</li>
 <li><strong>border-box（替代/IE 模型）</strong>：<code>实际宽度 = width（已含 content+padding+border）</code>。同样设定下内容区被压缩为 100-22=78px，但元素总宽恒为 100px，padding/border 不额外撑大。</li>
-<li><strong>为何推荐全局 border-box</strong>：① 布局宽度可预测，设 50% 就是 50%，不会被 padding 顶破；② 与设计师的「盒子尺寸」直觉一致；③ 配合 calc 更少、响应式更稳。常见写法：<code><em>,</em>::before,*::after{box-sizing:border-box}</code>（normalize.css / modern-reset 均已采用）。</li>
+<li><strong>为何推荐全局 border-box</strong>：① 布局宽度可预测，设 50% 就是 50%，不会被 padding 顶破；② 与设计师的「盒子尺寸」直觉一致；③ 配合 calc 更少、响应式更稳。常见写法：<code>*,*::before,*::after{box-sizing:border-box}</code>（normalize.css / modern-reset 均已采用）。</li>
 </ul></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/1420">练这道题</a>

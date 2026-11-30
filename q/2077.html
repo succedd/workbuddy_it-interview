@@ -109,7 +109,7 @@
 <p><strong>当前情况</strong></p>
 <ul>
 <li><strong>出口加速</strong>：客户所在 VPC 已开通全球加速 GA 的出口网关加速 EGA</li>
-<li><strong>域名白名单</strong>：已加入 <code>openai.com</code>、<code><em>.openai.com</code>、<code>chatgpt.com</code>、<code></em>.chatgpt.com</code> 等</li>
+<li><strong>域名白名单</strong>：已加入 <code>openai.com</code>、<code>*.openai.com</code>、<code>chatgpt.com</code>、<code>*.chatgpt.com</code> 等</li>
 <li><strong>现象</strong>：开发机上仍然访问不了 ChatGPT</li>
 <li><strong>客户追问</strong>：能否在开发机上直接使用 Codex</li>
 </ul>
@@ -146,7 +146,7 @@
 <li><strong>GitHub</strong>：<code>github.com</code>、<code>codeload.github.com</code>、<code>raw.githubusercontent.com</code>、<code>objects.githubusercontent.com</code>、<code>gist.githubusercontent.com</code></li>
 <li><strong>Docker</strong>：<code>docker.io</code>、<code>registry-1.docker.io</code>、<code>auth.docker.io</code></li>
 <li><strong>arXiv</strong>：<code>arxiv.org</code>、<code>www.arxiv.org</code>、<code>export.arxiv.org</code>、<code>static.arxiv.org</code>、<code>status.arxiv.org</code>、<code>info.arxiv.org</code>、<code>oaipmh.arxiv.org</code></li>
-<li><strong>OpenAI / ChatGPT</strong>：<code>openai.com</code>、<code><em>.openai.com</code>、<code>chatgpt.com</code>、<code></em>.chatgpt.com</code>、<code>api.openai.com</code>、<code>api.chatgpt.com</code>、<code>auth.openai.com</code>、<code>ws.chatgpt.com</code>、<code>files.oaiusercontent.com</code>、<code>desktop.chatgpt.com</code></li>
+<li><strong>OpenAI / ChatGPT</strong>：<code>openai.com</code>、<code>*.openai.com</code>、<code>chatgpt.com</code>、<code>*.chatgpt.com</code>、<code>api.openai.com</code>、<code>api.chatgpt.com</code>、<code>auth.openai.com</code>、<code>ws.chatgpt.com</code>、<code>files.oaiusercontent.com</code>、<code>desktop.chatgpt.com</code></li>
 <li><strong>其他</strong>：<code>singnet.com.sg</code>、<code>compute-1.amazonaws.com</code>、<code>wandb.ai</code> 等</li>
 </ul>
 <h4>客户的七个诉求</h4>
@@ -252,7 +252,7 @@ unset https_proxy</code></pre>
 </ul>
 <h4>关键故障：域名已开白，ChatGPT 仍然访问不了</h4>
 <h5>现象</h5>
-<p>客户 VPC 已开通 EGA，<code>openai.com</code>、<code><em>.openai.com</code>、<code>chatgpt.com</code>、<code></em>.chatgpt.com</code> 都已加入白名单，但开发机上仍然访问不了 ChatGPT / OpenAI 服务。客户同时在问能不能在开发机上直接使用 Codex。</p>
+<p>客户 VPC 已开通 EGA，<code>openai.com</code>、<code>*.openai.com</code>、<code>chatgpt.com</code>、<code>*.chatgpt.com</code> 都已加入白名单，但开发机上仍然访问不了 ChatGPT / OpenAI 服务。客户同时在问能不能在开发机上直接使用 Codex。</p>
 <h5>五种常见误判</h5>
 <ul>
 <li>「已加白，就一定能访问。」</li>

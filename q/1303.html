@@ -110,7 +110,7 @@
 <p><strong>两个必须掌握的细节</strong>：</p>
 <ul>
 <li><strong>预检（preflight）</strong>：非简单请求（<code>PUT</code>/<code>DELETE</code>、自定义头、<code>Content-Type</code> 非 <code>text/plain</code>/<code>multipart/form-data</code>/<code>application/x-www-form-urlencoded</code>）浏览器会先发 <code>OPTIONS</code>，带上 <code>Access-Control-Request-Method</code> / <code>-Headers</code>；服务端需回 <code>Access-Control-Allow-Methods</code> / <code>-Headers</code>，并用 <code>Access-Control-Max-Age</code> 缓存预检结果（MDN 示例为 86400 秒，默认仅 5 秒）。</li>
-<li><strong>要带 Cookie</strong>：需 <code>credentials:&#39;include&#39;</code> 且服务端 <code>Access-Control-Allow-Credentials: true</code>；此时 <code>Access-Control-Allow-Origin</code> **不能用 <code><em></code></em>*，必须回具体源并配 <code>Vary: Origin</code>；跨站 Cookie 还受 <code>SameSite</code> 策略约束。另外默认只能读少量安全响应头，要读自定义头需服务端设置 <code>Access-Control-Expose-Headers</code>。</li>
+<li><strong>要带 Cookie</strong>：需 <code>credentials:&#39;include&#39;</code> 且服务端 <code>Access-Control-Allow-Credentials: true</code>；此时 <code>Access-Control-Allow-Origin</code> <strong>不能用 <code>*</code></strong>，必须回具体源并配 <code>Vary: Origin</code>；跨站 Cookie 还受 <code>SameSite</code> 策略约束。另外默认只能读少量安全响应头，要读自定义头需服务端设置 <code>Access-Control-Expose-Headers</code>。</li>
 </ul>
 <p><strong>选型建议</strong>：能改服务端就规范配 CORS；改不了就走<strong>同域网关 / BFF 代理</strong>（生产最稳、还能藏密钥）；JSONP 只作为兼容历史的最后手段。</p></div>
     <div class="cta-row">

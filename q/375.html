@@ -107,7 +107,7 @@
     <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 90 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>第一步看整体</strong>：<code>df -h</code> 确认是哪块挂载点（如 <code>/</code> 或 <code>/data</code>）满了；<code>-i</code> 顺带看 inode 是否也满（见下一题）。</li>
-<li><strong>第二步逐层下钻</strong>：<code>du -sh /<em> 2&gt;/dev/null</code> 看根下各目录大小，再对最大的目录递归 <code>du -sh /data/</em></code>，定位到具体大目录；<code>du -sh * | sort -rh | head</code> 快速排前几名。</li>
+<li><strong>第二步逐层下钻</strong>：<code>du -sh /* 2&gt;/dev/null</code> 看根下各目录大小，再对最大的目录递归 <code>du -sh /data/*</code>，定位到具体大目录；<code>du -sh * | sort -rh | head</code> 快速排前几名。</li>
 <li><strong>第三步找大文件</strong>：<code>find /data -type f -size +1G -exec ls -lh {} \;</code> 列出超大文件，确认无用后删除（如旧日志、core dump、备份包）。</li>
 <li><strong>陷阱——已删未释放</strong>：若 <code>df</code> 显示满但 <code>du</code> 算不出来，多半是有文件被 <code>rm</code> 但仍有进程占用（<code>lsof | grep deleted</code> 可见）。此时空间不会真正释放，需重启对应进程，或用 <code>truncate -s 0 bigfile</code> 清空而非直接删。</li>
 <li><strong>安全清理原则</strong>：优先清日志/临时文件、保留期外的备份；删除前确认文件无进程占用、做好备份，避免误删系统关键文件。</li>

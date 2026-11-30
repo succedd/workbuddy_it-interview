@@ -108,7 +108,7 @@
 <ul>
 <li><code>&quot;$@&quot;</code> 会把每个参数当作独立、完整的单词（保留空格），是遍历参数的<strong>唯一安全写法</strong>；<code>&quot;$*&quot;</code> 则把所有参数拼成一个字符串（默认用空格连接），会破坏含空格的参数。</li>
 <li><code>${var:-default}</code>：<strong>变量为空或未设</strong>时才用默认值，但不修改变量本身；<code>${var:=default}</code> 会用默认值<strong>赋值回</strong>该变量（常用于设置缺省配置）。</li>
-<li><code>$(cmd)</code> 与 `<code> </code>cmd<code> </code><code> 都是命令替换，但 </code>$(...)<code> 可<strong>嵌套</strong>（</code>echo $(ls $(pwd))`）且可读性更好，应优先使用，反引号已淘汰。</li>
+<li><code>$(cmd)</code> 与 `<code> </code>cmd<code> </code><code> 都是命令替换，但 </code>$(...)<code> 可**嵌套**（</code>echo $(ls $(pwd))`）且可读性更好，应优先使用，反引号已淘汰。</li>
 </ul>
 <p><strong>结论</strong>：需要保留参数原貌用 <code>&quot;$@&quot;</code>；想给缺省值但不污染变量用 <code>:-</code>；命令替换一律用 <code>$(...)</code>。</p></div>
     <div class="cta-row">

@@ -109,7 +109,7 @@
 <li><strong>RESTful 设计</strong>：用 HTTP 动词表达语义（GET 查 / POST 增 / PUT 改 / PATCH 局部改 / DELETE 删），资源用名词复数 URI（<code>/users/{id}</code>），状态码表达结果（200 / 201 / 204 / 400 / 401 / 403 / 404 / 500）。用 <strong><code>@RestController</code></strong>（<code>@Controller+@ResponseBody</code>）直接返回数据。</li>
 <li><strong>统一响应</strong>：定义统一返回体（如 <code>{code,msg,data}</code>），通过 <code>@ControllerAdvice</code> 把成功 / 异常都包成该结构，前端无需逐接口判错；分页 / 错误码规范一致。</li>
 <li><strong>CORS 预检</strong>：浏览器对<strong>非简单请求</strong>（带自定义头、非 GET / POST 或特殊 Content-Type）先发 <strong><code>OPTIONS</code> 预检</strong>，问服务器是否允许该跨域；服务器回 <code>Access-Control-Allow-Origin/Methods/Headers</code> 后才发真实请求。</li>
-<li><strong>处理</strong>：Spring 用 <strong><code>@CrossOrigin</code></strong> 或全局 <code>WebMvcConfigurer.addCorsMappings</code> 配置允许的来源 / 方法 / 头，并正确处理 OPTIONS；注意**携带凭据（cookie）时 Allow-Origin 不能是 <code><em></code></em>*，须显式来源。</li>
+<li><strong>处理</strong>：Spring 用 <strong><code>@CrossOrigin</code></strong> 或全局 <code>WebMvcConfigurer.addCorsMappings</code> 配置允许的来源 / 方法 / 头，并正确处理 OPTIONS；注意<strong>携带凭据（cookie）时 Allow-Origin 不能是 <code>*</code></strong>，须显式来源。</li>
 </ul></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/1621">练这道题</a>

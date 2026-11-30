@@ -138,10 +138,10 @@
 </ul>
 <h4>二、已知事实</h4>
 <p><strong>2.1 节点身份</strong></p>
-<div class="tw"><table><thead><tr><th>项目</th><th>信息</th></tr></thead><tbody><tr><td>地域 / 规模</td><td>北京，80 卡 RTX 4090 资源池</td></tr><tr><td>节点 IP</td><td><code>10.95.x.x</code>（已脱敏）</td></tr><tr><td>资源池 ID</td><td><code>aihc-****</code>（已脱敏）</td></tr><tr><td>百舸实例 ID</td><td><code>aihcn-****</code>（已脱敏）</td></tr><tr><td>原 BCC 实例</td><td><code>i-**<strong></code>（旧实例，已脱敏），虚机名 <code>cce-</strong>**</code></td></tr><tr><td>宿主机 / SN</td><td><code>**<strong>.nlcc.baidu.com</code> / <code></strong>**</code>（已脱敏）</td></tr><tr><td>GPU</td><td>NVIDIA GeForce RTX 4090，故障卡 <code>0000:64:00.0</code>（gpu4）</td></tr><tr><td>关联工单</td><td><code>TAMCase-****</code>（已脱敏）</td></tr><tr><td>换机后 BCC</td><td><code>i-****</code>（新实例，已脱敏）</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>项目</th><th>信息</th></tr></thead><tbody><tr><td>地域 / 规模</td><td>北京，80 卡 RTX 4090 资源池</td></tr><tr><td>节点 IP</td><td><code>10.95.x.x</code>（已脱敏）</td></tr><tr><td>资源池 ID</td><td><code>aihc-****</code>（已脱敏）</td></tr><tr><td>百舸实例 ID</td><td><code>aihcn-****</code>（已脱敏）</td></tr><tr><td>原 BCC 实例</td><td><code>i-****</code>（旧实例，已脱敏），虚机名 <code>cce-****</code></td></tr><tr><td>宿主机 / SN</td><td><code>****.nlcc.baidu.com</code> / <code>****</code>（已脱敏）</td></tr><tr><td>GPU</td><td>NVIDIA GeForce RTX 4090，故障卡 <code>0000:64:00.0</code>（gpu4）</td></tr><tr><td>关联工单</td><td><code>TAMCase-****</code>（已脱敏）</td></tr><tr><td>换机后 BCC</td><td><code>i-****</code>（新实例，已脱敏）</td></tr></tbody></table></div>
 <p><strong>2.2 故障码</strong></p>
 <pre><code class="language-text">ERROR#gpu4_4-GSPError_GpuFanError_PowerError_RunTopoFailed_Xid[119|154]</code></pre>
-<div class="tw"><table><thead><tr><th>片段</th><th>含义</th></tr></thead><tbody><tr><td><code>GSPError</code></td><td>GPU 内置 GSP 固件相关错误</td></tr><tr><td><code>GpuFanError</code></td><td>风扇状态异常</td></tr><tr><td><code>PowerError</code></td><td>电源状态异常</td></tr><tr><td><code>RunTopoFailed</code></td><td>拓扑检测失败</td></tr><tr><td>`Xid[119\</td><td>154]`</td><td>驱动上报 Xid 119、154（NVIDIA 文档中 119 为 GSP RPC 超时，154 为 GPU 恢复动作变更）</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>片段</th><th>含义</th></tr></thead><tbody><tr><td><code>GSPError</code></td><td>GPU 内置 GSP 固件相关错误</td></tr><tr><td><code>GpuFanError</code></td><td>风扇状态异常</td></tr><tr><td><code>PowerError</code></td><td>电源状态异常</td></tr><tr><td><code>RunTopoFailed</code></td><td>拓扑检测失败</td></tr><tr><td><code>Xid[119&#124;154]</code></td><td>驱动上报 Xid 119、154（NVIDIA 文档中 119 为 GSP RPC 超时，154 为 GPU 恢复动作变更）</td></tr></tbody></table></div>
 <p><strong>平台处理建议</strong>：先重启；重启后仍然存在，再报修。</p>
 <blockquote>上表只是故障码字面含义。材料不支持「某个具体部件坏了」的结论。</blockquote>
 <h4>三、时间线（2026-11-23）</h4>
@@ -170,8 +170,8 @@
 <blockquote><strong>重复故障的处理级别，由「是否已经用过同一手段」决定，不由维修单默认修复方式决定。这台 4090 重启失败后，路径是：清任务 → 报修 → 换机。</strong></blockquote>
 <h4>六、换机后：初始化卡在 80 端口</h4>
 <p>换机完成只代表实例已替换，新节点还要完成初始化才能交付。当晚初始化时系统包拉不下来，终端现象如下：</p>
-<p><img src="/assets/q/q2125-term-1123.png" alt="11-23 21:17 节点上 wget 内网 BOS 软件包：域名已解析为内网地址，但一直停在连接 80 端口（主机名等已打码）" loading="lazy"></p>
-<p><img src="/assets/q/q2125-term-1124.png" alt="11-24 13:21 另一台节点上的同类现象：wget 同样卡在连接阶段（主机名已打码）" loading="lazy"></p>
+<p><img src="/assets/q/q2125-term-1123.png?v=masked2" alt="11-23 21:17 节点上 wget 内网 BOS 软件包：域名已解析为内网地址，但一直停在连接 80 端口（主机名等已打码）" loading="lazy"></p>
+<p><img src="/assets/q/q2125-term-1124.png?v=masked2" alt="11-24 13:21 另一台节点上的同类现象：wget 同样卡在连接阶段（主机名已打码）" loading="lazy"></p>
 <p><strong>现象分类</strong></p>
 <div class="tw"><table><thead><tr><th>判断点</th><th>观察</th><th>说明</th></tr></thead><tbody><tr><td>DNS</td><td>已解析到内网 BOS 地址 <code>10.95.x.x</code></td><td>不是域名解析问题</td></tr><tr><td>TCP :80</td><td>一直停在 <code>connecting...</code>，没有返回</td><td>截图时仍在等待，未显示最终超时错误</td></tr><tr><td>HTTP</td><td>没有拿到任何状态码</td><td>不是 403/404，也不是「包不存在」</td></tr></tbody></table></div>
 <p><strong>排查方向</strong>（按网络链路，而不是软件源内容）</p>

@@ -109,7 +109,7 @@
 <li><strong>IDF 部分</strong>：BM25 继承并改进了 IDF，用 <code>ln(1 + (N - df + 0.5)/(df + 0.5))</code> 形式，保证即使某词在所有文档都出现，IDF 也不会变成负无穷，避免打分异常。稀有词仍有高区分度。</li>
 </ul>
 <ul>
-<li><strong>TF 饱和</strong>：TF-IDF 中词频线性增长，一个词重复 100 次会被认为极度相关，容易被关键词堆砌利用。BM25 用 <code>tf<em>(k1+1)/(tf + k1</em>(1 - b + b*len/avgdl))</code> 形式让 TF <strong>饱和</strong>——词频越高边际收益越小，趋于上限 k1+1，抑制堆词。k1 控制饱和速度（常用 1.2~2）。</li>
+<li><strong>TF 饱和</strong>：TF-IDF 中词频线性增长，一个词重复 100 次会被认为极度相关，容易被关键词堆砌利用。BM25 用 <code>tf*(k1+1)/(tf + k1*(1 - b + b*len/avgdl))</code> 形式让 TF <strong>饱和</strong>——词频越高边际收益越小，趋于上限 k1+1，抑制堆词。k1 控制饱和速度（常用 1.2~2）。</li>
 </ul>
 <ul>
 <li><strong>文档长度归一化</strong>：长文档天然包含更多词、更容易命中，BM25 用 <code>len/avgdl</code>（文档长度与平均长度之比）和参数 b（常用 0.75）惩罚过长文档，让长文档的 TF 收益打折；b=0 表示不做长度归一化，b 越大惩罚越强。</li>

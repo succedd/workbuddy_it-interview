@@ -113,7 +113,7 @@
 <ul>
 <li>对于<strong>写后立即读</strong>的敏感操作（下单后查订单、改资料后回显、注册后跳转），在代码或中间件层面<strong>显式指定走主库</strong>。</li>
 <li>优点：简单、可靠、绝对一致；缺点：主库压力增大，需要精确识别哪些查询是「敏感的」，否则过度使用会让读写分离失去意义。</li>
-<li>实践中常用注解或 Hint（如 ShardingSphere 的 Hint、MyCat 的 <code>/<em>#mycat:db_type=master</em>/</code>）标记。</li>
+<li>实践中常用注解或 Hint（如 ShardingSphere 的 Hint、MyCat 的 <code>/*#mycat:db_type=master*/</code>）标记。</li>
 </ul>
 <p><strong>要点三：方案二 —— 写后读主（会话级/时间窗）</strong></p>
 <ul>

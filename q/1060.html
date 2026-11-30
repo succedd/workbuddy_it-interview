@@ -122,7 +122,7 @@
 <li><strong>为什么 transform 能在合成层动画</strong>：现代浏览器把动画中的 transform/opacity 交给 <strong>合成器线程</strong>，<strong>不占用主线程</strong>——所以即使主线程被 JS 阻塞，这类动画依然流畅。而 <code>left/top</code> 动画每一帧都要重排 + 重绘，主线程一忙就掉帧。<strong>这是「用 transform 代替 left/top 做动画」的硬理由，不是风格偏好。</strong></li>
 <li><strong>图层提升的手段与代价</strong>：<code>will-change: transform</code>、<code>transform: translateZ(0)</code>/<code>translate3d</code>、<code>backface-visibility: hidden</code>、<code>opacity</code> 动画等会触发提升。<strong>代价</strong>：每个图层占独立显存/内存，图层过多导致<strong>内存暴涨、栅格化开销增加</strong>，反而更慢。所以：</li>
 </ul>
-<p>  - <strong><code>will-change</code> 只在动画开始前加、结束后移除</strong>（长期挂着会常驻图层），**不要给大量元素或全局 <code><em></code> 加</em>*；</p>
+<p>  - <strong><code>will-change</code> 只在动画开始前加、结束后移除</strong>（长期挂着会常驻图层），<strong>不要给大量元素或全局 <code>*</code> 加</strong>；</p>
 <p>  - 不要为了「性能」无脑给列表每一项加 <code>translateZ(0)</code>——几百个图层是常见的内存事故。</p>
 <ul>
 <li><strong>实践优化清单</strong>：</li>

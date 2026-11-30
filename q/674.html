@@ -123,7 +123,7 @@
 </ul>
 <p><strong>要点三：结论</strong></p>
 <ul>
-<li>统计总行数就用 **<code>count(<em>)</code></em>*。它是 SQL 标准写法，优化器对其有专门优化，可读性和性能都最好；<code>count(1)</code> 与之等价但语义不如它清晰。</li>
+<li>统计总行数就用 <strong><code>count(*)</code></strong>。它是 SQL 标准写法，优化器对其有专门优化，可读性和性能都最好；<code>count(1)</code> 与之等价但语义不如它清晰。</li>
 <li>不要为了「性能」把 <code>count(*)</code> 改成 <code>count(1)</code> 或 <code>count(主键)</code>——现代 MySQL 中这是<strong>无效优化</strong>，甚至 <code>count(主键)</code> 可能因为要解析主键列而略慢。</li>
 </ul>
 <p><strong>要点四：大表计数的工程方案</strong></p>
