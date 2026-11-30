@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。 · IT面试题库</title>
+  <meta name="description" content="要点： 安全实现模板：在 +load 中用 dispatch_once 包裹交换；标准做法是先 class_addMethod 判定——若 self 上没有 viewDidAppear:（父类实现），addMethod 把我们的 IMP 挂到 self，再把 method_getImplementation 换回…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。 · IT面试题库">
+  <meta property="og:description" content="要点： 安全实现模板：在 +load 中用 dispatch_once 包裹交换；标准做法是先 class_addMethod 判定——若 self 上没有 viewDidAppear:（父类实现），addMethod 把我们的 IMP 挂到 self，再把 method_getImplementation 换回…">
+  <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/2145.jpg">
+  <meta property="og:image:width" content="900">
+  <meta property="og:image:height" content="472">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。 · IT面试题库">
+  <link rel="image_src" href="https://itinterview.com.cn/assets/og/q/2145.jpg">
+  <meta property="og:url" content="https://itinterview.com.cn/q/2145">
+  <meta property="og:site_name" content="IT面试题库">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。 · IT面试题库">
+  <meta name="twitter:description" content="要点： 安全实现模板：在 +load 中用 dispatch_once 包裹交换；标准做法是先 class_addMethod 判定——若 self 上没有 viewDidAppear:（父类实现），addMethod 把我们的 IMP 挂到 self，再把 method_getImplementation 换回…">
+  <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/2145.jpg">
+  <meta name="twitter:image:alt" content="团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。 · IT面试题库">
+  <link rel="canonical" href="https://itinterview.com.cn/q/2145">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。","text":"高级场景题：考察 Method Swizzling 的工程化应用。要求给出安全的 swizzle 实现（load + dispatch_once + class_addMethod 判定）、说明在父类未实现方法时的坑，以及埋点场景的防重入与开关设计。","answerCount":1,"datePublished":"2026-11-30T11:29:26.670Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"要点： 安全实现模板：在 +load 中用 dispatch_once 包裹交换；标准做法是先 class_addMethod 判定——若 self 上没有 viewDidAppear:（父类实现），addMethod 把我们的 IMP 挂到 self，再把 method_getImplementation 换回，保证「原实现」一定是本类或父类当前生效的实现，避免直接 method_exchangeImplementations 交换到父类方法后出现 super 调用死循环或交换错位。imp 交换用 method_setImplementation/method_exchangeImplementations 皆可，关键是先拿旧 IMP 再设新 IMP。 风险清单：① 对未在本类实现的方法直接 exchange，会把 swizzle 方法当「原实现」记录，父类被交换后所有子类行为错乱；② 多个 SDK 各自 swizzle 同一方法导致调用链混乱——规范是「交换后优先调用原 IMP」而不是各自重造；③ load 时机依赖链接顺序，热修复框架要处理二次 swizzle 幂等（按 selector+IMP 记录已交换）；④ 隐私合规与审核风险：非必要不用 swizzle 私有 API。 埋点工程规范：swizzle 只做事件转发，不做业务逻辑（曝光去重、上报在独立 handler 里）；提供总开关 + 灰度 + 崩溃保护（try 级别捕获不现实，OC 无 try，注意 IMP 签名必须与原方法完全一致，否则参数寄存器错位崩溃）；埋点 SDK 与宿主解耦，用 block 回调通知业务层；版本升级时对交换结果写单测（调用次数、参数透传）。 讲解：追问点包括：为什么推荐在 +load 而非 +initialize（load 线程安全且早于消息发送，initialize 可能因首次消息时序被多次触发）；swizzle 与 category 方法合并顺序的相互作用；能否 swizzle Swift 方法（纯 Swift 无 dynamic 分派不可，@objc dynamic 可）。","url":"https://itinterview.com.cn/question/2145"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"移动端与跨平台开发","item":"https://itinterview.com.cn/category?cat=217"},{"@type":"ListItem","position":3,"name":"iOS开发","item":"https://itinterview.com.cn/category?cat=218"},{"@type":"ListItem","position":4,"name":"Objective-C","item":"https://itinterview.com.cn/category?cat=220"},{"@type":"ListItem","position":5,"name":"团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。","item":"https://itinterview.com.cn/q/2145"}]}</script>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#334155;margin:0;background:#f8fafc;line-height:1.75; }
+    .wrap { max-width:760px;margin:0 auto;padding:20px 16px calc(120px + env(safe-area-inset-bottom)); }
+    .brand { display:inline-flex;align-items:center;gap:8px;margin:18px 0 10px;color:#2563EB;font-weight:700;text-decoration:none;font-size:15px; }
+    .brand .logo { display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#2563EB,#38bdf8);color:#fff;font-family:monospace;font-weight:800; }
+    h1 { font-size:22px;line-height:1.45;color:#0f172a;margin:6px 0 10px; }
+    .chips { margin:0 0 16px; }
+    .chip { display:inline-block;background:#e2e8f0;color:#475569;border-radius:999px;padding:2px 10px;font-size:12px;margin:0 6px 6px 0; }
+    .chip.diff { background:#dbeafe;color:#1d4ed8; }
+    .chip.tag { background:#ecfdf5;color:#047857; }
+    .card { background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin:14px 0; }
+    .card h2 { font-size:13px;letter-spacing:2px;color:#94a3b8;margin:0 0 10px;font-weight:600; }
+    .card img { max-width:100%;height:auto; }
+    .card h3,.card h4 { font-size:16px;font-weight:700;color:#0f172a;margin:22px 0 8px;letter-spacing:0; }
+    .card h5 { font-size:14.5px;font-weight:700;color:#1e293b;margin:16px 0 6px; }
+    .tw { overflow-x:auto;margin:10px 0; }
+    table { border-collapse:collapse;width:100%;font-size:13.5px; }
+    th,td { border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top; }
+    th { background:#f1f5f9; }
+    pre { background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:auto;font-size:13px;line-height:1.6; }
+    code { font-family:ui-monospace,Consolas,"JetBrains Mono",monospace; }
+    p code, li code { background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:.92em; }
+    blockquote { margin:8px 0;padding:6px 12px;border-left:3px solid #93c5fd;background:#eff6ff;border-radius:0 8px 8px 0;color:#475569; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .cta-row { display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin:22px 0 10px; }
+    .cta { display:inline-flex;align-items:center;justify-content:center;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:13px 16px;font-size:15px;border:none;cursor:pointer;font-family:inherit; }
+    .cta:active { background:#1d4ed8; }
+    .cta.alt { background:#fff;color:#2563EB;border:1px solid #bfdbfe; }
+    .cta.alt:active { background:#eff6ff; }
+    @media (max-width:420px){ .cta-row { grid-template-columns:1fr; } }
+    .jumpnote { text-align:center;color:#94a3b8;font-size:12px;margin-top:8px; }
+    /* 底部读完引导条：默认藏在屏幕外，滚动接近文末时滑入（可关闭） */
+    .guide { position:fixed;left:0;right:0;bottom:0;z-index:9;transform:translateY(110%);transition:transform .35s ease;background:#fff;border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px; }
+    .guide.show { transform:translateY(0); }
+    .guide .g-text { flex:1;font-size:13px;color:#475569;line-height:1.5;min-width:0; }
+    .guide .g-text b { color:#0f172a; }
+    .guide .g-btn { flex-shrink:0;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;font-size:13px;border-radius:999px;padding:9px 14px;white-space:nowrap; }
+    .guide .g-btn:active { background:#1d4ed8; }
+    .guide .g-x { flex-shrink:0;border:none;background:none;color:#94a3b8;font-size:18px;line-height:1;padding:6px 4px;cursor:pointer;font-family:inherit; }
+    .guide .g-x:active { color:#475569; }
+    @media (prefers-reduced-motion: reduce) { .guide { transition:none; } }
+    @media (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; }
+      body { background:#0b1220;color:#cbd5e1; }
+      h1 { color:#f1f5f9; }
+      .card { background:#111a2c;border-color:#1e293b; }
+      .card h2 { color:#64748b; }
+      .card h3,.card h4,.card h5 { color:#f1f5f9; }
+      th,td { border-color:#1e293b; }
+      th { background:#0f1a2e; }
+      .chip { background:#1e293b;color:#94a3b8; }
+      .chip.diff { background:#1e3a8a;color:#bfdbfe; }
+      .chip.tag { background:#064e3b;color:#a7f3d0; }
+      p code, li code { background:#1e293b; }
+      blockquote { background:#0f1a2e;border-left-color:#1d4ed8; }
+      .guide { background:#111a2c;border-top-color:#1e293b;box-shadow:0 -6px 24px rgba(0,0,0,.45); }
+      .guide .g-text { color:#94a3b8; }
+      .guide .g-text b { color:#f1f5f9; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
+    <h1>团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。</h1>
+    <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">iOS开发工程师</span><span class="chip">移动端开发工程师</span><span class="chip tag">Objective-C</span><span class="chip tag">Method Swizzling</span><span class="chip tag">埋点</span><span class="chip tag">APM</span><span class="chip tag">Runtime</span></div>
+    <div class="card"><h2>题目</h2><p>高级场景题：考察 Method Swizzling 的工程化应用。要求给出安全的 swizzle 实现（load + dispatch_once + class_addMethod 判定）、说明在父类未实现方法时的坑，以及埋点场景的防重入与开关设计。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+<ul>
+<li><strong>安全实现模板</strong>：在 +load 中用 dispatch_once 包裹交换；标准做法是先 class_addMethod 判定——若 self 上<strong>没有</strong> viewDidAppear:（父类实现），addMethod 把我们的 IMP 挂到 self，再把 method_getImplementation 换回，保证「原实现」一定是<strong>本类或父类当前生效的实现</strong>，避免直接 method_exchangeImplementations 交换到父类方法后出现 super 调用死循环或交换错位。imp 交换用 method_setImplementation/method_exchangeImplementations 皆可，关键是先拿旧 IMP 再设新 IMP。</li>
+</ul>
+<ul>
+<li><strong>风险清单</strong>：① 对<strong>未在本类实现</strong>的方法直接 exchange，会把 swizzle 方法当「原实现」记录，父类被交换后所有子类行为错乱；② 多个 SDK 各自 swizzle 同一方法导致调用链混乱——规范是「交换后优先调用原 IMP」而不是各自重造；③ load 时机依赖链接顺序，热修复框架要处理二次 swizzle 幂等（按 selector+IMP 记录已交换）；④ 隐私合规与审核风险：非必要不用 swizzle 私有 API。</li>
+</ul>
+<ul>
+<li><strong>埋点工程规范</strong>：swizzle 只做<strong>事件转发</strong>，不做业务逻辑（曝光去重、上报在独立 handler 里）；提供总开关 + 灰度 + 崩溃保护（try 级别捕获不现实，OC 无 try，注意 IMP 签名必须与原方法完全一致，否则参数寄存器错位崩溃）；埋点 SDK 与宿主解耦，用 block 回调通知业务层；版本升级时对交换结果写单测（调用次数、参数透传）。</li>
+</ul>
+<ul>
+<li><strong>讲解</strong>：追问点包括：为什么推荐在 +load 而非 +initialize（load 线程安全且早于消息发送，initialize 可能因首次消息时序被多次触发）；swizzle 与 category 方法合并顺序的相互作用；能否 swizzle Swift 方法（纯 Swift 无 dynamic 分派不可，@objc dynamic 可）。</li>
+</ul></div>
+    <div class="cta-row">
+      <a class="cta" href="https://itinterview.com.cn/question/2145">练这道题</a>
+      <button class="cta alt" id="copy-link" type="button">复制链接</button>
+    </div>
+    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/1004">Objective-C 的消息发送机制是什么？objc_msgSend 的查找流程是怎样的？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/1005">Objective-C 为什么必须手动处理循环引用？MRC 到 ARC 演化解决了什么？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2140">Category 的实现原理是什么？为什么 category 不能直接添加成员变量？多个 category 覆盖同名方法时调用哪个？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2141">上一题说到 category 只能声明属性而不能加成员变量，请用 Runtime 关联对象给 category 补一个完整的属性实现（NSString *name），并说明关联对象策略的选择与移除时机。</a><span class="rel-n">新题</span></li></ul></div>
+    <p class="jumpnote">题目与答案就在本页；收藏、批注和错题重练在应用内</p>
+  </div>
+  <div class="guide" id="guide">
+    <span class="g-text">这道题看完了？<b>连刷同类题</b>，趁热打铁效果最好</span>
+    <a class="g-btn" href="https://itinterview.com.cn/practice?scope=cat&cat=220&mode=random">进入刷题</a>
+    <button class="g-x" id="guide-x" type="button" aria-label="关闭引导">✕</button>
+  </div>
+  <script>(function(){try{var b=document.getElementById("copy-link");if(b)b.addEventListener("click",function(){var t=b.textContent;navigator.clipboard.writeText(location.href).then(function(){b.textContent="已复制";setTimeout(function(){b.textContent=t;},1500);},function(){b.textContent="复制失败";setTimeout(function(){b.textContent=t;},1500);});});}catch(e){}try{if(sessionStorage.getItem("iti_share_guide_done")==="1")return;var bar=document.getElementById("guide");if(!bar)return;var off=function(){try{sessionStorage.setItem("iti_share_guide_done","1");}catch(e){}bar.classList.remove("show");document.body.classList.remove("guide-on");};var x=document.getElementById("guide-x");if(x)x.addEventListener("click",off);var check=function(){var d=document.documentElement;var bottom=(d.scrollHeight||document.body.scrollHeight)-(window.innerHeight+(window.scrollY||d.scrollTop||0));if(bottom<=window.innerHeight*0.8){bar.classList.add("show");document.body.classList.add("guide-on");window.removeEventListener("scroll",check);}};window.addEventListener("scroll",check,{passive:true});}catch(e){}})();</script>
+</body>
+</html>
