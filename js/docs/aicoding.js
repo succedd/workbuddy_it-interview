@@ -71,7 +71,7 @@
 
 Chat 只会「说」，Agent 还会「做」。Agent 拿到任务后会循环执行：**思考下一步 → 调用工具（读文件、搜索、改代码、运行测试）→ 观察结果 → 再思考**，直到任务完成或需要你确认。这让它能完成「把这个接口改成分页，并让所有测试通过」这种跨多个文件的任务。
 
-代价是：Agent 能执行命令，就可能执行错的命令。所有主流工具都提供了权限控制，默认在改文件和跑命令前征求你同意。
+Agent 能编辑文件和执行命令。打开会话时先看可写目录、网络访问和审批设置。项目规则、已批准的命令和管理员策略都会影响实际提示。
 
 ## 四、主流工具怎么选
 
@@ -131,7 +131,9 @@ Chat 只会「说」，Agent 还会「做」。Agent 拿到任务后会循环执
 
 ![Copilot / Cursor 四种用法](/assets/diagrams/docs/aic-ide-modes.svg)
 
-| 用法 | Copilot 快捷键 | Cursor 快捷键 | 场景 |
+下列按键是常见键位示例。先在命令面板按动作名查找，再以本机 Keyboard Shortcuts 中显示的绑定为准。2026-11-30 核对了 [VS Code 键位查询与修改方法](https://code.visualstudio.com/docs/configure/keybindings)。练习时记录编辑器与扩展版本，遇到按键冲突可直接用面板执行。
+
+| 用法 | Copilot 常见键位 | Cursor 常见键位 | 场景 |
 | --- | --- | --- | --- |
 | 代码补全 | 自动出现，Tab 接受 | 自动出现，Tab 接受 | 写函数体、样板代码 |
 | 行内编辑 | Ctrl/Cmd + I | Ctrl/Cmd + K | 选中代码，用一句话改它 |
@@ -206,6 +208,8 @@ Copilot 还内置斜杠命令：${C}/explain${C} 解释代码，${C}/fix${C} 修
 > **官方文档基线**：[GitHub Copilot · Prompt engineering](https://docs.github.com/en/copilot/concepts/prompting/prompt-engineering) · [Anthropic · Claude Code Best Practices](https://www.anthropic.com/engineering/claude-code-best-practices) · [OpenAI · Prompt engineering](https://platform.openai.com/docs/guides/prompt-engineering)
 
 ## 一、为什么同一个工具，有人觉得好用有人觉得没用
+
+配套项目：[用 AI 给订单列表加分页，并通过接口、浏览器与 CI 验收](/docs/testing/mid/ts-orders-lab)。
 
 差别主要在提示词。AI 看不到你脑子里的背景：项目用什么框架、这个函数在哪被调用、你期望的输出长什么样。**你没说的，它只能猜**。把需求说清楚，生成质量能从「勉强能看」变成「直接可用」。
 
@@ -496,10 +500,12 @@ ${F}
 
 ## 四、权限与安全设置
 
+2026-11-30 对照了 [Claude Code 权限模式](https://code.claude.com/docs/en/permission-modes) 与 [Cursor Agent 安全设置](https://cursor.com/docs/agent/security)。记录已安装的 CLI 或编辑器版本，检查当前会话模式和项目允许列表，再用临时目录里的示例文件验证写入与命令审批。
+
 | 工具 | 模式 | 含义 |
 | --- | --- | --- |
-| Claude Code | 默认 | 读文件自由，改文件和执行命令前询问 |
-| Claude Code | 自动接受编辑 | 改文件不再询问，命令仍询问 |
+| Claude Code | 默认 | 依照已配置的允许、拒绝及询问规则处理工具调用 |
+| Claude Code | 自动接受编辑 | 自动批准范围内的编辑，其他操作按对应工具规则处理 |
 | Claude Code | 计划模式 | 只读分析和出方案，不做任何修改 |
 | Codex CLI | 只读 / 自动 / 完全访问 | 配合沙箱限制可写目录和网络访问 |
 

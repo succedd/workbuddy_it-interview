@@ -1246,5 +1246,33 @@ ${F}
     ]
   };
 
+  TESTING.levels.find(level => level.id === "mid").chapters.push({
+    id: "ts-orders-lab", title: "订单分页交付：从 AI 编程到接口、浏览器和 CI 验收", minutes: 35,
+    updated: "2026-11-30", applies: "Python 3.9+、Chromium", tags: ["AI 编程", "分页", "CI"], terms: ["接口测试", "UI 自动化", "回归测试"],
+    body: `
+> **官方文档基线**：[Python unittest](https://docs.python.org/3/library/unittest.html) · [Playwright Python 安装](https://playwright.dev/python/docs/intro)
+
+## 目标与输入
+
+运营需要逐页核对五笔订单。每页显示两笔，最后一页只有第五笔。交付内容包含本地服务、接口测试、浏览器测试和持续集成配置。使用 Python 3.9 或以上版本，在一个空目录建立练习项目。[完整项目下载](/assets/labs/orders.zip)
+
+## 先写验收条件，再让 AI 实现
+
+将下面的需求交给编程助手，在空项目里生成初版。压缩包中的 app.py 是可运行的参考实现，可以在验收失败时比较差异。
+
+> 使用 Python 标准库提供只读订单接口和列表页面。订单编号固定为 A01 至 A05。页码从 1 开始，每页两条，无匹配记录时返回空数组。零、负数、空值和非整数字符串返回 HTTP 400。点击下一页时保留顺序，末页禁用按钮。只监听本机地址。
+
+## 运行与验收
+
+1. 解压后在项目目录运行 ${C}python3 -m unittest -v${C}。接口测试自行启动服务并请求四页数据。第二页应包含 A03、A04，第四页应为空。所有无效输入都应返回 400。
+2. 运行 ${C}python3 app.py${C}，在浏览器打开本机 8787 端口。连续点击两次「下一页」，检查第三页显示 A05，按钮变为禁用。
+3. 在独立 Python 环境中运行 ${C}python -m pip install playwright==1.55.0${C} 和 ${C}python -m playwright install chromium${C}，然后运行 ${C}python ui.py${C}。测试按可访问角色找到按钮，核对每页内容及禁用状态。它自行申请空闲端口，成功时以状态码 0 退出。
+4. 将压缩包里的 ci.yml 放入练习仓库的 .github/workflows/ 目录，将三个 Python 文件放在仓库根目录。提交后查看两步测试的日志。接口断言失败时，流水线会停在浏览器安装前。
+
+## 做一次失败实验
+
+把分页起点临时从 (page - 1) * 2 改为 page * 2，重跑接口测试。第一页会出现 A03、A04。把这一条失败的请求、期望值和实际值提供给助手，请它定位偏移量错误。修复后重跑两个测试，保留前后输出。若接口通过而页面失败，先查按钮更新了哪个页码、请求地址是否随点击变化，再看返回数据如何映射到列表。
+`
+  });
   window.TESTING = TESTING;
 })();

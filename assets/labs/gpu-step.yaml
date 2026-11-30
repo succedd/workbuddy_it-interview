@@ -1,0 +1,31 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: tutorial-gpu-step-
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: train
+          image: pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import torch
+              torch.manual_seed(7)
+              model = torch.nn.Linear(2, 1).cuda()
+              opt = torch.optim.SGD(model.parameters(), lr=0.05)
+              x = torch.ones(4, 2, device="cuda")
+              before = model.weight.detach().clone()
+              loss = (model(x) - 2).square().mean()
+              loss.backward()
+              opt.step()
+              assert torch.isfinite(loss) and not torch.equal(before, model.weight)
+              print("step=1 device=cuda weights_updated=true loss=", loss.item())

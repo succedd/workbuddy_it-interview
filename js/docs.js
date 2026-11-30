@@ -175,7 +175,7 @@
         <p>按「技术方向 × 初级 / 中级 / 高级」组织的成套文档，<b>目录骨架取自官方文档</b>（OWASP、RFC、Docker / K8s / Terraform 官方文档、MySQL / Redis 手册、MDN、Oracle / Spring 参考、Python / Go 官方文档、Spark / Flink 文档、《Hello 算法》、《System Design Interview》等），按官方目录逐节展开讲解。
            每篇开头的「官方文档基线」告诉你可以对照哪份权威文档；实战案例与踩坑记录来自真实现场，读完记得做章末的练习题巩固。</p>
       </div>
-      <p><a href="/docs/paths">按目标选择学习路线 →</a></p>
+      <p><a href="/docs/paths">按目标选择学习路线 →</a> · <a href="/docs/glossary">实战术语索引</a></p>
       <div class="docs-dir-grid">
         ${dirs.map(d => {
           const st = dirStat(d);
@@ -208,11 +208,38 @@
     ensureCss();
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
     if (!(await ensureDocs(true))) { setMain(docsLoadFailHtml(`#/docs/${dirId}`)); return; }
+    if (dirId === "glossary") {
+      const groups = [
+        ["GPU 与训练", "ai/adv/ai-gpu-lab", 2081, [
+          ["显存", "GPU 上用于存放模型参数、梯度和中间结果的内存。分配失败时先看失败步骤的峰值。"],
+          ["CUDA", "在 NVIDIA GPU 上执行计算的平台。用一次张量运算核对驱动、运行时和设备。"],
+          ["NCCL", "GPU 集合通信库。多卡同步梯度时，可按 rank 对齐日志定位最先停住的进程。"],
+          ["RDMA", "支持远程直接内存访问的传输机制。跨节点训练应分别确认网卡、路由和实际选用的通信后端。"]]],
+        ["Kubernetes", "ops/adv/k8s-ops", 2075, [
+          ["Pod", "共同调度到一台节点的一组容器。排查时把 Pod 条件和每个容器的状态放在同一时间线。"],
+          ["Pending", "Pod 已被接受，至少一个容器尚未就绪运行。先看 PodScheduled，再查镜像和挂载事件。"],
+          ["Allocatable", "节点可供 Pod 使用的资源上限。估算剩余容量时还要扣除已分配请求。"]]],
+        ["云网络", "network/basic/tcp-ip-model", 2076, [
+          ["VPC", "云上的逻辑隔离网络。跨网访问要核对两端路由和访问规则。"],
+          ["VIP", "服务暴露的虚拟地址。测试内网负载均衡时应从实际客户端测试接入端口。"],
+          ["BGP", "在网络之间交换路由信息的协议。收到路由后还要核对选路与回程。"]]],
+        ["软件测试", "testing/mid/ts-orders-lab", 573, [
+          ["断言", "把预期结果写成可执行判断，例如第二页必须包含第三和第四笔订单。"],
+          ["回归测试", "重新检查改动前应继续成立的行为。保留缺陷样本可以防止同一错误再次上线。"],
+          ["端到端测试", "从用户入口完成业务流程并核对结果。例如点击下一页后验证页面实际显示的订单。"]]]
+      ];
+      document.title = "实战术语索引 · 技术教程";
+      setMain(`<nav><a href="/docs">技术教程</a> / 实战术语索引</nav><h1>实战术语索引</h1>
+        <p><a href="/docs/ai/basic/ai-glossary">AI 大模型术语速查</a></p>${groups.map(([title, lesson, question, rows]) =>
+          `<section><h2>${title}</h2><dl>${rows.map(([term, text]) => `<dt><strong>${term}</strong></dt><dd>${text}</dd>`).join("")}</dl><p><a href="/docs/${lesson}">读配套教程</a> · <a href="/q/${question}">练相关面试题</a></p></section>`
+        ).join("")}`);
+      return;
+    }
     if (dirId === "paths") {
       const routes = [
         ["零基础入门", "从零开始", ["py-syntax", "algo-complexity", "sql-basics"], "用 Python 统计订单，再用 SQL 分组核对结果。", 529],
         ["后端开发", "有基本编程经验", ["syntax-collection", "index-execplan", "sd-method"], "设计订单分页接口，说明查询计划与索引选择。", 137],
-        ["测试开发", "能运行 Python", ["ts-basics", "ts-case-design", "ts-unit"], "把年龄边界用例写成自动化测试，验证错误输入。", 573],
+        ["测试开发", "能运行 Python", ["ts-case-design", "ts-unit", "ts-orders-lab"], "交付可分页的订单列表，通过接口、浏览器和持续集成验收。", 573],
         ["云计算与运维", "熟悉命令行", ["fs-basics", "tcp-ip-model", "k8s-ops"], "根据 Pod 事件画出从调度到容器启动的时间线。", 2075],
         ["AI 应用开发", "掌握 Python 基础", ["ai-api", "ai-embedding", "ai-rag"], "为三份文档做问答，检查每条回答的引用是否命中原文。", 622],
         ["大模型生产实践", "了解 RAG 和推理接口", ["ai-serving", "ai-eval-safety", "ai-release-lab"], "交付一份带回归样本、延迟和发布决定的评测报告。", 623],
@@ -320,7 +347,14 @@
               ${(ch.tags || []).map(t => `<span class="tag">${U.esc(t)}</span>`).join("")}
             </div>
             ${ch.body ? `<div style="font-size:13px;color:var(--text-muted);margin-bottom:6px">⚠ 技术文档会过时，请以「适用版本」为准，并结合官方文档核对。</div>` : ""}
+            ${ch.body && ch.body.includes("```") ? `<details><summary>实操准备与验收</summary><dl>
+              <dt>环境</dt><dd>${U.esc(ch.applies || dir.name)}。先记录所用版本及示例的输入数据。</dd>
+              <dt>准备知识</dt><dd>${U.esc((ch.terms || []).slice(0, 4).join("、"))}</dd>
+              <dt>验证结果</dt><dd>${U.esc((ch.body.split(/## [^\n]*(?:自检清单|验收标准)[^\n]*\n/)[1] || "").match(/^- (.+)$/m)?.[1] || "按正文示例逐步核对输入、输出与最终状态。")}</dd>
+              <dt>失败记录</dt><dd>保留最早失败的步骤、版本和实际输出，对照正文的排错说明。</dd>
+              </dl></details>` : ""}
             ${bodyHtml}
+            <p><a href="/docs/glossary">查阅实战术语</a></p>
             <div class="doc-done-bar">
               <button class="btn ${done ? "" : "btn-primary"}" id="doc-done">${done ? "✓ 已学完（点击取消）" : "标记本章已学完"}</button>
               ${next ? `<a class="btn" href="/docs/${dir.id}/${next.lv.id}/${next.ch.id}">继续下一章 →</a>` : `<span class="muted" style="font-size:13px">🎉 本方向已读到最后一章</span>`}
