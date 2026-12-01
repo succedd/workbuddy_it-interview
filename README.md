@@ -229,6 +229,9 @@
 | 2026-11-30 | 2026-11-30-a | Linux 存储与文件系统追问链（操作系统与系统运维：ext4/XFS/iowait/脏页回写/du-vs-df/LVM/海量小文件/日志模式） | +7 |
 | 2026-11-30 | 2026-11-30-b | TensorFlow 训练与工程化追问链（深度学习：Keras 建模/tf.function/GradientTape/混合精度/分布式/SavedModel） | +7 |
 | 2026-11-30 | 2026-11-30-c | Objective-C Runtime 追问链（iOS开发：Category/关联对象/消息转发/KVO/Block 循环引用/Method Swizzling/GCD 死锁） | +7 |
+| 2026-12-01 | 2026-12-01-a | 文件上传漏洞纵深防御追问链（信息安全：RCE/WebShell/黑名单绕过/Content-Type与polyglot/路径穿越/竞态/纵深防御） | +7 |
+| 2026-12-01 | 2026-12-01-b | 敏捷开发与 Scrum 工程实践追问链（软件工程：敏捷宣言/3-5-3/需求插队/故事点规划扑克/Review与Retro/Kanban选型/反模式诊断） | +7 |
+| 2026-12-01 | 2026-12-01-c | SQL Server 索引·事务日志·执行计划追问链（数据库：聚集与非聚集索引/Key Lookup/覆盖索引INCLUDE/WAL/恢复模式/9002排查/Query Store） | +7 |
 
 ## 部署与自定义域名
 
