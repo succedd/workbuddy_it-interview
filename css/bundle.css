@@ -2503,6 +2503,9 @@ html[data-theme="dark"][data-festival] #topbar {
 
 .home-learning {
   display: grid;
+  /* 2026-12-03 根因修复：隐式列 auto(=max-content) 会被内部长内容撑破 .container，
+     导致学习进度/周报右边界溢出。强制单列跟随容器宽度。 */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 20px;
   padding-top: 16px;
