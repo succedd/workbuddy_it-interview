@@ -235,6 +235,9 @@
 | 2026-12-03 | 2026-12-03-a | Ruby 语言进阶追问链（编程语言：祖先链方法查找/prepend猴子补丁/define_method宏/分代GC与写屏障/Puma内存碎片排查/GVL与Ractor/Rack中间件请求链） | +7 |
 | 2026-12-03 | 2026-12-03-b | 安全测试方法与工程化追问链（软件测试：SAST vs DAST/DAST单选/生产扫描红线/GraphQL安全/会话固定与登出失效/CVSS v3.1评级/CI误报治理与门禁） | +7 |
 | 2026-12-03 | 2026-12-03-c | Hadoop 生态进阶追问链（大数据：YARN资源模型/YARN单选/CapacityScheduler多租户/Capacity vs Fair/数据本地化与短路读/DataNode掉线排查/Hadoop3纠删码EC） | +7 |
+| 2026-12-03 | 2026-12-03-d | ESLint 规则引擎与工程化追问链（前端工程化：规则严重级别与CI门禁/flat config迁移排障/ignores单选/plugins与extends/编程题配置/排障题/禁用注释治理） | +7 |
+| 2026-12-03 | 2026-12-03-e | FinOps 云成本治理工程化追问链（云原生：Inform-Optimize-Operate三阶段/费率优化单选/成本归属场景/单位经济学/账单突增排障/协作问责原则/分系统设计） | +7 |
+| 2026-12-03 | 2026-12-03-f | Android Java 层运行时与组件机制追问链（移动端：ART vs Dalvik与混合编译/Activity跳转回调顺序/Service单选/OOM内存泄漏排障/隐式广播限制/协程取消编程题/状态保存场景） | +7 |
 
 ## 部署与自定义域名
 
