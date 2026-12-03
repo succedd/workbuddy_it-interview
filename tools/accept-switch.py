@@ -54,25 +54,41 @@ def rec(no, name, ok, detail=""):
     print(f"  [{no:2d}] {'PASS' if ok else 'FAIL'}  {name}" + (f"  | {detail}" if detail else ""))
 
 
-def curl(url, extra=None, proxy=True, ua=None):
-    """返回 (http_code, body_text_or_None, headers_text)"""
-    cmd = ["curl", "-s", "-k", "-o", "-", "-w", "\n__HTTP__%{http_code}"]
-    if proxy and USE_PROXY:
-        cmd += ["-x", PROXY]
-    if ua:
-        cmd += ["-A", ua]
-    if extra:
-        cmd += extra
-    cmd.append(url)
-    try:
-        p = subprocess.run(cmd, capture_output=True, timeout=60)
-        out = p.stdout.decode("utf-8", "replace")
-    except Exception as e:
-        return "000", None, f"ERR {e}"
-    m = re.search(r"__HTTP__(\d{3})$", out)
-    code = m.group(1) if m else "000"
-    body = out[:m.start()] if m else out
-    return code, body, ""
+def curl(url, extra=None, proxy=True, ua=None, timeout=60, max_time=None, out_file=None):
+    """返回 (http_code, body_text_or_None, headers_text)
+
+    2026-12-03 两处健壮性修复：
+      ① published.json 已涨到约 4MB，冷缓存直连实测 52s；原先把整个响应塞进
+         stdout 且硬编码 60s 超时，会把成功的 200 误报成 000。现允许按项放宽
+         timeout / --max-time，并支持把大响应直接写文件（out_file）。
+      ② 本机代理 7897 时好时坏，偶发把请求拖成 000。首轮走代理，失败或超时
+         自动改直连重试一次，避免网络抖动被误记成站点故障。
+    """
+    import time
+    last_err = ""
+    for attempt in range(2):
+        cmd = ["curl", "-s", "-k", "-o", out_file or "-", "-w", "\n__HTTP__%{http_code}"]
+        if max_time:
+            cmd += ["--max-time", str(max_time)]
+        if proxy and USE_PROXY and attempt == 0:
+            cmd += ["-x", PROXY]
+        if ua:
+            cmd += ["-A", ua]
+        if extra:
+            cmd += extra
+        cmd.append(url)
+        try:
+            p = subprocess.run(cmd, capture_output=True, timeout=timeout)
+            out = p.stdout.decode("utf-8", "replace")
+            m = re.search(r"__HTTP__(\d{3})$", out)
+            code = m.group(1) if m else "000"
+            body = out[:m.start()] if m else out
+            if code != "000":
+                return code, body, ""
+        except Exception as e:
+            last_err = str(e)
+        time.sleep(1)
+    return "000", None, (f"ERR {last_err}" if last_err else "ERR no response")
 
 
 def main():
@@ -129,20 +145,37 @@ def main():
         str(code).startswith("200") and canon and SITE in canon and canonical_ok(canon),
         f"http={code} canonical={canon}")
 
-    # 7 题库同源信号
+    # 7 题库同源信号（2026-12-03 修复误报）
+    #    published.json 约 4MB，冷缓存 40~55s：响应直接写临时文件，
+    #    放宽超时；代理失败时 curl() 会自动改直连重试。
+    import tempfile
     dpath = "/data/published.json"
     c_bare, _, _ = curl(SITE + dpath, proxy=False, ua="curl/8.4.0")
-    c_ok, bd, _ = curl(SITE + dpath, extra=[
-        "-H", "Sec-Fetch-Site: same-origin",
-        "-H", f"Referer: {SITE}/",
-    ], ua=BROWSER_UA)
-    ver_q = n_q = None
-    if c_ok == "200" and bd:
+    fd, tmpf = tempfile.mkstemp(prefix="iti-pub-", suffix=".json")
+    os.close(fd)
+    hdrs = ["-H", "Sec-Fetch-Site: same-origin", "-H", f"Referer: {SITE}/"]
+    c_ok, ver_q, n_q = "000", None, None
+    try:
+        # CDN 偶发「HTTP 200 但响应体被截断」：JSON 解析失败时改直连再取一次
+        for use_proxy in ([True, False] if USE_PROXY else [False]):
+            c_ok, _, _ = curl(SITE + dpath, extra=hdrs, ua=BROWSER_UA,
+                              proxy=use_proxy, out_file=tmpf,
+                              timeout=150, max_time=140)
+            ver_q = n_q = None
+            if c_ok == "200":
+                try:
+                    with open(tmpf, encoding="utf-8") as f:
+                        j = json.load(f)
+                    ver_q = j.get("version")
+                    n_q = len(j.get("questions") or [])
+                except Exception:
+                    pass
+            if n_q:
+                break
+    finally:
         try:
-            j = json.loads(bd)
-            ver_q = j.get("version")
-            n_q = len(j.get("questions") or [])
-        except Exception:
+            os.unlink(tmpf)
+        except OSError:
             pass
     rec(7, "题库守卫：无信号 403 / 同源 200",
         c_bare == "403" and c_ok == "200",

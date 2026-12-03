@@ -336,6 +336,12 @@ node tools/gen-published.js
 
 > 按时间**逆序**记录（最新在最上方）。
 
+### 2026-12-03 · fix(验收工具): 修复大响应超时与代理抖动导致的 000 误报
+
+- 现象：全量验收连续两次 9/10，第 7 项 `sameorigin=000`；手工 curl 同一端点却是 200。修复第 7 项后又见第 8 项偶发 `ahrefsbot=000`。
+- 根因：`published.json` 体积涨到约 4MB，冷缓存直连 52 秒，而脚本把整个响应塞进 stdout 且 `subprocess` 超时硬编码 60 秒；本机代理 7897 时好时坏，单次请求失败即被记为站点故障。
+- 修复：`tools/accept-switch.py` 的 `curl()` 支持 `timeout` / `--max-time` / `out_file`，第 7 项改为写临时文件后解析 JSON（超时放宽到 150 秒），并统一加「首轮走代理、失败或超时自动改直连重试一次」；CDN 偶发「200 但响应体截断」时会在 JSON 解析失败后自动直连重取，尽量读出 version / 题数（CDN 偶发截断时该栏可能为空，守卫判定只看 HTTP 码）。修复后 10/10 通过。纯工具脚本，站点与题库数据未改，无需 bump 缓存版本。
+
 ### 2026-12-03 · docs(云原生/DevOps): 新增 Kubernetes 生产实战全景章节（缓存 20261203g → 20261203h）
 
 - 录入用户提供的《Cloud Native Architecture & Operations Handbook / Kubernetes 核心架构与生产实战全景手册》。
