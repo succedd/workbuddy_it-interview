@@ -2,49 +2,49 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://itinterview.com.cn/</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/category</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/position</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/questions</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/quiz</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/help</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/privacy.html</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/terms.html</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>
@@ -60,7 +60,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/2</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -70,7 +70,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/3</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -80,7 +80,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/5</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -136,16 +136,6 @@
     <image:image>
       <image:loc>https://itinterview.com.cn/assets/og/q/10.jpg</image:loc>
       <image:title>设计一个线程安全的单例（双重检查锁）。</image:title>
-    </image:image>
-  </url>
-  <url>
-    <loc>https://itinterview.com.cn/q/11</loc>
-    <lastmod>2026-08-22</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-    <image:image>
-      <image:loc>https://itinterview.com.cn/assets/og/q/11.jpg</image:loc>
-      <image:title>Python 中 list 与 tuple 的区别？什么场景用 tuple？</image:title>
     </image:image>
   </url>
   <url>
@@ -340,7 +330,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/31</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -360,7 +350,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/33</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -410,7 +400,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/40</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -500,7 +490,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/52</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -629,16 +619,6 @@
     </image:image>
   </url>
   <url>
-    <loc>https://itinterview.com.cn/q/65</loc>
-    <lastmod>2026-08-22</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-    <image:image>
-      <image:loc>https://itinterview.com.cn/assets/og/q/65.jpg</image:loc>
-      <image:title>数组与链表的区别？各自适合什么场景？</image:title>
-    </image:image>
-  </url>
-  <url>
     <loc>https://itinterview.com.cn/q/66</loc>
     <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
@@ -760,7 +740,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/78</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -780,7 +760,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/80</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -820,7 +800,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/84</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1000,7 +980,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/106</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-07-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1030,7 +1010,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/110</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-11-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1200,7 +1180,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/130</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1220,7 +1200,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/133</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-09-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1240,7 +1220,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/135</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-09</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1290,7 +1270,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/143</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-07-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1380,7 +1360,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/153</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-13</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1440,7 +1420,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/160</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-07-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1480,7 +1460,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/165</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-11-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1490,7 +1470,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/166</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-08-12</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1550,7 +1530,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/173</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-17</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1640,7 +1620,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/185</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-08-17</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1650,7 +1630,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/186</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-08-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1700,7 +1680,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/191</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-08-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1710,7 +1690,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/192</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-08-10</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1720,7 +1700,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/193</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-07-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1730,7 +1710,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/194</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-08-09</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1750,7 +1730,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/196</loc>
-    <lastmod>2026-10-22</lastmod>
+    <lastmod>2026-08-18</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1780,7 +1760,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/199</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1870,7 +1850,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/208</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -2040,7 +2020,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/225</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -2050,7 +2030,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/226</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-08-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -6440,7 +6420,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/668</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -6450,7 +6430,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/669</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -6460,7 +6440,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/670</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -6470,7 +6450,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/671</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -6480,7 +6460,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/672</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -6490,7 +6470,7 @@
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/673</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -8811,7 +8791,7 @@ D. 以上都正确</image:title>
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/906</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-26</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -8821,7 +8801,7 @@ D. 以上都正确</image:title>
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/907</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-26</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -9001,7 +8981,7 @@ D. 以上都正确</image:title>
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/929</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-09</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -9011,7 +8991,7 @@ D. 以上都正确</image:title>
   </url>
   <url>
     <loc>https://itinterview.com.cn/q/930</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-09-09</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -20464,2318 +20444,3588 @@ D. 只要两个字符串的字面量相同，用 == 比较就必然返回 true</
     </image:image>
   </url>
   <url>
+    <loc>https://itinterview.com.cn/q/2075</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2075.jpg</image:loc>
+      <image:title>百度百舸创建开发机一直「部署中」，进度显示「发生过拉取镜像失败，网络异常」，怎么排查和解决？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2076</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2076.jpg</image:loc>
+      <image:title>百度百舸开发机 SSH 连接超时，服务端一切正常，只有 BLB 内网地址，客户通过专线和跨地域对等连接访问，怎么排查？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2077</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2077.jpg</image:loc>
+      <image:title>百度智能云出口网关加速 EGA 实战：开发机和分布式训练访问 Hugging Face/GitHub/Docker/OpenAI，域名已开白仍连不上 ChatGPT，怎么接入和排查？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2078</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2078.jpg</image:loc>
+      <image:title>一台 GPU 节点为何「反复不可用」：从告警现象到多层根因定位</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2079</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2079.jpg</image:loc>
+      <image:title>百舸 CLI 提交训练任务，创建人为何显示 root 而不是子用户</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2080</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2080.jpg</image:loc>
+      <image:title>百度智能云物理硬盘数据上云（百T级、客户要求硬盘不格式化）：全流程怎么推进，卡点怎么解？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2081</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2081.jpg</image:loc>
+      <image:title>百舸GPU任务调度失败：节点有空闲卡，任务却一直 Pending，怎么定位？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2082</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2082.jpg</image:loc>
+      <image:title>三云专线踩坑：为什么会形成主备路由，BGP 路由双层配额又是怎么卡住的？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2083</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2083.jpg</image:loc>
+      <image:title>Nacos 配置中心修改配置后不重启就能生效，@RefreshScope 背后是什么机制？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2084</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2084.jpg</image:loc>
+      <image:title>Nacos 的临时实例和永久实例有什么区别？AP/CP 模式如何切换？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2085</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2085.jpg</image:loc>
+      <image:title>给下单接口 /order/create 配置了 Sentinel QPS=100 限流，压测时却出现大量报错，如何判断是限流生效还是被误伤？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2086</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2086.jpg</image:loc>
+      <image:title>Sentinel 熔断降级的三种策略是什么？熔断后如何恢复到正常调用？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2087</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2087.jpg</image:loc>
+      <image:title>用 Seata AT 模式保证下单扣库存跨服务事务一致，一阶段和二阶段分别做了什么？undo_log 和全局锁起什么作用？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2088</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2088.jpg</image:loc>
+      <image:title>请用 Spring Cloud Alibaba 全家桶设计一个高并发秒杀下单链路，串联注册发现、配置、限流、熔断与分布式事务，并说明每一环如何配置与兜底。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2089</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2089.jpg</image:loc>
+      <image:title>Seata 的 AT 和 TCC 模式应该如何选型？为什么说 AT 对业务无侵入但隔离性弱？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2090</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2090.jpg</image:loc>
+      <image:title>倒排索引（Inverted Index）的基本原理是什么？它为什么比正排索引更适合全文检索？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2091</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2091.jpg</image:loc>
+      <image:title>Elasticsearch 中 Query Context 和 Filter Context 有什么区别？为什么 filter 不参与打分且能被缓存？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2092</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2092.jpg</image:loc>
+      <image:title>一条查询 &quot;elasticsearch tutorial&quot; 在搜索引擎里从输入到返回结果，中间经过哪些处理环节？请串起分析器、倒排召回、相关性打分和排序。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2093</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2093.jpg</image:loc>
+      <image:title>搜索结果相关性不好：搜 &quot;apple&quot; 时用户想找水果却大量返回手机，你会从哪些角度排查和改进？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2094</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2094.jpg</image:loc>
+      <image:title>BM25 相比 TF-IDF 做了哪些改进？请用要点说明它的打分构成。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2095</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2095.jpg</image:loc>
+      <image:title>bool 查询里 must、should、filter、must_not 分别是什么意思？如果只写 should 且没有 must，会返回什么结果？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2096</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2096.jpg</image:loc>
+      <image:title>为一个日均千万级查询的电商搜索系统设计排序架构：如何组织召回、粗排、精排与重排，并解决性能与效果平衡？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2097</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2097.jpg</image:loc>
+      <image:title>Oracle 的 SGA 和 PGA 分别是什么？各自包含哪些主要组件？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2098</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2098.jpg</image:loc>
+      <image:title>Oracle 如何通过 UNDO 和一致性读（Consistent Read）保证读一致性？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2099</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2099.jpg</image:loc>
+      <image:title>生产库出现大量会话等待在 enq: TX - row lock contention，你会如何定位和解决？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2100</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2100.jpg</image:loc>
+      <image:title>Oracle 的 B*Tree 索引和位图索引有什么区别？分别适合什么场景？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2101</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2101.jpg</image:loc>
+      <image:title>大表查询只按分区键过滤仍然很慢，你会如何用分区表和分区裁剪来优化？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2102</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2102.jpg</image:loc>
+      <image:title>Oracle 的优化器统计信息（Optimizer Statistics）为什么会导致执行计划突变？如何手动收集与锁定？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2103</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2103.jpg</image:loc>
+      <image:title>Oracle 的联机重做日志、归档日志与实例恢复是什么关系？宕机后如何保证数据不丢？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2104</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2104.jpg</image:loc>
+      <image:title>npm 的 package.json 中 dependencies、devDependencies、peerDependencies 有什么区别？分别在什么场景使用？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2105</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2105.jpg</image:loc>
+      <image:title>语义化版本 ^1.2.3 和 ~1.2.3 分别允许升级到哪些版本？package-lock.json 的作用是什么？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2106</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2106.jpg</image:loc>
+      <image:title>npm install 和 npm ci 有什么关键区别？CI/CD 流水线里应该优先用哪个，为什么？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2107</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2107.jpg</image:loc>
+      <image:title>npm scripts 中运行 `npm run build` 时，PATH 里有哪些可执行程序？为什么直接敲 tsc 有时找不到而放在 scripts 里就行？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2108</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2108.jpg</image:loc>
+      <image:title>线上构建偶发失败，排查发现某间接依赖版本在不同机器不一致，lock 文件也疑似被改过。请给出定位思路与根治方案。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2109</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2109.jpg</image:loc>
+      <image:title>大型 Monorepo 里用 npm workspaces 管理多个包：如何定义、如何让包之间互相引用、如何只在某个包里跑脚本？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2110</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2110.jpg</image:loc>
+      <image:title>npm audit 报出高危漏洞，但修复需要升级一个大版本可能破坏兼容。作为负责人你如何决策与处置？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2111</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2111.jpg</image:loc>
+      <image:title>一个完整的 JMeter 测试计划通常包含哪些核心元件？线程组、采样器、监听器、断言、配置元件各自职责是什么？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2112</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2112.jpg</image:loc>
+      <image:title>压测登录接口需要每个虚拟用户用不同账号，如何用 JMeter 实现参数化？请说明 CSV Data Set Config 的关键配置。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2113</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2113.jpg</image:loc>
+      <image:title>线程组里的线程数、Ramp-Up Period（秒）和循环次数分别如何影响施压曲线？要模拟 100 并发并在 10 秒内逐步加满，怎么配？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2114</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2114.jpg</image:loc>
+      <image:title>单机 JMeter 压到几千并发就卡死、施压端 CPU 打满而被测服务没压力。请分析原因并给出分布式压测方案。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2115</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2115.jpg</image:loc>
+      <image:title>聚合报告里的 Average、Median、90%/95%/99% Line、Throughput、Error% 分别代表什么？为什么评估体验更看百分位而非平均值？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2116</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2116.jpg</image:loc>
+      <image:title>压测时 TPS 到某个值就上不去、响应时间却持续升高，如何系统定位是哪一层瓶颈？请给出排查路径。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2117</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2117.jpg</image:loc>
+      <image:title>如何把 JMeter 压测生成 HTML 报告并接入 CI 做常态化性能回归？报告生成命令与关键Dashboard指标是什么？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2118</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2118.jpg</image:loc>
+      <image:title>Scala 的统一类型体系中 Any、AnyVal、AnyRef、Nothing、Null 是什么关系？Int 和 String 分别在哪一层？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2119</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2119.jpg</image:loc>
+      <image:title>Scala 的 case class 相比普通 class 自动获得了哪些能力？为什么它是函数式建模和模式匹配的常用载体？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2120</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2120.jpg</image:loc>
+      <image:title>Scala 用 Option 替代 null 有什么好处？请写出用 map/flatMap/getOrElse/fold 安全处理可能为空值的示例，并说明为什么避免直接 get。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2121</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2121.jpg</image:loc>
+      <image:title>Scala 的 for-comprehension `for (x &lt;- xs if p(x)) yield f(x)` 背后被展开成哪些方法调用？为什么自定义类型只要实现特定方法就能用于 for？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2122</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2122.jpg</image:loc>
+      <image:title>Scala 的隐式（implicit）机制有哪些主要用途？隐式参数、隐式转换的区别与风险是什么？Scala 3 的 given/using 做了什么改进？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2123</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2123.jpg</image:loc>
+      <image:title>Scala Future 的异步模型是怎样的？ExecutionContext 的作用是什么？为什么说 Future 里要避免阻塞调用？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2124</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2124.jpg</image:loc>
+      <image:title>用 sealed trait + case class 建模一个支付方式领域模型，并写模式匹配处理。为什么要求 sealed？编译器如何保证匹配穷尽性？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2125</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2125.jpg</image:loc>
+      <image:title>4090 节点重启后 2 小时故障复发：为什么不能再重启交付，最后为什么换机？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2126</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2126.jpg</image:loc>
+      <image:title>在 Linux 服务器选型时，ext4 与 XFS 应如何选择？两者在日志机制、大文件与海量小文件场景上的核心差异是什么？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2127</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2127.jpg</image:loc>
+      <image:title>一台线上服务器 iowait 长期超过 30%，业务响应明显变慢。你会按什么思路定位是哪个进程、哪块盘、哪些文件在制造 IO？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2128</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2128.jpg</image:loc>
+      <image:title>数据库机器上业务日志写入高峰期出现周期性写入卡顿，怀疑与脏页回写有关。请解释 Linux 脏页回写机制，并说明 vm.dirty_ratio 与 vm.dirty_background_ratio 如何调优。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2129</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2129.jpg</image:loc>
+      <image:title>线上告警磁盘使用率 100%，但业务日志显示应用还在正常写文件；登录后发现 du 汇总的大小远小于 df 显示的已用空间。请给出这个差异的排查步骤与常见根因。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2130</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2130.jpg</image:loc>
+      <image:title>线上根分区磁盘告急，要求在不重启、不停服务的前提下在线扩容。假设使用 LVM + XFS，请写出完整操作步骤与每步的作用。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2131</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2131.jpg</image:loc>
+      <image:title>图片服务迁移后出现几亿个小文件（平均 8KB），ext4 上写入越来越慢，目录 ls 卡顿，偶发「空间未满却创建文件失败」。请分析这类海量小文件场景的性能瓶颈与系统性解决方案。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2132</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2132.jpg</image:loc>
+      <image:title>服务器异常断电后，部分新写入的数据丢失但文件系统没有损坏。请解释 ext4 的三种日志模式（journal/ordered/writeback）如何影响崩溃一致性，以及为什么默认 ordered 模式会出现这种「文件系统完好、数据丢失」的结果。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2133</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2133.jpg</image:loc>
+      <image:title>用 TF2/Keras 搭模型有 Sequential、Functional API 和 Model Subclassing 三种方式，它们各自适合什么场景？选型时主要权衡哪些点？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2134</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2134.jpg</image:loc>
+      <image:title>团队把一段旧的 eager 训练代码包进 @tf.function 后，训练速度没变快，反而在每个 epoch 开头卡顿几秒，日志里出现大量 retracing。请解释 tf.function 的工作机制与 retracing 的触发条件，并给出规范写法。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2135</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2135.jpg</image:loc>
+      <image:title>请手写一个带梯度裁剪与学习率线性预热的自定义训练步骤：用 GradientTape 计算 loss 与梯度，再用 apply_gradients 更新。说明 tape 的记录范围与常见错误。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2136</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2136.jpg</image:loc>
+      <image:title>自定义层时如何正确实现 build 与 call？写出「带可训练缩放系数的自定义密集层」的完整代码，并解释为什么权重建议在 build 里创建而不是 __init__。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2137</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2137.jpg</image:loc>
+      <image:title>大模型训练中频繁出现 GPU OOM（ResourceExhaustedError）。请给出系统性的排查与优化清单，并解释混合精度（mixed precision）为什么既能省显存又能加速，以及它引入的 loss scaling 解决什么问题。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2138</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2138.jpg</image:loc>
+      <image:title>要把一个 Keras 模型从单卡迁移到 8 卡机器训练，再迁到多机集群。请对比 tf.distribute 的 MirroredStrategy、MultiWorkerMirroredStrategy 与 TPUStrategy 的适用场景，说明 AllReduce 通信与容错要点。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2139</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2139.jpg</image:loc>
+      <image:title>模型训练完成后要交付线上服务。SavedModel 格式保存了什么？与 HDF5/Keras 格式有何本质区别？线上用 TF Serving 加载时如何做版本管理与灰度？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2140</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2140.jpg</image:loc>
+      <image:title>Category 的实现原理是什么？为什么 category 不能直接添加成员变量？多个 category 覆盖同名方法时调用哪个？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2141</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2141.jpg</image:loc>
+      <image:title>上一题说到 category 只能声明属性而不能加成员变量，请用 Runtime 关联对象给 category 补一个完整的属性实现（NSString *name），并说明关联对象策略的选择与移除时机。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2142</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2142.jpg</image:loc>
+      <image:title>App 上线后收集到大量 unrecognized selector sent to instance 崩溃。请解释消息转发（forwarding）的三个阶段，以及如何用「消息转发兜底」实现崩溃自救与降级。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2143</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2143.jpg</image:loc>
+      <image:title>KVO 在 iOS 里是如何实现的？isa 混写（isa-swizzling）具体做了什么？使用 KVO 有哪些容易踩的坑？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2144</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2144.jpg</image:loc>
+      <image:title>在 block 里 self 强引用导致 retain cycle 的场景有哪些？__weak 与 __block 分别怎么用？请写出典型解法并说明为什么 ARC 下需要 __weak 而不是 __block。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2145</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2145.jpg</image:loc>
+      <image:title>团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2146</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2146.jpg</image:loc>
+      <image:title>主线程执行 dispatch_sync(dispatch_get_main_queue(), ^{...}) 为什么必死锁？还有哪些常见 GCD 死锁场景？请给出排查思路与线程安全的设计原则。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2147</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2147.jpg</image:loc>
+      <image:title>文件上传功能为什么会被打成 RCE？请讲清从『能上传』到『拿到 WebShell』的完整链条，以及决定危害上限的关键因素。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2148</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2148.jpg</image:loc>
+      <image:title>后端用黑名单拦截了 .php，攻击者仍用 shell.php5、exploit.pHp、exploit.php.jpg、exploit.asp%00.jpg 和 ::$DATA 上传成功。请逐个解释每种绕过原理，并给出能一次性收敛这些手法的校验策略。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2149</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2149.jpg</image:loc>
+      <image:title>只校验请求里的 Content-Type（image/jpeg）为什么挡不住上传 PHP？什么是 polyglot 文件，它为何连文件头签名校验都能绕过？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2150</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2150.jpg</image:loc>
+      <image:title>某站点只允许上传图片且文件名随机化，仍被攻击者拿到 RCE。请从『存储位置与执行权限』角度分析最可能的成因，并给出纵深防御配置。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2151</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2151.jpg</image:loc>
+      <image:title>路径穿越是如何结合文件上传扩大危害的？请说明 filename 字段怎样导致文件写到预期目录之外，以及服务端应如何正确校验路径。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2152</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2152.jpg</image:loc>
+      <image:title>文件上传的竞态条件（Race Condition）漏洞是怎么产生的？为什么『先落盘、再校验、不合格再删除』的实现在高并发下会被打穿？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2153</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2153.jpg</image:loc>
+      <image:title>不允许执行脚本的站点，文件上传还能造成哪些非 RCE 的危害？作为安全负责人应如何为头像+简历上传功能设计一套可落地的安全基线（含权限、CSRF、审计）？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2154</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2154.jpg</image:loc>
+      <image:title>敏捷宣言的 4 个价值观是什么？『可工作的软件高于详尽的文档』是否等于不用写文档？请结合右侧项仍有价值的原文谈你的理解。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2155</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2155.jpg</image:loc>
+      <image:title>Scrum 的『3-5-3』结构指什么？请逐个说明三个角色（PO/SM/开发团队）的核心职责，以及为什么 Product Owner 必须是『一个人』而不能是委员会。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2156</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2156.jpg</image:loc>
+      <image:title>Sprint 进行到一半，业务方要求紧急插入一个新需求，团队担心 Sprint 目标被打散。作为 Scrum Master 你会怎么处理？请给出可操作的决策步骤。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2157</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2157.jpg</image:loc>
+      <image:title>Sprint Planning 上团队为『一个用户故事估 5 个故事点还是 8 个点』争执不下。请说明故事点估算的本质，并给出规划扑克（Planning Poker）达成共识的完整流程。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2158</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2158.jpg</image:loc>
+      <image:title>Sprint Review 和 Sprint Retrospective 经常被混为一谈。请从目的、参与者、产出三个维度区分这两个事件，并说明为什么两者缺一不可。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2159</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2159.jpg</image:loc>
+      <image:title>一个需求随机到达、以线上故障响应和运维支持为主、几乎没有固定迭代节奏的团队，该选 Scrum 还是 Kanban？请结合两者差异给出选型建议和落地要点。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2160</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2160.jpg</image:loc>
+      <image:title>团队实施 Scrum 半年后退化成『瀑布式 Scrum』：需求文档越来越厚、测试全堆在 Sprint 末、每日站会变成向经理汇报。请诊断根因并给出一套改造方案。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2161</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2161.jpg</image:loc>
+      <image:title>SQL Server 中聚集索引和非聚集索引在存储结构上有什么本质区别？为什么一张表只能有一个聚集索引？什么是堆表？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2162</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2162.jpg</image:loc>
+      <image:title>执行计划里出现 Key Lookup（键查找），通常意味着什么？为什么它会成为慢查询元凶，如何消除？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2163</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2163.jpg</image:loc>
+      <image:title>某订单表按 (user_id) 建了非聚集索引，查询 SELECT status, amount FROM orders WHERE user_id=? 仍很慢且计划里有大量 Key Lookup。请给出建索引的 T-SQL 写法把查询变成覆盖索引，并说明为什么 INCLUDE 列比塞进索引键更合适。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2164</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2164.jpg</image:loc>
+      <image:title>SQL Server 的事务日志（transaction log）起什么作用？请用『预写日志 WAL』解释它如何保证事务的原子性和持久性，并说明启动恢复时的前滚/回滚。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2165</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2165.jpg</image:loc>
+      <image:title>简单恢复模式（Simple）和完整恢复模式（Full）在日志截断行为上有什么根本区别？为什么生产库切到 Full 后日志文件可能暴涨？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2166</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2166.jpg</image:loc>
+      <image:title>线上 SQL Server 报 9002 错误『事务日志已满』。作为 DBA，请给出一套从应急止血到定位根因、再到长期预防的排查处置流程。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2167</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2167.jpg</image:loc>
+      <image:title>业务反馈某查询最近变慢，你如何用执行计划 + Query Store 建立一套『发现→定位→验证』的性能调优闭环？请说明具体看哪些指标。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2168</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2168.jpg</image:loc>
+      <image:title>Ruby 中调用一个方法时的查找顺序是怎样的？include、prepend 与 singleton class 在祖先链中各处于什么位置？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2169</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2169.jpg</image:loc>
+      <image:title>场景题：你依赖的第三方 gem 中某个方法有 bug 或行为不符合业务需要，同事直接在项目里重开了该 gem 的类改写方法。这种「monkey patch」有哪些风险？请用 prepend 设计一个相对安全的增强方案。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2170</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2170.jpg</image:loc>
+      <image:title>编程题：请在纯 Ruby 中实现一个类级宏 `validates_presence_of :name, :email`，调用后实例保存前自动校验这些属性非空，不通过则抛出带字段名的异常。要求用 `define_method` 或 `method_added` 实现，并解释它与直接 `def` 写法的闭包差异。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2171</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2171.jpg</image:loc>
+      <image:title>Ruby 的垃圾回收为什么以标记-清除为基础？3.x 时代的分代式 GC（minor/major）、写屏障与堆压缩（compaction）分别解决了什么问题？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2172</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2172.jpg</image:loc>
+      <image:title>故障排查：线上 Rails 应用跑在 Puma 多 worker 下，各进程 RSS 持续增长直至接近容器内存上限，但 `GC.stat` 显示堆内对象数并未明显上涨。如何分层定位这是堆对象泄漏、malloc 碎片还是 C 扩展泄漏？分别用什么手段验证与缓解？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2173</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2173.jpg</image:loc>
+      <image:title>解释 MRI 的 GVL（全局虚拟机锁）：它保护了什么、又阻塞了什么？Ruby 3.x 的 Ractor 用什么隔离模型绕开 GVL 实现真并行？哪些限制让 Ractor 至今难以在生产大规模使用，实践中应如何选择 Ractor、Thread 与多进程？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2174</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2174.jpg</image:loc>
+      <image:title>场景题：线上 Rails 服务某接口突发 500，日志显示异常来自一个不熟悉的中间件名。请描述一个请求从 Rack 中间件栈经 Router 到 Controller 的完整路径，并给出定位「是哪一层出的问题」的可操作步骤。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2175</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2175.jpg</image:loc>
+      <image:title>SAST（静态应用安全测试）与 DAST（动态应用安全测试）的核心区别是什么？各自擅长发现、各自必然漏掉哪些问题？为什么成熟的测试体系要两者配合？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2176</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2176.jpg</image:loc>
+      <image:title>单选题：关于 DAST 工具的工作原理，下列说法正确的是？
+A. DAST 需要被测应用的源码才能分析数据流
+B. DAST 通过爬虫发现端点后，向运行中的应用发送变异 payload，并依据响应特征判断漏洞是否存在
+C. DAST 的扫描结果天然包含准确的漏洞代码行号，可直接提交给开发修复
+D. DAST 能够自动发现并测试所有业务逻辑越权漏洞
+E. DAST 只能测试 Web 前端页面，无法测试 API</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2177</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2177.jpg</image:loc>
+      <image:title>场景题：你第一次对一套承载真实用户的生产 Web 系统执行黑盒扫描（OWASP ZAP / Burp）。为避免把「安全测试」变成「生产事故」，扫描前必须做哪些准备？扫描过程中要守住哪些红线？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2178</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2178.jpg</image:loc>
+      <image:title>场景题：团队要对一套 GraphQL 服务做安全测试。与 REST API 相比，GraphQL 有哪些特有的攻击面？请设计针对 GraphQL 接口的安全测试用例清单，并说明对应的判定标准。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2179</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2179.jpg</image:loc>
+      <image:title>故障排查：安全测试中发现两个会话问题——①用户点击「退出登录」后，旧的 Session Cookie 仍然能正常调用接口；②用户登录前后的 Session ID 没有变化。请分析这两个现象各自可导致的攻击路径，给出判定依据与修复要求。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2180</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2180.jpg</image:loc>
+      <image:title>安全测试报告中的漏洞等级如何评定？请说明 CVSS v3.1 的 Base Metrics 由哪些维度组成，以及为什么同一个 SQL 注入漏洞在内网系统与面向公网的支付系统上应给出不同的处理优先级。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2181</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2181.jpg</image:loc>
+      <image:title>场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2182</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2182.jpg</image:loc>
+      <image:title>YARN 的资源模型与调度架构是怎样的？请讲清 ResourceManager、NodeManager、ApplicationMaster、Container 四个角色在一次作业从提交到运行过程中的协作。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2183</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2183.jpg</image:loc>
+      <image:title>单选题：关于 YARN 的调度体系，下列说法正确的是？
+A. ApplicationMaster 是每个作业共享的全局进程，负责调度整个集群资源
+B. NodeManager 决定把 Container 分配给哪个队列
+C. ResourceManager 中的调度器根据队列策略与节点资源，把 Container 分配给各应用的 ApplicationMaster
+D. Container 只封装内存资源，CPU 由操作系统自由分配
+E. YARN 调度器会为每个作业预留下游数据，保证调度后必然满足数据本地化</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2184</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2184.jpg</image:loc>
+      <image:title>场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2185</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2185.jpg</image:loc>
+      <image:title>CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2186</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2186.jpg</image:loc>
+      <image:title>为什么 Hadoop 主张「移动计算到数据」而不是「移动数据到计算」？HDFS 的副本放置策略如何支撑这一点？node-locality、rack-locality、off-switch 三种调度结果对性能的影响差在哪，short-circuit read 又优化了什么？</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2187</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2187.jpg</image:loc>
+      <image:title>故障排查：Hadoop 集群告警显示多个 DataNode 频繁掉线又恢复，NameNode 上 under-replicated blocks 数量持续攀升，部分作业读失败。请给出系统的排查路径与恢复手段，并说明 `dfs.namenode.heartbeat.recheck-interval`、stale node 与 balancer 各自在这个过程中的作用。</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/q/2188</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://itinterview.com.cn/assets/og/q/2188.jpg</image:loc>
+      <image:title>场景题：数仓冷数据已累积到 PB 级，3 副本的存储成本难以承受。请评估 Hadoop 3 的 Erasure Coding（纠删码）方案：EC 相比 3 副本的存储开销与容错能力如何变化？RS(6,3) 的读写与修复代价是什么？为什么 EC 只建议用于冷数据，哪些前提条件必须满足？</image:title>
+    </image:image>
+  </url>
+  <url>
     <loc>https://itinterview.com.cn/c/1</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/2</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/3</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/4</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/5</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/6</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/7</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/8</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/9</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/10</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/11</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/12</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/13</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/14</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/15</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/16</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/17</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/18</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/19</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/22</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/23</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/24</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/25</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/26</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/27</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/28</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/29</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/30</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/31</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/32</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/33</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/34</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/35</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/36</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/37</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/38</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/39</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/40</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/41</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/42</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/43</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/44</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/45</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/46</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/47</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/48</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/49</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/50</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/51</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/52</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/54</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/55</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/56</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/57</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/58</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/59</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/60</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/61</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/62</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/63</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/64</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/65</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/66</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/67</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/68</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/69</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/70</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/71</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/73</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/75</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/76</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/77</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/78</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/79</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/80</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/81</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/82</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/83</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/84</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/85</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/86</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/87</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/88</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/89</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/90</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/91</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/92</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/93</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/94</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/95</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/96</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/97</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/98</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/99</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/101</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/102</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/104</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/105</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/106</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/107</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/108</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/109</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/110</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/111</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/112</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/113</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/114</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/116</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/117</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/118</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/119</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/120</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/121</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/122</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/123</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/124</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/125</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/126</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/127</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/128</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/129</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/130</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/131</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/132</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/133</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/134</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/135</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/136</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/137</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/138</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/139</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/140</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/141</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/142</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/143</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/144</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/145</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/146</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/147</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/148</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/149</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/150</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/151</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/152</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/153</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/155</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/156</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/157</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/159</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/160</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/161</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/162</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/163</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/164</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/165</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/166</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/167</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/168</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/169</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/170</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/171</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/172</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/173</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/174</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/175</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/176</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/177</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/178</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/179</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/180</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/181</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/182</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/183</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/184</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/185</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/186</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/187</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/188</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/189</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/191</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/192</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/193</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/194</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/195</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/196</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/197</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/198</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/199</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/200</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/201</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/202</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/203</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/204</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/205</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/206</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/207</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/208</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/209</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/212</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/213</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/214</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/215</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/216</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/217</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/218</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/219</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/220</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/221</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/222</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/223</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/224</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/226</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/227</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/228</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/229</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/231</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/232</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/233</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/234</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/235</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/236</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/237</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/238</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/241</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/242</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/243</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/244</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/245</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/246</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/247</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/248</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/249</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/250</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/251</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/252</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/253</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/254</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/255</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/256</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/257</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/258</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/259</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/260</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/261</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/262</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/263</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/264</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/265</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/266</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/267</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/269</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/270</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/271</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/272</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/273</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/274</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/277</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/279</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/280</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/281</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/282</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/283</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/c/284</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/c/285</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/1</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/2</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/3</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/4</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/5</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/6</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/7</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/8</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/9</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/10</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/11</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/12</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/13</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/14</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/15</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/16</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/17</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/18</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/19</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/20</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/21</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/22</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/23</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/24</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/25</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/26</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/27</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/28</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/29</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/30</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/31</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/32</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/33</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/34</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/35</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/36</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/37</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/38</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/39</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/40</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/41</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/42</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/43</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/44</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/45</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/46</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/47</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/48</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/49</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/50</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/51</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/52</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/53</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/54</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/55</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/56</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/57</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/58</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/59</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/60</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/61</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/62</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/63</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/64</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/65</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/66</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/67</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/68</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/69</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/70</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/71</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/72</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/73</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/74</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/75</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/76</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/77</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/78</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/79</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/80</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/81</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/82</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/83</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/84</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/85</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/86</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/87</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/88</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/89</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/90</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/91</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/92</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/93</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/94</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/95</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/p/96</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/p/97</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/p/98</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://itinterview.com.cn/p/99</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/100</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/101</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/102</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/103</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/104</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/105</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/106</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/107</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/108</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/109</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/110</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/111</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/112</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/113</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/114</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/115</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/116</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/117</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/118</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/119</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/120</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/121</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/122</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/123</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/124</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/125</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/126</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/127</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/128</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/129</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/130</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/131</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/132</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/133</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/134</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/135</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/136</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/137</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/138</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/139</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/140</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/141</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://itinterview.com.cn/p/142</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
