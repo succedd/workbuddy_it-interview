@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？ · IT面试题库</title>
+  <meta name="description" content="要点： 哲学差异： CapacityScheduler：把集群切成若干队列，每个队列有固定的保证容量；队列内默认按 FIFO 调度（可配 DRF 等）。核心承诺是「配额兑现」——负载高峰时各队列仍能拿到自己的那份，适合多团队/多业务线强隔离的场景；它也是 Hortonworks/Cloudera 生态的默认选择，…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？ · IT面试题库">
+  <meta property="og:description" content="要点： 哲学差异： CapacityScheduler：把集群切成若干队列，每个队列有固定的保证容量；队列内默认按 FIFO 调度（可配 DRF 等）。核心承诺是「配额兑现」——负载高峰时各队列仍能拿到自己的那份，适合多团队/多业务线强隔离的场景；它也是 Hortonworks/Cloudera 生态的默认选择，…">
+  <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/2185.jpg">
+  <meta property="og:image:width" content="900">
+  <meta property="og:image:height" content="472">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？ · IT面试题库">
+  <link rel="image_src" href="https://itinterview.com.cn/assets/og/q/2185.jpg">
+  <meta property="og:url" content="https://itinterview.com.cn/q/2185">
+  <meta property="og:site_name" content="IT面试题库">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？ · IT面试题库">
+  <meta name="twitter:description" content="要点： 哲学差异： CapacityScheduler：把集群切成若干队列，每个队列有固定的保证容量；队列内默认按 FIFO 调度（可配 DRF 等）。核心承诺是「配额兑现」——负载高峰时各队列仍能拿到自己的那份，适合多团队/多业务线强隔离的场景；它也是 Hortonworks/Cloudera 生态的默认选择，…">
+  <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/2185.jpg">
+  <meta name="twitter:image:alt" content="CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？ · IT面试题库">
+  <link rel="canonical" href="https://itinterview.com.cn/q/2185">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？","text":"考察：两大主流调度器的对比选型。要求从默认行为（FIFO vs 公平共享）、容量保证语义、弹性借用与抢占默认值、配置粒度等维度对比，并给出典型选型建议。","answerCount":1,"datePublished":"2026-12-03T01:36:22.985Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"要点： 哲学差异： CapacityScheduler：把集群切成若干队列，每个队列有固定的保证容量；队列内默认按 FIFO 调度（可配 DRF 等）。核心承诺是「配额兑现」——负载高峰时各队列仍能拿到自己的那份，适合多团队/多业务线强隔离的场景；它也是 Hortonworks/Cloudera 生态的默认选择，与 Kerberos 安全、层级队列组合成熟。 FairScheduler：目标是让活跃的作业公平地共享集群资源（默认按内存均分，支持 DRF 内存+CPU 双维公平）；作业不需要预先排队等待，小作业可以快速借到资源、与巨型作业并行跑，完成后资源归还。适合作业多而杂、希望小任务低延迟的场景（早期 Twitter/Facebook 式用法）。 行为与参数区别： 队列定义：Capacity 用 capacity/max-capacity 百分比硬约束；Fair 用 weight 权重（相对值）+ minResources/maxResources（可选保证与上限）； 抢占：Fair 默认开启抢占（保证 minResources 兑现）；Capacity 默认关闭、需显式开启； 队列内排序：Capacity 默认 FIFO（可换），Fair 默认公平排序并支持每队列自定义策略； 资源请求语义：Fair 对「未指定资源需求的作业」也会公平分一口资源，Capacity 则严格按 Container 申请走。 选型建议：重隔离、有 SLA、多租户记账清晰 → CapacityScheduler；强调小作业快速响应、团队规模小、作业异构 → FairScheduler。实践中多数公司最终落在 Capacity（可控性强、审计友好），再用队列分层与标签（node label）补足灵活性——选型不是二选一崇拜，而是「哪种语义匹配你们的争抢治理方式」。","url":"https://itinterview.com.cn/question/2185"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"大数据与数据工程","item":"https://itinterview.com.cn/category?cat=155"},{"@type":"ListItem","position":3,"name":"Hadoop生态","item":"https://itinterview.com.cn/category?cat=156"},{"@type":"ListItem","position":4,"name":"CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？","item":"https://itinterview.com.cn/q/2185"}]}</script>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#334155;margin:0;background:#f8fafc;line-height:1.75; }
+    .wrap { max-width:760px;margin:0 auto;padding:20px 16px calc(120px + env(safe-area-inset-bottom)); }
+    .brand { display:inline-flex;align-items:center;gap:8px;margin:18px 0 10px;color:#2563EB;font-weight:700;text-decoration:none;font-size:15px; }
+    .brand .logo { display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#2563EB,#38bdf8);color:#fff;font-family:monospace;font-weight:800; }
+    h1 { font-size:22px;line-height:1.45;color:#0f172a;margin:6px 0 10px; }
+    .chips { margin:0 0 16px; }
+    .chip { display:inline-block;background:#e2e8f0;color:#475569;border-radius:999px;padding:2px 10px;font-size:12px;margin:0 6px 6px 0; }
+    .chip.diff { background:#dbeafe;color:#1d4ed8; }
+    .chip.tag { background:#ecfdf5;color:#047857; }
+    .card { background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin:14px 0; }
+    .card h2 { font-size:13px;letter-spacing:2px;color:#94a3b8;margin:0 0 10px;font-weight:600; }
+    .card img { max-width:100%;height:auto; }
+    .card h3,.card h4 { font-size:16px;font-weight:700;color:#0f172a;margin:22px 0 8px;letter-spacing:0; }
+    .card h5 { font-size:14.5px;font-weight:700;color:#1e293b;margin:16px 0 6px; }
+    .tw { overflow-x:auto;margin:10px 0; }
+    table { border-collapse:collapse;width:100%;font-size:13.5px; }
+    th,td { border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top; }
+    th { background:#f1f5f9; }
+    pre { background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:auto;font-size:13px;line-height:1.6; }
+    code { font-family:ui-monospace,Consolas,"JetBrains Mono",monospace; }
+    p code, li code { background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:.92em; }
+    blockquote { margin:8px 0;padding:6px 12px;border-left:3px solid #93c5fd;background:#eff6ff;border-radius:0 8px 8px 0;color:#475569; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .cta-row { display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin:22px 0 10px; }
+    .cta { display:inline-flex;align-items:center;justify-content:center;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:13px 16px;font-size:15px;border:none;cursor:pointer;font-family:inherit; }
+    .cta:active { background:#1d4ed8; }
+    .cta.alt { background:#fff;color:#2563EB;border:1px solid #bfdbfe; }
+    .cta.alt:active { background:#eff6ff; }
+    @media (max-width:420px){ .cta-row { grid-template-columns:1fr; } }
+    .jumpnote { text-align:center;color:#94a3b8;font-size:12px;margin-top:8px; }
+    /* 底部读完引导条：默认藏在屏幕外，滚动接近文末时滑入（可关闭） */
+    .guide { position:fixed;left:0;right:0;bottom:0;z-index:9;transform:translateY(110%);transition:transform .35s ease;background:#fff;border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px; }
+    .guide.show { transform:translateY(0); }
+    .guide .g-text { flex:1;font-size:13px;color:#475569;line-height:1.5;min-width:0; }
+    .guide .g-text b { color:#0f172a; }
+    .guide .g-btn { flex-shrink:0;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;font-size:13px;border-radius:999px;padding:9px 14px;white-space:nowrap; }
+    .guide .g-btn:active { background:#1d4ed8; }
+    .guide .g-x { flex-shrink:0;border:none;background:none;color:#94a3b8;font-size:18px;line-height:1;padding:6px 4px;cursor:pointer;font-family:inherit; }
+    .guide .g-x:active { color:#475569; }
+    @media (prefers-reduced-motion: reduce) { .guide { transition:none; } }
+    @media (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; }
+      body { background:#0b1220;color:#cbd5e1; }
+      h1 { color:#f1f5f9; }
+      .card { background:#111a2c;border-color:#1e293b; }
+      .card h2 { color:#64748b; }
+      .card h3,.card h4,.card h5 { color:#f1f5f9; }
+      th,td { border-color:#1e293b; }
+      th { background:#0f1a2e; }
+      .chip { background:#1e293b;color:#94a3b8; }
+      .chip.diff { background:#1e3a8a;color:#bfdbfe; }
+      .chip.tag { background:#064e3b;color:#a7f3d0; }
+      p code, li code { background:#1e293b; }
+      blockquote { background:#0f1a2e;border-left-color:#1d4ed8; }
+      .guide { background:#111a2c;border-top-color:#1e293b;box-shadow:0 -6px 24px rgba(0,0,0,.45); }
+      .guide .g-text { color:#94a3b8; }
+      .guide .g-text b { color:#f1f5f9; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
+    <h1>CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？</h1>
+    <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">大数据开发工程师</span><span class="chip">大数据架构师</span><span class="chip">数据仓库工程师</span><span class="chip tag">Hadoop</span><span class="chip tag">YARN</span><span class="chip tag">CapacityScheduler</span><span class="chip tag">FairScheduler</span></div>
+    <div class="card"><h2>题目</h2><p>考察：两大主流调度器的对比选型。要求从默认行为（FIFO vs 公平共享）、容量保证语义、弹性借用与抢占默认值、配置粒度等维度对比，并给出典型选型建议。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+<ul>
+<li><strong>哲学差异</strong>：</li>
+</ul>
+<p>  - <strong>CapacityScheduler</strong>：把集群切成若干队列，每个队列有<strong>固定的保证容量</strong>；队列内默认按 FIFO 调度（可配 DRF 等）。核心承诺是「配额兑现」——负载高峰时各队列仍能拿到自己的那份，适合<strong>多团队/多业务线强隔离</strong>的场景；它也是 Hortonworks/Cloudera 生态的默认选择，与 Kerberos 安全、层级队列组合成熟。</p>
+<p>  - <strong>FairScheduler</strong>：目标是让<strong>活跃的作业公平地共享</strong>集群资源（默认按内存均分，支持 DRF 内存+CPU 双维公平）；作业不需要预先排队等待，小作业可以快速借到资源、与巨型作业并行跑，完成后资源归还。适合<strong>作业多而杂、希望小任务低延迟</strong>的场景（早期 Twitter/Facebook 式用法）。</p>
+<ul>
+<li><strong>行为与参数区别</strong>：</li>
+</ul>
+<p>  - 队列定义：Capacity 用 <code>capacity</code>/<code>max-capacity</code> 百分比硬约束；Fair 用 <code>weight</code> 权重（相对值）+ <code>minResources</code>/<code>maxResources</code>（可选保证与上限）；</p>
+<p>  - 抢占：Fair <strong>默认开启</strong>抢占（保证 minResources 兑现）；Capacity 默认关闭、需显式开启；</p>
+<p>  - 队列内排序：Capacity 默认 FIFO（可换），Fair 默认公平排序并支持每队列自定义策略；</p>
+<p>  - 资源请求语义：Fair 对「未指定资源需求的作业」也会公平分一口资源，Capacity 则严格按 Container 申请走。</p>
+<ul>
+<li><strong>选型建议</strong>：重隔离、有 SLA、多租户记账清晰 → CapacityScheduler；强调小作业快速响应、团队规模小、作业异构 → FairScheduler。实践中多数公司最终落在 Capacity（可控性强、审计友好），再用队列分层与标签（node label）补足灵活性——选型不是二选一崇拜，而是「哪种语义匹配你们的争抢治理方式」。</li>
+</ul></div>
+    <div class="cta-row">
+      <a class="cta" href="https://itinterview.com.cn/question/2185">练这道题</a>
+      <button class="cta alt" id="copy-link" type="button">复制链接</button>
+    </div>
+    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/1475">什么场景需要引入大数据技术栈？它和单机处理本质区别在哪？</a><span class="rel-n">1 次浏览</span></li><li><a href="https://itinterview.com.cn/q/703">Hadoop 生态核心组件（HDFS/MapReduce/YARN）各自职责？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2182">YARN 的资源模型与调度架构是怎样的？请讲清 ResourceManager、NodeManager、ApplicationMaster、Container 四个角色在一次作业从提交到运行过程中的协作。</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2183">单选题：关于 YARN 的调度体系，下列说法正确的是？
+A. ApplicationMaster 是每个作业共享的全局进程，负责调度整个集群资源
+B. NodeManager 决定把 Container 分配给哪个队列
+C. ResourceManager 中的调度器根据队列策略与节点资源，把 Container 分配给各应用的 ApplicationMaster
+D. Container 只封装内存资源，CPU 由操作系统自由分配
+E. YARN 调度器会为每个作业预留下游数据，保证调度后必然满足数据本地化</a><span class="rel-n">新题</span></li></ul></div>
+    <p class="jumpnote">题目与答案就在本页；收藏、批注和错题重练在应用内</p>
+  </div>
+  <div class="guide" id="guide">
+    <span class="g-text">这道题看完了？<b>连刷同类题</b>，趁热打铁效果最好</span>
+    <a class="g-btn" href="https://itinterview.com.cn/practice?scope=cat&cat=156&mode=random">进入刷题</a>
+    <button class="g-x" id="guide-x" type="button" aria-label="关闭引导">✕</button>
+  </div>
+  <script>(function(){try{var b=document.getElementById("copy-link");if(b)b.addEventListener("click",function(){var t=b.textContent;navigator.clipboard.writeText(location.href).then(function(){b.textContent="已复制";setTimeout(function(){b.textContent=t;},1500);},function(){b.textContent="复制失败";setTimeout(function(){b.textContent=t;},1500);});});}catch(e){}try{if(sessionStorage.getItem("iti_share_guide_done")==="1")return;var bar=document.getElementById("guide");if(!bar)return;var off=function(){try{sessionStorage.setItem("iti_share_guide_done","1");}catch(e){}bar.classList.remove("show");document.body.classList.remove("guide-on");};var x=document.getElementById("guide-x");if(x)x.addEventListener("click",off);var check=function(){var d=document.documentElement;var bottom=(d.scrollHeight||document.body.scrollHeight)-(window.innerHeight+(window.scrollY||d.scrollTop||0));if(bottom<=window.innerHeight*0.8){bar.classList.add("show");document.body.classList.add("guide-on");window.removeEventListener("scroll",check);}};window.addEventListener("scroll",check,{passive:true});}catch(e){}})();</script>
+</body>
+</html>
