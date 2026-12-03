@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。 · IT面试题库</title>
+  <meta name="description" content="要点： 第一步：止血——建立基线，只看增量：历史遗留告警不要求一次性清零，用工具的 baseline 功能把存量快照固定，CI 只对本次改动新增的告警设为失败；存量按清单滚动治理。这一步直接把「上千条」压缩成开发者可处理的两三条。 第二步：分层处置，而不是一刀切阻断： 高危规则（SQL 注入、反序列化、命令执行、…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。 · IT面试题库">
+  <meta property="og:description" content="要点： 第一步：止血——建立基线，只看增量：历史遗留告警不要求一次性清零，用工具的 baseline 功能把存量快照固定，CI 只对本次改动新增的告警设为失败；存量按清单滚动治理。这一步直接把「上千条」压缩成开发者可处理的两三条。 第二步：分层处置，而不是一刀切阻断： 高危规则（SQL 注入、反序列化、命令执行、…">
+  <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/2181.jpg">
+  <meta property="og:image:width" content="900">
+  <meta property="og:image:height" content="472">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。 · IT面试题库">
+  <link rel="image_src" href="https://itinterview.com.cn/assets/og/q/2181.jpg">
+  <meta property="og:url" content="https://itinterview.com.cn/q/2181">
+  <meta property="og:site_name" content="IT面试题库">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。 · IT面试题库">
+  <meta name="twitter:description" content="要点： 第一步：止血——建立基线，只看增量：历史遗留告警不要求一次性清零，用工具的 baseline 功能把存量快照固定，CI 只对本次改动新增的告警设为失败；存量按清单滚动治理。这一步直接把「上千条」压缩成开发者可处理的两三条。 第二步：分层处置，而不是一刀切阻断： 高危规则（SQL 注入、反序列化、命令执行、…">
+  <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/2181.jpg">
+  <meta name="twitter:image:alt" content="场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。 · IT面试题库">
+  <link rel="canonical" href="https://itinterview.com.cn/q/2181">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。","text":"考察：安全左移的工程化落地能力。期望答案覆盖告警基线与增量扫描、按风险分层的处置 SLA、误报标记与规则调优的闭环、以及从「阻断式」到「分级门禁」的门禁演进路径。","answerCount":1,"datePublished":"2026-12-03T01:35:12.884Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"要点： 第一步：止血——建立基线，只看增量：历史遗留告警不要求一次性清零，用工具的 baseline 功能把存量快照固定，CI 只对本次改动新增的告警设为失败；存量按清单滚动治理。这一步直接把「上千条」压缩成开发者可处理的两三条。 第二步：分层处置，而不是一刀切阻断： 高危规则（SQL 注入、反序列化、命令执行、硬编码凭证）→ 强门禁：新增即阻断合并； 中危（弱加密、不安全随机数、XSS 输出未转义）→ 门禁但允许负责人审批豁免（记录豁免人与原因）； 低危/风格类 → 只做报告不阻断。按 OWASP 对 SCA/SAST 的建议，门禁强度应与规则可信度挂钩。 第三步：误报闭环治理： 每条误报必须被「标记」（工具内 safelist/注解），记录理由，而不是让开发者每次重复申诉； 每周复盘误报 Top 规则：调整规则的清洗函数（taint sink 白名单）、降低触发面，或直接从启用列表移除——误报率持续高的规则本身就是负资产； 把「被开发确认过的高风险路径」反哺给 DAST 做真实验证，形成 SAST 定位 + DAST 证实的闭环，压掉灰色告警。 第四步：配套措施：扫描放在合并前（MR 流水线）而非发布前，反馈越早修复成本越低；配置规则随语言框架演进（新框架新 sink）；给开发做一次「怎么看报告、怎么修」的培训——SAST 失败的多数原因不是工具不准，而是流程把修复责任压给了没有安全语境的人。最终验收标准：门禁告警的修复率与豁免率（豁免率高说明规则不准），而不是扫描次数。","url":"https://itinterview.com.cn/question/2181"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"软件测试","item":"https://itinterview.com.cn/category?cat=104"},{"@type":"ListItem","position":3,"name":"安全测试基础","item":"https://itinterview.com.cn/category?cat=110"},{"@type":"ListItem","position":4,"name":"场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。","item":"https://itinterview.com.cn/q/2181"}]}</script>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#334155;margin:0;background:#f8fafc;line-height:1.75; }
+    .wrap { max-width:760px;margin:0 auto;padding:20px 16px calc(120px + env(safe-area-inset-bottom)); }
+    .brand { display:inline-flex;align-items:center;gap:8px;margin:18px 0 10px;color:#2563EB;font-weight:700;text-decoration:none;font-size:15px; }
+    .brand .logo { display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#2563EB,#38bdf8);color:#fff;font-family:monospace;font-weight:800; }
+    h1 { font-size:22px;line-height:1.45;color:#0f172a;margin:6px 0 10px; }
+    .chips { margin:0 0 16px; }
+    .chip { display:inline-block;background:#e2e8f0;color:#475569;border-radius:999px;padding:2px 10px;font-size:12px;margin:0 6px 6px 0; }
+    .chip.diff { background:#dbeafe;color:#1d4ed8; }
+    .chip.tag { background:#ecfdf5;color:#047857; }
+    .card { background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin:14px 0; }
+    .card h2 { font-size:13px;letter-spacing:2px;color:#94a3b8;margin:0 0 10px;font-weight:600; }
+    .card img { max-width:100%;height:auto; }
+    .card h3,.card h4 { font-size:16px;font-weight:700;color:#0f172a;margin:22px 0 8px;letter-spacing:0; }
+    .card h5 { font-size:14.5px;font-weight:700;color:#1e293b;margin:16px 0 6px; }
+    .tw { overflow-x:auto;margin:10px 0; }
+    table { border-collapse:collapse;width:100%;font-size:13.5px; }
+    th,td { border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top; }
+    th { background:#f1f5f9; }
+    pre { background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:auto;font-size:13px;line-height:1.6; }
+    code { font-family:ui-monospace,Consolas,"JetBrains Mono",monospace; }
+    p code, li code { background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:.92em; }
+    blockquote { margin:8px 0;padding:6px 12px;border-left:3px solid #93c5fd;background:#eff6ff;border-radius:0 8px 8px 0;color:#475569; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .cta-row { display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin:22px 0 10px; }
+    .cta { display:inline-flex;align-items:center;justify-content:center;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:13px 16px;font-size:15px;border:none;cursor:pointer;font-family:inherit; }
+    .cta:active { background:#1d4ed8; }
+    .cta.alt { background:#fff;color:#2563EB;border:1px solid #bfdbfe; }
+    .cta.alt:active { background:#eff6ff; }
+    @media (max-width:420px){ .cta-row { grid-template-columns:1fr; } }
+    .jumpnote { text-align:center;color:#94a3b8;font-size:12px;margin-top:8px; }
+    /* 底部读完引导条：默认藏在屏幕外，滚动接近文末时滑入（可关闭） */
+    .guide { position:fixed;left:0;right:0;bottom:0;z-index:9;transform:translateY(110%);transition:transform .35s ease;background:#fff;border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px; }
+    .guide.show { transform:translateY(0); }
+    .guide .g-text { flex:1;font-size:13px;color:#475569;line-height:1.5;min-width:0; }
+    .guide .g-text b { color:#0f172a; }
+    .guide .g-btn { flex-shrink:0;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;font-size:13px;border-radius:999px;padding:9px 14px;white-space:nowrap; }
+    .guide .g-btn:active { background:#1d4ed8; }
+    .guide .g-x { flex-shrink:0;border:none;background:none;color:#94a3b8;font-size:18px;line-height:1;padding:6px 4px;cursor:pointer;font-family:inherit; }
+    .guide .g-x:active { color:#475569; }
+    @media (prefers-reduced-motion: reduce) { .guide { transition:none; } }
+    @media (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; }
+      body { background:#0b1220;color:#cbd5e1; }
+      h1 { color:#f1f5f9; }
+      .card { background:#111a2c;border-color:#1e293b; }
+      .card h2 { color:#64748b; }
+      .card h3,.card h4,.card h5 { color:#f1f5f9; }
+      th,td { border-color:#1e293b; }
+      th { background:#0f1a2e; }
+      .chip { background:#1e293b;color:#94a3b8; }
+      .chip.diff { background:#1e3a8a;color:#bfdbfe; }
+      .chip.tag { background:#064e3b;color:#a7f3d0; }
+      p code, li code { background:#1e293b; }
+      blockquote { background:#0f1a2e;border-left-color:#1d4ed8; }
+      .guide { background:#111a2c;border-top-color:#1e293b;box-shadow:0 -6px 24px rgba(0,0,0,.45); }
+      .guide .g-text { color:#94a3b8; }
+      .guide .g-text b { color:#f1f5f9; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
+    <h1>场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。</h1>
+    <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">测试开发工程师</span><span class="chip">安全开发工程师</span><span class="chip">测试架构师</span><span class="chip">DevOps工程师</span><span class="chip tag">安全测试</span><span class="chip tag">SAST</span><span class="chip tag">CI/CD</span><span class="chip tag">误报治理</span></div>
+    <div class="card"><h2>题目</h2><p>考察：安全左移的工程化落地能力。期望答案覆盖告警基线与增量扫描、按风险分层的处置 SLA、误报标记与规则调优的闭环、以及从「阻断式」到「分级门禁」的门禁演进路径。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+<ul>
+<li><strong>第一步：止血——建立基线，只看增量</strong>：历史遗留告警不要求一次性清零，用工具的 baseline 功能把存量快照固定，CI 只对<strong>本次改动新增</strong>的告警设为失败；存量按清单滚动治理。这一步直接把「上千条」压缩成开发者可处理的两三条。</li>
+</ul>
+<ul>
+<li><strong>第二步：分层处置，而不是一刀切阻断</strong>：</li>
+</ul>
+<p>  - 高危规则（SQL 注入、反序列化、命令执行、硬编码凭证）→ 强门禁：新增即阻断合并；</p>
+<p>  - 中危（弱加密、不安全随机数、XSS 输出未转义）→ 门禁但允许负责人审批豁免（记录豁免人与原因）；</p>
+<p>  - 低危/风格类 → 只做报告不阻断。按 OWASP 对 SCA/SAST 的建议，门禁强度应与规则可信度挂钩。</p>
+<ul>
+<li><strong>第三步：误报闭环治理</strong>：</li>
+</ul>
+<p>  - 每条误报必须被「标记」（工具内 safelist/注解），记录理由，而不是让开发者每次重复申诉；</p>
+<p>  - 每周复盘误报 Top 规则：调整规则的清洗函数（taint sink 白名单）、降低触发面，或直接从启用列表移除——误报率持续高的规则本身就是负资产；</p>
+<p>  - 把「被开发确认过的高风险路径」反哺给 DAST 做真实验证，形成 SAST 定位 + DAST 证实的闭环，压掉灰色告警。</p>
+<ul>
+<li><strong>第四步：配套措施</strong>：扫描放在合并前（MR 流水线）而非发布前，反馈越早修复成本越低；配置规则随语言框架演进（新框架新 sink）；给开发做一次「怎么看报告、怎么修」的培训——SAST 失败的多数原因不是工具不准，而是流程把修复责任压给了没有安全语境的人。最终验收标准：门禁告警的<strong>修复率与豁免率</strong>（豁免率高说明规则不准），而不是扫描次数。</li>
+</ul></div>
+    <div class="cta-row">
+      <a class="cta" href="https://itinterview.com.cn/question/2181">练这道题</a>
+      <button class="cta alt" id="copy-link" type="button">复制链接</button>
+    </div>
+    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/845">安全测试主要关注哪几类漏洞？如何初步验证？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/1639">对登录接口做安全测试时，除弱口令外还应验证哪些安全控制？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2175">SAST（静态应用安全测试）与 DAST（动态应用安全测试）的核心区别是什么？各自擅长发现、各自必然漏掉哪些问题？为什么成熟的测试体系要两者配合？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2176">单选题：关于 DAST 工具的工作原理，下列说法正确的是？
+A. DAST 需要被测应用的源码才能分析数据流
+B. DAST 通过爬虫发现端点后，向运行中的应用发送变异 payload，并依据响应特征判断漏洞是否存在
+C. DAST 的扫描结果天然包含准确的漏洞代码行号，可直接提交给开发修复
+D. DAST 能够自动发现并测试所有业务逻辑越权漏洞
+E. DAST 只能测试 Web 前端页面，无法测试 API</a><span class="rel-n">新题</span></li></ul></div>
+    <p class="jumpnote">题目与答案就在本页；收藏、批注和错题重练在应用内</p>
+  </div>
+  <div class="guide" id="guide">
+    <span class="g-text">这道题看完了？<b>连刷同类题</b>，趁热打铁效果最好</span>
+    <a class="g-btn" href="https://itinterview.com.cn/practice?scope=cat&cat=110&mode=random">进入刷题</a>
+    <button class="g-x" id="guide-x" type="button" aria-label="关闭引导">✕</button>
+  </div>
+  <script>(function(){try{var b=document.getElementById("copy-link");if(b)b.addEventListener("click",function(){var t=b.textContent;navigator.clipboard.writeText(location.href).then(function(){b.textContent="已复制";setTimeout(function(){b.textContent=t;},1500);},function(){b.textContent="复制失败";setTimeout(function(){b.textContent=t;},1500);});});}catch(e){}try{if(sessionStorage.getItem("iti_share_guide_done")==="1")return;var bar=document.getElementById("guide");if(!bar)return;var off=function(){try{sessionStorage.setItem("iti_share_guide_done","1");}catch(e){}bar.classList.remove("show");document.body.classList.remove("guide-on");};var x=document.getElementById("guide-x");if(x)x.addEventListener("click",off);var check=function(){var d=document.documentElement;var bottom=(d.scrollHeight||document.body.scrollHeight)-(window.innerHeight+(window.scrollY||d.scrollTop||0));if(bottom<=window.innerHeight*0.8){bar.classList.add("show");document.body.classList.add("guide-on");window.removeEventListener("scroll",check);}};window.addEventListener("scroll",check,{passive:true});}catch(e){}})();</script>
+</body>
+</html>
