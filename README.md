@@ -232,6 +232,9 @@
 | 2026-12-01 | 2026-12-01-a | 文件上传漏洞纵深防御追问链（信息安全：RCE/WebShell/黑名单绕过/Content-Type与polyglot/路径穿越/竞态/纵深防御） | +7 |
 | 2026-12-01 | 2026-12-01-b | 敏捷开发与 Scrum 工程实践追问链（软件工程：敏捷宣言/3-5-3/需求插队/故事点规划扑克/Review与Retro/Kanban选型/反模式诊断） | +7 |
 | 2026-12-01 | 2026-12-01-c | SQL Server 索引·事务日志·执行计划追问链（数据库：聚集与非聚集索引/Key Lookup/覆盖索引INCLUDE/WAL/恢复模式/9002排查/Query Store） | +7 |
+| 2026-12-03 | 2026-12-03-a | Ruby 语言进阶追问链（编程语言：祖先链方法查找/prepend猴子补丁/define_method宏/分代GC与写屏障/Puma内存碎片排查/GVL与Ractor/Rack中间件请求链） | +7 |
+| 2026-12-03 | 2026-12-03-b | 安全测试方法与工程化追问链（软件测试：SAST vs DAST/DAST单选/生产扫描红线/GraphQL安全/会话固定与登出失效/CVSS v3.1评级/CI误报治理与门禁） | +7 |
+| 2026-12-03 | 2026-12-03-c | Hadoop 生态进阶追问链（大数据：YARN资源模型/YARN单选/CapacityScheduler多租户/Capacity vs Fair/数据本地化与短路读/DataNode掉线排查/Hadoop3纠删码EC） | +7 |
 
 ## 部署与自定义域名
 
