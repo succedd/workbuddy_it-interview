@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。 · IT面试题库</title>
+  <meta name="description" content="要点： 队列设计原则：为每个团队建独立队列，核心参数配合： yarn.scheduler.capacity. .capacity：队列的保证容量百分比（如 teamA=40/teamB=30/teamC=30，总和 100）——空闲时其他队列可弹性借用，但被占满时保证容量归自己，这就是解决「深夜批量吃满、白天任务…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。 · IT面试题库">
+  <meta property="og:description" content="要点： 队列设计原则：为每个团队建独立队列，核心参数配合： yarn.scheduler.capacity. .capacity：队列的保证容量百分比（如 teamA=40/teamB=30/teamC=30，总和 100）——空闲时其他队列可弹性借用，但被占满时保证容量归自己，这就是解决「深夜批量吃满、白天任务…">
+  <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/2184.jpg">
+  <meta property="og:image:width" content="900">
+  <meta property="og:image:height" content="472">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。 · IT面试题库">
+  <link rel="image_src" href="https://itinterview.com.cn/assets/og/q/2184.jpg">
+  <meta property="og:url" content="https://itinterview.com.cn/q/2184">
+  <meta property="og:site_name" content="IT面试题库">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。 · IT面试题库">
+  <meta name="twitter:description" content="要点： 队列设计原则：为每个团队建独立队列，核心参数配合： yarn.scheduler.capacity. .capacity：队列的保证容量百分比（如 teamA=40/teamB=30/teamC=30，总和 100）——空闲时其他队列可弹性借用，但被占满时保证容量归自己，这就是解决「深夜批量吃满、白天任务…">
+  <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/2184.jpg">
+  <meta name="twitter:image:alt" content="场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。 · IT面试题库">
+  <link rel="canonical" href="https://itinterview.com.cn/q/2184">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。","text":"考察：多租户集群治理能力。期望答案给出队列划分（保证容量 + 弹性借用 + 上限约束 + 抢占回收）的完整配置思路，并说明这些参数之间为什么需要互相制衡。","answerCount":1,"datePublished":"2026-12-03T01:36:21.942Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"要点： 队列设计原则：为每个团队建独立队列，核心参数配合： yarn.scheduler.capacity. .capacity：队列的保证容量百分比（如 teamA=40/teamB=30/teamC=30，总和 100）——空闲时其他队列可弹性借用，但被占满时保证容量归自己，这就是解决「深夜批量吃满、白天任务饿死」的基石； max-capacity：允许借用的上限（如 teamC 设 60），防止某队列无限膨胀挤占他人，同时保证任意时刻任何队列的可用容量 ≥ 其 capacity； user-limit-factor：限制单个用户在队列内可超额使用的倍数，防队列内一家独大； 抢占（preemption）：yarn.resourcemanager.scheduler.capacity.enable-preemption=true + 队列级 preemption-disabled=false——当某队列低于其保证容量且等待超过阈值时，RM 可回收被借走的部分 Container（杀掉任务由 AM 重试），使保证容量真正有牙齿；不开抢占时保证容量只是「尽快满足」的软目标。 配套约束： AM 资源保护：maximum-am-resource-percent 限制每队列 AM 占比，防止大量小作业把 AM 挤爆队列、真正跑任务的 Container 反而没资源； 队列层级：用父/子队列把「平台公共队列 + 团队队列」组织成树，公共 flink/spark 作业与团队批处理分层管理； 提交约束：每个队列绑定用户/组（acl_submit_applications），避免作业乱投。 验证与运营：上线后观察各队列 pending/allocated 资源曲线与「AM 容器占比」，用 Fair/Capacity 自带的指标确认保证容量在争抢时确实兑现；参数调整一次只动一个变量。这套「保证容量 + 弹性上限 + 抢占」三方制衡，正是 CapacityScheduler 对多租户场景的核心答案。","url":"https://itinterview.com.cn/question/2184"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"大数据与数据工程","item":"https://itinterview.com.cn/category?cat=155"},{"@type":"ListItem","position":3,"name":"Hadoop生态","item":"https://itinterview.com.cn/category?cat=156"},{"@type":"ListItem","position":4,"name":"场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。","item":"https://itinterview.com.cn/q/2184"}]}</script>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#334155;margin:0;background:#f8fafc;line-height:1.75; }
+    .wrap { max-width:760px;margin:0 auto;padding:20px 16px calc(120px + env(safe-area-inset-bottom)); }
+    .brand { display:inline-flex;align-items:center;gap:8px;margin:18px 0 10px;color:#2563EB;font-weight:700;text-decoration:none;font-size:15px; }
+    .brand .logo { display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#2563EB,#38bdf8);color:#fff;font-family:monospace;font-weight:800; }
+    h1 { font-size:22px;line-height:1.45;color:#0f172a;margin:6px 0 10px; }
+    .chips { margin:0 0 16px; }
+    .chip { display:inline-block;background:#e2e8f0;color:#475569;border-radius:999px;padding:2px 10px;font-size:12px;margin:0 6px 6px 0; }
+    .chip.diff { background:#dbeafe;color:#1d4ed8; }
+    .chip.tag { background:#ecfdf5;color:#047857; }
+    .card { background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin:14px 0; }
+    .card h2 { font-size:13px;letter-spacing:2px;color:#94a3b8;margin:0 0 10px;font-weight:600; }
+    .card img { max-width:100%;height:auto; }
+    .card h3,.card h4 { font-size:16px;font-weight:700;color:#0f172a;margin:22px 0 8px;letter-spacing:0; }
+    .card h5 { font-size:14.5px;font-weight:700;color:#1e293b;margin:16px 0 6px; }
+    .tw { overflow-x:auto;margin:10px 0; }
+    table { border-collapse:collapse;width:100%;font-size:13.5px; }
+    th,td { border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top; }
+    th { background:#f1f5f9; }
+    pre { background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:auto;font-size:13px;line-height:1.6; }
+    code { font-family:ui-monospace,Consolas,"JetBrains Mono",monospace; }
+    p code, li code { background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:.92em; }
+    blockquote { margin:8px 0;padding:6px 12px;border-left:3px solid #93c5fd;background:#eff6ff;border-radius:0 8px 8px 0;color:#475569; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .rel { list-style:none;margin:0;padding:0; }
+    .rel li { display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0; }
+    .rel li:last-child { border-bottom:none; }
+    .rel a { color:#2563EB;text-decoration:none;font-size:14px;flex:1;min-width:0; }
+    .rel a:active { color:#1d4ed8; }
+    .rel-n { flex-shrink:0;font-size:11px;color:#94a3b8;white-space:nowrap; }
+    .cta-row { display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin:22px 0 10px; }
+    .cta { display:inline-flex;align-items:center;justify-content:center;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:13px 16px;font-size:15px;border:none;cursor:pointer;font-family:inherit; }
+    .cta:active { background:#1d4ed8; }
+    .cta.alt { background:#fff;color:#2563EB;border:1px solid #bfdbfe; }
+    .cta.alt:active { background:#eff6ff; }
+    @media (max-width:420px){ .cta-row { grid-template-columns:1fr; } }
+    .jumpnote { text-align:center;color:#94a3b8;font-size:12px;margin-top:8px; }
+    /* 底部读完引导条：默认藏在屏幕外，滚动接近文末时滑入（可关闭） */
+    .guide { position:fixed;left:0;right:0;bottom:0;z-index:9;transform:translateY(110%);transition:transform .35s ease;background:#fff;border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px; }
+    .guide.show { transform:translateY(0); }
+    .guide .g-text { flex:1;font-size:13px;color:#475569;line-height:1.5;min-width:0; }
+    .guide .g-text b { color:#0f172a; }
+    .guide .g-btn { flex-shrink:0;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;font-size:13px;border-radius:999px;padding:9px 14px;white-space:nowrap; }
+    .guide .g-btn:active { background:#1d4ed8; }
+    .guide .g-x { flex-shrink:0;border:none;background:none;color:#94a3b8;font-size:18px;line-height:1;padding:6px 4px;cursor:pointer;font-family:inherit; }
+    .guide .g-x:active { color:#475569; }
+    @media (prefers-reduced-motion: reduce) { .guide { transition:none; } }
+    @media (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; }
+      body { background:#0b1220;color:#cbd5e1; }
+      h1 { color:#f1f5f9; }
+      .card { background:#111a2c;border-color:#1e293b; }
+      .card h2 { color:#64748b; }
+      .card h3,.card h4,.card h5 { color:#f1f5f9; }
+      th,td { border-color:#1e293b; }
+      th { background:#0f1a2e; }
+      .chip { background:#1e293b;color:#94a3b8; }
+      .chip.diff { background:#1e3a8a;color:#bfdbfe; }
+      .chip.tag { background:#064e3b;color:#a7f3d0; }
+      p code, li code { background:#1e293b; }
+      blockquote { background:#0f1a2e;border-left-color:#1d4ed8; }
+      .guide { background:#111a2c;border-top-color:#1e293b;box-shadow:0 -6px 24px rgba(0,0,0,.45); }
+      .guide .g-text { color:#94a3b8; }
+      .guide .g-text b { color:#f1f5f9; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
+    <h1>场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。</h1>
+    <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">大数据开发工程师</span><span class="chip">大数据架构师</span><span class="chip">数据仓库工程师</span><span class="chip">云计算工程师</span><span class="chip tag">Hadoop</span><span class="chip tag">YARN</span><span class="chip tag">CapacityScheduler</span><span class="chip tag">多租户</span></div>
+    <div class="card"><h2>题目</h2><p>考察：多租户集群治理能力。期望答案给出队列划分（保证容量 + 弹性借用 + 上限约束 + 抢占回收）的完整配置思路，并说明这些参数之间为什么需要互相制衡。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+<ul>
+<li><strong>队列设计原则</strong>：为每个团队建独立队列，核心参数配合：</li>
+</ul>
+<p>  - <code>yarn.scheduler.capacity.&lt;queue&gt;.capacity</code>：队列的<strong>保证容量</strong>百分比（如 teamA=40/teamB=30/teamC=30，总和 100）——空闲时其他队列可弹性借用，但被占满时保证容量归自己，这就是解决「深夜批量吃满、白天任务饿死」的基石；</p>
+<p>  - <code>max-capacity</code>：允许借用的<strong>上限</strong>（如 teamC 设 60），防止某队列无限膨胀挤占他人，同时保证任意时刻任何队列的可用容量 ≥ 其 capacity；</p>
+<p>  - <code>user-limit-factor</code>：限制单个用户在队列内可超额使用的倍数，防队列内一家独大；</p>
+<p>  - <strong>抢占（preemption）</strong>：<code>yarn.resourcemanager.scheduler.capacity.enable-preemption=true</code> + 队列级 <code>preemption-disabled=false</code>——当某队列低于其保证容量且等待超过阈值时，RM 可回收被借走的部分 Container（杀掉任务由 AM 重试），使保证容量真正有牙齿；不开抢占时保证容量只是「尽快满足」的软目标。</p>
+<ul>
+<li><strong>配套约束</strong>：</li>
+</ul>
+<p>  - <strong>AM 资源保护</strong>：<code>maximum-am-resource-percent</code> 限制每队列 AM 占比，防止大量小作业把 AM 挤爆队列、真正跑任务的 Container 反而没资源；</p>
+<p>  - <strong>队列层级</strong>：用父/子队列把「平台公共队列 + 团队队列」组织成树，公共 flink/spark 作业与团队批处理分层管理；</p>
+<p>  - <strong>提交约束</strong>：每个队列绑定用户/组（<code>acl_submit_applications</code>），避免作业乱投。</p>
+<ul>
+<li><strong>验证与运营</strong>：上线后观察各队列 <code>pending</code>/<code>allocated</code> 资源曲线与「AM 容器占比」，用 Fair/Capacity 自带的指标确认保证容量在争抢时确实兑现；参数调整一次只动一个变量。这套「保证容量 + 弹性上限 + 抢占」三方制衡，正是 CapacityScheduler 对多租户场景的核心答案。</li>
+</ul></div>
+    <div class="cta-row">
+      <a class="cta" href="https://itinterview.com.cn/question/2184">练这道题</a>
+      <button class="cta alt" id="copy-link" type="button">复制链接</button>
+    </div>
+    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/1475">什么场景需要引入大数据技术栈？它和单机处理本质区别在哪？</a><span class="rel-n">1 次浏览</span></li><li><a href="https://itinterview.com.cn/q/703">Hadoop 生态核心组件（HDFS/MapReduce/YARN）各自职责？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2182">YARN 的资源模型与调度架构是怎样的？请讲清 ResourceManager、NodeManager、ApplicationMaster、Container 四个角色在一次作业从提交到运行过程中的协作。</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2183">单选题：关于 YARN 的调度体系，下列说法正确的是？
+A. ApplicationMaster 是每个作业共享的全局进程，负责调度整个集群资源
+B. NodeManager 决定把 Container 分配给哪个队列
+C. ResourceManager 中的调度器根据队列策略与节点资源，把 Container 分配给各应用的 ApplicationMaster
+D. Container 只封装内存资源，CPU 由操作系统自由分配
+E. YARN 调度器会为每个作业预留下游数据，保证调度后必然满足数据本地化</a><span class="rel-n">新题</span></li></ul></div>
+    <p class="jumpnote">题目与答案就在本页；收藏、批注和错题重练在应用内</p>
+  </div>
+  <div class="guide" id="guide">
+    <span class="g-text">这道题看完了？<b>连刷同类题</b>，趁热打铁效果最好</span>
+    <a class="g-btn" href="https://itinterview.com.cn/practice?scope=cat&cat=156&mode=random">进入刷题</a>
+    <button class="g-x" id="guide-x" type="button" aria-label="关闭引导">✕</button>
+  </div>
+  <script>(function(){try{var b=document.getElementById("copy-link");if(b)b.addEventListener("click",function(){var t=b.textContent;navigator.clipboard.writeText(location.href).then(function(){b.textContent="已复制";setTimeout(function(){b.textContent=t;},1500);},function(){b.textContent="复制失败";setTimeout(function(){b.textContent=t;},1500);});});}catch(e){}try{if(sessionStorage.getItem("iti_share_guide_done")==="1")return;var bar=document.getElementById("guide");if(!bar)return;var off=function(){try{sessionStorage.setItem("iti_share_guide_done","1");}catch(e){}bar.classList.remove("show");document.body.classList.remove("guide-on");};var x=document.getElementById("guide-x");if(x)x.addEventListener("click",off);var check=function(){var d=document.documentElement;var bottom=(d.scrollHeight||document.body.scrollHeight)-(window.innerHeight+(window.scrollY||d.scrollTop||0));if(bottom<=window.innerHeight*0.8){bar.classList.add("show");document.body.classList.add("guide-on");window.removeEventListener("scroll",check);}};window.addEventListener("scroll",check,{passive:true});}catch(e){}})();</script>
+</body>
+</html>
