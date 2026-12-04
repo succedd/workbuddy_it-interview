@@ -238,6 +238,9 @@
 | 2026-12-03 | 2026-12-03-d | ESLint 规则引擎与工程化追问链（前端工程化：规则严重级别与CI门禁/flat config迁移排障/ignores单选/plugins与extends/编程题配置/排障题/禁用注释治理） | +7 |
 | 2026-12-03 | 2026-12-03-e | FinOps 云成本治理工程化追问链（云原生：Inform-Optimize-Operate三阶段/费率优化单选/成本归属场景/单位经济学/账单突增排障/协作问责原则/分系统设计） | +7 |
 | 2026-12-03 | 2026-12-03-f | Android Java 层运行时与组件机制追问链（移动端：ART vs Dalvik与混合编译/Activity跳转回调顺序/Service单选/OOM内存泄漏排障/隐式广播限制/协程取消编程题/状态保存场景） | +7 |
+| 2026-12-04 | 2026-12-04-a | GPT 系列大模型追问链（人工智能：decoder-only与因果掩码/编程题causal attention/上下文学习ICL/RLHF三阶段SFT-RM-PPO/DPO辨析/幻觉成因与缓解/MoE路由与Switch-Mixtral） | +7 |
+| 2026-12-04 | 2026-12-04-b | 内网渗透追问链（信息安全：ATT&CK横向移动定位/Pass-the-Hash与NTLM/黄金与白银票据/隧道端口转发与检测/网络分段微隔离设计/蓝队排查取证/PsExec单选） | +7 |
+| 2026-12-04 | 2026-12-04-c | Appium 追问链（软件测试：C/S架构与WebDriver流转/UiAutomator2与XCUITest多层架构/元素定位超时排障/三种等待辨析/DesiredCapabilities编程/CI多设备并行/Appium2模块化演进） | +7 |
 
 ## 部署与自定义域名
 
