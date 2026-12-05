@@ -415,6 +415,22 @@ export default {
     // ④ /q/* 分享页不需要单独判断：搜索引擎已在 ② 放行（SEO 不受影响），
     //    其余爬虫已在 ② 拦掉，人类访客用的普通浏览器 UA 本来就不在 BOT_RE 里。
     let res = await env.ASSETS.fetch(request);
+
+    /* ⚠️ 2026-12-04 修：/q/* 下不存在的题号会被 Pages 用「目录级 404.html」兜底，
+       而 q/404.html 恰好是一道**真实题目**的分享页（题号 404 = 观察者模式）。
+       于是任何不存在的题号（/q/4、/q/11、/q/999999，含 42 个已删除题号）都会返回：
+         · HTTP 404（状态码是对的）
+         · 但 body 是「观察者模式」那题的完整内容
+         · 且 canonical / og:url 全部指向 https://itinterview.com.cn/q/404
+       后果：① 告诉搜索引擎「这些 404 页的规范版本是观察者模式」；
+             ② 把真实题 404 的收录信号污染掉（大量 404 页反向指向它）。
+       根因是 Pages 的目录级 404 兜底行为，静态文件层面无法规避（不能删 q/404.html，
+       它是有效题目），所以在 Worker 里显式接管：/q/ 下 404 一律走 notFound()
+       （自带 noindex、无 canonical、指向首页）。 */
+    if (res.status === 404 && /^\/q\//.test(path)) {
+      return harden(notFound());
+    }
+
     if (res.status === 404 && SPA_ROUTE_RE.test(path)) {
       res = await env.ASSETS.fetch(new Request(new URL("/", url), request));
     }

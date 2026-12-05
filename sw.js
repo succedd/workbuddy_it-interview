@@ -7,18 +7,35 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 版本号变更即清理旧缓存，保证更新生效。
  */
-const VERSION = "20261203h";
+const VERSION = "20261204a";
 const CACHE = "iti-pwa-v" + VERSION;
-/* 大库期望字节数：与 vendor/ 实际文件一致；命中缓存但长度不符时自动回源重抓 */
-const LARGE_ASSETS = {
-  "/vendor/echarts.min.js": 1030855,
-  "/vendor/xlsx.full.min.js": 881749
+/* 大库完整性校验的「下限」字节数（2026-12-04 改）。
+   ⚠️ 这里原本写的是「期望字节数」并做精确相等比较：
+       "/vendor/xlsx.full.min.js": 881749
+   但仓库与线上的实际文件是 **881727**（差 22 字节）。后果是死循环：
+     · 命中缓存 → 长度不符 → 删缓存、回源重抓
+     · 回源拿到 881727 → 仍不符 → `return net` **不写缓存**
+   于是 xlsx 永远进不了缓存：Excel 导入/导出每次都要重下 881KB，离线永久不可用。
+   echarts 的 1030855 恰好是对的，所以只有 xlsx 这一条中招，问题一直很隐蔽。
+
+   改成「下限」语义（实际长度 ≥ 下限即视为完整）：
+   截断/损坏的响应必然明显短于下限，而正常文件只要不小于它就放行。
+   这样以后 vendor 文件被重新压缩、字节数小幅变化时，不会再整条失效。
+   下限取实际值的 98%，留出一点余量。 */
+const LARGE_ASSETS_MIN = {
+  "/vendor/echarts.min.js": 1010238,   // 实际 1030855
+  "/vendor/xlsx.full.min.js": 864093    // 实际 881727
 };
 const APP_SHELL = [
   "/", "/index.html",
-  "/css/variables.css?v=" + VERSION, "/css/style.css?v=" + VERSION,
-  "/css/animations.css?v=" + VERSION, "/css/responsive.css?v=" + VERSION,
-  "/css/loader.css?v=" + VERSION, "/css/festival.css?v=" + VERSION, "/css/home.css?v=" + VERSION, "/data/tech-maps.json",
+  /* ⚠️ 2026-12-04 修：这里原本列着 7 个独立 CSS（variables / style / animations /
+     responsive / loader / festival / home，合计约 148KB），但 index.html 早已改成
+     只引用合并后的 /css/bundle.css —— 这 7 个文件页面一个都不再请求。
+     后果：安装期白下 148KB 用不到的 CSS，而首屏真正需要的 bundle.css
+     反而**不在预缓存清单里**（只能靠运行时 cache-first 兜底，离线首访可能缺样式）。
+     现在只列实际引用的那一个。 */
+  "/css/bundle.css?v=" + VERSION,
+  "/data/tech-maps.json",
   /* 27 个源文件已合并为 4 个 bundle（tools/bundle-js.py 生成），
      预缓存清单同步换成这 4 个 —— 否则会去缓存一批 index.html 根本不再引用的文件，
      既浪费安装期带宽，又让离线清单名不副实。
@@ -45,7 +62,22 @@ const APP_SHELL = [
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    try { await cache.addAll(APP_SHELL); } catch (_) { /* 部分资源暂不可达时忽略，运行时再补 */ }
+    /* ⚠️ 2026-12-04 修：这里原本是 `await cache.addAll(APP_SHELL)` 外面套 catch。
+       addAll 是**原子**操作 —— 只要有一项失败（404 / 超时 / 离线），整个调用 reject，
+       **一个文件都不会被缓存**。而外层 catch 还静默吞掉了异常，
+       于是「offline.html 线上 404」这一件事，就让整个 App Shell 全部不预缓存，
+       PWA 离线首访直接空库 —— 且控制台没有任何报错，问题长期无人察觉。
+
+       改成逐项 add：某一项失败只影响它自己，其余照常进缓存。
+       失败项打印 console.warn 便于排查（仍然不阻断 SW 安装）。 */
+    const results = await Promise.allSettled(
+      APP_SHELL.map((u) => cache.add(new Request(u, { cache: "reload" })))
+    );
+    const failed = [];
+    results.forEach((r, i) => { if (r.status === "rejected") failed.push(APP_SHELL[i]); });
+    if (failed.length) {
+      console.warn("[sw] 预缓存部分失败（不影响其余资源，运行时仍会补缓存）:", failed.join(", "));
+    }
     await self.skipWaiting();
   })());
 });
@@ -189,12 +221,12 @@ self.addEventListener("fetch", (event) => {
   // 同源静态资源：cache-first + 运行时补缓存
   event.respondWith((async () => {
     const cached = await caches.match(req);
-    /* 大库损坏缓存自愈：缓存存在但字节数对不上，丢弃缓存回源重抓 */
+    /* 大库损坏缓存自愈：缓存存在但明显被截断（短于下限），丢弃缓存回源重抓 */
     if (cached) {
-      const expected = LARGE_ASSETS[url.pathname];
-      if (expected && cached.headers) {
+      const minLen = LARGE_ASSETS_MIN[url.pathname];
+      if (minLen && cached.headers) {
         const len = Number(cached.headers.get("content-length") || 0);
-        if (len && len !== expected) {
+        if (len && len < minLen) {
           try { const cache = await caches.open(CACHE); await cache.delete(req); } catch (_) {}
         } else {
           return cached;
@@ -206,11 +238,11 @@ self.addEventListener("fetch", (event) => {
     try {
       const net = await fetch(req);
       if (net && net.ok) {
-        /* 校验大库字节数，不完整响应不写入缓存 */
-        const expected = LARGE_ASSETS[url.pathname];
-        if (expected) {
+        /* 校验大库字节数：明显被截断（短于下限）的响应不写入缓存 */
+        const minLen = LARGE_ASSETS_MIN[url.pathname];
+        if (minLen) {
           const len = Number(net.headers.get("content-length") || 0);
-          if (len && len !== expected) return net;
+          if (len && len < minLen) return net;
         }
         const cache = await caches.open(CACHE);
         cache.put(req, net.clone()).catch(() => {});

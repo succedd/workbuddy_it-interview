@@ -41,6 +41,14 @@ const ROOT_FILES = [
   "sitemap.xml",
   "api-endpoints.json",
   "404.html",
+  /* 离线兜底页（2026-12-04 补）。
+     sw.js 的 APP_SHELL 一直列着 /offline.html，但这个文件从来没进过白名单 ——
+     仓库里有、dist 里没有、线上 404。而 sw.js install 用的是 cache.addAll()，
+     它是**原子**的：任何一项失败就整体 reject，外层 catch 还静默吞掉，
+     于是「offline.html 一个文件 404」= 整个 App Shell 一条都没预缓存，
+     PWA 离线首访直接空库。这类静默失败不报错，所以一直没被发现。
+     加进白名单只是第一步，sw.js 那边也改成了逐项容错（见 sw.js）。 */
+  "offline.html",
   /* 隐私政策 / 用户协议静态页（20261026b，由 tools/gen-legal-pages.js 生成）。
      不加进清单的话，--check 会过、但 dist/ 里没有这两页，线上 404。 */
   "privacy.html",
@@ -148,8 +156,17 @@ function checkOgImages() {
    gen-share-pages 只覆盖有效题目，不会删旧文件；不清理会留下能打开、但 sitemap 不含的僵尸页。 */
 function pruneStalePages() {
   const pub = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "published.json"), "utf8"));
+  /* ⚠️ 2026-12-04 修：q/ 的「有效文件」必须把 removedQuestions 的跳转页也算进去。
+     原本只认题库里的题号，于是 tools/merge-dup-questions.py --write-redirects
+     生成的 42 个跳转页（q/4.html → q/929 …）会被这里当成僵尸页删掉 ——
+     生成器跑完、下一次构建又清掉，跳转页因此从来没有真正上线过：
+     42 个已删除题号的分享链接线上一直是裸 404（还带着指向真实题 404 的错误 canonical）。
+     跳转页是「有意保留」的，不能按僵尸页清理。 */
+  const qValid = new Set((pub.questions || []).map(x => String(x.id) + ".html"));
+  const rm = pub.removedQuestions && typeof pub.removedQuestions === "object" ? pub.removedQuestions : {};
+  for (const oldId of Object.keys(rm)) qValid.add(String(oldId) + ".html");
   const sets = [
-    ["q", new Set((pub.questions || []).map(x => String(x.id) + ".html"))],
+    ["q", qValid],
     ["c", new Set((pub.categories || []).map(x => String(x.id) + ".html"))],
     ["p", new Set((pub.positions || []).map(x => String(x.id) + ".html"))],
   ];
@@ -310,6 +327,43 @@ if (!fs.existsSync(manifestPath) || !fs.existsSync(shardDir)) {
 const FORBIDDEN = ["tools", "cloudflare", "netlify", "HANDOVER.md", "README.md", "netlify.toml", ".git"];
 const leaked = FORBIDDEN.filter((n) => fs.existsSync(path.join(DIST, n)));
 if (leaked.length) fail("dist/ 里出现内部文件：" + leaked.join(", "));
+
+/* ---------- 8) 自检：sw.js 的 APP_SHELL 每一项都必须在 dist 里（2026-12-04 新增）----------
+   为什么需要：offline.html 在仓库里存在、却因为漏进 ROOT_FILES 白名单而没进 dist，
+   线上 404；而 sw.js 的 install 用 cache.addAll()（原子操作），一项 404 就让
+   **整个 App Shell 一条都没预缓存**，且外层 catch 静默吞掉 —— 没有任何报错。
+   这类「仓库有、dist 没有、线上 404、后果严重但完全静默」的漏配，
+   靠人工 review 发现不了，必须在构建期硬校验。
+
+   做法：把 sw.js 里 APP_SHELL 数组的字面量路径抽出来，逐个在 dist 里查。
+   只校验以 "/" 开头且不是目录的条目；带 ?v= 的先剥掉查询串。
+   注意 APP_SHELL 里列的是历史遗留的 7 个独立 CSS（实际页面只引用 bundle.css），
+   那些文件在 dist 里同样存在（css/ 是整目录拷贝），所以不会误报。 */
+(function checkAppShell() {
+  let swText = "";
+  try { swText = fs.readFileSync(path.join(DIST, "sw.js"), "utf8"); } catch (_) { return; }
+  const m = swText.match(/const\s+APP_SHELL\s*=\s*\[([\s\S]*?)\];/);
+  if (!m) { console.warn("[WARN] 未能从 sw.js 解析出 APP_SHELL，跳过预缓存清单校验"); return; }
+  const entries = [];
+  for (const raw of m[1].split(",")) {
+    const s = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").trim();
+    const lit = s.match(/^"([^"]+)"/);
+    if (!lit) continue;
+    const clean = lit[1].split("?")[0];
+    if (clean === "/" || clean.endsWith("/")) continue;
+    entries.push(clean);
+  }
+  const notInDist = entries.filter((p) => !fs.existsSync(path.join(DIST, p.replace(/^\//, ""))));
+  if (notInDist.length) {
+    fail(
+      "sw.js 的 APP_SHELL 引用了 dist/ 里不存在的文件：" + notInDist.join(", ") +
+      "\n  这些文件线上会 404，而 sw.js 的 cache.addAll() 是原子操作 ——" +
+      "\n  一项失败就会导致整个 App Shell 全部不预缓存（PWA 离线失效）。" +
+      "\n  修复：把文件加进本脚本的 ROOT_FILES / ROOT_DIRS 白名单。"
+    );
+  }
+  console.log("[OK] sw.js APP_SHELL 的 " + entries.length + " 个条目全部存在于 dist/");
+})();
 
 writeBuildInfo();
 const total = walk(DIST);
