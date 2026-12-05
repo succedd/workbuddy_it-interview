@@ -241,6 +241,9 @@
 | 2026-12-04 | 2026-12-04-a | GPT 系列大模型追问链（人工智能：decoder-only与因果掩码/编程题causal attention/上下文学习ICL/RLHF三阶段SFT-RM-PPO/DPO辨析/幻觉成因与缓解/MoE路由与Switch-Mixtral） | +7 |
 | 2026-12-04 | 2026-12-04-b | 内网渗透追问链（信息安全：ATT&CK横向移动定位/Pass-the-Hash与NTLM/黄金与白银票据/隧道端口转发与检测/网络分段微隔离设计/蓝队排查取证/PsExec单选） | +7 |
 | 2026-12-04 | 2026-12-04-c | Appium 追问链（软件测试：C/S架构与WebDriver流转/UiAutomator2与XCUITest多层架构/元素定位超时排障/三种等待辨析/DesiredCapabilities编程/CI多设备并行/Appium2模块化演进） | +7 |
+| 2026-12-05 | 2026-12-05-a | yarn 包管理器追问链（前端工程化：Classic与Berry版本演进与lockfile/PnP原理与幽灵依赖防护/CI幽灵依赖排障与packageExtensions/共享二进制单选/workspaces编程/yarnPath与Zero-Install/immutable锁文件排障） | +7 |
+| 2026-12-05 | 2026-12-05-b | MapReduce 追问链（大数据：端到端执行流程与并行度/shuffle与sort及调优参数/reduce单点OOM排障/Combiner单选/WordCount编程/Skipping坏记录/Counter全局计数） | +7 |
+| 2026-12-05 | 2026-12-05-c | 逆向工程基础追问链（信息安全：静动态分析/objdump选项/加壳样本分析流程/反编译器单选/栈帧与调用约定编程/看不到代码排障/Ghidra与IDA） | +7 |
 
 ## 部署与自定义域名
 
