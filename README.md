@@ -345,6 +345,16 @@ node tools/gen-published.js
 
 > 按时间**逆序**记录（最新在最上方）。
 
+### 2026-12-04 · fix(PWA/SEO): 修复三个静默失败 bug —— SW 预缓存整体失效、xlsx 永不缓存、/q/ 404 canonical 污染（缓存 20261203h → 20261204a）
+
+- **发现方式**：对线上站点做只读探测时发现，三处缺陷都是「不报错所以长期无人察觉」的类型 —— 状态码正常、控制台干净，但功能实际是坏的。
+- **① offline.html 线上 404 → 整个 App Shell 一条都没预缓存**：根因是 `tools/build-pages.mjs` 的 `ROOT_FILES` 白名单**漏了 `offline.html`**（仓库里有 2072B，dist 里没有）。叠加 `sw.js` 里 `cache.addAll()` 的**原子性** —— 任一项失败即整体 reject，而外层 `catch(_){}` 还静默吞掉异常，于是「一个文件 404」就让 App Shell 全部不预缓存，PWA 离线首访直接空库。修复：白名单补 `offline.html`；`addAll()` 改为 `Promise.allSettled` 逐项 add；**新增第 8 步硬校验「APP_SHELL 每一项必须存在于 dist」**，以后同类漏配会直接让部署失败而不是静默降级。
+- **② xlsx.full.min.js 永远进不了缓存**：`LARGE_ASSETS` 硬编码期望 `881749` 字节，实际 `881727`（差 22）。命中缓存→判损坏删掉→回源后长度仍不符→`return net` 不写缓存，导致 Excel 导入/导出每次重下 881KB、离线永久不可用。改为**下限语义** `LARGE_ASSETS_MIN`（echarts 1010238 / xlsx 864093），不再依赖精确字节数。
+- **③ /q/* 不存在的题号返回真实题内容，canonical 污染**：Cloudflare Pages 有「目录级 404.html 兜底」行为，而 `q/404.html` 恰好是一道**真实题目**的分享页（题号 404 = 观察者模式）。于是 `/q/4`、`/q/11`、`/q/999999` 及 42 个已删除题号全部返回 404 状态码 + **观察者模式那题的完整内容**，canonical/og:url 全指向 `/q/404` —— 等于告诉搜索引擎「这些 404 页的规范版本是观察者模式」，同时污染这道真实题的收录。静态文件层面无法规避（不能删 `q/404.html`，它是有效题目），故在 `_worker.js` 显式接管：`/q/` 下 404 一律走 `notFound()`（noindex、无 canonical、指向首页）。
+- **④ 42 个已删除题号的跳转页从未上线**：`merge-dup-questions.py --write-redirects` 早就能生成，但 `pruneStalePages()` 只认题库里的题号，会把跳转页当僵尸页删掉 —— 生成器跑完、下次构建又清掉。已让 prune 保留 `removedQuestions` 里的跳转页，本次补齐 42 个（canonical + meta refresh + `noindex,follow` → 保留题）。
+- **⑤ APP_SHELL 清单与实际引用脱节**：清单仍列 7 个独立 CSS（约 148KB），但 `index.html` 早已只引用合并后的 `/css/bundle.css` —— 安装期白下 148KB 用不到的 CSS，而首屏真正需要的 `bundle.css` 反而不在预缓存里。已去掉旧 CSS、补上 `bundle.css`。
+- **线上验证**：`/offline` 200（2072B）；`/q/4` 由 404+15638B 变为 **200+688B 跳转页**；`/q/999999` 由「观察者模式内容」变为 **404+562B 干净 noindex 页**；真实题 `/q/404` 完好（200、canonical 指向自己、可索引）；反爬守卫 `/data/*` 无信号 403 / 有信号 200；内部文件 404 未暴露；构建 APP_SHELL 校验 11/11、反爬守卫回归 **57/57 通过**。**题库数据未改动**（共 45 个文件：sw.js / _worker.js / build-pages.mjs + 42 个跳转页）。
+
 ### 2026-12-03 · fix(验收工具): 修复大响应超时与代理抖动导致的 000 误报
 
 - 现象：全量验收连续两次 9/10，第 7 项 `sameorigin=000`；手工 curl 同一端点却是 200。修复第 7 项后又见第 8 项偶发 `ahrefsbot=000`。
