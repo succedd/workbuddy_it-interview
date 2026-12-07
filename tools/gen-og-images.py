@@ -10,6 +10,15 @@
   python3 tools/gen-og-images.py            # 全量
   python3 tools/gen-og-images.py --only 62  # 只生成某一题
   python3 tools/gen-og-images.py --limit 5  # 冒烟
+  python3 tools/gen-og-images.py --missing  # 只补缺失的（CI 用，见下）
+
+为什么需要 --missing（2026-12-07）：
+  站点端「发布题库」只推 data/published.json + version.json（js/cloud.js），
+  浏览器跑不了 Pillow，生成不了封面；而 build-pages.mjs 的 checkOgImages()
+  已改成「缺一张就中止部署」（宁可不上线也不用别题的封面冒充）。
+  于是 CI 必须在构建前把缺的封面补齐 —— 否则编辑端一发新题，整站就停止更新。
+  但全量重跑会覆盖已有 2000+ 张（字体/版本差异 → 66MB 假 diff），
+  所以只生成缺失的那些，已有封面一律不动。
 """
 from __future__ import annotations
 import argparse, json, os, re, sys
@@ -146,6 +155,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", type=int, default=0)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--missing", action="store_true",
+                    help="只生成 assets/og/q/ 里还不存在的封面，已有的一张都不动")
     args = ap.parse_args()
     data = json.loads(SRC.read_text(encoding="utf-8"))
     cats = {c["id"]: c for c in data.get("categories", [])}
@@ -160,6 +171,13 @@ def main():
         qs = [q for q in qs if int(q.get("id", 0)) == args.only]
     if args.limit:
         qs = qs[:args.limit]
+    if args.missing:
+        before = len(qs)
+        qs = [q for q in qs if not (OUT / (str(q.get("id")) + ".jpg")).exists()]
+        print("缺失封面 %d 张（共 %d 题）" % (len(qs), before))
+        if not qs:
+            print("[OK] 封面齐全，无需生成")
+            return
     total = 0
     for i, q in enumerate(qs, 1):
         img = make_image(q, cat_path(q.get("categoryId")))

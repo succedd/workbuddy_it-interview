@@ -131,6 +131,9 @@ function jsonLd(q) {
       text: stripMd(q.body || q.title || ""),
       answerCount: q.answer ? 1 : 0,
       datePublished: q.createdAt ? new Date(q.createdAt).toISOString() : undefined,
+      /* dateModified（2026-12-07）：2251 题全部有 updatedAt，但此前结构化数据里没写，
+         搜索引擎无从判断「这题最近改过答案」—— 答案修订是本站的主要更新动作，值得显式声明。 */
+      dateModified: q.updatedAt ? new Date(q.updatedAt).toISOString() : undefined,
       author: { "@type": "Organization", name: "IT面试题库" },
       acceptedAnswer: q.answer ? {
         "@type": "Answer",
@@ -333,9 +336,53 @@ function page(q, ctx) {
 `;
 }
 
+/* 高频考点标签（2026-12-07）：聚合页的 meta description 与正文都用它，
+   让 282 个分类页不再共用同一句模板化描述（此前 189 页 description 不足 40 字）。 */
+function topTagsOf(questions, n) {
+  const tagCount = {};
+  for (const q of questions) for (const t of (q.tags || [])) tagCount[t] = (tagCount[t] || 0) + 1;
+  return Object.keys(tagCount)
+    .sort((a, b) => tagCount[b] - tagCount[a] || (a < b ? -1 : a > b ? 1 : 0))
+    .slice(0, n || 12);
+}
+
+/* 聚合页答案摘要（2026-12-07）。
+   为什么要加：c 页此前只有题目标题列表，c/10.html 的可见文本仅 219 字；
+   245 个叶子分类里 201 个（82%）只有 1-9 题 —— 典型 thin content，
+   Google 对「只有标题列表、无实质内容」的聚合页基本不给排名。
+   补上每题答案开头一段后，页面文本量能到 1000+ 字，且每页内容天然不重复。 */
+function answerExcerpt(q, n) {
+  const t = stripMd(q.answer || q.body || "");
+  if (!t) return "";
+  const limit = n || 130;
+  if (t.length <= limit) return t;
+  /* 在标点处收尾，避免截在词中间留半个句子 */
+  const cut = t.slice(0, limit);
+  const lastStop = Math.max(cut.lastIndexOf("。"), cut.lastIndexOf("；"), cut.lastIndexOf("，"));
+  return (lastStop > limit * 0.6 ? cut.slice(0, lastStop) : cut) + "…";
+}
+
 function collectionPage(kind, id, name, intro, questions, canonical, appUrl, noindex) {
-  const items = questions.slice(0, 60).map(q => `
-    <li><a href="${SITE}/q/${q.id}">${esc(q.title)}</a><span>${esc(q.difficulty || "")} · ${(q.views || 0) ? `${q.views} 次浏览` : "新题"}</span></li>`).join("");
+  /* 难度分布 + 高频考点：同样是给聚合页补可抓取的实质内容 */
+  const diffCount = {};
+  for (const q of questions) {
+    const d = String(q.difficulty || "未标注");
+    diffCount[d] = (diffCount[d] || 0) + 1;
+  }
+  const diffOrder = ["初级", "中级", "高级", "专家"];
+  const diffText = diffOrder.filter(d => diffCount[d]).map(d => `${d} ${diffCount[d]} 题`).join(" · ");
+  const topTags = topTagsOf(questions, 12);
+  const metaHtml = (diffText || topTags.length)
+    ? `<div class="meta">${diffText ? `<p><b>难度分布：</b>${esc(diffText)}</p>` : ""}${
+        topTags.length ? `<p><b>高频考点：</b>${esc(topTags.join("、"))}</p>` : ""}</div>`
+    : "";
+
+  const items = questions.slice(0, 60).map(q => {
+    const ex = answerExcerpt(q);
+    return `
+    <li><a href="${SITE}/q/${q.id}">${esc(q.title)}</a><span>${esc(q.difficulty || "")} · ${(q.views || 0) ? `${q.views} 次浏览` : "新题"}</span>${
+      ex ? `<p class="ex">${esc(ex)}</p>` : ""}</li>`;
+  }).join("");
   const jsonLdData = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -345,9 +392,12 @@ function collectionPage(kind, id, name, intro, questions, canonical, appUrl, noi
     mainEntity: {
       "@type": "ItemList",
       numberOfItems: questions.length,
-      itemListElement: questions.slice(0, 20).map((q, i) => ({
-        "@type": "ListItem", position: i + 1, url: `${SITE}/q/${q.id}`, name: String(q.title || "")
-      }))
+      itemListElement: questions.slice(0, 20).map((q, i) => {
+        const item = { "@type": "ListItem", position: i + 1, url: `${SITE}/q/${q.id}`, name: String(q.title || "") };
+        const ex = answerExcerpt(q);
+        if (ex) item.description = ex;
+        return item;
+      })
     }
   };
   return `<!DOCTYPE html>
@@ -366,9 +416,9 @@ ${noindex ? '<meta name="robots" content="noindex,follow">' : ""}
   <meta property="og:url" content="${canonical}">
   <meta property="og:site_name" content="IT面试题库">
   <script type="application/ld+json">${JSON.stringify(jsonLdData).replace(/</g, "\\u003c")}</script>
-  <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
+  <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.ex{flex-basis:100%;margin:2px 0 0;color:#64748b;font-size:13px;line-height:1.6}.meta{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;margin:14px 0;font-size:13px;color:#475569}.meta p{margin:4px 0}.meta b{color:#0f172a}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="${SITE}/">IT面试题库</a><h1>${esc(name)}面试题</h1><p>${esc(stripMd(intro).slice(0, 240))}</p><h2>高频题目</h2><ul>${items}</ul><a class="cta" href="${appUrl}">在线刷${esc(name)}题 →</a></div></body>
+<body><div class="wrap"><a class="brand" href="${SITE}/">IT面试题库</a><h1>${esc(name)}面试题</h1><p>${esc(stripMd(intro).slice(0, 240))}</p>${metaHtml}<h2>高频题目</h2><ul>${items}</ul><a class="cta" href="${appUrl}">在线刷${esc(name)}题 →</a></div></body>
 </html>`;
 }
 
@@ -464,7 +514,11 @@ async function main() {
     const canonical = indexable
       ? `${SITE}/c/${c.id}`
       : (parentId && indexableCats.has(parentId) ? `${SITE}/c/${parentId}` : `${SITE}/category?cat=${c.id}`);
-    fs.writeFileSync(path.join(cOut, `${c.id}.html`), collectionPage("category", c.id, c.name, `${c.name}方向的 ${qs.length} 道 IT 面试题，覆盖高频考点、参考答案与错题复习。`, qs, canonical, `${SITE}/category?cat=${c.id}`, !indexable), "utf8");
+    const tags = topTagsOf(qs, 8);
+    const intro = `${c.name}面试题共 ${qs.length} 道` +
+      (tags.length ? `，重点考察${tags.join("、")}` : "") +
+      "，每题附完整参考答案、难度标注与错题复习。";
+    fs.writeFileSync(path.join(cOut, `${c.id}.html`), collectionPage("category", c.id, c.name, intro, qs, canonical, `${SITE}/category?cat=${c.id}`, !indexable), "utf8");
     cWritten++;
   }
   let pWritten = 0;
@@ -477,7 +531,11 @@ async function main() {
     if (!qs.length) continue;
     positionsWithQuestions.add(p.id);
     keepPosPages.add(`${p.id}.html`);
-    fs.writeFileSync(path.join(pOut, `${p.id}.html`), collectionPage("position", p.id, fullName, `${fullName}岗位的 ${qs.length} 道 IT 面试题，按岗位技术栈组织，支持限时小测与错题复习。`, qs, `${SITE}/p/${p.id}`, `${SITE}/position/${p.id}`), "utf8");
+    const tags = topTagsOf(qs, 8);
+    const intro = `${fullName}岗位面试题共 ${qs.length} 道` +
+      (tags.length ? `，重点考察${tags.join("、")}` : "") +
+      "，按岗位技术栈组织，支持限时小测与错题复习。";
+    fs.writeFileSync(path.join(pOut, `${p.id}.html`), collectionPage("position", p.id, fullName, intro, qs, `${SITE}/p/${p.id}`, `${SITE}/position/${p.id}`), "utf8");
     pWritten++;
   }
   console.log(`已生成 ${cWritten} 个分类 SEO 页 / ${pWritten} 个岗位 SEO 页`);
@@ -532,6 +590,45 @@ async function main() {
     `${NL}</urlset>${NL}`;
   fs.writeFileSync(path.join(__dirname, "..", "sitemap.xml"), xml, "utf8");
   console.log(`sitemap.xml 已更新（${sitemapUrls.length} 条）`);
+
+  /* llms.txt（2026-12-07）：给 AI 检索/问答引擎的站点说明。
+     robots.txt 早已放行 GPTBot / ClaudeBot 等（只挡批量采集工具），但站内没有
+     任何「这站是什么、怎么引用」的入口文件。内容随题库自动生成，题数不会写死过期。 */
+  const topCats = (data.categories || [])
+    .filter(c => categoriesWithPages.has(c.id))
+    .map(c => ({ name: c.name, n: (catQs.get(c.id) || []).length }))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 20);
+  const llms = [
+    "# IT 面试题库",
+    "",
+    `> 中文 IT 技术面试题库，收录 ${questions.length} 道面试题，每题含完整参考答案、难度标注与岗位归属；` +
+      `覆盖 ${categoriesWithPages.size} 个技术分类、${positionsWithQuestions.size} 个岗位方向。`,
+    "",
+    "## 页面结构",
+    "",
+    `- 题目页 \`${SITE}/q/<题号>\`：单题，含题干、完整答案、难度、标签，带 QAPage 结构化数据`,
+    `- 分类页 \`${SITE}/c/<分类号>\`：按技术方向聚合，含每题答案摘要与高频考点`,
+    `- 岗位页 \`${SITE}/p/<岗位号>\`：按岗位技术栈聚合`,
+    `- 完整索引 \`${SITE}/sitemap.xml\``,
+    "",
+    "## 主要技术分类",
+    "",
+    ...topCats.map(c => `- ${c.name}（${c.n} 题）：${SITE}/c/${(data.categories || []).find(x => x.name === c.name).id}`),
+    "",
+    "## 引用建议",
+    "",
+    "- 答案内容为站点原创整理，引用时请保留题目出处链接（`/q/<题号>`）。",
+    "- 题目标注了「未复核」的答案可能随技术版本变化，引用前建议核对官方文档。",
+    "- 站内题库每日扩充，题数与分类以 sitemap.xml 为准。",
+    "",
+    "## 不开放",
+    "",
+    "- `/data/` 下的原始数据集（与 robots.txt 的 Disallow 一致），请抓取 HTML 页面。",
+    ""
+  ].join("\n");
+  fs.writeFileSync(path.join(__dirname, "..", "llms.txt"), llms, "utf8");
+  console.log("llms.txt 已更新");
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

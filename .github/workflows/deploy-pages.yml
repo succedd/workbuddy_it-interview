@@ -10,9 +10,10 @@
 #   it-interview-889.pages.dev → is-a.dev 的 CNAME 变更 PR #53221 会作废。
 #   所以走 Actions，部署到【同一个】现有项目。
 #
-# 【它做三件事】
+# 【它做四件事】
+#   0) 补齐缺失的逐题分享封面（CI 里装 Pillow + Noto CJK 跑 gen-og-images.py --missing）
 #   1) 白名单组装 dist/ —— tools/、cloudflare/、HANDOVER.md 等内部文件根本不进产物
-#   2) 跑反爬守卫回归（41 条）—— 任何一条不过就中止，绝不把坏版本推上线
+#   2) 跑反爬守卫回归（57 条）—— 任何一条不过就中止，绝不把坏版本推上线
 #   3) wrangler 直传到 it-interview 项目的 release 分支（生产）
 # ============================================================
 
@@ -36,6 +37,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      # 逐题分享封面（2026-12-07 新增这一步）。
+      # 站点端「发布题库」只推 data/published.json + version.json（见 js/cloud.js），
+      # 浏览器生成不了 JPEG 封面；而 build-pages.mjs 的 checkOgImages() 是
+      # 「缺一张就中止部署」的硬校验（宁可不上线也不用别题的封面冒充）。
+      # 两件事叠加的后果：编辑端一旦发新题，整站就停止更新 —— 所以必须在这里补齐。
+      # 用 --missing 只生成缺的那几张，已有 2000+ 张一律不覆盖（否则 66MB 假 diff）。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CJK font + Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk
+          python -m pip install --quiet pillow
+      - name: Generate missing share covers
+        run: python tools/gen-og-images.py --missing
 
       - name: Build dist (whitelist)
         run: node tools/build-pages.mjs

@@ -39,6 +39,8 @@ const ROOT_FILES = [
   "sw.js",
   "robots.txt",
   "sitemap.xml",
+  /* AI 检索入口（2026-12-07，由 tools/gen-share-pages.js 生成，内容随题库自动更新）。 */
+  "llms.txt",
   "api-endpoints.json",
   "404.html",
   /* 离线兜底页（2026-12-04 补）。
@@ -146,7 +148,8 @@ function checkOgImages() {
   if (missing.length) {
     fail("缺少 " + missing.length + " 张题目分享封面（assets/og/q/<id>.jpg）。\n" +
       "  部署已中止 —— 宁可不上线，也不要用别的题的封面冒充。\n" +
-      "  请在本地运行：python3 tools/gen-og-images.py\n" +
+      "  CI 会在构建前自动跑 `python tools/gen-og-images.py --missing` 补齐；\n" +
+      "  走到这一步说明该步骤没跑成功（多半是字体或 Pillow 缺失），看上面它的日志。\n" +
       "  缺的题号示例：" + missing.slice(0, 10).map(q => q.id).join(", "));
   }
   console.log("[OK] 题目分享封面齐全：" + (pub.questions || []).length + " 张");

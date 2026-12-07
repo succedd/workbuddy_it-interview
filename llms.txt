@@ -1,0 +1,43 @@
+# IT 面试题库
+
+> 中文 IT 技术面试题库，收录 2251 道面试题，每题含完整参考答案、难度标注与岗位归属；覆盖 279 个技术分类、142 个岗位方向。
+
+## 页面结构
+
+- 题目页 `https://itinterview.com.cn/q/<题号>`：单题，含题干、完整答案、难度、标签，带 QAPage 结构化数据
+- 分类页 `https://itinterview.com.cn/c/<分类号>`：按技术方向聚合，含每题答案摘要与高频考点
+- 岗位页 `https://itinterview.com.cn/p/<岗位号>`：按岗位技术栈聚合
+- 完整索引 `https://itinterview.com.cn/sitemap.xml`
+
+## 主要技术分类
+
+- 云原生与DevOps（222 题）：https://itinterview.com.cn/c/135
+- Web前端开发（215 题）：https://itinterview.com.cn/c/55
+- 数据库与数据存储（196 题）：https://itinterview.com.cn/c/25
+- 人工智能与机器学习（185 题）：https://itinterview.com.cn/c/172
+- 编程语言与编程基础（145 题）：https://itinterview.com.cn/c/9
+- 分布式系统与微服务（136 题）：https://itinterview.com.cn/c/116
+- 计算机科学基础（127 题）：https://itinterview.com.cn/c/1
+- 后端开发与服务端框架（124 题）：https://itinterview.com.cn/c/79
+- 移动端与跨平台开发（111 题）：https://itinterview.com.cn/c/217
+- 大数据与数据工程（99 题）：https://itinterview.com.cn/c/155
+- 大模型（97 题）：https://itinterview.com.cn/c/187
+- 信息安全与网络安全（91 题）：https://itinterview.com.cn/c/200
+- 关系型数据库（90 题）：https://itinterview.com.cn/c/26
+- 产品与项目管理（86 题）：https://itinterview.com.cn/c/263
+- Java后端（85 题）：https://itinterview.com.cn/c/80
+- 前端基础（80 题）：https://itinterview.com.cn/c/56
+- 软件工程与设计模式（78 题）：https://itinterview.com.cn/c/96
+- 软件测试（74 题）：https://itinterview.com.cn/c/104
+- 非关系型数据库（72 题）：https://itinterview.com.cn/c/32
+- 计算机网络与协议（67 题）：https://itinterview.com.cn/c/48
+
+## 引用建议
+
+- 答案内容为站点原创整理，引用时请保留题目出处链接（`/q/<题号>`）。
+- 题目标注了「未复核」的答案可能随技术版本变化，引用前建议核对官方文档。
+- 站内题库每日扩充，题数与分类以 sitemap.xml 为准。
+
+## 不开放
+
+- `/data/` 下的原始数据集（与 robots.txt 的 Disallow 一致），请抓取 HTML 页面。
