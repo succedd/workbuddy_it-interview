@@ -104,7 +104,7 @@
     <h1>Oracle 的优化器统计信息（Optimizer Statistics）为什么会导致执行计划突变？如何手动收集与锁定？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">故障排查题</span><span class="chip">DBA数据库管理员</span><span class="chip">数据库开发工程师</span><span class="chip">Java后端工程师</span><span class="chip">数据库工程师</span><span class="chip tag">Oracle</span><span class="chip tag">统计信息</span><span class="chip tag">DBMS_STATS</span><span class="chip tag">执行计划</span><span class="chip tag">直方图</span></div>
     <div class="card"><h2>题目</h2><p>场景题：一张平时走索引的业务表，某天凌晨批量导入后查询突然变成全表扫描、性能骤降。DBA 怀疑是统计信息问题。请说明统计信息包含哪些内容、为什么过期/失真会让优化器选错计划、如何用 DBMS_STATS 收集与锁定统计信息，以及如何处理刚导入后的脏统计。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>统计信息内容</strong>：优化器统计信息描述表和索引的数据特征——表行数、块数、平均行长度，列的距离基数（NDV）、直方图（数据分布倾斜时）、空值数，索引的层级、聚簇因子（clustering factor）等。优化器基于这些信息用成本模型估算不同执行计划的代价，选择成本最低者。</li>
 </ul>

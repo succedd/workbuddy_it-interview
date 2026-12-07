@@ -4,19 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ESLint面试题 · IT面试题库</title>
-  <meta name="description" content="ESLint方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
-<meta name="robots" content="noindex,follow">
-  <link rel="canonical" href="https://itinterview.com.cn/c/68">
+  <meta name="description" content="ESLint方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+
+  <link rel="canonical" href="https://itinterview.com.cn/c/72">
   <meta property="og:type" content="website">
   <meta property="og:title" content="ESLint面试题 · IT面试题库">
-  <meta property="og:description" content="ESLint方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+  <meta property="og:description" content="ESLint方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
   <meta property="og:image:alt" content="ESLint面试题 · IT面试题库">
-  <meta property="og:url" content="https://itinterview.com.cn/c/68">
+  <meta property="og:url" content="https://itinterview.com.cn/c/72">
   <meta property="og:site_name" content="IT面试题库">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"ESLint面试题","description":"ESLint方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/68","mainEntity":{"@type":"ItemList","numberOfItems":2,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/718","name":"ESLint 的作用与配置（rules/extends/plugins）？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1631","name":"ESLint 如何配置 monorepo 里不同包使用不同规则但共享基础规则？"}]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"ESLint面试题","description":"ESLint方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/72","mainEntity":{"@type":"ItemList","numberOfItems":9,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/718","name":"ESLint 的作用与配置（rules/extends/plugins）？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1631","name":"ESLint 如何配置 monorepo 里不同包使用不同规则但共享基础规则？"},{"@type":"ListItem","position":3,"url":"https://itinterview.com.cn/q/2189","name":"ESLint 的规则严重级别 off/warn/error（0/1/2）分别在 CI 中产生什么后果？为什么 CI 门禁通常用 error？"},{"@type":"ListItem","position":4,"url":"https://itinterview.com.cn/q/2190","name":"场景题：团队把 ESLint 从 .eslintrc 迁移到 flat config（eslint.config.js）后，发现原来 extends 的共享规则全部失效、TS 文件也不再被检查。你会如何排查并修复？"},{"@type":"ListItem","position":5,"url":"https://itinterview.com.cn/q/2191","name":"单选题：关于 ESLint flat config 中的 ignores，下列说法正确的是？"},{"@type":"ListItem","position":6,"url":"https://itinterview.com.cn/q/2192","name":"ESLint 的 plugins 与 extends 分别解决什么问题？flat config 中引入一个第三方插件规则（如 react-hooks）的完整步骤是什么？"},{"@type":"ListItem","position":7,"url":"https://itinterview.com.cn/q/2193","name":"编程题：请写出一个 ESLint flat config 配置，实现：全项目开启 js/recommended，但测试文件（*.test.js）允许使用 no-undef 之外的宽松规则，且 dist/ 目录全局忽略。"},{"@type":"ListItem","position":8,"url":"https://itinterview.com.cn/q/2194","name":"故障排查题：CI 上 ESLint 突然大量报「Parsing error: Unexpected token」和「'def' is not defined」，但本地 npx eslint 一切正常。可能原因有哪些？如何一步步定位？"},{"@type":"ListItem","position":9,"url":"https://itinterview.com.cn/q/2195","name":"ESLint 中 /* eslint-disable */ 与 /* eslint no-alert: \"off\" */ 有什么区别？为什么团队应限制内联禁用注释、优先用配置文件按文件范围关闭？"}]}}</script>
   <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>ESLint面试题</h1><p>ESLint方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
+<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>ESLint面试题</h1><p>ESLint方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
     <li><a href="https://itinterview.com.cn/q/718">ESLint 的作用与配置（rules/extends/plugins）？</a><span>初级 · 新题</span></li>
-    <li><a href="https://itinterview.com.cn/q/1631">ESLint 如何配置 monorepo 里不同包使用不同规则但共享基础规则？</a><span>中级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=72">在线刷ESLint题 →</a></div></body>
+    <li><a href="https://itinterview.com.cn/q/1631">ESLint 如何配置 monorepo 里不同包使用不同规则但共享基础规则？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2189">ESLint 的规则严重级别 off/warn/error（0/1/2）分别在 CI 中产生什么后果？为什么 CI 门禁通常用 error？</a><span>初级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2190">场景题：团队把 ESLint 从 .eslintrc 迁移到 flat config（eslint.config.js）后，发现原来 extends 的共享规则全部失效、TS 文件也不再被检查。你会如何排查并修复？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2191">单选题：关于 ESLint flat config 中的 ignores，下列说法正确的是？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2192">ESLint 的 plugins 与 extends 分别解决什么问题？flat config 中引入一个第三方插件规则（如 react-hooks）的完整步骤是什么？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2193">编程题：请写出一个 ESLint flat config 配置，实现：全项目开启 js/recommended，但测试文件（*.test.js）允许使用 no-undef 之外的宽松规则，且 dist/ 目录全局忽略。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2194">故障排查题：CI 上 ESLint 突然大量报「Parsing error: Unexpected token」和「&#39;def&#39; is not defined」，但本地 npx eslint 一切正常。可能原因有哪些？如何一步步定位？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2195">ESLint 中 /* eslint-disable */ 与 /* eslint no-alert: &quot;off&quot; */ 有什么区别？为什么团队应限制内联禁用注释、优先用配置文件按文件范围关闭？</a><span>中级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=72">在线刷ESLint题 →</a></div></body>
 </html>

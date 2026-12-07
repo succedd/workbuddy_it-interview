@@ -4,19 +4,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hadoop生态面试题 · IT面试题库</title>
-  <meta name="description" content="Hadoop生态方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
-<meta name="robots" content="noindex,follow">
-  <link rel="canonical" href="https://itinterview.com.cn/c/155">
+  <meta name="description" content="Hadoop生态方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+
+  <link rel="canonical" href="https://itinterview.com.cn/c/156">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Hadoop生态面试题 · IT面试题库">
-  <meta property="og:description" content="Hadoop生态方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+  <meta property="og:description" content="Hadoop生态方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
   <meta property="og:image:alt" content="Hadoop生态面试题 · IT面试题库">
-  <meta property="og:url" content="https://itinterview.com.cn/c/155">
+  <meta property="og:url" content="https://itinterview.com.cn/c/156">
   <meta property="og:site_name" content="IT面试题库">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Hadoop生态面试题","description":"Hadoop生态方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/155","mainEntity":{"@type":"ItemList","numberOfItems":2,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/1475","name":"什么场景需要引入大数据技术栈？它和单机处理本质区别在哪？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/703","name":"Hadoop 生态核心组件（HDFS/MapReduce/YARN）各自职责？"}]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Hadoop生态面试题","description":"Hadoop生态方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/156","mainEntity":{"@type":"ItemList","numberOfItems":9,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/1475","name":"什么场景需要引入大数据技术栈？它和单机处理本质区别在哪？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/2188","name":"场景题：数仓冷数据已累积到 PB 级，3 副本的存储成本难以承受。请评估 Hadoop 3 的 Erasure Coding（纠删码）方案：EC 相比 3 副本的存储开销与容错能力如何变化？RS(6,3) 的读写与修复代价是什么？为什么 EC 只建议用于冷数据，哪些前提条件必须满足？"},{"@type":"ListItem","position":3,"url":"https://itinterview.com.cn/q/703","name":"Hadoop 生态核心组件（HDFS/MapReduce/YARN）各自职责？"},{"@type":"ListItem","position":4,"url":"https://itinterview.com.cn/q/2182","name":"YARN 的资源模型与调度架构是怎样的？请讲清 ResourceManager、NodeManager、ApplicationMaster、Container 四个角色在一次作业从提交到运行过程中的协作。"},{"@type":"ListItem","position":5,"url":"https://itinterview.com.cn/q/2183","name":"单选题：关于 YARN 的调度体系，下列说法正确的是？\nA. ApplicationMaster 是每个作业共享的全局进程，负责调度整个集群资源\nB. NodeManager 决定把 Container 分配给哪个队列\nC. ResourceManager 中的调度器根据队列策略与节点资源，把 Container 分配给各应用的 ApplicationMaster\nD. Container 只封装内存资源，CPU 由操作系统自由分配\nE. YARN 调度器会为每个作业预留下游数据，保证调度后必然满足数据本地化"},{"@type":"ListItem","position":6,"url":"https://itinterview.com.cn/q/2184","name":"场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。"},{"@type":"ListItem","position":7,"url":"https://itinterview.com.cn/q/2185","name":"CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？"},{"@type":"ListItem","position":8,"url":"https://itinterview.com.cn/q/2186","name":"为什么 Hadoop 主张「移动计算到数据」而不是「移动数据到计算」？HDFS 的副本放置策略如何支撑这一点？node-locality、rack-locality、off-switch 三种调度结果对性能的影响差在哪，short-circuit read 又优化了什么？"},{"@type":"ListItem","position":9,"url":"https://itinterview.com.cn/q/2187","name":"故障排查：Hadoop 集群告警显示多个 DataNode 频繁掉线又恢复，NameNode 上 under-replicated blocks 数量持续攀升，部分作业读失败。请给出系统的排查路径与恢复手段，并说明 `dfs.namenode.heartbeat.recheck-interval`、stale node 与 balancer 各自在这个过程中的作用。"}]}}</script>
   <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>Hadoop生态面试题</h1><p>Hadoop生态方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
+<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>Hadoop生态面试题</h1><p>Hadoop生态方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
     <li><a href="https://itinterview.com.cn/q/1475">什么场景需要引入大数据技术栈？它和单机处理本质区别在哪？</a><span>初级 · 1 次浏览</span></li>
-    <li><a href="https://itinterview.com.cn/q/703">Hadoop 生态核心组件（HDFS/MapReduce/YARN）各自职责？</a><span>初级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=156">在线刷Hadoop生态题 →</a></div></body>
+    <li><a href="https://itinterview.com.cn/q/2188">场景题：数仓冷数据已累积到 PB 级，3 副本的存储成本难以承受。请评估 Hadoop 3 的 Erasure Coding（纠删码）方案：EC 相比 3 副本的存储开销与容错能力如何变化？RS(6,3) 的读写与修复代价是什么？为什么 EC 只建议用于冷数据，哪些前提条件必须满足？</a><span>高级 · 1 次浏览</span></li>
+    <li><a href="https://itinterview.com.cn/q/703">Hadoop 生态核心组件（HDFS/MapReduce/YARN）各自职责？</a><span>初级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2182">YARN 的资源模型与调度架构是怎样的？请讲清 ResourceManager、NodeManager、ApplicationMaster、Container 四个角色在一次作业从提交到运行过程中的协作。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2183">单选题：关于 YARN 的调度体系，下列说法正确的是？
+A. ApplicationMaster 是每个作业共享的全局进程，负责调度整个集群资源
+B. NodeManager 决定把 Container 分配给哪个队列
+C. ResourceManager 中的调度器根据队列策略与节点资源，把 Container 分配给各应用的 ApplicationMaster
+D. Container 只封装内存资源，CPU 由操作系统自由分配
+E. YARN 调度器会为每个作业预留下游数据，保证调度后必然满足数据本地化</a><span>初级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2184">场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2185">CapacityScheduler 与 FairScheduler 在调度哲学上有什么差异？「按队列配额保证」与「按作业公平分享」各自适合什么业务形态？参数与行为上有哪些具体区别？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2186">为什么 Hadoop 主张「移动计算到数据」而不是「移动数据到计算」？HDFS 的副本放置策略如何支撑这一点？node-locality、rack-locality、off-switch 三种调度结果对性能的影响差在哪，short-circuit read 又优化了什么？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2187">故障排查：Hadoop 集群告警显示多个 DataNode 频繁掉线又恢复，NameNode 上 under-replicated blocks 数量持续攀升，部分作业读失败。请给出系统的排查路径与恢复手段，并说明 `dfs.namenode.heartbeat.recheck-interval`、stale node 与 balancer 各自在这个过程中的作用。</a><span>高级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=156">在线刷Hadoop生态题 →</a></div></body>
 </html>

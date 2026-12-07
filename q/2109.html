@@ -104,7 +104,7 @@
     <h1>大型 Monorepo 里用 npm workspaces 管理多个包：如何定义、如何让包之间互相引用、如何只在某个包里跑脚本？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">编程题</span><span class="chip">前端开发工程师</span><span class="chip">前端架构师</span><span class="chip">Node.js工程师</span><span class="chip">全栈开发工程师</span><span class="chip tag">npm</span><span class="chip tag">workspaces</span><span class="chip tag">monorepo</span><span class="chip tag">软链接</span><span class="chip tag">依赖提升</span></div>
     <div class="card"><h2>题目</h2><p>编程/配置题：考察 npm workspaces 的实战配置。要求给出根 package.json 的 workspaces 写法、包间引用原理、以及 workspace 相关命令（安装依赖到指定包、按包执行脚本）。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>定义工作区</strong>：在根 <code>package.json</code> 里加 <code>&quot;workspaces&quot;: [&quot;packages/*&quot;]</code>（支持 glob），每个 <code>packages/xxx</code> 是一个含自己 package.json 的独立包。运行 <code>npm install</code> 后，这些包会被自动软链到根 <code>node_modules</code>（如 <code>node_modules/a -&gt; ../packages/a</code>），无需手动 <code>npm link</code>。</li>
 </ul>

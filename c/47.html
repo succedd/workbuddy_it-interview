@@ -4,19 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>存储与文件系统面试题 · IT面试题库</title>
-  <meta name="description" content="存储与文件系统方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
-<meta name="robots" content="noindex,follow">
-  <link rel="canonical" href="https://itinterview.com.cn/c/42">
+  <meta name="description" content="存储与文件系统方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+
+  <link rel="canonical" href="https://itinterview.com.cn/c/47">
   <meta property="og:type" content="website">
   <meta property="og:title" content="存储与文件系统面试题 · IT面试题库">
-  <meta property="og:description" content="存储与文件系统方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+  <meta property="og:description" content="存储与文件系统方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
   <meta property="og:image:alt" content="存储与文件系统面试题 · IT面试题库">
-  <meta property="og:url" content="https://itinterview.com.cn/c/42">
+  <meta property="og:url" content="https://itinterview.com.cn/c/47">
   <meta property="og:site_name" content="IT面试题库">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"存储与文件系统面试题","description":"存储与文件系统方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/42","mainEntity":{"@type":"ItemList","numberOfItems":2,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/748","name":"文件系统中的 inode 与软硬链接区别？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1628","name":"Linux 服务器磁盘显示有空间但创建文件失败，你会排查哪些文件系统层问题？"}]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"存储与文件系统面试题","description":"存储与文件系统方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/47","mainEntity":{"@type":"ItemList","numberOfItems":9,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/748","name":"文件系统中的 inode 与软硬链接区别？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1628","name":"Linux 服务器磁盘显示有空间但创建文件失败，你会排查哪些文件系统层问题？"},{"@type":"ListItem","position":3,"url":"https://itinterview.com.cn/q/2126","name":"在 Linux 服务器选型时，ext4 与 XFS 应如何选择？两者在日志机制、大文件与海量小文件场景上的核心差异是什么？"},{"@type":"ListItem","position":4,"url":"https://itinterview.com.cn/q/2127","name":"一台线上服务器 iowait 长期超过 30%，业务响应明显变慢。你会按什么思路定位是哪个进程、哪块盘、哪些文件在制造 IO？"},{"@type":"ListItem","position":5,"url":"https://itinterview.com.cn/q/2128","name":"数据库机器上业务日志写入高峰期出现周期性写入卡顿，怀疑与脏页回写有关。请解释 Linux 脏页回写机制，并说明 vm.dirty_ratio 与 vm.dirty_background_ratio 如何调优。"},{"@type":"ListItem","position":6,"url":"https://itinterview.com.cn/q/2129","name":"线上告警磁盘使用率 100%，但业务日志显示应用还在正常写文件；登录后发现 du 汇总的大小远小于 df 显示的已用空间。请给出这个差异的排查步骤与常见根因。"},{"@type":"ListItem","position":7,"url":"https://itinterview.com.cn/q/2130","name":"线上根分区磁盘告急，要求在不重启、不停服务的前提下在线扩容。假设使用 LVM + XFS，请写出完整操作步骤与每步的作用。"},{"@type":"ListItem","position":8,"url":"https://itinterview.com.cn/q/2131","name":"图片服务迁移后出现几亿个小文件（平均 8KB），ext4 上写入越来越慢，目录 ls 卡顿，偶发「空间未满却创建文件失败」。请分析这类海量小文件场景的性能瓶颈与系统性解决方案。"},{"@type":"ListItem","position":9,"url":"https://itinterview.com.cn/q/2132","name":"服务器异常断电后，部分新写入的数据丢失但文件系统没有损坏。请解释 ext4 的三种日志模式（journal/ordered/writeback）如何影响崩溃一致性，以及为什么默认 ordered 模式会出现这种「文件系统完好、数据丢失」的结果。"}]}}</script>
   <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>存储与文件系统面试题</h1><p>存储与文件系统方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
+<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>存储与文件系统面试题</h1><p>存储与文件系统方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
     <li><a href="https://itinterview.com.cn/q/748">文件系统中的 inode 与软硬链接区别？</a><span>中级 · 2 次浏览</span></li>
-    <li><a href="https://itinterview.com.cn/q/1628">Linux 服务器磁盘显示有空间但创建文件失败，你会排查哪些文件系统层问题？</a><span>高级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=47">在线刷存储与文件系统题 →</a></div></body>
+    <li><a href="https://itinterview.com.cn/q/1628">Linux 服务器磁盘显示有空间但创建文件失败，你会排查哪些文件系统层问题？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2126">在 Linux 服务器选型时，ext4 与 XFS 应如何选择？两者在日志机制、大文件与海量小文件场景上的核心差异是什么？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2127">一台线上服务器 iowait 长期超过 30%，业务响应明显变慢。你会按什么思路定位是哪个进程、哪块盘、哪些文件在制造 IO？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2128">数据库机器上业务日志写入高峰期出现周期性写入卡顿，怀疑与脏页回写有关。请解释 Linux 脏页回写机制，并说明 vm.dirty_ratio 与 vm.dirty_background_ratio 如何调优。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2129">线上告警磁盘使用率 100%，但业务日志显示应用还在正常写文件；登录后发现 du 汇总的大小远小于 df 显示的已用空间。请给出这个差异的排查步骤与常见根因。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2130">线上根分区磁盘告急，要求在不重启、不停服务的前提下在线扩容。假设使用 LVM + XFS，请写出完整操作步骤与每步的作用。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2131">图片服务迁移后出现几亿个小文件（平均 8KB），ext4 上写入越来越慢，目录 ls 卡顿，偶发「空间未满却创建文件失败」。请分析这类海量小文件场景的性能瓶颈与系统性解决方案。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2132">服务器异常断电后，部分新写入的数据丢失但文件系统没有损坏。请解释 ext4 的三种日志模式（journal/ordered/writeback）如何影响崩溃一致性，以及为什么默认 ordered 模式会出现这种「文件系统完好、数据丢失」的结果。</a><span>高级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=47">在线刷存储与文件系统题 →</a></div></body>
 </html>

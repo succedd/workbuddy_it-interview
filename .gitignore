@@ -26,6 +26,11 @@ __pycache__/
 
 # Cloudflare Pages 构建产物（tools/build-pages.mjs 生成，不入库）
 dist/
+# 构建前清空 dist 失败时会被改名挪走的旧产物（本机沙箱回收站超时的绕行方案会留下
+# dist_old_<时间戳>/）。2026-12-07 踩过坑：`.gitignore` 只忽略 `dist/`，`git add -A .`
+# 于是把 dist_old2_* 的 5190 个文件一起纳入提交。
+dist_old*/
+dist_stale/
 
 # 工作区临时/个人数据（WorkBuddy 会话目录、临时备份文件）
 .workbuddy/

@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 版本号变更即清理旧缓存，保证更新生效。
  */
-const VERSION = "20261207a";
+const VERSION = "20261207b";
 const CACHE = "iti-pwa-v" + VERSION;
 /* 大库完整性校验的「下限」字节数（2026-12-04 改）。
    ⚠️ 这里原本写的是「期望字节数」并做精确相等比较：

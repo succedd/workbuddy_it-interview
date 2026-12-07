@@ -104,7 +104,7 @@
     <h1>Nacos 配置中心修改配置后不重启就能生效，@RefreshScope 背后是什么机制？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">Java后端工程师</span><span class="chip">后端架构师</span><span class="chip tag">Nacos</span><span class="chip tag">配置中心</span><span class="chip tag">RefreshScope</span><span class="chip tag">长轮询</span></div>
     <div class="card"><h2>题目</h2><p>场景：你把数据库连接池大小配置放在 Nacos 上，改完值发布后，业务代码里 @Value 注入的字段还是旧值，加上 @RefreshScope 后才刷新。请讲清 Nacos 配置动态刷新的完整链路：客户端如何感知变更、@RefreshScope 为什么能让 Bean 拿到新值、哪些场景会失效。考察：配置中心长轮询、Spring Cloud RefreshScope 代理与作用域销毁重建机制、@ConfigurationProperties 与 @Value 刷新的差异。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>客户端如何感知变更</strong>：Spring Cloud Alibaba Nacos Config 客户端启动时与服务端建立<strong>长轮询（Long Polling）</strong>，客户端发起带 timeout（默认约 30s）的配置查询请求，服务端 hold 住连接，直到配置变更或超时才返回；拿到变更后客户端拉取新配置、发布 RefreshEvent，触发 Spring Cloud 的刷新上下文。相比定时轮询，长轮询在保证近实时的同时大幅降低无效请求。</li>
 </ul>

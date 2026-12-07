@@ -130,24 +130,24 @@ function checkDataConsistency() {
 
 /* 20261020：逐题分享封面必须齐全 —— q 页的 og:image 指向 assets/og/q/<id>.jpg，
    题库新增题后如果忘了重跑 tools/gen-og-images.py，线上分享卡片会 404。
-   这里在构建时硬校验，缺一张就让部署失败（比线上才发现好）。 */
+   这里在构建时硬校验，缺一张就让部署失败（比线上才发现好）。
+
+   ⚠️ 2026-12-07 改：原先「缺图时用 #1 封面占位 + 只告警」，实测这个善意兜底
+   造成了更隐蔽的问题 —— 线上 168 道新题（id 2126–2293）的分享封面全是
+   「Java 中 == 和 equals 的区别」那道题的图（og/q/2126.jpg 与 og/q/1.jpg 同 md5）。
+   分享到微信/微博时卡片标题是甲题、配图是乙题，比 404 更难被发现，也更伤信任。
+   与 manifest/shards/q 页/sitemap 不同（那四项由本脚本每次构建重新生成，
+   天然不会漂移），**OG 封面是仓库里唯一不由构建产出的派生产物**，
+   所以它必须靠硬失败来守，不能靠占位糊过去。
+   扩充流水线请在提交前先跑：python3 tools/gen-og-images.py */
 function checkOgImages() {
   const pub = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "published.json"), "utf8"));
   const missing = (pub.questions || []).filter(q => !fs.existsSync(path.join(ROOT, "assets", "og", "q", String(q.id) + ".jpg")));
   if (missing.length) {
-    /* 自动扩充流水线可能先提交新题 q 页、后补 OG 图片；部署不能因此整批失败。
-       用已有题目的 JPEG 做占位（后续 gen-og-images 会覆盖成真实封面），并显式告警。 */
-    const fallback = path.join(ROOT, "assets", "og", "q", "1.jpg");
-    if (fs.existsSync(fallback)) {
-      const dir = path.join(ROOT, "assets", "og", "q");
-      fs.mkdirSync(dir, { recursive: true });
-      for (const q of missing) fs.copyFileSync(fallback, path.join(dir, String(q.id) + ".jpg"));
-      console.warn("[WARN] 缺少 " + missing.length + " 张分享封面，已用 #1 封面占位；请运行 python3 tools/gen-og-images.py 重新生成：" + missing.slice(0, 10).map(q => q.id).join(", "));
-    } else {
-      fail("缺少 " + missing.length + " 张题目分享封面（assets/og/q/<id>.jpg）。\n" +
-        "  请在本地运行：python3 tools/gen-og-images.py\n" +
-        "  缺的题号示例：" + missing.slice(0, 10).map(q => q.id).join(", "));
-    }
+    fail("缺少 " + missing.length + " 张题目分享封面（assets/og/q/<id>.jpg）。\n" +
+      "  部署已中止 —— 宁可不上线，也不要用别的题的封面冒充。\n" +
+      "  请在本地运行：python3 tools/gen-og-images.py\n" +
+      "  缺的题号示例：" + missing.slice(0, 10).map(q => q.id).join(", "));
   }
   console.log("[OK] 题目分享封面齐全：" + (pub.questions || []).length + " 张");
 }

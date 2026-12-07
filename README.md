@@ -348,6 +348,18 @@ node tools/gen-published.js
 
 > 按时间**逆序**记录（最新在最上方）。
 
+### 2026-12-07 · fix(share): 补齐 168 张真实分享封面 + 封面缺失改硬失败 + 首页结构化数据（缓存 20261207a → 20261207b）
+
+- **168 道新题的分享封面一直是「别的题的图」**：id 2126–2293（12-01 起每日扩充的 168 题）的 `og:image` 全是**第 1 题「Java 中 == 和 equals 的区别」的封面** —— 实测 `assets/og/q/2126.jpg` 与 `og/q/1.jpg` 同为 21657 字节。分享到微信/微博时卡片标题是甲题、配图是乙题。
+  - **根因**：`build-pages.mjs` 的 `checkOgImages()` 在缺封面时「用 #1 封面占位 + 只告警」。这个善意兜底把「缺图」变成了「假图」—— 404 会被分享平台显示成默认卡片，一眼可见；假图完全静默，且比 404 更伤信任。
+  - **为什么只有 OG 封面中招**：`manifest.json`、`shards/`、`q|c|p/*.html`、`sitemap.xml` 这四类派生产物**每次构建都会由 `syncDataShards()` + `generateSharePages()` 重新生成**，天然不会漂移（仓库里的陈旧副本只是冗余快照，不影响线上）。OG 封面是**唯一不由构建产出**的派生产物。
+  - **修复**：① 补齐 168 张真实封面（`tools/gen-og-images.py`，合计 6.80MB）；② `checkOgImages()` 的占位兜底**改回硬失败** —— 缺一张就中止部署。扩充流水线必须在提交前先跑 `python3 tools/gen-og-images.py`。
+- **顺带同步的派生产物**：`manifest.json`（v72/2083 → v111/2251 题）、`shards/`（8 → 9 片，新增 `s08.json`）、`sitemap.xml`（2560 → 2680 条）、`c/`（282 页）、`p/`（137 → 142 页，新增 5 个「公有云售后技术支持」岗位页）、`assets/start/catalog.html`（补上此前漏掉的 5 个岗位链接）。**题库数据 `published.json` 未改动**。
+- **首页补站点级结构化数据**：`WebSite` + `Organization`（publisher + logo）。q/c/p 页早已有 `QAPage` + `BreadcrumbList`，首页一直是裸的。**刻意不加 `SearchAction`** —— 站内搜索走 hash 路由（`#/questions?...`）查本地 IndexedDB，没有可被抓取的搜索结果 URL，声明了也拿不到富媒体搜索框，只会被判为无效结构化数据。
+- **`.gitignore` 补 `dist_old*/` + `dist_stale/`**：清空 dist 失败时旧目录会被改名挪走，而原先只忽略 `dist/`，`git add -A .` 曾把 `dist_old2_*` 的 5190 个文件一起纳入提交。
+- **两个被否决的优化（结论已定，别再试）**：① **q 页内联 CSS 抽外链**（12.3MB 冗余）—— 不做。`index.html` 已写明「CF 到中国大陆约一半请求会卡死到超时」才刻意用内联脚本加载器；把 SEO 落地页从「零依赖」改成「依赖外部 CSS」会多一个可能卡死的阻塞资源，而 12.3MB 是仓库体积而非单次传输（每页仍只传 5.5KB）。② **`script-src` 去掉 `'unsafe-inline'`** —— 不做。`index.html` 的 4 个内联 `<script>` 是「关键路径不能因网络失败」的刻意设计；且 **2251 个 q 页的 `ld+json` 本身就是 inline script**，去掉会静默摧毁全站结构化数据。要收紧只能上 nonce + Worker 改写 HTML，代价是给 SPA 壳引入新故障点。
+- **验证**：数据指纹一致（version=111 / 2251 题 / manifest + 9 分片）、分享封面齐全 2251 张、**反爬守卫回归 57/57 通过**、JSON-LD 解析通过。
+
 ### 2026-12-07 · sec(pwa/seo): 补齐 PWA 图标 + CSP/Permissions-Policy 加固 + sitemap 去 308 源 URL（缓存 20261206c → 20261207a）
 
 - **PWA 图标不合规（会导致 Android Chrome 静默拒绝安装）**：原 `manifest.json` 的 `icons` 只有一个 SVG data URI，且 `purpose` 写成 `"any maskable"` —— 同时声明两种用途是反模式（Chrome 会按 maskable 处理并把图标裁成圆形），加上缺 192/512 PNG，浏览器直接判定 manifest 不合格且**无任何报错**。新增 `tools/gen-pwa-icons.py`（纯标准库手写 PNG 编码，不引入 Pillow 依赖），产出 `icon-192/512.png`（purpose: any，圆角）与 `icon-maskable-192/512.png`（purpose: maskable，底色铺满 + 图形收进中心 80% 安全区，被裁成圆也不切字母）；SVG 保留作为 any 的补充。

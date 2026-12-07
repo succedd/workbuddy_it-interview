@@ -4,19 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Objective-C面试题 · IT面试题库</title>
-  <meta name="description" content="Objective-C方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
-<meta name="robots" content="noindex,follow">
-  <link rel="canonical" href="https://itinterview.com.cn/c/218">
+  <meta name="description" content="Objective-C方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+
+  <link rel="canonical" href="https://itinterview.com.cn/c/220">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Objective-C面试题 · IT面试题库">
-  <meta property="og:description" content="Objective-C方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+  <meta property="og:description" content="Objective-C方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
   <meta property="og:image:alt" content="Objective-C面试题 · IT面试题库">
-  <meta property="og:url" content="https://itinterview.com.cn/c/218">
+  <meta property="og:url" content="https://itinterview.com.cn/c/220">
   <meta property="og:site_name" content="IT面试题库">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Objective-C面试题","description":"Objective-C方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/218","mainEntity":{"@type":"ItemList","numberOfItems":2,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/1004","name":"Objective-C 的消息发送机制是什么？objc_msgSend 的查找流程是怎样的？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1005","name":"Objective-C 为什么必须手动处理循环引用？MRC 到 ARC 演化解决了什么？"}]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Objective-C面试题","description":"Objective-C方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/220","mainEntity":{"@type":"ItemList","numberOfItems":9,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/1004","name":"Objective-C 的消息发送机制是什么？objc_msgSend 的查找流程是怎样的？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1005","name":"Objective-C 为什么必须手动处理循环引用？MRC 到 ARC 演化解决了什么？"},{"@type":"ListItem","position":3,"url":"https://itinterview.com.cn/q/2140","name":"Category 的实现原理是什么？为什么 category 不能直接添加成员变量？多个 category 覆盖同名方法时调用哪个？"},{"@type":"ListItem","position":4,"url":"https://itinterview.com.cn/q/2141","name":"上一题说到 category 只能声明属性而不能加成员变量，请用 Runtime 关联对象给 category 补一个完整的属性实现（NSString *name），并说明关联对象策略的选择与移除时机。"},{"@type":"ListItem","position":5,"url":"https://itinterview.com.cn/q/2142","name":"App 上线后收集到大量 unrecognized selector sent to instance 崩溃。请解释消息转发（forwarding）的三个阶段，以及如何用「消息转发兜底」实现崩溃自救与降级。"},{"@type":"ListItem","position":6,"url":"https://itinterview.com.cn/q/2143","name":"KVO 在 iOS 里是如何实现的？isa 混写（isa-swizzling）具体做了什么？使用 KVO 有哪些容易踩的坑？"},{"@type":"ListItem","position":7,"url":"https://itinterview.com.cn/q/2144","name":"在 block 里 self 强引用导致 retain cycle 的场景有哪些？__weak 与 __block 分别怎么用？请写出典型解法并说明为什么 ARC 下需要 __weak 而不是 __block。"},{"@type":"ListItem","position":8,"url":"https://itinterview.com.cn/q/2145","name":"团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。"},{"@type":"ListItem","position":9,"url":"https://itinterview.com.cn/q/2146","name":"主线程执行 dispatch_sync(dispatch_get_main_queue(), ^{...}) 为什么必死锁？还有哪些常见 GCD 死锁场景？请给出排查思路与线程安全的设计原则。"}]}}</script>
   <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>Objective-C面试题</h1><p>Objective-C方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
+<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>Objective-C面试题</h1><p>Objective-C方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
     <li><a href="https://itinterview.com.cn/q/1004">Objective-C 的消息发送机制是什么？objc_msgSend 的查找流程是怎样的？</a><span>中级 · 新题</span></li>
-    <li><a href="https://itinterview.com.cn/q/1005">Objective-C 为什么必须手动处理循环引用？MRC 到 ARC 演化解决了什么？</a><span>中级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=220">在线刷Objective-C题 →</a></div></body>
+    <li><a href="https://itinterview.com.cn/q/1005">Objective-C 为什么必须手动处理循环引用？MRC 到 ARC 演化解决了什么？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2140">Category 的实现原理是什么？为什么 category 不能直接添加成员变量？多个 category 覆盖同名方法时调用哪个？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2141">上一题说到 category 只能声明属性而不能加成员变量，请用 Runtime 关联对象给 category 补一个完整的属性实现（NSString *name），并说明关联对象策略的选择与移除时机。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2142">App 上线后收集到大量 unrecognized selector sent to instance 崩溃。请解释消息转发（forwarding）的三个阶段，以及如何用「消息转发兜底」实现崩溃自救与降级。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2143">KVO 在 iOS 里是如何实现的？isa 混写（isa-swizzling）具体做了什么？使用 KVO 有哪些容易踩的坑？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2144">在 block 里 self 强引用导致 retain cycle 的场景有哪些？__weak 与 __block 分别怎么用？请写出典型解法并说明为什么 ARC 下需要 __weak 而不是 __block。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2145">团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2146">主线程执行 dispatch_sync(dispatch_get_main_queue(), ^{...}) 为什么必死锁？还有哪些常见 GCD 死锁场景？请给出排查思路与线程安全的设计原则。</a><span>中级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=220">在线刷Objective-C题 →</a></div></body>
 </html>

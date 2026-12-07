@@ -104,7 +104,7 @@
     <h1>安全测试主要关注哪几类漏洞？如何初步验证？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">测试工程师</span><span class="chip">渗透测试工程师</span><span class="chip tag">安全测试</span><span class="chip tag">越权</span><span class="chip tag">注入</span><span class="chip tag">漏洞验证</span></div>
     <div class="card"><h2>题目</h2><p>说明安全测试的常见关注点（注入、XSS、越权、敏感信息泄露）与初步检测方法。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：基础 · 无代码示例 · 来源：外部链接 · 未复核 · 83 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong>注入类</strong>：SQL/命令注入，可尝试拼接 <code>&#39;</code> 或特殊字符观察报错与响应变化，配合参数化验证。</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：基础 · 无代码示例 · 来源：外部链接 · 未复核 · 90 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong>注入类</strong>：SQL/命令注入，可尝试拼接 <code>&#39;</code> 或特殊字符观察报错与响应变化，配合参数化验证。</p>
 <p><strong>XSS</strong>：在输入点提交 <code>&lt;script&gt;</code> 探针，看是否被原样渲染执行。</p>
 <p><strong>越权访问（IDOR/BOLA）</strong>：修改 URL/请求中的 ID 或角色参数，验证能否访问他人数据（水平/垂直越权）。</p>
 <p><strong>敏感信息泄露</strong>：检查响应头、注释、错误信息、接口是否暴露密钥或多余数据。配合授权扫描器（Burp/ZAP）更高效。</p></div>
@@ -112,7 +112,12 @@
       <a class="cta" href="https://itinterview.com.cn/question/845">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>
     </div>
-    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/1639">对登录接口做安全测试时，除弱口令外还应验证哪些安全控制？</a><span class="rel-n">新题</span></li></ul></div>
+    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/1639">对登录接口做安全测试时，除弱口令外还应验证哪些安全控制？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2175">SAST（静态应用安全测试）与 DAST（动态应用安全测试）的核心区别是什么？各自擅长发现、各自必然漏掉哪些问题？为什么成熟的测试体系要两者配合？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2176">单选题：关于 DAST 工具的工作原理，下列说法正确的是？
+A. DAST 需要被测应用的源码才能分析数据流
+B. DAST 通过爬虫发现端点后，向运行中的应用发送变异 payload，并依据响应特征判断漏洞是否存在
+C. DAST 的扫描结果天然包含准确的漏洞代码行号，可直接提交给开发修复
+D. DAST 能够自动发现并测试所有业务逻辑越权漏洞
+E. DAST 只能测试 Web 前端页面，无法测试 API</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/2177">场景题：你第一次对一套承载真实用户的生产 Web 系统执行黑盒扫描（OWASP ZAP / Burp）。为避免把「安全测试」变成「生产事故」，扫描前必须做哪些准备？扫描过程中要守住哪些红线？</a><span class="rel-n">新题</span></li></ul></div>
     <p class="jumpnote">题目与答案就在本页；收藏、批注和错题重练在应用内</p>
   </div>
   <div class="guide" id="guide">

@@ -4,19 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>文件上传漏洞面试题 · IT面试题库</title>
-  <meta name="description" content="文件上传漏洞方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
-<meta name="robots" content="noindex,follow">
-  <link rel="canonical" href="https://itinterview.com.cn/c/200">
+  <meta name="description" content="文件上传漏洞方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+
+  <link rel="canonical" href="https://itinterview.com.cn/c/207">
   <meta property="og:type" content="website">
   <meta property="og:title" content="文件上传漏洞面试题 · IT面试题库">
-  <meta property="og:description" content="文件上传漏洞方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+  <meta property="og:description" content="文件上传漏洞方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
   <meta property="og:image:alt" content="文件上传漏洞面试题 · IT面试题库">
-  <meta property="og:url" content="https://itinterview.com.cn/c/200">
+  <meta property="og:url" content="https://itinterview.com.cn/c/207">
   <meta property="og:site_name" content="IT面试题库">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"文件上传漏洞面试题","description":"文件上传漏洞方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/200","mainEntity":{"@type":"ItemList","numberOfItems":2,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/463","name":"业务需要支持用户上传头像和简历附件，请从设计上说明如何保证文件上传功能的安全？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1473","name":"用户头像上传功能如何既可用又安全？请从白名单、重命名、存储隔离等角度设计。"}]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"文件上传漏洞面试题","description":"文件上传漏洞方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/207","mainEntity":{"@type":"ItemList","numberOfItems":9,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/463","name":"业务需要支持用户上传头像和简历附件，请从设计上说明如何保证文件上传功能的安全？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1473","name":"用户头像上传功能如何既可用又安全？请从白名单、重命名、存储隔离等角度设计。"},{"@type":"ListItem","position":3,"url":"https://itinterview.com.cn/q/2147","name":"文件上传功能为什么会被打成 RCE？请讲清从『能上传』到『拿到 WebShell』的完整链条，以及决定危害上限的关键因素。"},{"@type":"ListItem","position":4,"url":"https://itinterview.com.cn/q/2148","name":"后端用黑名单拦截了 .php，攻击者仍用 shell.php5、exploit.pHp、exploit.php.jpg、exploit.asp%00.jpg 和 ::$DATA 上传成功。请逐个解释每种绕过原理，并给出能一次性收敛这些手法的校验策略。"},{"@type":"ListItem","position":5,"url":"https://itinterview.com.cn/q/2149","name":"只校验请求里的 Content-Type（image/jpeg）为什么挡不住上传 PHP？什么是 polyglot 文件，它为何连文件头签名校验都能绕过？"},{"@type":"ListItem","position":6,"url":"https://itinterview.com.cn/q/2150","name":"某站点只允许上传图片且文件名随机化，仍被攻击者拿到 RCE。请从『存储位置与执行权限』角度分析最可能的成因，并给出纵深防御配置。"},{"@type":"ListItem","position":7,"url":"https://itinterview.com.cn/q/2151","name":"路径穿越是如何结合文件上传扩大危害的？请说明 filename 字段怎样导致文件写到预期目录之外，以及服务端应如何正确校验路径。"},{"@type":"ListItem","position":8,"url":"https://itinterview.com.cn/q/2152","name":"文件上传的竞态条件（Race Condition）漏洞是怎么产生的？为什么『先落盘、再校验、不合格再删除』的实现在高并发下会被打穿？"},{"@type":"ListItem","position":9,"url":"https://itinterview.com.cn/q/2153","name":"不允许执行脚本的站点，文件上传还能造成哪些非 RCE 的危害？作为安全负责人应如何为头像+简历上传功能设计一套可落地的安全基线（含权限、CSRF、审计）？"}]}}</script>
   <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>文件上传漏洞面试题</h1><p>文件上传漏洞方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
+<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>文件上传漏洞面试题</h1><p>文件上传漏洞方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
     <li><a href="https://itinterview.com.cn/q/463">业务需要支持用户上传头像和简历附件，请从设计上说明如何保证文件上传功能的安全？</a><span>高级 · 2 次浏览</span></li>
-    <li><a href="https://itinterview.com.cn/q/1473">用户头像上传功能如何既可用又安全？请从白名单、重命名、存储隔离等角度设计。</a><span>中级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=207">在线刷文件上传漏洞题 →</a></div></body>
+    <li><a href="https://itinterview.com.cn/q/1473">用户头像上传功能如何既可用又安全？请从白名单、重命名、存储隔离等角度设计。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2147">文件上传功能为什么会被打成 RCE？请讲清从『能上传』到『拿到 WebShell』的完整链条，以及决定危害上限的关键因素。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2148">后端用黑名单拦截了 .php，攻击者仍用 shell.php5、exploit.pHp、exploit.php.jpg、exploit.asp%00.jpg 和 ::$DATA 上传成功。请逐个解释每种绕过原理，并给出能一次性收敛这些手法的校验策略。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2149">只校验请求里的 Content-Type（image/jpeg）为什么挡不住上传 PHP？什么是 polyglot 文件，它为何连文件头签名校验都能绕过？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2150">某站点只允许上传图片且文件名随机化，仍被攻击者拿到 RCE。请从『存储位置与执行权限』角度分析最可能的成因，并给出纵深防御配置。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2151">路径穿越是如何结合文件上传扩大危害的？请说明 filename 字段怎样导致文件写到预期目录之外，以及服务端应如何正确校验路径。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2152">文件上传的竞态条件（Race Condition）漏洞是怎么产生的？为什么『先落盘、再校验、不合格再删除』的实现在高并发下会被打穿？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2153">不允许执行脚本的站点，文件上传还能造成哪些非 RCE 的危害？作为安全负责人应如何为头像+简历上传功能设计一套可落地的安全基线（含权限、CSRF、审计）？</a><span>高级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=207">在线刷文件上传漏洞题 →</a></div></body>
 </html>

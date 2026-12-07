@@ -4,19 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ruby面试题 · IT面试题库</title>
-  <meta name="description" content="Ruby方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
-<meta name="robots" content="noindex,follow">
-  <link rel="canonical" href="https://itinterview.com.cn/c/9">
+  <meta name="description" content="Ruby方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+
+  <link rel="canonical" href="https://itinterview.com.cn/c/24">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Ruby面试题 · IT面试题库">
-  <meta property="og:description" content="Ruby方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+  <meta property="og:description" content="Ruby方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
   <meta property="og:image:alt" content="Ruby面试题 · IT面试题库">
-  <meta property="og:url" content="https://itinterview.com.cn/c/9">
+  <meta property="og:url" content="https://itinterview.com.cn/c/24">
   <meta property="og:site_name" content="IT面试题库">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Ruby面试题","description":"Ruby方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/9","mainEntity":{"@type":"ItemList","numberOfItems":2,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/736","name":"Ruby 的元编程（metaprogramming）能力？Rails 的约定优于配置？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1625","name":"Ruby 的块、Proc 与 Lambda 有什么区别？"}]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Ruby面试题","description":"Ruby方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/24","mainEntity":{"@type":"ItemList","numberOfItems":9,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/736","name":"Ruby 的元编程（metaprogramming）能力？Rails 的约定优于配置？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1625","name":"Ruby 的块、Proc 与 Lambda 有什么区别？"},{"@type":"ListItem","position":3,"url":"https://itinterview.com.cn/q/2168","name":"Ruby 中调用一个方法时的查找顺序是怎样的？include、prepend 与 singleton class 在祖先链中各处于什么位置？"},{"@type":"ListItem","position":4,"url":"https://itinterview.com.cn/q/2169","name":"场景题：你依赖的第三方 gem 中某个方法有 bug 或行为不符合业务需要，同事直接在项目里重开了该 gem 的类改写方法。这种「monkey patch」有哪些风险？请用 prepend 设计一个相对安全的增强方案。"},{"@type":"ListItem","position":5,"url":"https://itinterview.com.cn/q/2170","name":"编程题：请在纯 Ruby 中实现一个类级宏 `validates_presence_of :name, :email`，调用后实例保存前自动校验这些属性非空，不通过则抛出带字段名的异常。要求用 `define_method` 或 `method_added` 实现，并解释它与直接 `def` 写法的闭包差异。"},{"@type":"ListItem","position":6,"url":"https://itinterview.com.cn/q/2171","name":"Ruby 的垃圾回收为什么以标记-清除为基础？3.x 时代的分代式 GC（minor/major）、写屏障与堆压缩（compaction）分别解决了什么问题？"},{"@type":"ListItem","position":7,"url":"https://itinterview.com.cn/q/2172","name":"故障排查：线上 Rails 应用跑在 Puma 多 worker 下，各进程 RSS 持续增长直至接近容器内存上限，但 `GC.stat` 显示堆内对象数并未明显上涨。如何分层定位这是堆对象泄漏、malloc 碎片还是 C 扩展泄漏？分别用什么手段验证与缓解？"},{"@type":"ListItem","position":8,"url":"https://itinterview.com.cn/q/2173","name":"解释 MRI 的 GVL（全局虚拟机锁）：它保护了什么、又阻塞了什么？Ruby 3.x 的 Ractor 用什么隔离模型绕开 GVL 实现真并行？哪些限制让 Ractor 至今难以在生产大规模使用，实践中应如何选择 Ractor、Thread 与多进程？"},{"@type":"ListItem","position":9,"url":"https://itinterview.com.cn/q/2174","name":"场景题：线上 Rails 服务某接口突发 500，日志显示异常来自一个不熟悉的中间件名。请描述一个请求从 Rack 中间件栈经 Router 到 Controller 的完整路径，并给出定位「是哪一层出的问题」的可操作步骤。"}]}}</script>
   <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>Ruby面试题</h1><p>Ruby方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
+<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>Ruby面试题</h1><p>Ruby方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
     <li><a href="https://itinterview.com.cn/q/736">Ruby 的元编程（metaprogramming）能力？Rails 的约定优于配置？</a><span>高级 · 新题</span></li>
-    <li><a href="https://itinterview.com.cn/q/1625">Ruby 的块、Proc 与 Lambda 有什么区别？</a><span>中级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=24">在线刷Ruby题 →</a></div></body>
+    <li><a href="https://itinterview.com.cn/q/1625">Ruby 的块、Proc 与 Lambda 有什么区别？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2168">Ruby 中调用一个方法时的查找顺序是怎样的？include、prepend 与 singleton class 在祖先链中各处于什么位置？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2169">场景题：你依赖的第三方 gem 中某个方法有 bug 或行为不符合业务需要，同事直接在项目里重开了该 gem 的类改写方法。这种「monkey patch」有哪些风险？请用 prepend 设计一个相对安全的增强方案。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2170">编程题：请在纯 Ruby 中实现一个类级宏 `validates_presence_of :name, :email`，调用后实例保存前自动校验这些属性非空，不通过则抛出带字段名的异常。要求用 `define_method` 或 `method_added` 实现，并解释它与直接 `def` 写法的闭包差异。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2171">Ruby 的垃圾回收为什么以标记-清除为基础？3.x 时代的分代式 GC（minor/major）、写屏障与堆压缩（compaction）分别解决了什么问题？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2172">故障排查：线上 Rails 应用跑在 Puma 多 worker 下，各进程 RSS 持续增长直至接近容器内存上限，但 `GC.stat` 显示堆内对象数并未明显上涨。如何分层定位这是堆对象泄漏、malloc 碎片还是 C 扩展泄漏？分别用什么手段验证与缓解？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2173">解释 MRI 的 GVL（全局虚拟机锁）：它保护了什么、又阻塞了什么？Ruby 3.x 的 Ractor 用什么隔离模型绕开 GVL 实现真并行？哪些限制让 Ractor 至今难以在生产大规模使用，实践中应如何选择 Ractor、Thread 与多进程？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2174">场景题：线上 Rails 服务某接口突发 500，日志显示异常来自一个不熟悉的中间件名。请描述一个请求从 Rack 中间件栈经 Router 到 Controller 的完整路径，并给出定位「是哪一层出的问题」的可操作步骤。</a><span>中级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=24">在线刷Ruby题 →</a></div></body>
 </html>

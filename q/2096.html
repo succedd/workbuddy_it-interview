@@ -104,7 +104,7 @@
     <h1>为一个日均千万级查询的电商搜索系统设计排序架构：如何组织召回、粗排、精排与重排，并解决性能与效果平衡？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">系统设计题</span><span class="chip">搜索算法工程师</span><span class="chip">算法工程师</span><span class="chip">推荐算法工程师</span><span class="chip tag">搜索架构</span><span class="chip tag">召回</span><span class="chip tag">粗排精排</span><span class="chip tag">重排</span><span class="chip tag">性能优化</span></div>
     <div class="card"><h2>题目</h2><p>系统设计题：查询量大、延迟敏感（端到端 &lt;200ms），既要相关性又要转化。请分层设计：多路召回、粗排/精排模型、重排规则、缓存与降级；说明每层的候选规模、延迟预算和工程取舍。考察大规模搜索系统的架构能力。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>多路召回层</strong>：并行从倒排（BM25 文本召回）、向量检索（语义/图片）、规则/热门、个性化（用户历史）等通道各召回数百到上千候选，用 RRF 或加权融合去重合并。召回层追求「全」（高召回率），延迟预算最紧，常走缓存与近似最近邻（ANN，如 HNSW）。</li>
 </ul>

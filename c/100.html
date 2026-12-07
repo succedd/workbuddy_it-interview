@@ -4,19 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>代码规范面试题 · IT面试题库</title>
-  <meta name="description" content="代码规范方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
-<meta name="robots" content="noindex,follow">
-  <link rel="canonical" href="https://itinterview.com.cn/c/96">
+  <meta name="description" content="代码规范方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+
+  <link rel="canonical" href="https://itinterview.com.cn/c/100">
   <meta property="og:type" content="website">
   <meta property="og:title" content="代码规范面试题 · IT面试题库">
-  <meta property="og:description" content="代码规范方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+  <meta property="og:description" content="代码规范方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
   <meta property="og:image:alt" content="代码规范面试题 · IT面试题库">
-  <meta property="og:url" content="https://itinterview.com.cn/c/96">
+  <meta property="og:url" content="https://itinterview.com.cn/c/100">
   <meta property="og:site_name" content="IT面试题库">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"代码规范面试题","description":"代码规范方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/96","mainEntity":{"@type":"ItemList","numberOfItems":2,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/192","name":"如何进行Code Review？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1636","name":"团队 Code Review 的 checklist 应该覆盖哪些必须项，才能既保证质量又不拖慢交付？"}]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"代码规范面试题","description":"代码规范方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/100","mainEntity":{"@type":"ItemList","numberOfItems":9,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/192","name":"如何进行Code Review？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1636","name":"团队 Code Review 的 checklist 应该覆盖哪些必须项，才能既保证质量又不拖慢交付？"},{"@type":"ListItem","position":3,"url":"https://itinterview.com.cn/q/2252","name":"团队里对『代码规范』和『代码风格』争论不休，有人主张强制统一分号、缩进和命名，有人觉得能用就行。请谈谈代码规范要解决的核心问题，以及为什么要把格式问题交给工具而不是人工 review。"},{"@type":"ListItem","position":4,"url":"https://itinterview.com.cn/q/2253","name":"请说明 PEP 8 对 Python 的行长度、缩进、命名（函数/变量/类/常量/私有属性）和 import 顺序分别有哪些核心规定，并解释为什么推荐『每组 import 之间空一行、分三组』。"},{"@type":"ListItem","position":5,"url":"https://itinterview.com.cn/q/2254","name":"请逐条指出下面这段 Python 代码违反 PEP 8 的地方，并给出修改后的版本：`import os,sys` 后接 `def GetUserList( customerId ):` 函数体用 Tab 缩进、内部变量写作 `MaxCount = 10`，类定义为 `class httpServer:`，并在方法里用了 `from config import *`。"},{"@type":"ListItem","position":6,"url":"https://itinterview.com.cn/q/2255","name":"Google Java Style Guide 里规定源文件编码是什么、每行字符上限是多少？它对包名、类名、方法名、常量名分别采用什么命名法？为什么要求 import 不使用通配符且按静态/非静态分组？"},{"@type":"ListItem","position":7,"url":"https://itinterview.com.cn/q/2256","name":"一个仓库同时接入了 ESLint 和 Prettier，结果 CI 里频繁出现『格式化后 lint 又报错、修完 lint 格式又被改回去』的死循环。请分析原因并给出一套可落地的配置方案，让两者各司其职、不再互相打架。"},{"@type":"ListItem","position":8,"url":"https://itinterview.com.cn/q/2257","name":"请说明 ESLint 规则的错误级别（off/warn/error）分别如何影响 CI 与开发者体验；并写出一个只检查 src 目录下 .js/.ts 文件、把 no-unused-vars 设为 error、允许通过行内注释临时豁免的配置片段。"},{"@type":"ListItem","position":9,"url":"https://itinterview.com.cn/q/2258","name":"你接手一个 50 人的前端团队，代码风格混乱、PR review 大量时间耗在格式争论上。请设计一套代码规范落地方案，覆盖：规则来源、工具选型、编辑器集成、提交前检查、CI 门禁、存量迁移和历史提交保护。"}]}}</script>
   <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>代码规范面试题</h1><p>代码规范方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
+<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>代码规范面试题</h1><p>代码规范方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
     <li><a href="https://itinterview.com.cn/q/192">如何进行Code Review？</a><span>中级 · 129 次浏览</span></li>
-    <li><a href="https://itinterview.com.cn/q/1636">团队 Code Review 的 checklist 应该覆盖哪些必须项，才能既保证质量又不拖慢交付？</a><span>中级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=100">在线刷代码规范题 →</a></div></body>
+    <li><a href="https://itinterview.com.cn/q/1636">团队 Code Review 的 checklist 应该覆盖哪些必须项，才能既保证质量又不拖慢交付？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2252">团队里对『代码规范』和『代码风格』争论不休，有人主张强制统一分号、缩进和命名，有人觉得能用就行。请谈谈代码规范要解决的核心问题，以及为什么要把格式问题交给工具而不是人工 review。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2253">请说明 PEP 8 对 Python 的行长度、缩进、命名（函数/变量/类/常量/私有属性）和 import 顺序分别有哪些核心规定，并解释为什么推荐『每组 import 之间空一行、分三组』。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2254">请逐条指出下面这段 Python 代码违反 PEP 8 的地方，并给出修改后的版本：`import os,sys` 后接 `def GetUserList( customerId ):` 函数体用 Tab 缩进、内部变量写作 `MaxCount = 10`，类定义为 `class httpServer:`，并在方法里用了 `from config import *`。</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2255">Google Java Style Guide 里规定源文件编码是什么、每行字符上限是多少？它对包名、类名、方法名、常量名分别采用什么命名法？为什么要求 import 不使用通配符且按静态/非静态分组？</a><span>初级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2256">一个仓库同时接入了 ESLint 和 Prettier，结果 CI 里频繁出现『格式化后 lint 又报错、修完 lint 格式又被改回去』的死循环。请分析原因并给出一套可落地的配置方案，让两者各司其职、不再互相打架。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2257">请说明 ESLint 规则的错误级别（off/warn/error）分别如何影响 CI 与开发者体验；并写出一个只检查 src 目录下 .js/.ts 文件、把 no-unused-vars 设为 error、允许通过行内注释临时豁免的配置片段。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2258">你接手一个 50 人的前端团队，代码风格混乱、PR review 大量时间耗在格式争论上。请设计一套代码规范落地方案，覆盖：规则来源、工具选型、编辑器集成、提交前检查、CI 门禁、存量迁移和历史提交保护。</a><span>高级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=100">在线刷代码规范题 →</a></div></body>
 </html>

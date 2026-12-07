@@ -4,19 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SQL Server面试题 · IT面试题库</title>
-  <meta name="description" content="SQL Server方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
-<meta name="robots" content="noindex,follow">
-  <link rel="canonical" href="https://itinterview.com.cn/c/26">
+  <meta name="description" content="SQL Server方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+
+  <link rel="canonical" href="https://itinterview.com.cn/c/31">
   <meta property="og:type" content="website">
   <meta property="og:title" content="SQL Server面试题 · IT面试题库">
-  <meta property="og:description" content="SQL Server方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
+  <meta property="og:description" content="SQL Server方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。">
   <meta property="og:image:alt" content="SQL Server面试题 · IT面试题库">
-  <meta property="og:url" content="https://itinterview.com.cn/c/26">
+  <meta property="og:url" content="https://itinterview.com.cn/c/31">
   <meta property="og:site_name" content="IT面试题库">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"SQL Server面试题","description":"SQL Server方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/26","mainEntity":{"@type":"ItemList","numberOfItems":2,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/723","name":"SQL Server 中聚集索引与非聚集索引的区别？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1626","name":"SQL Server 的执行计划里 Clustered Index Scan 和 Key Lookup 各代表什么？出现大量 Key Lookup 时如何优化？"}]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"SQL Server面试题","description":"SQL Server方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。","url":"https://itinterview.com.cn/c/31","mainEntity":{"@type":"ItemList","numberOfItems":9,"itemListElement":[{"@type":"ListItem","position":1,"url":"https://itinterview.com.cn/q/723","name":"SQL Server 中聚集索引与非聚集索引的区别？"},{"@type":"ListItem","position":2,"url":"https://itinterview.com.cn/q/1626","name":"SQL Server 的执行计划里 Clustered Index Scan 和 Key Lookup 各代表什么？出现大量 Key Lookup 时如何优化？"},{"@type":"ListItem","position":3,"url":"https://itinterview.com.cn/q/2161","name":"SQL Server 中聚集索引和非聚集索引在存储结构上有什么本质区别？为什么一张表只能有一个聚集索引？什么是堆表？"},{"@type":"ListItem","position":4,"url":"https://itinterview.com.cn/q/2162","name":"执行计划里出现 Key Lookup（键查找），通常意味着什么？为什么它会成为慢查询元凶，如何消除？"},{"@type":"ListItem","position":5,"url":"https://itinterview.com.cn/q/2163","name":"某订单表按 (user_id) 建了非聚集索引，查询 SELECT status, amount FROM orders WHERE user_id=? 仍很慢且计划里有大量 Key Lookup。请给出建索引的 T-SQL 写法把查询变成覆盖索引，并说明为什么 INCLUDE 列比塞进索引键更合适。"},{"@type":"ListItem","position":6,"url":"https://itinterview.com.cn/q/2164","name":"SQL Server 的事务日志（transaction log）起什么作用？请用『预写日志 WAL』解释它如何保证事务的原子性和持久性，并说明启动恢复时的前滚/回滚。"},{"@type":"ListItem","position":7,"url":"https://itinterview.com.cn/q/2165","name":"简单恢复模式（Simple）和完整恢复模式（Full）在日志截断行为上有什么根本区别？为什么生产库切到 Full 后日志文件可能暴涨？"},{"@type":"ListItem","position":8,"url":"https://itinterview.com.cn/q/2166","name":"线上 SQL Server 报 9002 错误『事务日志已满』。作为 DBA，请给出一套从应急止血到定位根因、再到长期预防的排查处置流程。"},{"@type":"ListItem","position":9,"url":"https://itinterview.com.cn/q/2167","name":"业务反馈某查询最近变慢，你如何用执行计划 + Query Store 建立一套『发现→定位→验证』的性能调优闭环？请说明具体看哪些指标。"}]}}</script>
   <style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#334155;line-height:1.7}.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}.brand{color:#2563eb;font-weight:700;text-decoration:none}h1{font-size:24px;color:#0f172a}ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed #e2e8f0}li a{color:#2563eb;text-decoration:none}li span{color:#94a3b8;font-size:12px;flex:none}.cta{display:block;text-align:center;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;padding:13px;margin-top:24px;font-weight:600}</style>
 </head>
-<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>SQL Server面试题</h1><p>SQL Server方向的 2 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
+<body><div class="wrap"><a class="brand" href="https://itinterview.com.cn/">IT面试题库</a><h1>SQL Server面试题</h1><p>SQL Server方向的 9 道 IT 面试题，覆盖高频考点、参考答案与错题复习。</p><h2>高频题目</h2><ul>
     <li><a href="https://itinterview.com.cn/q/723">SQL Server 中聚集索引与非聚集索引的区别？</a><span>中级 · 新题</span></li>
-    <li><a href="https://itinterview.com.cn/q/1626">SQL Server 的执行计划里 Clustered Index Scan 和 Key Lookup 各代表什么？出现大量 Key Lookup 时如何优化？</a><span>高级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=31">在线刷SQL Server题 →</a></div></body>
+    <li><a href="https://itinterview.com.cn/q/1626">SQL Server 的执行计划里 Clustered Index Scan 和 Key Lookup 各代表什么？出现大量 Key Lookup 时如何优化？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2161">SQL Server 中聚集索引和非聚集索引在存储结构上有什么本质区别？为什么一张表只能有一个聚集索引？什么是堆表？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2162">执行计划里出现 Key Lookup（键查找），通常意味着什么？为什么它会成为慢查询元凶，如何消除？</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2163">某订单表按 (user_id) 建了非聚集索引，查询 SELECT status, amount FROM orders WHERE user_id=? 仍很慢且计划里有大量 Key Lookup。请给出建索引的 T-SQL 写法把查询变成覆盖索引，并说明为什么 INCLUDE 列比塞进索引键更合适。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2164">SQL Server 的事务日志（transaction log）起什么作用？请用『预写日志 WAL』解释它如何保证事务的原子性和持久性，并说明启动恢复时的前滚/回滚。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2165">简单恢复模式（Simple）和完整恢复模式（Full）在日志截断行为上有什么根本区别？为什么生产库切到 Full 后日志文件可能暴涨？</a><span>中级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2166">线上 SQL Server 报 9002 错误『事务日志已满』。作为 DBA，请给出一套从应急止血到定位根因、再到长期预防的排查处置流程。</a><span>高级 · 新题</span></li>
+    <li><a href="https://itinterview.com.cn/q/2167">业务反馈某查询最近变慢，你如何用执行计划 + Query Store 建立一套『发现→定位→验证』的性能调优闭环？请说明具体看哪些指标。</a><span>高级 · 新题</span></li></ul><a class="cta" href="https://itinterview.com.cn/category?cat=31">在线刷SQL Server题 →</a></div></body>
 </html>
