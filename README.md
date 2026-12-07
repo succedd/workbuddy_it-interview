@@ -348,6 +348,18 @@ node tools/gen-published.js
 
 > 按时间**逆序**记录（最新在最上方）。
 
+### 2026-12-07 · sec(pwa/seo): 补齐 PWA 图标 + CSP/Permissions-Policy 加固 + sitemap 去 308 源 URL（缓存 20261206c → 20261207a）
+
+- **PWA 图标不合规（会导致 Android Chrome 静默拒绝安装）**：原 `manifest.json` 的 `icons` 只有一个 SVG data URI，且 `purpose` 写成 `"any maskable"` —— 同时声明两种用途是反模式（Chrome 会按 maskable 处理并把图标裁成圆形），加上缺 192/512 PNG，浏览器直接判定 manifest 不合格且**无任何报错**。新增 `tools/gen-pwa-icons.py`（纯标准库手写 PNG 编码，不引入 Pillow 依赖），产出 `icon-192/512.png`（purpose: any，圆角）与 `icon-maskable-192/512.png`（purpose: maskable，底色铺满 + 图形收进中心 80% 安全区，被裁成圆也不切字母）；SVG 保留作为 any 的补充。
+- **防回归**：`tools/build-pages.mjs` 新增**第 9 步**硬校验「manifest 引用的图标必须都在 dist 里，且 PNG 声明尺寸与实际文件一致」—— 尺寸对不上时 Chrome 同样丢弃该图标。
+- **CSP 形同虚设 → 补齐完整策略**：原 `content-security-policy` 只有 `frame-ancestors 'self'`，这**不是 CSP**（只管「谁能 iframe 我」，对脚本/样式/图片/网络请求没有任何约束）。现补齐 default-src / script-src / style-src / img-src / font-src / connect-src / frame-src / object-src / base-uri / form-action，并新增 `Permissions-Policy` 显式关掉 23 项本站不用的浏览器能力。
+  - **刻意保留 `'unsafe-inline'`**：实测盘点发现 5 处内联 onclick（`index.html` skip-link + `js/app.js` 4 处 innerHTML 注入的卡片点击跳转）与 413 处内联 style 属性，去掉会导致点击静默失效 + 大面积样式丢失。根治需先改成 `addEventListener` 事件委托。
+  - **`connect-src` 分两套**：盘点发现 2 个用户可自定义的网络目标（`stats_api` 自建 Worker —— 且 `api-endpoints.json` 可远程改、无需发版；`it_hub_ai_base` 自定义 AI 端点），严格白名单会让云同步/登录/AI 出题静默失效。因此 2272+ 个静态 SEO 页用**严格版**（实测零 bundle 引用、零 fetch/XHR，严格策略零功能风险），SPA 壳用 `connect-src 'self' https:` 保留自定义能力。后续若要收紧 SPA 壳，正确做法是「同源代理 + 严格 connect-src」而非加白名单。
+- **sitemap 去 308 源 URL**：`/privacy.html` 与 `/terms.html` 会被 Pages clean URL 规范化 308 跳到 `/privacy` 与 `/terms`，sitemap 放 308 源 URL 会让搜索引擎多花一次重定向、权重有损耗，且 GSC 会报「重定向错误」。已改成最终 URL。
+- **性能项复测结论**（已写入 `docs/性能诊断-20261006.md`，避免后人重复试错）：边缘缓存这条路依然是死的（Worker 处理过的响应不落 CF 边缘缓存，产品级行为）；分片方案已到位（首屏 2.38MB → 1.02MB，降 57%）；新发现 manifest 响应截断（88,969B vs 正常 270,756B，TTFB 11.6s），属 CDN 层问题需持续观测；唯一剩余优化（剔除 `positionNames` 省 15.6%）不建议做（被 10+ 处读取且有索引对齐逻辑）。
+- **顺带修既有不一致**：`index.html` 停在 `20261203h` 而 `sw.js` 是 `20261204a`，本次两边统一到 `20261207a`。
+- **验证**：构建通过（APP_SHELL 11/11、图标 4/4 尺寸一致）、反爬守卫 57/57 通过；线上实测 4 张图标全 200、CSP 按页面类型正确分发、Permissions-Policy 已下发、sitemap 零 `.html`、旧功能全 200、反爬守卫 `/data/*` 无信号 403、内部文件 404 未暴露。题库数据未改动（13 个文件）。
+
 ### 2026-12-04 · fix(PWA/SEO): 修复三个静默失败 bug —— SW 预缓存整体失效、xlsx 永不缓存、/q/ 404 canonical 污染（缓存 20261203h → 20261204a）
 
 - **发现方式**：对线上站点做只读探测时发现，三处缺陷都是「不报错所以长期无人察觉」的类型 —— 状态码正常、控制台干净，但功能实际是坏的。
