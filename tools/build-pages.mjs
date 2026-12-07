@@ -365,6 +365,67 @@ if (leaked.length) fail("dist/ 里出现内部文件：" + leaked.join(", "));
   console.log("[OK] sw.js APP_SHELL 的 " + entries.length + " 个条目全部存在于 dist/");
 })();
 
+/* ---------- 9) 自检：manifest.json 引用的图标必须都在 dist 里（2026-12-06 新增）----------
+   为什么需要：PWA 图标缺失是**浏览器静默拒绝**的 —— manifest 语法完全合法，
+   但 Android Chrome 安装时会因「找不到 192/512 PNG」直接判定不合格，
+   桌面端则表现为安装图标模糊或退回 favicon。没有任何报错提示。
+   与第 8 步同属「仓库有、dist 没有、后果严重但完全静默」这一类漏配。
+
+   做法：解析 manifest.json 的 icons[].src，跳过 data: URI（内联 SVG 无需文件），
+   其余逐个在 dist 里查。同时校验 sizes 里声明的 PNG 尺寸与实际文件一致 ——
+   尺寸对不上时 Chrome 同样会丢弃该图标。 */
+(function checkManifestIcons() {
+  const mf = path.join(DIST, "manifest.json");
+  if (!fs.existsSync(mf)) { console.warn("[WARN] dist/ 无 manifest.json，跳过图标校验"); return; }
+  let man;
+  try { man = JSON.parse(fs.readFileSync(mf, "utf8")); } catch (e) {
+    fail("manifest.json 不是合法 JSON：" + e.message);
+  }
+  const icons = Array.isArray(man.icons) ? man.icons : [];
+  if (!icons.length) fail("manifest.json 的 icons 为空 —— PWA 无法安装（缺图标）。");
+
+  const missing = [];
+  const sizeMismatch = [];
+  let checked = 0;
+  for (const ic of icons) {
+    const src = String(ic.src || "");
+    if (!src || src.startsWith("data:")) continue;
+    const rel = src.replace(/^\//, "").split("?")[0];
+    const abs = path.join(DIST, rel);
+    if (!fs.existsSync(abs)) { missing.push(src); continue; }
+    checked++;
+    // PNG 尺寸校验：读 IHDR 的宽高（第 16-24 字节）
+    const declared = /^(\d+)x(\d+)$/.exec(String(ic.sizes || ""));
+    if (declared && /\.png$/i.test(rel)) {
+      try {
+        const buf = fs.readFileSync(abs);
+        const isPng = buf.length > 24 && buf[0] === 0x89 && buf[1] === 0x50;
+        if (isPng) {
+          const w = buf.readUInt32BE(16);
+          const h = buf.readUInt32BE(20);
+          if (w !== Number(declared[1]) || h !== Number(declared[2])) {
+            sizeMismatch.push(`${src} 声明 ${ic.sizes} 实际 ${w}x${h}`);
+          }
+        }
+      } catch (_) { /* 读不到就跳过，不阻断构建 */ }
+    }
+  }
+  if (missing.length) {
+    fail(
+      "manifest.json 引用了 dist/ 里不存在的图标：" + missing.join(", ") +
+      "\n  浏览器会静默判定 manifest 不合格，PWA 无法安装（无任何报错）。" +
+      "\n  修复：确认文件已放进 assets/（assets 是整目录拷贝），或运行 python tools/gen-pwa-icons.py。"
+    );
+  }
+  if (sizeMismatch.length) {
+    fail(
+      "manifest.json 声明的图标尺寸与实际文件不符：" + sizeMismatch.join("; ") +
+      "\n  Chrome 会丢弃尺寸对不上的图标。"
+    );
+  }
+  console.log("[OK] manifest.json 的 " + checked + " 个文件图标全部存在于 dist/ 且尺寸一致");
+})();
+
 writeBuildInfo();
 const total = walk(DIST);
 console.log("[OK] dist/ 已生成：" + total + " 个文件（拷贝计数 " + files + "）");

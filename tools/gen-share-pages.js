@@ -514,9 +514,14 @@ async function main() {
     { loc: `${SITE}/quiz`, priority: "0.7", freq: "weekly" },
     { loc: `${SITE}/help`, priority: "0.6", freq: "weekly" },
     /* 隐私政策 / 用户协议（20261101b）：由 tools/gen-legal-pages.js 生成静态页，
-       信任类页面必须可被直接抓取，这里同步进 sitemap。 */
-    { loc: `${SITE}/privacy.html`, priority: "0.4", freq: "monthly" },
-    { loc: `${SITE}/terms.html`, priority: "0.4", freq: "monthly" },
+       信任类页面必须可被直接抓取，这里同步进 sitemap。
+       ⚠️ 2026-12-07 修：原先写的是 `/privacy.html` / `/terms.html`，但 Cloudflare Pages
+       的 clean URL 规范化会把它们 **308 永久重定向**到 `/privacy` / `/terms`。
+       sitemap 里放 308 源 URL 是 SEO 反模式：搜索引擎要额外花一次重定向才能拿到
+       真实页面，权重传递有损耗，且 Google Search Console 会报「重定向错误」。
+       改成最终 URL。 */
+    { loc: `${SITE}/privacy`, priority: "0.4", freq: "monthly" },
+    { loc: `${SITE}/terms`, priority: "0.4", freq: "monthly" },
     ...questions.filter(q => q.id && q.title).map(q => ({ loc: `${SITE}/q/${q.id}`, priority: "0.7", freq: "weekly", lastmod: q.updatedAt, image: `${SITE}/assets/og/q/${q.id}.jpg`, imageTitle: q.title }))
     ,...(data.categories || []).filter(c => categoriesWithPages.has(c.id)).map(c => ({ loc: `${SITE}/c/${c.id}`, priority: "0.6", freq: "weekly" }))
     ,...(data.positions || []).filter(p => p.id && positionsWithQuestions.has(p.id)).map(p => ({ loc: `${SITE}/p/${p.id}`, priority: "0.6", freq: "weekly" }))

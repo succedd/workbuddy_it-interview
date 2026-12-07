@@ -251,12 +251,144 @@ function notFound() {
 // ── 第四道闸门：安全响应头 ──────────────────────────────────────────
 // zone 面板只给了 HSTS 一个开关，其余几个头根本没有入口，只能在应用层补。
 // 全部「只加不改」：已存在的同名头一律不动，避免覆盖 Pages / CF 自己的取值。
+//
+// ⚠️ 2026-12-06 CSP 加固说明（先读这段，改 CSP 前务必核对下面这份清单）
+// 原先只有 `frame-ancestors 'self'` —— 这**不是** CSP，只管「谁能 iframe 我」，
+// 对脚本/样式/图片/网络请求**没有任何约束**，等于形同虚设。
+// 现补齐为完整策略，但**刻意保留 'unsafe-inline'**，原因如下（都是实测盘点结果）：
+//
+//   ① script-src 必须带 'unsafe-inline'：站点有 5 处内联 onclick ——
+//      index.html 的 skip-link（1 处）+ js/app.js 用 innerHTML 注入的 4 处
+//      （题库卡片 / 技能卡 / 岗位标签的点击跳转，全部依赖 onclick="App.go(...)"）。
+//      去掉 'unsafe-inline' 这些点击会**全部失效**，且是静默失效（不报错、只是点了没反应）。
+//      要根治需先把这 5 处改成 addEventListener 事件委托，本次不做。
+//   ② style-src 必须带 'unsafe-inline'：js/app.js 里有 413 处内联 style 属性
+//      （卡片布局、进度条宽度等动态样式），去掉会导致大面积样式丢失。
+//   ③ 无 eval / new Function，故不需要 'unsafe-eval'。
+//
+// 真正被这条 CSP 挡住的攻击面（这才是本次加固的收益）：
+//   · 注入的**外部**脚本（default-src 'self' 兜底，script-src 白名单）
+//   · 注入的 iframe（frame-src 只放行 Turnstile 必需的 challenges.cloudflare.com）
+//   · <object>/<embed> 插件（object-src 'none'）
+//   · <base> 劫持（base-uri 'self'，防「相对路径被改指向攻击者域名」）
+//   · 表单外发（form-action 'self'）
+//   · 任意域的图片/字体/连接（img-src / font-src / connect-src 全部白名单）
+//
+// 外部域白名单依据（均为代码里实测存在的加载行为，非凭猜测）：
+//   · challenges.cloudflare.com —— js/turnstile.js 动态插入人机验证 api.js（script + iframe）
+//   · cdn.jsdelivr.net          —— js/utils.js 的 xlsx/echarts CDN 兜底（script）
+//   · it-interview-stats.iti-interview.workers.dev / iti-api.netlify.app
+//                               —— 云端同步 / 统计 API（connect-src，见 js/cloud.js）
+//   · api.github.com / api.qrserver.com / api.deepseek.com
+//                               —— 发布端与工具类请求（connect-src）
+//   · v1.hitokoto.cn            —— 每日一句（connect-src）
+//   · loremflickr.com           —— 兜底占位图（img-src）
+//   · data: / blob:             —— 本地生成的二维码、Excel 导出、Canvas 分享卡
+//
+// ── 为什么 connect-src 要分两套（2026-12-07 决策，重要）──────────────────
+// 盘点发现 4 个「用户可自定义」的网络目标，全部**浏览器直连、无服务端代理**：
+//   ① 统计/账号 API —— localStorage.stats_api 手填 + api-endpoints.json 远程可覆盖
+//   ② AI 端点       —— localStorage.it_hub_ai_base（默认 api.deepseek.com）
+//   ③ GitHub 发布   —— 仓库名可改，但域名固定 api.github.com（安全）
+//   ④ 每日一句/二维码/占位图 —— 硬编码域名（安全）
+// ①② 是真问题：管理员在设置里填自建 Worker / 自定义模型服务后，严格白名单会让
+// 云同步、登录、AI 出题改卷**静默失效**（控制台只报 CSP 错误，功能看起来像坏了）。
+// 更棘手的是 ① 的 api-endpoints.json 注释明确写了「改这里即可全量切换后端地址，
+// 无需重新发版」—— 白名单会在**不改任何代码**的情况下过期失效。
+//
+// 三种解法里选了「分页面类型差异化」，理由：
+//   · /q/* /c/* /p/* 这 2272+ 个分享页是**纯静态 SEO 页**，不含任何业务 JS，
+//     不发任何 API 请求，也拿不到用户 localStorage —— 它们**完全不需要**宽松
+//     connect-src。而它们恰好占 sitemap 全部条目，是搜索引擎与社交分享抓取的主体。
+//     给它们严格策略 = 零功能风险地拿到完整保护。
+//   · 只有 SPA 壳（/）需要自定义 API 能力，且它是「用户自己填地址」的场景，
+//     攻击面本就受限于用户自身输入。
+//   · 相比「整体放宽到 https:」，这套方案把 2272 个页面的外发通道彻底关死；
+//     相比「同源代理」，它不需要新增 SSRF 风险面，也不用动现有 Netlify 桥。
+//
+// ⚠️ 后续若要把 SPA 壳也收紧，正确做法是「同源代理 + 严格 connect-src」，
+//   不要直接加白名单 —— 每加一个域名就是一处会过期的隐式依赖。
+const CSP_STATIC = [
+  "default-src 'self'",
+  // 保留 'unsafe-inline'：5 处内联 onclick + 413 处内联 style，见上方说明
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://loremflickr.com",
+  "font-src 'self' data:",
+  // 静态页不需要任何外发 API：只留同源 + 统计/账号官方入口（分享页的浏览量上报）
+  "connect-src 'self' https://it-interview-stats.iti-interview.workers.dev https://iti-api.netlify.app",
+  "frame-src 'self' https://challenges.cloudflare.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'"
+].join("; ");
+
+// SPA 壳（/ 与 SPA 路由）专用：connect-src 放宽到 https:，
+// 让管理员自建的统计 Worker / 自定义 AI 端点 / 远程配置新增的入口都能用。
+// 其余指令（script-src / frame-src / object-src / base-uri / form-action）保持严格。
+const CSP_APP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://loremflickr.com",
+  "font-src 'self' data:",
+  // ⚠️ 放宽原因见上方「为什么 connect-src 要分两套」—— 自定义 API 地址必须能连
+  "connect-src 'self' https:",
+  "frame-src 'self' https://challenges.cloudflare.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'"
+].join("; ");
+
+/**
+ * 按页面类型选 CSP。
+ * SPA 壳及其哈希路由（/#/question/1 等在服务端表现为 /）用宽松版；
+ * 其余（/q/* /c/* /p/* 分享页、/privacy、/terms、/offline、404 等）用严格版。
+ */
+function cspFor(path) {
+  return path === "/" || path === "/index.html" ? CSP_APP : CSP_STATIC;
+}
+
+// Permissions-Policy：显式关掉本站完全不用的浏览器能力。
+// 这些 API 一旦被注入的脚本或第三方内容调用，可用于指纹识别、定位追踪或静默录音。
+// 用 `=()`（空列表）表示「对所有来源禁用」，比省略更明确 —— 省略时浏览器用默认值，
+// 而多数能力的默认值是允许的。
+const PERMISSIONS_POLICY = [
+  "accelerometer=()",
+  "autoplay=()",
+  "browsing-topics=()",
+  "camera=()",
+  "display-capture=()",
+  "encrypted-media=()",
+  "fullscreen=(self)",
+  "geolocation=()",
+  "gyroscope=()",
+  "hid=()",
+  "idle-detection=()",
+  "local-fonts=()",
+  "magnetometer=()",
+  "microphone=()",
+  "midi=()",
+  "payment=()",
+  "picture-in-picture=()",
+  "publickey-credentials-get=()",
+  "screen-wake-lock=()",
+  "serial=()",
+  "usb=()",
+  "web-share=(self)",
+  "xr-spatial-tracking=()"
+].join(", ");
+
+// 固定值的安全头（与页面类型无关）。
+// CSP 不放这里 —— 它要按路径二选一，见 cspFor()。
 const SECURITY_HEADERS = {
   "strict-transport-security": "max-age=15552000; includeSubDomains",
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "x-frame-options": "SAMEORIGIN",
-  "content-security-policy": "frame-ancestors 'self'"
+  "permissions-policy": PERMISSIONS_POLICY
 };
 
 // 这些状态码按规范不能带 body；构造新 Response 时若传了 body 会抛 TypeError
@@ -268,8 +400,13 @@ const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
  * Response.redirect() 返回对象的 headers guard 是 immutable，直接 set 会失败。
  * 顺带修掉一个既有隐患：304 命中协商缓存时 ASSETS 的 body 为 null，
  * 原先 `new Response(res.body, res)` 会抛 TypeError。
+ *
+ * @param {Response} res
+ * @param {string} [path] 请求路径，用于选 CSP（缺省按严格版，静态页语义）。
+ *   ⚠️ 缺省给严格版是有意的：万一某个调用点忘了传 path，宁可保守也不要
+ *   把宽松策略漏给不该有的页面。所有真实调用点都在有 path 的作用域内。
  */
-function harden(res) {
+function harden(res, path) {
   const out = new Response(NULL_BODY_STATUS.has(res.status) ? null : res.body, {
     status: res.status,
     statusText: res.statusText,
@@ -277,6 +414,11 @@ function harden(res) {
   });
   for (const name in SECURITY_HEADERS) {
     if (!out.headers.has(name)) out.headers.set(name, SECURITY_HEADERS[name]);
+  }
+  // CSP 单独处理：按路径二选一（静态页严格 / SPA 壳宽松），见 cspFor() 与上方决策说明。
+  // 同样「只加不改」—— 若上游已带 CSP 则不覆盖。
+  if (!out.headers.has("content-security-policy")) {
+    out.headers.set("content-security-policy", cspFor(path));
   }
   return out;
 }
@@ -362,7 +504,7 @@ export default {
     const hostPort = (hostHeader.match(/:(\d+)$/) || [])[1] || "";
     const port = hostPort || url.port || (url.protocol === "https:" ? "443" : "80");
     if (!isLocal && port !== "443" && port !== "80") {
-      const resPort = harden(notFound());
+      const resPort = harden(notFound(), path);
       resPort.headers.set("x-deny-reason", "nonstandard-port");
       return resPort;
     }
@@ -370,12 +512,13 @@ export default {
     if (url.protocol === "http:" && !isLocal) {
       url.protocol = "https:";
       return harden(
-        new Response(null, { status: 301, headers: { location: url.toString() } })
+        new Response(null, { status: 301, headers: { location: url.toString() } }),
+        path
       );
     }
 
     // ① 仓库内部文件一律不出面
-    if (INTERNAL_RE.test(path)) return harden(notFound());
+    if (INTERNAL_RE.test(path)) return harden(notFound(), path);
 
     const isData = path === "/data" || path.indexOf("/data/") === 0;
     /* 静态图片（含逐题 OG 封面）不参与 UA 过滤：微信/QQ 的图片抓取代理
@@ -389,7 +532,7 @@ export default {
     //    注意微信 / 微博 / QQ 的链接预览抓取器都不在 BOT_RE 里，所以分享卡片不受影响。
     const cls = classifyUa(ua, request.cf);
     if (cls.reason && !isAsset) {
-      return harden(isData ? jsonDeny(cls.reason, path) : denyHtml(cls.reason));
+      return harden(isData ? jsonDeny(cls.reason, path) : denyHtml(cls.reason), path);
     }
 
     // ③ 题库数据：UA 过关还不算完，必须再带「浏览器信号」
@@ -398,7 +541,7 @@ export default {
       // 搜索引擎白名单在这里**不生效**：这份 JSON 只有本站 App 自己会取，
       // 搜索引擎没有任何理由读原始数据集（robots.txt 同样写着 Disallow: /data/）。
       // 不加这一条，「伪造/借用搜索引擎 UA」就等于绕过了整层 UA 过滤。
-      if (cls.search) return harden(jsonDeny("search-bot-on-data", path));
+      if (cls.search) return harden(jsonDeny("search-bot-on-data", path), path);
 
       const secFetchSite = request.headers.get("sec-fetch-site") || "";
       const referer = request.headers.get("referer") || "";
@@ -409,7 +552,7 @@ export default {
         secFetchSite === "same-site" ||
         sameOriginReferer;
 
-      if (!browserSignal) return harden(jsonDeny("missing-browser-signal", path));
+      if (!browserSignal) return harden(jsonDeny("missing-browser-signal", path), path);
     }
 
     // ④ /q/* 分享页不需要单独判断：搜索引擎已在 ② 放行（SEO 不受影响），
@@ -428,7 +571,7 @@ export default {
        它是有效题目），所以在 Worker 里显式接管：/q/ 下 404 一律走 notFound()
        （自带 noindex、无 canonical、指向首页）。 */
     if (res.status === 404 && /^\/q\//.test(path)) {
-      return harden(notFound());
+      return harden(notFound(), path);
     }
 
     if (res.status === 404 && SPA_ROUTE_RE.test(path)) {
@@ -437,10 +580,10 @@ export default {
     res = applyStaticCache(res, path, url);
 
     if (isData) {
-      const out = harden(res);
+      const out = harden(res, path);
       out.headers.set("x-robots-tag", "noindex, nofollow");
       return applyDataCache(out, path, url);
     }
-    return harden(res);
+    return harden(res, path);
   }
 };
