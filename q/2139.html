@@ -104,7 +104,7 @@
     <h1>模型训练完成后要交付线上服务。SavedModel 格式保存了什么？与 HDF5/Keras 格式有何本质区别？线上用 TF Serving 加载时如何做版本管理与灰度？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">深度学习工程师</span><span class="chip">机器学习工程师</span><span class="chip">算法工程师</span><span class="chip tag">TensorFlow</span><span class="chip tag">SavedModel</span><span class="chip tag">TF Serving</span><span class="chip tag">模型部署</span><span class="chip tag">版本管理</span></div>
     <div class="card"><h2>题目</h2><p>考察：模型交付与 SavedModel 体系。要求说明 SavedModel 的目录结构与组成（MetaGraph、变量、函数签名）、与纯序列化格式的区别，以及 TF Serving 的版本目录约定与灰度发布思路。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>SavedModel 组成</strong>：saved_model.pb（MetaGraphDef：图结构 + 签名 SignatureDef）、variables/（checkpoint 保存的变量值）、assets/（词表等外部资源）。它保存的是<strong>完整的 TF 程序</strong>：图 + 权重 + 可调用函数签名，与语言/运行时解耦，C++/Java/Go Serving 端都能加载。</li>
 </ul>

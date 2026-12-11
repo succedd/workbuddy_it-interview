@@ -104,7 +104,7 @@
     <h1>ESLint 的 plugins 与 extends 分别解决什么问题？flat config 中引入一个第三方插件规则（如 react-hooks）的完整步骤是什么？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">前端开发工程师</span><span class="chip">前端架构师</span><span class="chip tag">ESLint</span><span class="chip tag">plugins</span><span class="chip tag">extends</span><span class="chip tag">react-hooks</span></div>
     <div class="card"><h2>题目</h2><p>考察：候选人是否真正理解 plugins（提供规则）与 extends（复用配置集合）的职责分工，以及 flat config 下的注册流程。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>职责区分</strong>：<code>plugins</code> 是「规则来源」，把第三方规则集挂载到命名空间（如 <code>react-hooks</code>），本身不决定启用哪些；<code>extends</code> 是「配置复用」，一次性启用某套推荐规则集合（如 <code>plugin:react-hooks/recommended</code>）。简单说：plugins 提供零件，extends 装配成方案。</li>
 </ul>

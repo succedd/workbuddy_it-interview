@@ -139,18 +139,39 @@ function checkDataConsistency() {
    「Java 中 == 和 equals 的区别」那道题的图（og/q/2126.jpg 与 og/q/1.jpg 同 md5）。
    分享到微信/微博时卡片标题是甲题、配图是乙题，比 404 更难被发现，也更伤信任。
    与 manifest/shards/q 页/sitemap 不同（那四项由本脚本每次构建重新生成，
-   天然不会漂移），**OG 封面是仓库里唯一不由构建产出的派生产物**，
-   所以它必须靠硬失败来守，不能靠占位糊过去。
-   扩充流水线请在提交前先跑：python3 tools/gen-og-images.py */
+   天然不会漂移），**OG 封面是仓库里唯一不由构建产出的派生产物**。
+
+   ⚠️ 2026-12-11 再改：硬失败守住了「不撒谎」，却**堵死了站点发布链路** ——
+   js/cloud.js 的「发布题库」只推 published.json + version.json，浏览器跑不了
+   Pillow、生成不了封面，于是编辑端一发新题，CI 就失败、整站停止更新，
+   而且失败只体现在 GitHub Actions 里，页面上看不出任何异常。
+   改成三段式：
+     1) 先尝试本机自动补图（python tools/gen-og-images.py --missing）；
+     2) 仍缺则**告警而非中止**，gen-share-pages 会把这些题的 og:image 退回
+        站点通用封面 assets/og-cover.png —— 诚实、不阻塞上线；
+     3) 绝不拿别的题的封面顶替（那才是真正要防的事）。
+   想让 CI 自动补图，见 _probe/ci-cover-step.patch（需 GitHub Token 带 workflow 权限）。 */
 function checkOgImages() {
   const pub = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "published.json"), "utf8"));
-  const missing = (pub.questions || []).filter(q => !fs.existsSync(path.join(ROOT, "assets", "og", "q", String(q.id) + ".jpg")));
+  const dir = path.join(ROOT, "assets", "og", "q");
+  const missingNow = () => (pub.questions || []).filter(q => !fs.existsSync(path.join(dir, String(q.id) + ".jpg")));
+
+  let missing = missingNow();
   if (missing.length) {
-    fail("缺少 " + missing.length + " 张题目分享封面（assets/og/q/<id>.jpg）。\n" +
-      "  部署已中止 —— 宁可不上线，也不要用别的题的封面冒充。\n" +
-      "  CI 会在构建前自动跑 `python tools/gen-og-images.py --missing` 补齐；\n" +
-      "  走到这一步说明该步骤没跑成功（多半是字体或 Pillow 缺失），看上面它的日志。\n" +
-      "  缺的题号示例：" + missing.slice(0, 10).map(q => q.id).join(", "));
+    /* 本机有 Pillow + 中文字体时直接补齐；CI 没有就静默跳过（不因缺依赖而失败） */
+    for (const bin of ["python", "python3"]) {
+      const r = spawnSync(bin, [path.join(HERE, "gen-og-images.py"), "--missing"], { stdio: "inherit" });
+      if (r && r.status === 0) break;
+    }
+    missing = missingNow();
+  }
+
+  if (missing.length) {
+    console.warn("[WARN] 缺少 " + missing.length + " 张题目分享封面（assets/og/q/<id>.jpg）。\n" +
+      "  这些题的 og:image 会退回站点通用封面 assets/og-cover.png（不会用别的题的图冒充）。\n" +
+      "  补齐：python tools/gen-og-images.py --missing   缺的题号示例：" +
+      missing.slice(0, 10).map(q => q.id).join(", "));
+    return;
   }
   console.log("[OK] 题目分享封面齐全：" + (pub.questions || []).length + " 张");
 }

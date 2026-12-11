@@ -104,7 +104,7 @@
     <h1>App 上线后收集到大量 unrecognized selector sent to instance 崩溃。请解释消息转发（forwarding）的三个阶段，以及如何用「消息转发兜底」实现崩溃自救与降级。</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">故障排查题</span><span class="chip">iOS开发工程师</span><span class="chip">移动端开发工程师</span><span class="chip tag">Objective-C</span><span class="chip tag">消息转发</span><span class="chip tag">forwardInvocation</span><span class="chip tag">崩溃自救</span><span class="chip tag">unrecognized selector</span></div>
     <div class="card"><h2>题目</h2><p>考察：消息转发机制。要求按 resolveInstanceMethod → forwardingTargetForSelector → forwardInvocation 三步讲清流程与各自适用场景，并给出线上兜底实现思路与风险。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>三步转发链</strong>：① 动态方法解析：runtime 调 resolveInstanceMethod:/resolveClassMethod:，可用 class_addMethod 现场补一个实现（适合 @dynamic 属性、按需生成的方法）；返回 NO 进入下一步。② 快速转发：forwardingTargetForSelector: 返回另一个对象，消息直接转发给它（类似代理，开销最小，适合组合对象兜底）。③ 完整转发：先 methodSignatureForSelector: 生成签名，再 forwardInvocation: 拿到 NSInvocation 自由处理（换目标 invoke、记录日志、改参数甚至吞掉），这是唯一能改参数的层级。</li>
 </ul>

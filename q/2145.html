@@ -104,7 +104,7 @@
     <h1>团队要做一个无侵入的页面曝光埋点组件，计划用 Method Swizzling 交换 UIViewController 的 viewDidAppear:。请设计实现方案，并分析 swizzling 的主要风险与工程规范。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">iOS开发工程师</span><span class="chip">移动端开发工程师</span><span class="chip tag">Objective-C</span><span class="chip tag">Method Swizzling</span><span class="chip tag">埋点</span><span class="chip tag">APM</span><span class="chip tag">Runtime</span></div>
     <div class="card"><h2>题目</h2><p>高级场景题：考察 Method Swizzling 的工程化应用。要求给出安全的 swizzle 实现（load + dispatch_once + class_addMethod 判定）、说明在父类未实现方法时的坑，以及埋点场景的防重入与开关设计。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>安全实现模板</strong>：在 +load 中用 dispatch_once 包裹交换；标准做法是先 class_addMethod 判定——若 self 上<strong>没有</strong> viewDidAppear:（父类实现），addMethod 把我们的 IMP 挂到 self，再把 method_getImplementation 换回，保证「原实现」一定是<strong>本类或父类当前生效的实现</strong>，避免直接 method_exchangeImplementations 交换到父类方法后出现 super 调用死循环或交换错位。imp 交换用 method_setImplementation/method_exchangeImplementations 皆可，关键是先拿旧 IMP 再设新 IMP。</li>
 </ul>

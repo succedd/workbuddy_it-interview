@@ -104,7 +104,7 @@
     <h1>场景题：团队在 CI 流水线接入 SAST 扫描后，每天报出上千条告警，开发集体抵触，扫描几乎沦为摆设。请设计一套「误报治理 + 门禁策略」方案，让 SAST 在流水线中真正产生价值。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">测试开发工程师</span><span class="chip">安全开发工程师</span><span class="chip">测试架构师</span><span class="chip">DevOps工程师</span><span class="chip tag">安全测试</span><span class="chip tag">SAST</span><span class="chip tag">CI/CD</span><span class="chip tag">误报治理</span></div>
     <div class="card"><h2>题目</h2><p>考察：安全左移的工程化落地能力。期望答案覆盖告警基线与增量扫描、按风险分层的处置 SLA、误报标记与规则调优的闭环、以及从「阻断式」到「分级门禁」的门禁演进路径。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>第一步：止血——建立基线，只看增量</strong>：历史遗留告警不要求一次性清零，用工具的 baseline 功能把存量快照固定，CI 只对<strong>本次改动新增</strong>的告警设为失败；存量按清单滚动治理。这一步直接把「上千条」压缩成开发者可处理的两三条。</li>
 </ul>

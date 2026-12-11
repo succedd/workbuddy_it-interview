@@ -104,7 +104,7 @@
     <h1>请用 Spring Cloud Alibaba 全家桶设计一个高并发秒杀下单链路，串联注册发现、配置、限流、熔断与分布式事务，并说明每一环如何配置与兜底。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">系统设计题</span><span class="chip">Java后端工程师</span><span class="chip">后端架构师</span><span class="chip tag">Spring Cloud Alibaba</span><span class="chip tag">秒杀</span><span class="chip tag">Sentinel</span><span class="chip tag">Seata</span><span class="chip tag">架构设计</span></div>
     <div class="card"><h2>题目</h2><p>系统设计题：一个秒杀场景，瞬时流量是日常的几十倍，涉及下单、扣库存、扣余额三个服务。请从流量入口到数据一致性逐层设计：Nacos 承担什么、Sentinel 在哪些点位做限流/熔断/热点防护、Seata 如何保证一致性、哪些环节要降级兜底。考察统筹设计能力和对各组件边界的理解。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 9 天前更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 12 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>服务注册与配置（Nacos）</strong>：三个服务注册到 Nacos，用临时实例（AP）支持弹性扩缩容；限流阈值、降级规则、开关等放 Nacos 配置中心，配合 @RefreshScope 动态调优，秒杀前预热可一键切换配置。用 namespace 隔离秒杀环境与日常环境。</li>
 </ul>

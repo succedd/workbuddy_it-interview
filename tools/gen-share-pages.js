@@ -19,6 +19,19 @@ const http = require("http");
 const OUT_DIR = path.join(__dirname, "..", "q");
 const SITE = "https://itinterview.com.cn";
 const OG_IMAGE = `${SITE}/assets/og-cover.png`;
+
+/* 逐题封面缺失时退回站点通用封面（2026-12-11）。
+   为什么需要：站点端「发布题库」只推 published.json，浏览器生成不了 JPEG 封面；
+   若封面缺失就让部署失败，编辑端一发新题整站就停止更新（12-07 踩过）。
+   但**绝不能拿别的题的封面顶替** —— 那会让分享卡片标题是甲题、配图是乙题，
+   比 404 更伤信任（404 至少会被平台显示成默认卡片、一眼可见）。
+   所以退回站点自己的通用封面：诚实、不阻塞上线。补图后重跑本脚本即可恢复专属封面。 */
+const OG_DIR = path.join(__dirname, "..", "assets", "og", "q");
+function ogImageOf(q) {
+  const id = q && q.id;
+  if (id && fs.existsSync(path.join(OG_DIR, String(id) + ".jpg"))) return `${SITE}/assets/og/q/${id}.jpg`;
+  return OG_IMAGE;
+}
 const DEFAULT_DESC = "IT 面试题库 · 按岗位/年限/难度刷题 · 答案解析 · 收藏与错题重练";
 
 function esc(s) {
@@ -188,7 +201,7 @@ function page(q, ctx) {
   const appUrl = `${SITE}/question/${q.id}`;
   /* 逐题分享封面（20261020）：1200x630 排版后压成 1000x525 JPEG，
      由 tools/gen-og-images.py 生成；爬虫不执行页面 Canvas，必须有静态图。 */
-  const ogImage = `${SITE}/assets/og/q/${q.id}.jpg`;
+  const ogImage = ogImageOf(q);
   const bodyHtml = q.body ? mdToHtml(q.body) : "";
   let answerHtml = q.answer ? mdToHtml(q.answer) : "";
   if (q.id === 2125) {
@@ -580,7 +593,7 @@ async function main() {
        改成最终 URL。 */
     { loc: `${SITE}/privacy`, priority: "0.4", freq: "monthly" },
     { loc: `${SITE}/terms`, priority: "0.4", freq: "monthly" },
-    ...questions.filter(q => q.id && q.title).map(q => ({ loc: `${SITE}/q/${q.id}`, priority: "0.7", freq: "weekly", lastmod: q.updatedAt, image: `${SITE}/assets/og/q/${q.id}.jpg`, imageTitle: q.title }))
+    ...questions.filter(q => q.id && q.title).map(q => ({ loc: `${SITE}/q/${q.id}`, priority: "0.7", freq: "weekly", lastmod: q.updatedAt, image: ogImageOf(q), imageTitle: q.title }))
     ,...(data.categories || []).filter(c => categoriesWithPages.has(c.id)).map(c => ({ loc: `${SITE}/c/${c.id}`, priority: "0.6", freq: "weekly" }))
     ,...(data.positions || []).filter(p => p.id && positionsWithQuestions.has(p.id)).map(p => ({ loc: `${SITE}/p/${p.id}`, priority: "0.6", freq: "weekly" }))
   ];

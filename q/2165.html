@@ -104,7 +104,7 @@
     <h1>简单恢复模式（Simple）和完整恢复模式（Full）在日志截断行为上有什么根本区别？为什么生产库切到 Full 后日志文件可能暴涨？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">DBA数据库管理员</span><span class="chip">数据库架构师</span><span class="chip">数据库工程师</span><span class="chip tag">SQL Server</span><span class="chip tag">恢复模式</span><span class="chip tag">日志截断</span><span class="chip tag">日志备份</span><span class="chip tag">VLF</span></div>
     <div class="card"><h2>题目</h2><p>考察：候选人对恢复模型与日志截断的关系是否清楚——Simple 在 CHECKPOINT 后自动截断，Full 必须先做日志备份才会截断；因此 Full 下若不做日志备份，逻辑日志无法复用导致文件增长。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>日志截断的本质</strong>：截断删除逻辑日志中非活动的虚拟日志文件（VLF），把空间交还供复用；若不截断，日志终将占满分配的所有磁盘空间。截断使空间可重用，对事务吞吐影响很小。</li>
 </ul>

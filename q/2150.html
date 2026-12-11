@@ -104,7 +104,7 @@
     <h1>某站点只允许上传图片且文件名随机化，仍被攻击者拿到 RCE。请从『存储位置与执行权限』角度分析最可能的成因，并给出纵深防御配置。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">安全架构师</span><span class="chip">信息安全工程师</span><span class="chip">安全开发工程师</span><span class="chip">后端开发工程师</span><span class="chip tag">文件上传</span><span class="chip tag">存储隔离</span><span class="chip tag">htaccess</span><span class="chip tag">纵深防御</span><span class="chip tag">RCE</span></div>
     <div class="card"><h2>题目</h2><p>场景题：白名单、随机重命名都做了却仍 RCE，考察候选人能否想到目录级配置覆盖（.htaccess / web.config）、上传目录被当作脚本执行、以及反向代理后端配置不一致等深层原因。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>最可能成因</strong>：①上传目录位于 Web 根内且被配置了脚本执行权限，或攻击者上传 .htaccess / web.config 覆盖了目录级配置（Apache AllowOverride 未关、IIS handler 映射未锁），把无害扩展名重新映射到可执行解释器；②随机化只改主文件名、未改扩展名，扩展名仍在可执行白名单内；③前端校验严格但反向代理/负载均衡后的某台后端配置不同（PortSwigger 指出的配置差异），请求打到宽松后端被执行。</li>
 </ul>

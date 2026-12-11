@@ -104,7 +104,7 @@
     <h1>故障排查：线上 Rails 应用跑在 Puma 多 worker 下，各进程 RSS 持续增长直至接近容器内存上限，但 `GC.stat` 显示堆内对象数并未明显上涨。如何分层定位这是堆对象泄漏、malloc 碎片还是 C 扩展泄漏？分别用什么手段验证与缓解？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">故障排查题</span><span class="chip">后端开发工程师</span><span class="chip">全栈开发工程师</span><span class="chip">软件开发工程师(通用)</span><span class="chip tag">Ruby</span><span class="chip tag">内存泄漏</span><span class="chip tag">Puma</span><span class="chip tag">jemalloc</span></div>
     <div class="card"><h2>题目</h2><p>考察：Ruby 内存问题的分层排查方法论。期望答案区分「Ruby 堆内对象增长」「malloc/glibc arena 碎片」「C 扩展/字符串缓冲泄漏」三类根因，给出 ObjectSpace/GC.stat、jemalloc/MALLOC_ARENA_MAX、memory_profiler 等具体验证手段。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>第一步：判定是不是堆内对象泄漏</strong>。用 <code>GC.stat[:heap_allocated_pages]</code>、<code>GC.stat[:total_allocated_objects]</code> 与 <code>ObjectSpace.memsize_of_all</code> 持续采样：若对象数与 Ruby 侧内存同步上涨，则是真泄漏——用 <code>memory_profiler</code> / <code>ObjectSpace.trace_object_allocations</code> 定位到类与分配调用栈；常见根因是全局数组、缓存未设上限、字符串/正则常驻。缓解：给缓存加 LRU 上限、修正引用持有。</li>
 </ul>

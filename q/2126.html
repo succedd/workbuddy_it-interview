@@ -104,7 +104,7 @@
     <h1>在 Linux 服务器选型时，ext4 与 XFS 应如何选择？两者在日志机制、大文件与海量小文件场景上的核心差异是什么？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">Linux运维工程师</span><span class="chip">系统运维工程师</span><span class="chip">SRE站点可靠性工程师</span><span class="chip">后端开发工程师</span><span class="chip tag">Linux</span><span class="chip tag">文件系统</span><span class="chip tag">ext4</span><span class="chip tag">XFS</span><span class="chip tag">日志</span></div>
     <div class="card"><h2>题目</h2><p>考察：主流日志文件系统选型能力。要求说清 ext4 与 XFS 的日志（journal）实现差异、大文件/大容量下的性能表现、以及海量小文件场景的目录与 inode 行为差异，并给出选型结论。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>日志机制差异</strong>：ext4 采用与文件系统耦合的 jbd2 日志，支持 journal/ordered/writeback 三种数据模式，默认 ordered（先写数据后提交元数据），崩溃一致性好；XFS 内置自己的日志子系统，元数据事务粒度更细，延迟分配（delay allocation）让数据写入尽量合并成大块顺序写，适合大文件高吞吐。</li>
 </ul>

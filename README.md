@@ -352,6 +352,7 @@ node tools/gen-published.js
 
 - **封面硬失败会堵死站点发布链路**：上一版把 `checkOgImages()` 改成「缺一张就中止部署」，但站点端「发布题库」只推 `published.json` + `version.json`（`js/cloud.js`），**浏览器跑不了 Pillow、生成不了封面** —— 编辑端一发新题，CI 就失败、整站停止更新。
   - `deploy-pages.yml` 在 Build 前新增三步：`setup-python` + `apt-get install fonts-noto-cjk` + `pip install pillow` + `python tools/gen-og-images.py --missing`，由 CI 自己补齐缺的封面；硬失败退化为最后一道防线。
+    - **⚠️ 2026-12-11 修正**：该方案要改 workflow 文件，但 **GitHub Token 缺 `workflow` 权限，推送被拒**。已改成不依赖它的三段式：`checkOgImages()` 先尝试本机自动补图 → 仍缺则**告警而非中止**，`ogImageOf()` 把这些题的 `og:image` 与 sitemap `image:image` 退回站点通用封面 `assets/og-cover.png` → **绝不拿别的题的封面顶替**。CI 自动补图的补丁留在 `_probe/ci-cover-step.patch`，Token 补上 `workflow` scope 后 `git apply` 再推即可。
   - `gen-og-images.py` 新增 `--missing`：只生成还不存在的封面，已有 2000+ 张一张不动（全量重跑会制造 66MB 假 diff）。实测删掉 `2293.jpg` 再跑，重新生成的字节与原图 md5 完全一致。
 - **282 个分类页是 thin content**：`c/10.html` 改前可见文本仅 **219 字**（纯题目标题列表、零答案内容），245 个叶子分类里 **201 个（82%）只有 1–9 题**，且全部在 sitemap 里。
   - `collectionPage()` 补三样：每题答案摘要（130 字、标点处收尾）、难度分布 + 高频考点块、带具体考点标签的 `meta description`（此前 189 页描述不足 40 字且是同一句模板）。

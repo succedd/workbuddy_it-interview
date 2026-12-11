@@ -104,7 +104,7 @@
     <h1>文件上传的竞态条件（Race Condition）漏洞是怎么产生的？为什么『先落盘、再校验、不合格再删除』的实现在高并发下会被打穿？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">简答题</span><span class="chip">安全开发工程师</span><span class="chip">信息安全工程师</span><span class="chip">渗透测试工程师</span><span class="chip">后端开发工程师</span><span class="chip tag">文件上传</span><span class="chip tag">竞态条件</span><span class="chip tag">TOCTOU</span><span class="chip tag">临时目录</span><span class="chip tag">安全编码</span></div>
     <div class="card"><h2>题目</h2><p>考察：候选人是否理解自定义上传逻辑中的时间窗口（校验与删除之间仅几毫秒）可被高并发请求命中，从而在被删除前执行恶意脚本；并了解 URL 上传场景的额外风险。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>产生机制</strong>：现代框架通常先上传到临时沙箱目录→随机命名→校验→通过后才移入正式位置，这个流程是安全的。但开发者手写逻辑时常犯的错误是：文件先直接落到主文件系统（Web 可达且可执行），随后才校验，不合格再删除。校验与删除之间只有几毫秒窗口，攻击者用高并发反复请求该文件，就能在窗口内执行 WebShell。此类漏洞黑盒难发现，常需源码审计。</li>
 </ul>

@@ -104,7 +104,7 @@
     <h1>Scala 的隐式（implicit）机制有哪些主要用途？隐式参数、隐式转换的区别与风险是什么？Scala 3 的 given/using 做了什么改进？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">简答题</span><span class="chip">后端开发工程师</span><span class="chip">架构师</span><span class="chip">Java开发工程师</span><span class="chip tag">Scala</span><span class="chip tag">implicit</span><span class="chip tag">given/using</span><span class="chip tag">typeclass</span><span class="chip tag">隐式转换</span></div>
     <div class="card"><h2>题目</h2><p>考察：隐式机制与类型类。要求说清隐式参数的解析、隐式转换的作用与陷阱，以及 Scala 3 新语法如何提升可读性与安全性。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 12 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>隐式参数</strong>：方法末尾的 <code>implicit</code> 参数列表，编译器在当前作用域按类型自动查找并注入实参。典型用途是类型类（typeclass）——如 <code>Ordering[T]</code>、<code>Encoder[A]</code>，把「如何比较/编码某类型」作为参数传入，实现泛型与行为解耦。</li>
 </ul>

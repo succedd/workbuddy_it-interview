@@ -104,7 +104,7 @@
     <h1>SQL Server 的事务日志（transaction log）起什么作用？请用『预写日志 WAL』解释它如何保证事务的原子性和持久性，并说明启动恢复时的前滚/回滚。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">简答题</span><span class="chip">DBA数据库管理员</span><span class="chip">数据库架构师</span><span class="chip">数据库工程师</span><span class="chip tag">SQL Server</span><span class="chip tag">事务日志</span><span class="chip tag">WAL</span><span class="chip tag">恢复</span><span class="chip tag">CHECKPOINT</span></div>
     <div class="card"><h2>题目</h2><p>考察：候选人对事务日志核心机制的理解——先记日志再改数据（WAL）、CHECKPOINT 已知好点、故障时前滚已提交/回滚未提交，以及日志对备份恢复/HA 的支撑。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>日志的作用</strong>：每个 SQL Server 数据库都有事务日志，记录所有事务及每个事务的修改。它是数据库的关键组件：系统故障时靠它把数据库恢复到一致状态；还支持单个事务恢复、启动时恢复所有未完成事务、把还原库前滚到故障点、事务复制，以及 Always On/镜像/日志传送等高可用与灾备方案（MS Learn）。</li>
 </ul>

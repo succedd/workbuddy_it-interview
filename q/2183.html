@@ -134,7 +134,7 @@ D. Container 只封装内存资源，CPU 由操作系统自由分配
 E. YARN 调度器会为每个作业预留下游数据，保证调度后必然满足数据本地化</h1>
     <div class="chips"><span class="chip diff">初级</span><span class="chip">单选题</span><span class="chip">大数据开发工程师</span><span class="chip">数据仓库工程师</span><span class="chip">大数据架构师</span><span class="chip tag">Hadoop</span><span class="chip tag">YARN</span><span class="chip tag">单选</span></div>
     <div class="card"><h2>题目</h2><p>考察：YARN 职责边界的精确理解。正确答案 C。要求说明各错误选项对应的真实职责归属。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>正确答案：C</strong>。ResourceManager 的调度器（FIFO/Capacity/Fair）正是「根据队列策略与节点当前空闲资源，决定把 Container 分配给哪个应用的 AM」的组件；AM 拿到分配决定后，再去对应 NodeManager 上启动任务。</li>
 </ul>

@@ -104,7 +104,7 @@
     <h1>Ruby 中调用一个方法时的查找顺序是怎样的？include、prepend 与 singleton class 在祖先链中各处于什么位置？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">后端开发工程师</span><span class="chip">全栈开发工程师</span><span class="chip">软件开发工程师(通用)</span><span class="chip tag">Ruby</span><span class="chip tag">对象模型</span><span class="chip tag">方法查找</span><span class="chip tag">prepend</span></div>
     <div class="card"><h2>题目</h2><p>考察：候选人是否理解 Ruby 对象模型的核心——祖先链（ancestors chain）与方法查找。要求能画出 include / prepend / singleton class / 类方法在祖先链中的相对位置，并说明为什么 prepend 能让模块方法先于类本身被调用。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>查找总规则</strong>：Ruby 沿接收者的祖先链自下而上查找方法，找到即停；找不到再进入 <code>method_missing</code>，最终 <code>NoMethodError</code>。祖先链可通过 <code>Klass.ancestors</code> 观察，顺序即查找顺序。</li>
 </ul>

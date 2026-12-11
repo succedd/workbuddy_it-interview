@@ -108,7 +108,12 @@
 **分支 `release`｜缓存版本 `20261101c → 20261119a → 20261119b → 20261119c → 20261119d → 20261119e → 20261119f → 20261120a → 20261120b → 20261120c → 20261120d → 20261120e → 20261120f → 20261120g → 20261120h → 20261123a → 20261125a → 20261125b → 20261125c → 20261125d → 20261126a → 20261126b → 20261127a → 20261127b → 20261127c → 20261130a → 20261130b → 20261130c → 20261201a → 20261201b → 20261201c → 20261203a → 20261203b → 20261203c → 20261203d → 20261203e → 20261203f → 20261203g → 20261203h → 20261204a → 20261204b → 20261204c → 20261205a → 20261205b → 20261205c → 20261206a → 20261206b → 20261206c → 20261207a → 20261207b → 20261207c`｜数据 version `112` / 2251 题｜更新时间：2026-12-07 (+08)**
 
 - **⚠️ 封面硬失败会堵死站点发布链路（20261207c，本次，必须知道）**：`checkOgImages()` 改成「缺一张就中止部署」后，与站点端发布流程**直接冲突** —— `js/cloud.js` 的「发布题库」只 `putFile(published.json)` + `putFile(version.json)`，**浏览器跑不了 Pillow，生成不了封面**。于是编辑端一发新题，CI 就硬失败、整站停止更新，而且失败只体现在 GitHub Actions 里，页面上看不出任何异常。
-  - **修复**：`deploy-pages.yml` 在 Build 之前新增三步 —— `setup-python` + `apt-get install fonts-noto-cjk` + `pip install pillow` + `python tools/gen-og-images.py --missing`。CI 自己把缺的封面补齐，硬失败退化成「最后一道防线」（真跑失败时它的日志会说明原因）。
+  - **⚠️ 2026-12-11 修正（本次）**：原方案要改 `deploy-pages.yml`，但 **GitHub Token 缺 `workflow` 权限，推送被直接拒绝**（`refusing to allow an OAuth App to create or update workflow ... without workflow scope`）。改成不依赖该权限的三段式：
+    1. `checkOgImages()` 先尝试本机 `python tools/gen-og-images.py --missing` 自动补图（有 Pillow + 中文字体就补上，CI 没有则静默跳过，不因缺依赖失败）；
+    2. 仍缺则**告警而非中止部署**，`gen-share-pages.js` 的 `ogImageOf()` 把这些题的 `og:image`（以及 sitemap 的 `image:image`）退回站点通用封面 `assets/og-cover.png` —— 诚实、不阻塞上线；
+    3. **绝不拿别的题的封面顶替**（那才是真正要防的事，12-07 的 168 张假图就是它）。
+    - 实测：临时移走 `assets/og/q/2293.jpg` 后重跑，`q/2293.html` 的 `og:image` 变成 `assets/og-cover.png`、`q/1.html` 不受影响；还原后重跑恢复为专属封面，`2293.jpg` md5 与原图一致（`002d82b6…`，无数据丢失）。
+    - **CI 自动补图的那三步补丁存在 `_probe/ci-cover-step.patch`**（41 行）。给 GitHub Token 补上 `workflow` scope 后 `git apply` 再推即可，届时新题在 CI 里就有专属封面，而不是退回通用封面。
   - **给 `gen-og-images.py` 加了 `--missing`**：只生成 `assets/og/q/` 里还不存在的封面，已有 2000+ 张一张都不动。全量重跑会覆盖全部图（字体/版本差异 → 66MB 假 diff）。实测本地删掉 2293.jpg 再跑 `--missing`，重新生成的字节与原图 md5 完全一致（脚本是确定性的）。
   - **注意**：CI 用的是 Noto Sans CJK，本机是 msyh.ttc，**CI 新生成的封面与仓库里已有的字体不同**（都是真封面，只是字形不一样），且 CI 产物不提交回仓库 —— 每次部署会重新生成那几张，可接受。
 - **282 个分类页是 thin content（20261207c，本次）**：`c/10.html` 改前可见文本仅 **219 字**，全是题目标题列表、零答案内容；245 个叶子分类里 **201 个（82%）只有 1–9 题**，而这 282 页**全部在 sitemap 里**。Google 对「只有标题列表、无实质内容」的聚合页基本不给排名，还会连带拉低整站质量评估。（岗位页 `p/1.html` 有 2080 字、题目页 `q/1.html` 有 811 字含完整答案，都不薄。）

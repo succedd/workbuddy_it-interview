@@ -104,7 +104,7 @@
     <h1>不允许执行脚本的站点，文件上传还能造成哪些非 RCE 的危害？作为安全负责人应如何为头像+简历上传功能设计一套可落地的安全基线（含权限、CSRF、审计）？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">系统设计题</span><span class="chip">安全架构师</span><span class="chip">信息安全工程师</span><span class="chip">安全开发工程师</span><span class="chip">后端开发工程师</span><span class="chip tag">文件上传</span><span class="chip tag">纵深防御</span><span class="chip tag">XSS</span><span class="chip tag">XXE</span><span class="chip tag">安全基线</span></div>
     <div class="card"><h2>题目</h2><p>综合性设计题（追问链收尾）：先列举不依赖 RCE 的攻击面（存储型 XSS、XXE、DoS/Zip 炸弹、覆盖文件、恶意内容托管），再要求把这些知识收敛成一份覆盖认证授权、校验、存储、权限、CSRF、审计与应急的完整方案。考察体系化能力。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>非 RCE 危害</strong>：①上传 HTML/SVG 注入 <code>&lt;script&gt;</code>，若文件 publicly retrievable 且同源，造成存储型 XSS；②上传 XML 类 Office 文档（.doc/.xls）在解析时触发 XXE；③Zip 炸弹/XML 炸弹（billion laughs）或超大文件耗尽磁盘造成 DoS；④文件名未校验时覆盖系统关键文件；⑤托管违法/侵权/恶意内容使站点成为宿主，或被用于钓鱼（简历表单）。</li>
 </ul>

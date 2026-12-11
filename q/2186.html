@@ -104,7 +104,7 @@
     <h1>为什么 Hadoop 主张「移动计算到数据」而不是「移动数据到计算」？HDFS 的副本放置策略如何支撑这一点？node-locality、rack-locality、off-switch 三种调度结果对性能的影响差在哪，short-circuit read 又优化了什么？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">大数据开发工程师</span><span class="chip">大数据架构师</span><span class="chip">数据仓库工程师</span><span class="chip tag">Hadoop</span><span class="chip tag">HDFS</span><span class="chip tag">数据本地化</span><span class="chip tag">副本放置</span></div>
     <div class="card"><h2>题目</h2><p>考察：Hadoop 性能设计的地基。要求讲清带宽经济学（数据量大、多副本就近）、HDFS 副本放置策略（本机/同机架/跨机架）、YARN 调度时的 locality 放宽机制，以及 short-circuit read 绕过 DataNode 进程的开销原理。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>带宽经济学</strong>：TB/PB 级数据跨网络搬运的成本远高于把几百 KB 的计算 jar 包发到数据所在节点。HDFS 用 3 副本把同一 block 复制在多个节点上，调度器优先把任务派到<strong>存有该 block 的节点</strong>，让计算与数据物理贴近，网络只承担中间结果（shuffle 输出）的传输——这就是「移动计算而非移动数据」的落地。</li>
 </ul>

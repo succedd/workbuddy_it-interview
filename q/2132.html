@@ -104,7 +104,7 @@
     <h1>服务器异常断电后，部分新写入的数据丢失但文件系统没有损坏。请解释 ext4 的三种日志模式（journal/ordered/writeback）如何影响崩溃一致性，以及为什么默认 ordered 模式会出现这种「文件系统完好、数据丢失」的结果。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">简答题</span><span class="chip">Linux运维工程师</span><span class="chip">后端开发工程师</span><span class="chip">SRE站点可靠性工程师</span><span class="chip tag">Linux</span><span class="chip tag">ext4</span><span class="chip tag">日志模式</span><span class="chip tag">崩溃一致性</span><span class="chip tag">fsync</span></div>
     <div class="card"><h2>题目</h2><p>考察：日志文件系统的崩溃一致性。要求说明 metadata journaling 与 data journaling 的区别、三种模式的落盘顺序差异，并解释默认 ordered 模式在性能与安全之间的权衡。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>三种模式的核心差异</strong>：journal 模式把元数据和数据都先写日志再落盘，崩溃一致性和数据安全最强、性能最差；ordered（默认）只把元数据写日志，但保证<strong>先写数据、再提交相关元数据</strong>，避免出现「元数据指向未写数据」的垃圾文件；writeback 只日志化元数据，数据何时落盘不保证，崩溃后可能读到旧数据或脏数据，性能最好。</li>
 </ul>

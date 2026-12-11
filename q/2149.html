@@ -104,7 +104,7 @@
     <h1>只校验请求里的 Content-Type（image/jpeg）为什么挡不住上传 PHP？什么是 polyglot 文件，它为何连文件头签名校验都能绕过？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">故障排查题</span><span class="chip">安全开发工程师</span><span class="chip">渗透测试工程师</span><span class="chip">信息安全工程师</span><span class="chip tag">文件上传</span><span class="chip tag">Content-Type</span><span class="chip tag">polyglot</span><span class="chip tag">文件签名</span><span class="chip tag">CDR</span></div>
     <div class="card"><h2>题目</h2><p>考察：候选人是否知道 Content-Type 完全由客户端提供、可任意伪造；以及基于文件签名（如 JPEG 头 FF D8 FF）的校验也可被 polyglot 文件欺骗。要求给出比签名更可靠的校验思路。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>Content-Type 不可信</strong>：multipart/form-data 中每个 part 的 Content-Type 由用户提供，Burp 一改即可把 PHP 脚本标成 image/jpeg。它只能防用户误传错类型，绝不能作为安全依据。OWASP 建议仅作快速检查，且用白名单。</li>
 </ul>

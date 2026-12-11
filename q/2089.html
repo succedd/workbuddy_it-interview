@@ -104,7 +104,7 @@
     <h1>Seata 的 AT 和 TCC 模式应该如何选型？为什么说 AT 对业务无侵入但隔离性弱？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">简答题</span><span class="chip">Java后端工程师</span><span class="chip">后端架构师</span><span class="chip tag">Seata</span><span class="chip tag">AT</span><span class="chip tag">TCC</span><span class="chip tag">事务选型</span><span class="chip tag">隔离级别</span></div>
     <div class="card"><h2>题目</h2><p>考察：两种事务模式的侵入性、一致性、隔离性与性能取舍，适用场景判断。要求能结合具体业务给出选型理由，而非泛泛而谈。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 9 天前更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 12 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>侵入性</strong>：AT 基于数据源代理自动解析 SQL、生成 before/after image 与 undo_log，业务只需加 @GlobalTransactional 注解，<strong>几乎无代码侵入</strong>；TCC 要求每个分支手写 Try/Confirm/Cancel 三个方法，业务侵入强、开发量大。</li>
 </ul>

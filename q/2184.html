@@ -104,7 +104,7 @@
     <h1>场景题：一个 100 节点的 Hadoop 集群由三个团队共享，其中一个团队的深夜批量作业经常把资源吃满，白天另一团队的实时性任务排队数小时。请基于 CapacityScheduler 设计队列方案，并讲清 capacity、max-capacity、user-limit、抢占等参数如何配合解决「谁占谁饿死」的问题。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">大数据开发工程师</span><span class="chip">大数据架构师</span><span class="chip">数据仓库工程师</span><span class="chip">云计算工程师</span><span class="chip tag">Hadoop</span><span class="chip tag">YARN</span><span class="chip tag">CapacityScheduler</span><span class="chip tag">多租户</span></div>
     <div class="card"><h2>题目</h2><p>考察：多租户集群治理能力。期望答案给出队列划分（保证容量 + 弹性借用 + 上限约束 + 抢占回收）的完整配置思路，并说明这些参数之间为什么需要互相制衡。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>队列设计原则</strong>：为每个团队建独立队列，核心参数配合：</li>
 </ul>

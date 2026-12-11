@@ -104,7 +104,7 @@
     <h1>场景题：线上 Rails 服务某接口突发 500，日志显示异常来自一个不熟悉的中间件名。请描述一个请求从 Rack 中间件栈经 Router 到 Controller 的完整路径，并给出定位「是哪一层出的问题」的可操作步骤。</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">场景题</span><span class="chip">后端开发工程师</span><span class="chip">全栈开发工程师</span><span class="chip">软件开发工程师(通用)</span><span class="chip tag">Ruby</span><span class="chip tag">Rails</span><span class="chip tag">Rack</span><span class="chip tag">中间件</span></div>
     <div class="card"><h2>题目</h2><p>考察：对 Rails 请求生命周期与 Rack 架构的掌握。期望答案说明中间件洋葱模型与调用顺序（<code>rake middleware</code> / <code>rails middleware</code> 查看），请求如何经 Router 匹配到 Controller#action，以及排查时如何区分中间件层、路由层、控制器层与视图层的故障。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>请求路径（洋葱模型）</strong>：Rack 约定每个中间件是一个 <code>call(env)</code> 的对象，<code>config.middleware</code> 组成的栈从外到内依次包裹：<code>Rack::Sendfile → ActionDispatch::Static → Rack::Runtime → … → ActionDispatch::Executor → ActiveSupport::Cache::Strategy … → ActionDispatch::Router</code>（由 <code>rails middleware</code> 命令查看真实顺序）。请求按插入顺序穿过中间件到达 Router；Router（<code>routes.rb</code>）按定义顺序匹配 URL 与动词，找到后实例化 Controller 并调用对应 action；action 处理后经视图层渲染，响应再按相反顺序穿回外层中间件。任何一层抛异常都会被外层（如 <code>ActionDispatch::ShowExceptions</code>、<code>Reloader</code>）捕获转换。</li>
 </ul>

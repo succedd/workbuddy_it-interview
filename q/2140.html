@@ -104,7 +104,7 @@
     <h1>Category 的实现原理是什么？为什么 category 不能直接添加成员变量？多个 category 覆盖同名方法时调用哪个？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">iOS开发工程师</span><span class="chip">移动端开发工程师</span><span class="chip tag">Objective-C</span><span class="chip tag">Category</span><span class="chip tag">Runtime</span><span class="chip tag">方法覆盖</span><span class="chip tag">关联对象</span></div>
     <div class="card"><h2>题目</h2><p>考察：Category 底层结构。要求说明 category 编译后的结构（分类元数据：方法列表、属性列表、协议列表）、方法合并时机与顺序（attachCategories）、以及为什么不能加实例变量但可以加属性声明与关联对象。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>本质是元数据结构</strong>：category 编译产物是 category_t：本类/类元类的引用、instance_methods、class_methods、protocols、properties 列表。它不是继承体系，只是运行时把方法列表<strong>追加</strong>到原类的方法数组里。</li>
 </ul>

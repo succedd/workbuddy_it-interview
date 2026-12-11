@@ -104,7 +104,7 @@
     <h1>在 block 里 self 强引用导致 retain cycle 的场景有哪些？__weak 与 __block 分别怎么用？请写出典型解法并说明为什么 ARC 下需要 __weak 而不是 __block。</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">场景题</span><span class="chip">iOS开发工程师</span><span class="chip">移动端开发工程师</span><span class="chip tag">Objective-C</span><span class="chip tag">Block</span><span class="chip tag">循环引用</span><span class="chip tag">__weak</span><span class="chip tag">__block</span><span class="chip tag">ARC</span></div>
     <div class="card"><h2>题目</h2><p>场景题：考察 block 的循环引用。要求识别产生循环引用的持有链（self→block→self）、区分 __weak/__block 在 ARC 与 MRC 下的语义差异，并写出规范写法与临时强引用模式。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>典型循环引用</strong>：实例属性持有 block（self.block = ^{ [self do]; } 或隐式引用 self 的属性），block 捕获 self 强引用，形成 self→block→self 环。注意「block 捕获 self」本身不构成环——环只在<strong>被 self（或其强引用链）持有</strong>的 block 里才闭合；临时局部 block 与 dispatch_once 内一次性 block 不必 weak。</li>
 </ul>

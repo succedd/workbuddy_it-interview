@@ -104,7 +104,7 @@
     <h1>路径穿越是如何结合文件上传扩大危害的？请说明 filename 字段怎样导致文件写到预期目录之外，以及服务端应如何正确校验路径。</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">渗透测试工程师</span><span class="chip">信息安全工程师</span><span class="chip">安全开发工程师</span><span class="chip tag">文件上传</span><span class="chip tag">路径穿越</span><span class="chip tag">filename</span><span class="chip tag">规范化</span></div>
     <div class="card"><h2>题目</h2><p>考察：候选人是否理解上传保存路径常取自 multipart 的 filename 字段，未校验时可用 ../ 穿越到可执行目录或其他敏感位置；并要求给出路径校验的规范做法（结合 OWASP Path Traversal Cheat Sheet）。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>成因与危害</strong>：服务端常用 multipart 请求中的 filename 决定保存名与位置。若未校验，攻击者提交 <code>../exploit.php</code> 可把脚本写到上传目录之外——而用户上传目录通常配置更严、其他目录可能允许执行，从而绕过执行限制；也可覆盖系统关键文件。路径穿越常与扩展名绕过组合，把 WebShell 投递到可执行路径。</li>
 </ul>

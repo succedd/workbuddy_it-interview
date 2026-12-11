@@ -104,7 +104,7 @@
     <h1>某订单表按 (user_id) 建了非聚集索引，查询 SELECT status, amount FROM orders WHERE user_id=? 仍很慢且计划里有大量 Key Lookup。请给出建索引的 T-SQL 写法把查询变成覆盖索引，并说明为什么 INCLUDE 列比塞进索引键更合适。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">编程题</span><span class="chip">数据库开发工程师</span><span class="chip">数据库工程师</span><span class="chip">DBA数据库管理员</span><span class="chip tag">SQL Server</span><span class="chip tag">INCLUDE</span><span class="chip tag">覆盖索引</span><span class="chip tag">CREATE INDEX</span><span class="chip tag">T-SQL</span></div>
     <div class="card"><h2>题目</h2><p>编程/SQL 题：要求写出 CREATE INDEX ... INCLUDE 语句，把 status、amount 作为包含列，并解释 INCLUDE 不参与排序、不受键列数限制、不增大非叶子层，因此比把列加入键更合适。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>建索引写法</strong>：<code>CREATE NONCLUSTERED INDEX IX_orders_userid ON orders(user_id) INCLUDE (status, amount);</code> —— 键列只有 user_id 用于查找与排序，status/amount 放在叶子层作覆盖列，使该查询无需回表即可返回全部所需列，Key Lookup 消失。</li>
 </ul>

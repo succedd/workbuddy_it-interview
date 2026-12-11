@@ -104,7 +104,7 @@
     <h1>用 sealed trait + case class 建模一个支付方式领域模型，并写模式匹配处理。为什么要求 sealed？编译器如何保证匹配穷尽性？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">后端开发工程师</span><span class="chip">架构师</span><span class="chip">Java开发工程师</span><span class="chip tag">Scala</span><span class="chip tag">sealed trait</span><span class="chip tag">ADT</span><span class="chip tag">模式匹配</span><span class="chip tag">穷尽性</span></div>
     <div class="card"><h2>题目</h2><p>场景/编程题：考察代数数据类型（ADT）建模与模式匹配的穷尽性检查。要求给出 sealed trait 定义、若干 case class/case object 子类、模式匹配示例，并解释 sealed 与 exhaustivity 的关系。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 12 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>建模示例</strong>：<code>sealed trait Payment</code>，子类如 <code>case class Card(last4: String) extends Payment</code>、<code>case object Cash extends Payment</code>、<code>case class Transfer(bank: String) extends Payment</code>。sealed 要求所有直接子类必须在同一文件定义。</li>
 </ul>

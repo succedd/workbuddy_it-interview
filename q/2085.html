@@ -104,7 +104,7 @@
     <h1>给下单接口 /order/create 配置了 Sentinel QPS=100 限流，压测时却出现大量报错，如何判断是限流生效还是被误伤？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">故障排查题</span><span class="chip">Java后端工程师</span><span class="chip">后端架构师</span><span class="chip tag">Sentinel</span><span class="chip tag">限流</span><span class="chip tag">BlockException</span><span class="chip tag">系统保护</span><span class="chip tag">热点参数</span></div>
     <div class="card"><h2>题目</h2><p>场景：监控显示接口 QPS 远没到 100，但业务日志里出现大量 BlockException，调用方反馈下单失败率飙升。请给出排查路径：如何确认触发的是哪类规则、如何区分限流/降级/系统保护、如何定位是否是热点参数或下游拖垮导致的连锁反应。考察：Sentinel 规则体系、BlockException 分类、系统自适应保护、调用链路分析。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 9 天前更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 12 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>先确认抛的是哪类异常</strong>：Sentinel 的 BlockException 有多个子类——FlowException（流量控制）、DegradeException（熔断降级）、SystemBlockException（系统负载保护）、ParamFlowException（热点参数限流）、AuthorityException（授权）。在 @SentinelResource 的 blockHandler 里打印异常具体类型，第一步就能把限流和降级/系统保护区分开，避免误判。</li>
 </ul>

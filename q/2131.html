@@ -104,7 +104,7 @@
     <h1>图片服务迁移后出现几亿个小文件（平均 8KB），ext4 上写入越来越慢，目录 ls 卡顿，偶发「空间未满却创建文件失败」。请分析这类海量小文件场景的性能瓶颈与系统性解决方案。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">Linux运维工程师</span><span class="chip">后端开发工程师</span><span class="chip">SRE站点可靠性工程师</span><span class="chip tag">Linux</span><span class="chip tag">海量小文件</span><span class="chip tag">inode</span><span class="chip tag">ext4</span><span class="chip tag">XFS</span><span class="chip tag">对象存储</span></div>
     <div class="card"><h2>题目</h2><p>高级场景题：考察海量小文件的存储瓶颈分析。要求区分 inode 耗尽与空间耗尽两种「创建失败」，解释 ext4 动态资源扩展机制、目录规模对性能的影响，并给出应用层与文件系统层的解法。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>先分清两种「创建失败」</strong>：<code>df -h</code> 空间未满但写入报 ENOSPC，最常见是 inode 耗尽——ext4 在 mkfs 时按 inode_ratio 固定 inode 总量，海量小文件会把 inode 先耗光；<code>df -i</code> 确认 IUse%。这与「目录下文件数上限」不同，ext4 htree 目录可容纳百万级条目，瓶颈更多在性能而非硬上限。</li>
 </ul>

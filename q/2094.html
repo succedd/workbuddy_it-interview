@@ -104,7 +104,7 @@
     <h1>BM25 相比 TF-IDF 做了哪些改进？请用要点说明它的打分构成。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">简答题</span><span class="chip">搜索算法工程师</span><span class="chip">算法工程师</span><span class="chip">推荐算法工程师</span><span class="chip tag">BM25</span><span class="chip tag">TF-IDF</span><span class="chip tag">相关性打分</span><span class="chip tag">IDF</span><span class="chip tag">长度归一化</span></div>
     <div class="card"><h2>题目</h2><p>考察：BM25 的公式组成（IDF、TF 饱和、文档长度归一化）、k1 和 b 参数的作用、为什么 TF 要饱和、为什么长文档要惩罚。要求能解释每个设计动机而非背公式。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 9 天前更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 12 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>IDF 部分</strong>：BM25 继承并改进了 IDF，用 <code>ln(1 + (N - df + 0.5)/(df + 0.5))</code> 形式，保证即使某词在所有文档都出现，IDF 也不会变成负无穷，避免打分异常。稀有词仍有高区分度。</li>
 </ul>

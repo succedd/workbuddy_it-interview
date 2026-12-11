@@ -104,7 +104,7 @@
     <h1>ESLint 的规则严重级别 off/warn/error（0/1/2）分别在 CI 中产生什么后果？为什么 CI 门禁通常用 error？</h1>
     <div class="chips"><span class="chip diff">初级</span><span class="chip">简答题</span><span class="chip">前端开发工程师</span><span class="chip">Web全栈工程师</span><span class="chip">前端架构师</span><span class="chip tag">ESLint</span><span class="chip tag">规则严重级别</span><span class="chip tag">CI门禁</span><span class="chip tag">exit code</span></div>
     <div class="card"><h2>题目</h2><p>考察：候选人是否理解 ESLint 规则严重级别对退出码与流水线门禁的影响。要求能说清 warn 不阻断构建、error 使退出码非零从而卡住 CI，以及 error 适合强制约束、warn 适合渐进引入新规则。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 8 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>三档严重级别</strong>：<code>&quot;off&quot;</code>/<code>0</code> 关闭规则；<code>&quot;warn&quot;</code>/<code>1</code> 开启但只告警，<strong>不影响退出码</strong>（默认仍为 0）；<code>&quot;error&quot;</code>/<code>2</code> 开启且报错，只要触发就使 ESLint <strong>退出码变为 1</strong>。</li>
 </ul>

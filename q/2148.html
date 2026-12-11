@@ -104,7 +104,7 @@
     <h1>后端用黑名单拦截了 .php，攻击者仍用 shell.php5、exploit.pHp、exploit.php.jpg、exploit.asp%00.jpg 和 ::$DATA 上传成功。请逐个解释每种绕过原理，并给出能一次性收敛这些手法的校验策略。</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">安全开发工程师</span><span class="chip">渗透测试工程师</span><span class="chip">信息安全工程师</span><span class="chip">安全架构师</span><span class="chip tag">文件上传</span><span class="chip tag">黑名单绕过</span><span class="chip tag">WebShell</span><span class="chip tag">NTFS</span><span class="chip tag">白名单</span></div>
     <div class="card"><h2>题目</h2><p>场景题：给出一组真实世界的黑名单绕过 payload，要求 candidat 逐个说明服务端解析差异与 Windows/NTFS 特性如何让绕过成立，再用『白名单+规范化+随机重命名+禁执行』组合给出根治方案。考察面广、贴近实战。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 10 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>逐个原理</strong>：① <code>.php5</code>/.phtml/.shtml 是替代扩展名，服务器配置可能同样映射到 PHP 解释器；② <code>.pHp</code> 大小写混淆——校验区分大小写但 MIME 映射不区分；③ <code>.php.jpg</code> 多扩展名，不同解析算法对『最后一个点』还是『第一个点』判断不一致；④ <code>%00</code> 空字节截断——某些底层语言在空字节处截断字符串，校验看到 .jpg、实际落盘成 .php；⑤ <code>::$DATA</code>/<code>:.jpg</code> 是 NTFS 备用数据流，冒号后内容被当作流名，磁盘上真实扩展名是冒号前的 .php。此外还有尾随点/空格、URL 双重编码、非递归剥离（.phphpp 删一次仍剩 .php）。</li>
 </ul>

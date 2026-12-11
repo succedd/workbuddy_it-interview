@@ -104,7 +104,7 @@
     <h1>线上根分区磁盘告急，要求在不重启、不停服务的前提下在线扩容。假设使用 LVM + XFS，请写出完整操作步骤与每步的作用。</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">配置题</span><span class="chip">Linux运维工程师</span><span class="chip">系统运维工程师</span><span class="chip">SRE站点可靠性工程师</span><span class="chip tag">Linux</span><span class="chip tag">LVM</span><span class="chip tag">在线扩容</span><span class="chip tag">XFS</span><span class="chip tag">lvextend</span><span class="chip tag">xfs_growfs</span></div>
     <div class="card"><h2>题目</h2><p>配置题：考察 LVM 逻辑卷在线扩容流程。要求按 PV→VG→LV→文件系统顺序给出命令序列，说明 lvextend -r 与手动 resize 的区别，以及 XFS 与 ext4 扩容命令的差异与注意事项。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 11 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>第一步：新增 PV</strong>。新盘或新分区初始化为物理卷：<code>pvcreate /dev/sdb1</code>。可用 <code>pvdisplay</code> 确认 PE 数量与未分配空间。</li>
 </ul>

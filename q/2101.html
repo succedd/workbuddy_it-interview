@@ -104,7 +104,7 @@
     <h1>大表查询只按分区键过滤仍然很慢，你会如何用分区表和分区裁剪来优化？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">场景题</span><span class="chip">DBA数据库管理员</span><span class="chip">数据库开发工程师</span><span class="chip">Java后端工程师</span><span class="chip">数据库工程师</span><span class="chip tag">Oracle</span><span class="chip tag">分区表</span><span class="chip tag">分区裁剪</span><span class="chip tag">本地索引</span><span class="chip tag">查询优化</span></div>
     <div class="card"><h2>题目</h2><p>场景题：一张按日期分区的十亿级订单表，查询某一天的订单只扫了一天数据但依然慢，且跨月统计很慢。请说明分区表的类型（范围/列表/哈希/复合）、分区裁剪（Partition Pruning）原理、本地索引与全局索引的区别，以及如何让查询正确命中分区裁剪。考察分区设计与索引选择。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 9 天前更新</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 12 天前更新</div><p><strong>要点</strong>：</p>
 <ul>
 <li><strong>分区类型</strong>：① 范围分区（Range）——按连续区间（如日期）划分，最常用；② 列表分区（List）——按离散值（如地区、状态）；③ 哈希分区（Hash）——按哈希均匀分布，适合无天然范围的数据；④ 复合分区（如 Range-List、Range-Hash）组合使用。</li>
 </ul>
