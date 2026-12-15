@@ -104,7 +104,7 @@
       <h3>需要审核权限</h3><p>${logged ? "当前帐号没有审核权限。请联系管理员把你的角色设为「专家」。" : "请先登录有审核权限的帐号（管理员或专家）。"}</p>
       <button class="btn btn-primary" id="to-acc2">${U.icon("user")} ${logged ? "切换到其它帐号" : "前往登录"}</button></div>`;
     if (logged) {
-      $("#to-acc2").onclick = () => { Account.logout(); renderTopbar(); App.go("/account"); };
+      $("#to-acc2").onclick = async () => { await Account.logout(); renderTopbar(); App.go("/account"); };
     } else {
       $("#to-acc2").onclick = () => App.go("/account");
     }
@@ -186,7 +186,9 @@
     link.setAttribute("href", "https://itinterview.com.cn" + path);
   }
 
+  let stopSessionTimer = null;
   async function route() {
+    if (stopSessionTimer) { stopSessionTimer(); stopSessionTimer = null; }
     clearCharts();
     setPageKeys(null);
     const r = parseHash();
@@ -247,7 +249,7 @@
       case undefined: case "": case "home": document.title = "首页 · IT面试题库"; return pageHome();
       case "category": return pageCategory(r.q);
       case "position": return r.parts[1] ? pagePositionDetail(r.parts[1]) : pagePositions();
-      /* 岗位刷题计划：把岗位题目串成 4–8 周计划（map = 刷题计划入口） */
+      /* 岗位刷题计划 */
       case "roadmap": return window.Roadmap ? (r.parts[1] ? pageRoadmapDetail(r.parts[1]) : pageRoadmap()) : deferredPage("刷题计划");
       /* 「学」版块：技术教程（方向 × 初级/中级/高级），
          #/docs | #/docs/<dir> | #/docs/<dir>/<level>/<chapter> */
@@ -257,7 +259,7 @@
         if (r.parts[2] && r.parts[3]) return window.pageDocsChapter(r.parts[1], r.parts[2], r.parts[3]);
         return window.pageDocsDir(r.parts[1]);
       case "questions": return pageQuestions(r.q);
-      case "question": return pageQuestionDetail(r.parts[1]);
+      case "question": return pageQuestionDetail(r.parts[1], r.q);
       case "quiz": return pageQuiz(r.q);
       case "favorites": return pageFavorites();
       case "history": return pageHistory();
@@ -455,8 +457,10 @@
      ⚠️ 键名一律用英文 slug，**不要用中文标签当键** —— 以后改文案就会把用户的折叠状态丢掉。 */
   const LS_NAVCOLLAPSE = "iti_nav_collapsed_v1";
   const NAV_SECS = {
-    submit: { label: "投稿", def: false },
     nav:    { label: "导航", def: false },
+    study:  { label: "我的学习", def: false },
+    submit: { label: "投稿", def: false },
+    more:   { label: "更多", def: true },
     admin:  { label: "管理", def: true },
     review: { label: "审核", def: true },
     site:   { label: "站点", def: true },
@@ -481,6 +485,8 @@
     const p0 = r.parts[0] || "home", p1 = r.parts[1] || "";
     if (p0 === "submit") return "submit";
     if (p0 === "me" && p1 === "submissions") return "submit";
+    if (["roadmap", "review", "favorites", "history"].includes(p0)) return "study";
+    if (p0 === "help" || p0 === "about") return "more";
     /* 「技术体系」项现位于「导航」区（2026-09-23 晚起，原 cats 分区已整体移除），
        故 category 路由归 nav 分区，进入该页时导航区会保持展开。 */
     if (p0 === "admin") {
@@ -534,26 +540,24 @@
         <span class="icon">${U.icon("search")}</span>
         <input id="drawer-search" type="text" placeholder="搜索题目、技术、岗位、标签…" autocomplete="off" enterkeyhint="search" aria-label="搜索" />
       </div>
-      <!-- 投稿入口（20260919f 新增，20260919h 提到顶部）：侧栏有二十多项、且它在「导航」13 项
-           之后、要往下滚才看得到 —— 光换颜色不够，直接提到搜索框下面当第一落点，
-           配 .nav-cta（主色底 + 呼吸描边）一眼就能看到。
-           「我的投稿」只在登录后出现：未登录时它必然是空的，摆着只占位置。
-           20260919j：整块改成可折叠分区（默认展开）。 -->
+      ${navSec("nav", "", `
+        ${navItem("/", "home", "首页", p0 === "home")}
+        ${navItem("/position", "briefcase", "岗位体系", p0 === "position")}
+        ${navItem("/category", "layers", "技术体系", p0 === "category")}
+        ${navItem("/docs", "bookOpen", "技术教程", p0 === "docs")}
+        ${navItem("/practice", "refresh", "刷题练习", p0 === "practice")}
+        ${navItem("/quiz", "clock", "限时小测", p0 === "quiz")}
+        ${navItem("/mock", "play", "模拟面试", p0 === "mock")}
+        ${navItem("/random", "dice", "随机一题", p0 === "random")}`)}
+      ${navSec("study", "", `
+        ${navItem("/review", "alert", "错题重练", p0 === "review", App.reviewDue || 0)}
+        ${navItem("/roadmap", "map", "刷题计划", p0 === "roadmap")}
+        ${navItem("/favorites", "bookmark", "收藏夹", p0 === "favorites")}
+        ${navItem("/history", "history", "浏览历史", p0 === "history")}`)}
       ${navSec("submit", "nav-cta-title", `
         ${navItem("/submit", "plus", "投稿题目", p0 === "submit", 0, "nav-cta")}
         ${(window.Account && Account.isLoggedIn()) ? navItem("/me/submissions", "fileText", "我的投稿", p0 === "me" && r.parts[1] === "submissions") : ""}`)}
-      ${navSec("nav", "", `
-        ${navItem("/", "home", "首页", p0 === "home")}
-        ${navItem("/docs", "bookOpen", "技术教程", p0 === "docs")}
-        ${navItem("/position", "briefcase", "岗位体系", p0 === "position")}
-        ${navItem("/category", "layers", "技术体系", p0 === "category")}
-        ${navItem("/roadmap", "map", "刷题计划", p0 === "roadmap")}
-        ${navItem("/mock", "play", "模拟面试", p0 === "mock")}
-        ${navItem("/random", "dice", "随机一题", p0 === "random")}
-        ${navItem("/practice", "refresh", "刷题练习", p0 === "practice")}
-        ${navItem("/favorites", "bookmark", "收藏夹", p0 === "favorites")}
-        ${navItem("/history", "history", "浏览历史", p0 === "history")}
-        ${navItem("/review", "alert", "错题重练", p0 === "review", App.reviewDue || 0)}
+      ${navSec("more", "", `
         ${navItem("/help", "fileText", "使用指南", p0 === "help")}
         ${navItem("/about", "info", "关于本站", p0 === "about")}`)}`;
 
@@ -658,8 +662,7 @@
        ① 6 项在 375px 屏上每项只剩 63px，首尾相接没有呼吸感（实测 x=0/63/125/188/250/313）；
        ② 「投稿」是低频动作（写完一道题才用一次），做成带脉冲的蓝色圆钮后视觉重心远超
           5 个正文 tab，还盖住了右下角内容 —— 拇指区最贵的位置给了最低频的操作。
-       投稿入口仍然可达，且都不需要额外点击：抽屉第一落点（.nav-cta，见 renderSidebar）、
-       顶栏文字入口（桌面）、首页与「我的」页的入口卡片。 */
+       投稿入口保留在抽屉的「投稿」分区和桌面顶栏。 */
   }
 
   /* ============================ 移动端手势：左右滑动切题 ============================
@@ -737,7 +740,7 @@
   }
 
   /* 答案质量维度面板（20261101）：把单一 AI 参考分拆成可解释的客观维度。
-     维度：内容深度（字数）、示例/代码、来源可信度、人工复核、时效性。
+     维度：篇幅、示例/代码、来源、人工复核、时效性。
      只做提示，不替代内容本身。 */
   function answerQualityPanel(q) {
     const ans = (q.answer || "").trim();
@@ -745,12 +748,6 @@
     const hasCode = ans.indexOf("```") >= 0 || /\n\s{4}\S/.test(ans);
     const hasReview = !!q.reviewedAt;
     const days = q.updatedAt ? Math.max(0, Math.round((Date.now() - q.updatedAt) / 86400000)) : null;
-
-    let depth, depthCls;
-    if (len >= 800) { depth = "详细"; depthCls = "aq-good"; }
-    else if (len >= 300) { depth = "适中"; depthCls = "aq-good"; }
-    else if (len >= 150) { depth = "基础"; depthCls = "aq-warn"; }
-    else { depth = "简略"; depthCls = "aq-bad"; }
 
     const src = String(q.source || "").trim();
     let srcLabel2 = "其他来源", srcCls = "";
@@ -771,7 +768,8 @@
     }
 
     const items = [];
-    items.push(`<span class="aq-item"><span class="aq-dot ${depthCls}"></span>内容深度：${depth}</span>`);
+    if (len) items.push(`<span class="aq-item">答案篇幅约 ${len} 字符</span>`);
+    if (q.aiScore > 0) items.push(`<span class="aq-item">AI 参考分 ${U.esc(String(q.aiScore))}</span>`);
     items.push(`<span class="aq-item"><span class="aq-dot ${hasCode ? "aq-good" : "aq-warn"}"></span>${hasCode ? "含示例/代码" : "无代码示例"}</span>`);
     items.push(`<span class="aq-item"><span class="aq-dot ${srcCls}"></span>来源：${U.esc(srcLabel2)}</span>`);
     items.push(`<span class="aq-item"><span class="aq-dot ${hasReview ? "aq-good" : "aq-warn"}"></span>${hasReview ? "已人工复核" : "未人工复核"}</span>`);
@@ -787,7 +785,15 @@
     return `<div class="aq-panel"><span class="aq-title">答案质量参考</span>${items.join("")}${tip}</div>`;
   }
 
-  function qCard(q, matches) {
+  const studyStates = {
+    new: ["未练习", ""], done: ["已练习", "tag-primary"],
+    mastered: ["已掌握", "tag-success"], weak: ["待复习", "tag-warning"]
+  };
+  function studyTag(state) {
+    const [label, cls] = studyStates[state];
+    return `<span class="tag ${cls}" data-study="${state}">${label}</span>`;
+  }
+  function qCard(q, matches, state) {
     const hl = (t, k) => matches ? Search.highlight(t, matches, k) : U.esc(t);
     const diffCls = "diff-" + q.difficulty;
     /* 卡片 chip 精简（2026-09-23）：只保留「难度 + 主分类 + 1 个主标签」，岗位折叠成「+N 岗位」。
@@ -810,6 +816,7 @@
       <div class="q-excerpt">${hl((q.body || "").replace(/[#*`>]/g, "").slice(0, 100), "body")}</div>
       ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.highlight((q.answer || "").replace(/[#*`>]/g, "").slice(0, 180), matches, "answer")}</div>` : ""}
       <div class="q-meta">
+        ${state ? studyTag(state) : ""}
         <span class="tag ${diffCls}">${q.difficulty}</span>
         <span class="tag">${U.esc(q.type)}</span>
         ${catName ? `<span class="tag tag-primary">${U.esc(catName)}</span>` : ""}
@@ -928,34 +935,73 @@
     try { return JSON.parse(localStorage.getItem("iti_profile") || "{}"); } catch (e) { return {}; }
   }
   function saveProfile(p) {
-    try { localStorage.setItem("iti_profile", JSON.stringify(p || {})); } catch (e) {}
+    try { localStorage.setItem("iti_profile", JSON.stringify(p || {})); window.Account?.learningChanged(); return true; }
+    catch (_) { U.toast("计划未保存，请检查浏览器存储后重试", "warn"); return false; }
   }
-  /* 今日5题：以日期字符串为种子的确定性抽样——当天固定，次日自动更换 */
-  function todayFive() {
-    const profile = getProfile();
-    let pool = Services.questions.filter(q => q.status === "published");
-    if (profile.posid) {
-      const pos = Services.getPosition(parseInt(profile.posid));
-      if (pos) pool = pool.filter(q => Services.matchPosition(q, pos));
-    }
+  function dayOffset(days) {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    return dateKey(date);
+  }
+  function daysTo(date) {
+    return (Date.parse(date) - Date.parse(dateKey())) / 864e5;
+  }
+  function planPool(profile) {
+    const pos = Services.getPosition(Number(profile.posid));
+    let pool = pos ? Services.positionPool(pos) : Services.published();
+    const unfiltered = pool;
     if (profile.years === "0-1年") pool = pool.filter(q => q.difficulty === "初级" || q.difficulty === "中级");
     else if (profile.years === "1-3年") pool = pool.filter(q => q.difficulty !== "专家");
-    if (pool.length < 5) pool = Services.questions.filter(q => q.status === "published");
-    pool = pool.map(q => q.id);
-    const dk = dateKey();
-    let h = 2166136261;
-    for (let i = 0; i < dk.length; i++) { h ^= dk.charCodeAt(i); h = Math.imul(h, 16777619); }
-    const rnd = mulberry32(h >>> 0);
-    const arr = pool.slice();
-    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
-    return arr.slice(0, Math.min(Math.max(parseInt(profile.daily, 10) || 5, 1), 20, arr.length));
+    return pool.length >= 5 ? pool : unfiltered;
+  }
+  async function dailyQuestions(profile, day) {
+    const pos = Services.getPosition(Number(profile.posid));
+    const ids = planPool(profile).map(q => q.id);
+    const count = Math.min(Math.max(parseInt(profile.daily, 10) || 5, 1), 20, ids.length);
+    if (!pos) {
+      let h = 2166136261;
+      for (const ch of day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+      const rnd = mulberry32(h >>> 0);
+      for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+      return ids.slice(0, count);
+    }
+    await Roadmap.load();
+    const allowed = new Set(ids);
+    const key = [pos.id, profile.years, count, profile.start, profile.interview].join("|");
+    let saved;
+    try { saved = JSON.parse(learningValue("iti_daily_plan")); } catch (_) {}
+    if (saved?.key !== key || !Array.isArray(saved.ids)) saved = null;
+    // 当天的题单固定，刷新后保留顺序和已完成的题。跨天时把漏题排在新题前。
+    const previous = saved ? saved.ids.filter(id => allowed.has(id)) : [];
+    if (saved?.day === day && previous.length === count) return previous;
+    const last = new Map();
+    for (const row of await DB.db.dailyDone.toArray()) {
+      if (row.day >= day) continue;
+      for (const id of row.ids || []) if (!last.has(id) || last.get(id) < row.day) last.set(id, row.day);
+    }
+    const ordered = Roadmap.build(pos).weeks.flatMap(w => w.ids).filter(id => allowed.has(id));
+    const pending = id => !Roadmap.isMastered(id, pos.id);
+    const missed = previous.filter(id => saved.day === day || (pending(id) && (last.get(id) || "") < saved.day));
+    const fresh = ordered.filter(id => pending(id) && (!last.has(id) || last.get(id) < profile.start));
+    const review = ordered.slice().sort((a, b) => Number(pending(b)) - Number(pending(a)) ||
+      (last.get(a) || "").localeCompare(last.get(b) || ""));
+    const list = [...new Set([...missed, ...fresh, ...review])].slice(0, count);
+    saveLearningValue("iti_daily_plan", JSON.stringify({ key, day, ids: list }), "每日题单");
+    return list;
   }
   /* 温故知新：3-30 天前浏览过、未进错题本、今日未打卡的题，混入今日清单前 2 位
      （设置开关 review_stale，默认关；候选按「最久未看优先」，同日内稳定） */
   async function buildDailyList() {
-    const base = todayFive();
+    const day = dateKey();
+    const base = await dailyQuestions(getProfile(), day);
+    App.dailyDay = day;
     try {
       if (localStorage.getItem("review_stale") === "1" && DB.db) {
+        const pos = Services.getPosition(Number(getProfile().posid));
+        const allowed = new Set((pos ? Services.positionPool(pos) : Services.published()).map(q => q.id));
+        const key = [App.dailyDay, pos && pos.id, ...base].join(",");
+        const cached = JSON.parse(localStorage.getItem("iti_daily_extra") || "null");
+        if (cached && cached.key === key && cached.ids.every(id => allowed.has(id))) return cached.ids.concat(base);
         const [rows, weakRows, done] = await Promise.all([
           DB.db.histories.toArray(), DB.db.weakBank.toArray(), dailyDoneGet()
         ]);
@@ -966,15 +1012,16 @@
           .filter(h => typeof h.questionId === "number" && now - h.createdAt >= 3 * 864e5 && now - h.createdAt <= 30 * 864e5
             && !weakIds.has(h.questionId) && !doneSet.has(h.questionId))
           .sort((a, b) => a.createdAt - b.createdAt || a.questionId - b.questionId)
-          .map(h => Services.questions.find(q => q.id === h.questionId && q.status === "published"))
-          .filter(Boolean)
-          .map(q => q.id)
-          .filter(id => base.indexOf(id) < 0);
-        return stale.slice(0, 2).concat(base);
+          .map(h => h.questionId)
+          .filter(id => allowed.has(id) && !base.includes(id));
+        const ids = Array.from(new Set(stale)).slice(0, 2);
+        localStorage.setItem("iti_daily_extra", JSON.stringify({ key, ids }));
+        return ids.concat(base);
       }
     } catch (e) {}
     return base;
   }
+  const dailyLink = id => `/question/${id}?daily=${dateKey()}`;
   /* —— 今日5题完成记录：IndexedDB dailyDone 表（随个人数据云同步，换设备不丢） ——
    * 兼容：首次运行时把旧版 localStorage 的当日记录迁移进 IDB。 */
   async function dailyDoneGet(day) {
@@ -989,101 +1036,137 @@
       return legacy;
     } catch (e) { return []; }
   }
-  async function dailyDoneAdd(id) {
+  async function recordCompletions(questionIds) {
+    if (!questionIds.length) return;
+    const day = dateKey(), table = DB.db.dailyDone;
+    await DB.db.transaction("rw", table, async () => {
+      const row = await table.where("day").equals(day).first();
+      const old = row ? row.ids : await dailyDoneGet(day);
+      const ids = Array.from(new Set([...(old || []), ...questionIds].map(Number)));
+      if (ids.length === (old || []).length) return;
+      const current = row || await table.where("day").equals(day).first();
+      await table.put({ ...current, day, ids, updatedAt: Date.now() });
+    });
+  }
+  async function saveRouteProgress(completedId) {
     try {
-      const day = dateKey();
-      const rows = await DB.db.dailyDone.where("day").equals(day).toArray();
-      const row = rows[0];
-      const ids = (row && row.ids) || [];
-      if (ids.indexOf(id) < 0) {
-        ids.push(id);
-        if (row) await DB.db.dailyDone.update(row.id, { ids, updatedAt: Date.now() });
-        else await DB.db.dailyDone.add({ day, ids, updatedAt: Date.now() });
-      }
-    } catch (e) {}
+      await DB.db.transaction("rw", [DB.db.settings, DB.db.dailyDone], async () => {
+        await Roadmap.flush();
+        if (completedId) await recordCompletions([completedId]);
+      });
+      return true;
+    } catch (_) {
+      await Roadmap.reload();
+      U.toast("计划进度未保存，请重试", "warn");
+      return false;
+    }
   }
-  async function markDailyDone(id) {
-    const five = (App.dailyList && App.dailyList.length) ? App.dailyList : todayFive();
-    if (five.indexOf(Number(id)) < 0 && five.indexOf(id) < 0) return false;
-    const v = Number(id);
-    await dailyDoneAdd(v);
-    return true;
+  // 先合并同一轮的最终自评，避免改答案时反复推进复习间隔。
+  async function recordAssessments(marks, posId, report) {
+    const entries = Object.entries(marks).map(([id, mark]) => [Number(id), mark]);
+    if (!entries.length && !report) return;
+    await Roadmap.load();
+    await Roadmap.flush();
+    const db = DB.db;
+    let duplicate;
+    try {
+      // 交卷、复习间隔、打卡和掌握标记一起提交，失败后重试不会重复顺延。
+      await db.transaction("rw", [db.questions, db.weakBank, db.dailyDone, db.settings, db.histories], async () => {
+        const completed = entries.map(([id]) => id);
+        if (report) {
+          const records = await quizReports();
+          duplicate = records.find(r => r.attempt === report.attempt);
+          if (duplicate) return;
+          await DB.setSetting("quizResults", [report, ...records]);
+          completed.push(...report.ids.filter(id => !marks[id] && report.answers[id]?.trim()));
+          for (const id of completed) await Services.addHistory(id);
+        }
+        for (const [id, mark] of entries) {
+          const mastered = mark === "master";
+          if (await Services.isWeak(id)) await Services.weakGrade(id, mastered);
+          if (!mastered) await Services.addWeak(id, mark);
+        }
+        await recordCompletions(completed);
+        for (const [id, mark] of entries) Roadmap.setMastered(id, mark === "master", posId);
+        await Roadmap.flush();
+      });
+    } catch (e) {
+      await Roadmap.reload();
+      Services.weakCount = await db.weakBank.count();
+      throw e;
+    }
+    App.reviewDue = await db.weakBank.filter(w => w.dueAt <= Date.now()).count();
+    renderSidebar(parseHash());
+    return duplicate;
   }
-  /* 打卡：基于本地统计的每日访问记录推导连续天数与热力图 */
-  function streakInfo() {
-    const st = Stats.getLocalStats(); const daily = st.daily || {};
-    const total = Object.keys(daily).length;
-    const has = k => !!daily[k];
+  async function studyStatus() {
+    const [weak, days] = await Promise.all([
+      DB.db.weakBank.toArray(), DB.db.dailyDone.toArray(), Roadmap.load()
+    ]);
+    const scheduled = new Set(weak.map(w => w.questionId));
+    const practiced = new Set(days.flatMap(row => row.ids || []));
+    return id => Roadmap.isMastered(id) ? "mastered" : scheduled.has(id) ? "weak" : practiced.has(id) ? "done" : "new";
+  }
+  /* 同一天完成同一道题只计一次，访问和跳过不算打卡。 */
+  function streakInfo(rows) {
+    const daily = new Map();
+    for (const row of rows) {
+      if (!row.ids?.length || row.day > dateKey()) continue;
+      if (!daily.has(row.day)) daily.set(row.day, new Set());
+      row.ids.forEach(id => daily.get(row.day).add(id));
+    }
+    const total = daily.size;
+    const has = k => daily.has(k);
     let streak = 0;
     const d = new Date();
     if (!has(dateKey(d))) d.setDate(d.getDate() - 1);
     while (has(dateKey(d))) { streak++; d.setDate(d.getDate() - 1); }
     const cells = [];
     const c = new Date(); c.setDate(c.getDate() - 34);
-    for (let i = 0; i < 35; i++) { const k = dateKey(c); cells.push({ k, n: daily[k] || 0 }); c.setDate(c.getDate() + 1); }
+    for (let i = 0; i < 35; i++) { const k = dateKey(c); cells.push({ k, n: daily.get(k)?.size || 0 }); c.setDate(c.getDate() + 1); }
     return { streak, total, cells };
   }
 
+  function homeRoles() {
+    return [
+      ["database", "Java 后端", "Java后端工程师"],
+      ["monitor", "前端", "前端开发工程师"],
+      ["barChart", "算法", "算法工程师"],
+      ["layers", "运维 / DevOps", "DevOps工程师"],
+      ["sparkles", "AI / 机器学习", "机器学习工程师"],
+      ["check", "测试", "测试工程师"]
+    ].map(([icon, label, name]) => {
+      const pos = Services.positions.find(p => Services.posFullName(p) === name && !Services.isHiddenPosition(p));
+      return { icon, label, pos, count: Services.positionPool(pos).length };
+    }).filter(r => r.pos && r.count >= 5);
+  }
+
+  async function dailyProgress() {
+    if (App.dailyDay !== dateKey()) App.dailyList = await buildDailyList();
+    const byId = new Map(Services.published().map(q => [q.id, q]));
+    const five = App.dailyList.filter(id => byId.has(id));
+    const doneSet = new Set(await dailyDoneGet());
+    const fiveLeft = five.filter(id => !doneSet.has(id));
+    return { byId, five, doneSet, fiveLeft, completed: five.length - fiveLeft.length };
+  }
+
   async function pageHome() {
-    const stats = await Services.stats();
+    const { byId, five, doneSet, fiveLeft, completed } = await dailyProgress();
+    const published = Services.published();
     const tree = Services.categoryTree();
-    const posByStage = Services.positionsByStage();
     const hotTags = ["Java", "MySQL", "Redis", "Spring Boot", "Vue3", "React", "Docker", "Kubernetes", "TCP", "算法", "Python", "AI大模型"];
-    const recent = stats.recent.slice(0, 6);
-    const best = Services.questions.slice().sort((a, b) => (b.aiScore || 0) - (a.aiScore || 0)).slice(0, 6);
-    const roleShortcuts = [
-      { icon: "database", label: "Java 后端", names: ["Java后端工程师", "Java开发工程师"] },
-      { icon: "monitor", label: "前端", names: ["前端开发工程师"] },
-      { icon: "barChart", label: "算法", names: ["算法工程师"] },
-      { icon: "layers", label: "运维 / DevOps", names: ["DevOps工程师", "SRE站点可靠性工程师", "系统运维工程师"] },
-      { icon: "sparkles", label: "AI / 大模型", names: ["机器学习工程师", "深度学习工程师", "自然语言处理工程师NLP", "计算机视觉工程师CV"] },
-      { icon: "check", label: "测试", names: ["测试工程师", "自动化测试工程师", "测试开发工程师"] }
-    ].map(role => {
-      const names = new Set(role.names);
-      const pos = Services.positions.find(p => names.has(Services.posFullName(p)));
-      if (!pos) return "";
-      const count = Services.questions.filter(q => (q.positionNames || []).some(n => names.has(n))
-        || (q.positionIds || []).some(id => Services.positions.some(p => p.id === id && names.has(Services.posFullName(p))))).length;
-      return `<a class="home-role" href="/quiz?posid=${pos.id}&n=20">
-        <span class="home-role-icon">${U.icon(role.icon)}</span>
-        <b>${U.esc(role.label)}</b>
-        <span>${count} 题 · 一键小测</span>
-      </a>`;
-    }).join("");
+    const recent = published.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 4);
+    const profile = getProfile();
+    const target = Services.getPosition(Number(profile.posid));
+    const remaining = daysTo(profile.interview);
+    const roleShortcuts = homeRoles().map(({icon, label, pos, count}) => `
+      <article class="home-role">
+        <span class="home-role-icon">${U.icon(icon)}</span>
+        <a class="role-link" href="/position/${pos.id}" aria-label="${U.esc(label)}题单"><b>${U.esc(label)}</b></a>
+        <span>${count} 题 · <a class="role-quiz" href="/quiz?posid=${pos.id}&n=20" aria-label="${U.esc(label)}一键小测">一键小测</a></span>
+      </article>`).join("");
     const coreSystems = tree.filter(c => c.count).sort((a, b) => b.count - a.count).slice(0, 6);
     const catTotal = (Services.categories || []).length;
-    const sampleExcerpt = (raw) => {
-      const lines = String(raw || "").replace(/\r\n/g, "\n").split("\n").map(x => x.trim())
-        .filter(x => x && !/^#{1,4}\s/.test(x) && !/^```/.test(x));
-      let md = "";
-      for (const line of lines) {
-        if (!md && line.length > 380) { md = line.slice(0, 380); break; }
-        if (md && (md + "\n" + line).length > 380) break;
-        md += (md ? "\n" : "") + line;
-      }
-      return { md: md, cut: lines.join("\n").length > md.length };
-    };
-    /* 首页示例优先取「已经有答案」的缓存题；首访是 metaOnly（答案为空）时先占位，
-       等 setMain 后再按需补一次分片，避免把标题当成答案渲染出来。 */
-    const sampleQ = Services.questions.find(q => (q.answer || "").trim() && /缓存/.test(q.title || ""))
-      || Services.questions.find(q => (q.answer || "").trim())
-      || Services.questions.find(q => /缓存/.test(q.title || "") && (q.answer || q.body))
-      || best[0] || recent[0];
-    const sampleEx = sampleExcerpt(sampleQ && sampleQ.answer);
-    const sampleHtml = sampleQ ? `<article class="card home-sample">
-      <div class="section-head" style="margin:0">
-        <h2>答案质量示例</h2>
-        <a class="more" href="/question/${sampleQ.id}">查看完整解析 →</a>
-      </div>
-      <h3>${U.esc(sampleQ.title)}</h3>
-      <div class="q-excerpt md" id="home-sample-body">${sampleEx.md ? U.md(sampleEx.md) + (sampleEx.cut ? '<p class="muted">…</p>' : "") : '<span class="muted">正在载入示例答案…</span>'}</div>
-      <div class="q-meta">
-        <span class="tag ${"diff-" + sampleQ.difficulty}">${U.esc(sampleQ.difficulty)}</span>
-        <span class="tag">${U.esc(sampleQ.type)}</span>
-        <span class="tag tag-primary">AI 评分 ${sampleQ.aiScore || "--"}</span>
-      </div>
-      <div class="note">结构化参考答案 + 常见追问 + 可练习作答，适合先看一道再决定是否开始。</div>
-    </article>` : "";
     const catCards = coreSystems.map(c => {
       const empty = !c.count;
       return `<a class="card card-hover${empty ? " cat-empty" : ""}" href="/category?cat=${c.id}" style="text-decoration:none">
@@ -1093,51 +1176,56 @@
         <div class="muted" style="font-size:12px">${empty ? "题目录入中" : c.count + " 题 · " + (c.era || "")}</div>
       </a>`;
     }).join("");
-    const qlist = arr => arr.map(q => qCard(q)).join("");
-    /* —— 今日5题 & 学习打卡 & 继续上次 —— */
-    const five = (App.dailyList && App.dailyList.length) ? App.dailyList : todayFive(); const doneSet = await dailyDoneGet();
-    const fiveLeft = five.filter(id => doneSet.indexOf(id) < 0);
-    const qById = id => Services.questions.find(x => x.id === id);
+    /* 今日题单和继续上次只指向仍在发布的题。 */
     let fiveHtml = "";
     if (five.length) {
       const rows = five.map(id => {
-        const q = qById(id); if (!q) return "";
-        const ok = doneSet.indexOf(id) >= 0;
-        return `<a href="/question/${id}" style="text-decoration:none;display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--border)">
+        const q = byId.get(id);
+        const ok = doneSet.has(id);
+        return `<a href="${dailyLink(id)}" style="text-decoration:none;display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--border)">
           <span>${ok ? "✅" : "⬜"}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${U.esc(q.title)}</span></a>`;
-      }).join("");
+      });
       fiveHtml = `<div class="card" style="padding:16px 18px">
-        <div style="display:flex;align-items:center;margin-bottom:10px"><span style="font-size:20px">🎯</span><b style="margin-left:8px">今日 5 题</b>
-          <span class="tag ${fiveLeft.length ? "tag-primary" : "tag-success"}" style="margin-left:auto">${doneSet.filter(id => five.indexOf(id) >= 0).length}/${five.length}</span></div>
-        <div class="daily-list">${rows}</div>
-        ${fiveLeft.length ? `<a class="btn btn-primary btn-sm" style="margin-top:10px" href="/question/${fiveLeft[0]}">开始刷题 →</a>`
-                          : `<div class="note" style="margin-top:10px;background:rgba(16,185,129,.08)">🎉 今日 5 题已完成，明天见！</div>`}
-        <label style="margin-top:10px;min-height:32px;font-size:12px;color:var(--text-muted);cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="stale-toggle" style="width:16px;height:16px;margin:0" ${localStorage.getItem("review_stale") === "1" ? "checked" : ""}> 温故知新：把 3 天前浏览过的题混进来</label>
+        <div class="wk-head" style="margin-bottom:10px"><span style="font-size:20px">🎯</span><b>今日题单</b>
+          <span class="tag ${fiveLeft.length ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
+          <span class="spacer"></span>
+          ${fiveLeft.length ? `<a class="btn btn-primary btn-sm" href="${dailyLink(fiveLeft[0])}">${completed ? "继续练习" : "开始刷题"} →</a>`
+                            : `<a class="btn btn-sm" href="/practice">自由练习 →</a>`}</div>
+        ${fiveLeft.length ? "" : `<div class="note">今日 ${five.length} 题已完成，明天见！</div>`}
+        <div class="daily-list">${rows.slice(0, 5).join("")}
+          ${rows.length > 5 ? `<details class="wk-sec"><summary>其余 ${rows.length - 5} 题</summary>${rows.slice(5).join("")}</details>` : ""}
+        </div>
+        <label style="margin-top:10px;min-height:32px;font-size:12px;color:var(--text-muted);cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="stale-toggle" style="width:16px;height:16px;margin:0" ${localStorage.getItem("review_stale") === "1" ? "checked" : ""}> 加入 3 天前看过的题</label>
       </div>`;
     }
-    const sk = streakInfo();
-    const heatHtml = sk.cells.map(c => `<span class="heat-cell h${c.n === 0 ? 0 : c.n <= 2 ? 1 : c.n <= 4 ? 2 : c.n <= 8 ? 3 : 4}" title="${c.k} · ${c.n} 次"></span>`).join("");
+    const dailyRows = await DB.db.dailyDone.toArray();
+    const sk = streakInfo(dailyRows);
+    const heatHtml = sk.cells.map(c => `<span class="heat-cell h${c.n === 0 ? 0 : c.n <= 2 ? 1 : c.n <= 4 ? 2 : c.n <= 8 ? 3 : 4}" title="${c.k} · ${c.n} 题"></span>`).join("");
     const streakHtml = `<div class="card" style="padding:16px 18px">
       <div style="display:flex;align-items:center;margin-bottom:10px"><span style="font-size:20px">🔥</span><b style="margin-left:8px">学习打卡</b>
         <span class="muted" style="margin-left:auto;font-size:12px">累计 ${sk.total} 天</span></div>
       <div style="font-size:26px;font-weight:700;color:#f59e0b">连续 ${sk.streak} 天</div>
       <div class="heat-grid" style="margin-top:10px">${heatHtml}</div>
-      <div class="muted" style="font-size:11px;margin-top:6px">最近 35 天 · 打开即打卡</div>
+      <div class="muted" style="font-size:11px;margin-top:6px">最近 35 天 · 每天完成 1 题即可打卡</div>
     </div>`;
     let resumeHtml = "";
     try {
-      const lq = JSON.parse(localStorage.getItem("last_question") || "null");
-      if (lq && lq.id && lq.title && Services.questions.some(x => x.id === lq.id)) {
-        resumeHtml = `<a class="card card-hover" href="/question/${lq.id}" style="text-decoration:none;display:flex;align-items:center;gap:12px;padding:14px 18px">
+      const last = JSON.parse(localStorage.getItem("last_question") || "null");
+      const practice = unfinishedSessions(byId).find(s => s.at > (last?.at || 0));
+      const lq = practice ? byId.get(practice.ids[practice.i]) : last && byId.get(Number(last.id));
+      if (lq) {
+        const link = practice ? practice.url : last.daily === dateKey() && five.includes(lq.id) ? dailyLink(lq.id) :
+          `/question/${lq.id}${last.roadmap ? "?roadmap=" + Number(last.roadmap) : ""}`;
+        resumeHtml = `<a class="card card-hover home-resume" href="${U.esc(link)}" style="text-decoration:none;display:flex;align-items:center;gap:12px;padding:14px 18px">
           <span style="font-size:22px">📖</span>
-          <span style="flex:1;min-width:0"><b>继续上次</b><span class="muted" style="margin-left:10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:70%;vertical-align:bottom">${U.esc(lq.title)}</span></span>
+          <span style="flex:1;min-width:0"><b>继续上次${practice ? ` · ${practice.i + 1}/${practice.ids.length}` : ""}</b><span class="muted" style="display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${U.esc(lq.title)}</span></span>
           <span class="tag tag-primary">继续 →</span></a>`;
       }
     } catch (e) {}
     /* —— 学习周报：口径修正（真实可解释）+ 环比上周 + 一周柱状图 + 行动入口 ——
        口径说明：
-       - 刷题数 = 本周浏览的不同题数（浏览历史按题去重，createdAt=最后一次浏览时间）
-       - 完成5题天数 = dailyDone 记录天数（做完当日 5 题才算，与打卡卡的「打开即打卡」不同口径）
+       - 刷题数 = 本周实际作答或自评的不同题数
+       - 完成5题天数 = 当天至少完成 5 道不同的题
        - 新增薄弱 = 本周新进错题本的题数；薄弱分类 Top 优先本周，无则回退累计并标注 */
     let weekHtml = "";
     try {
@@ -1149,16 +1237,22 @@
       const wPrev = ws - 7 * 864e5;              // 上周一 0 点
       const we = day0 + 864e5;                   // 本周区间终点（明天 0 点）
       const mmdd = t => { const d = new Date(t); return String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-      const [hisAll, weakAll, dailyRows] = await Promise.all([db.histories.toArray(), db.weakBank.toArray(), db.dailyDone.toArray()]);
-
-      const weekViewsRows = hisAll.filter(h => (h.createdAt || 0) >= ws && (h.createdAt || 0) < we);
-      const prevViewsRows = hisAll.filter(h => (h.createdAt || 0) >= wPrev && (h.createdAt || 0) < ws);
-      const weekQs = new Set(weekViewsRows.map(h => h.questionId)).size;
-      const prevQs = new Set(prevViewsRows.map(h => h.questionId)).size;
+      const weakAll = await db.weakBank.toArray();
+      const countQuestions = (from, to) => new Set(dailyRows.filter(row => {
+        const time = Date.parse(row.day + "T00:00:00");
+        return time >= from && time < to;
+      }).flatMap(row => row.ids || [])).size;
+      const weekQs = countQuestions(ws, we);
+      const prevQs = countQuestions(wPrev, ws);
       const weekWeakNew = weakAll.filter(w => (w.createdAt || 0) >= ws && (w.createdAt || 0) < we).length;
       const prevWeakNew = weakAll.filter(w => (w.createdAt || 0) >= wPrev && (w.createdAt || 0) < ws).length;
-      const weekDays = new Set(dailyRows.filter(r => Date.parse(r.day + "T00:00:00") >= ws && Date.parse(r.day + "T00:00:00") < we).map(r => r.day)).size;
-      const prevDays = new Set(dailyRows.filter(r => { const t = Date.parse(r.day + "T00:00:00"); return t >= wPrev && t < ws; }).map(r => r.day)).size;
+      const completedDays = dailyRows.filter(row => new Set(row.ids || []).size >= 5);
+      const countDays = (start, end) => new Set(completedDays.filter(row => {
+        const time = Date.parse(row.day + "T00:00:00");
+        return time >= start && time < end;
+      }).map(row => row.day)).size;
+      const weekDays = countDays(ws, we);
+      const prevDays = countDays(wPrev, ws);
 
       /* 环比徽章：goodWhenDown 用于「新增薄弱」这类越少越好的指标 */
       const trendBadge = (cur, prev, goodWhenDown) => {
@@ -1170,11 +1264,11 @@
         return `<span class="wk-trend ${good ? "good" : "bad"}">${up ? "↑" : "↓"} ${Math.abs(pct)}%</span>`;
       };
 
-      /* 一周迷你柱状图：每天刷题数（不同题，按最后浏览时间计） */
+      /* 一周迷你柱状图：按天去重 */
       const dayNames = ["一", "二", "三", "四", "五", "六", "日"];
       const perDay = Array.from({ length: 7 }, (_, i) => {
         const a = ws + i * 864e5, b = a + 864e5;
-        return { i, n: i <= dow ? hisAll.filter(h => (h.createdAt || 0) >= a && (h.createdAt || 0) < b).length : -1, future: i > dow };
+        return { i, n: i <= dow ? countQuestions(a, b) : -1, future: i > dow };
       });
       const maxN = Math.max(1, ...perDay.map(d => d.n));
       const bars = perDay.map(d => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px">
@@ -1217,7 +1311,7 @@
       /* 近 8 周每周刷题数（不同题，与周报口径一致） */
       const weeks8 = Array.from({ length: 8 }, (_, i) => {
         const a2 = ws - (7 - i) * 7 * 864e5, b2 = a2 + 7 * 864e5;
-        const n = new Set(hisAll.filter(h => (h.createdAt || 0) >= a2 && (h.createdAt || 0) < b2).map(h => h.questionId)).size;
+        const n = countQuestions(a2, b2);
         return { a: a2, n, cur: i === 7 };
       });
       const maxW = Math.max(1, ...weeks8.map(w => w.n));
@@ -1381,91 +1475,77 @@
       const dn = (wl.due || []).length;
       App.reviewDue = dn;
       if (dn > 0) {
-        dueBannerHtml = `<a class="review-banner" href="/review" style="margin-top:20px">
+        dueBannerHtml = `<a class="review-banner" href="/review">
           <span class="rb-count">${dn}</span>
-          <span class="rb-txt"><b>今天有 ${dn} 道题到复习时间了</b>
-            <div class="rb-sub">趁还记得赶紧巩固，错过这次复习间隔会拉得更长</div></span>
+          <span class="rb-txt"><b>今天有 ${dn} 道题待复习</b></span>
           <span class="rb-cta">立即复习 →</span></a>`;
       }
     } catch (e) {}
-    setMain(`
-      <section class="hero">
-        <h1>按岗位刷题，按难度进阶</h1>
-        <p>先选岗位或搜索关键词，直接进入对应题单；支持错题复习、模拟面试与学习周报。</p>
-        <div class="hero-search">
-          <input id="hero-search" type="text" placeholder="输入关键词，如 Redis 缓存穿透、Spring 事务…" />
-          <button class="btn btn-primary btn-lg" id="hero-go">${U.icon("search")} 搜索</button>
-          <a class="btn btn-lg" href="/mock">${U.icon("play")} 模拟面试</a>
-          <a class="btn btn-lg" href="/random">${U.icon("dice")} 随机一题</a>
-          <button class="btn btn-lg" id="profile-btn">${U.icon("user")} 定制计划</button>
-        </div>
-        <div class="hot-tags">${hotTags.map(t => `<span class="tag" data-tag="${U.esc(t)}">${U.esc(t)}</span>`).join("")}</div>
-      </section>
-
-      <section class="stat-grid" style="margin-top:20px">
+    if (!["", "home", undefined].includes(parseHash().parts[0])) return;
+    const returning = !!(target || resumeHtml || dueBannerHtml || completed || quizStats.count || sk.total);
+    const progress = [
+      target && U.esc(Services.posFullName(target)),
+      target && (remaining > 0 ? `距面试 ${remaining} 天` : remaining === 0 ? "今天面试" : ""),
+      five.length && (fiveLeft.length ? `今日还剩 ${fiveLeft.length} 题` : "今日题单已完成"),
+      sk.streak && `连续打卡 ${sk.streak} 天`
+    ].filter(Boolean).join(" · ");
+    const exploreHtml = `
+      ${roleShortcuts ? `<div class="section-head"><h2>按岗位练习</h2><a class="more" href="/position">全部岗位 →</a></div>
+        <section class="home-roles">${roleShortcuts}</section>` : ""}
+      <section class="stat-grid home-stats" style="margin-top:20px">
         <a class="stat stat-tile" href="/panorama?view=cat" data-tooltip="点击查看技术分类树：${tree.length} 个技术域、${catTotal} 个分类">
           <span class="stat-ico">${U.icon("grid")}</span>
           <div class="stat-text"><div class="num" data-roll="${tree.length}">0</div><div class="label">技术域</div></div>
         </a>
-        <a class="stat stat-tile" href="/panorama?view=all" data-tooltip="点击查看题库全景旭日图，按技术体系或岗位体系浏览全部 ${stats.total} 道题">
+        <a class="stat stat-tile" href="/panorama?view=all" data-tooltip="点击查看题库全景旭日图，按技术体系或岗位体系浏览全部 ${published.length} 道题">
           <span class="stat-ico">${U.icon("layers")}</span>
-          <div class="stat-text"><div class="num" data-roll="${stats.total}">0</div><div class="label">题目总数</div></div>
+          <div class="stat-text"><div class="num" data-roll="${published.length}">0</div><div class="label">题目总数</div></div>
         </a>
-        <a class="stat stat-tile" href="/panorama?view=pos" data-tooltip="点击查看岗位体系树，按时代阶段浏览全部 ${stats.positions} 个岗位">
+        <a class="stat stat-tile" href="/panorama?view=pos" data-tooltip="点击查看岗位体系树，按时代阶段浏览全部 ${Services.positions.length} 个岗位">
           <span class="stat-ico">${U.icon("briefcase")}</span>
-          <div class="stat-text"><div class="num" data-roll="${stats.positions}">0</div><div class="label">覆盖岗位</div></div>
+          <div class="stat-text"><div class="num" data-roll="${Services.positions.length}">0</div><div class="label">覆盖岗位</div></div>
         </a>
-      </section>
-
-      ${roleShortcuts ? `<section class="home-roles">${roleShortcuts}</section>` : ""}
-
-      ${sampleHtml}
-
-      <!-- 每日一句：保留情绪价值，但不占用搜索后的第一屏决策区。 -->
-      <div id="daily-quote-mount"></div>
-
-      <!-- 本机存储 / 登录同步的提示（2026-09-24 评审 P1-8）：原先挂在整页最末（移动端约第 11 屏），
-           而它解释的是「为什么换台设备就没有记录」这个一定会被问到的问题 —— 移到学习数据区开头。 -->
-      <div class="note" style="margin-top:20px">提示：题目与学习记录默认保存在本机浏览器，登录后可云端同步；支持离线使用，安装到主屏幕体验更佳。</div>
-
-      <section class="home-learning">
-        <div class="section-head" style="margin:0 0 10px">
-          <h2>学习进度</h2>
-          <a class="more" href="/?to=week-report">查看周报 →</a>
+      </section>`;
+    setMain(`
+      <section class="hero">
+        <h1>${returning ? "今日学习" : "按岗位刷题，按难度进阶"}</h1>
+        <p>${returning ? progress : "从岗位题单开始，或按招聘要求练习面试题。"}</p>
+        <div class="hero-search">
+          <input id="hero-search" type="text" aria-label="搜索题库" placeholder="输入关键词，如 Redis 缓存穿透" />
+          <button class="btn btn-primary btn-lg" id="hero-go">${U.icon("search")} 搜索</button>
+          <button class="btn btn-lg" id="jd-start" aria-label="按招聘 JD 组题">${U.icon("fileText")} JD 组题</button>
+          <a class="btn btn-lg" href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")} 模拟面试</a>
+          <button class="btn btn-lg" id="profile-btn">${U.icon("user")} ${target ? "修改计划" : "定制计划"}</button>
         </div>
-        ${dueBannerHtml}
-        ${resumeHtml ? `<div>${resumeHtml}</div>` : ""}
-        ${(fiveHtml || streakHtml) ? `<div class="grid grid-cols-2">${streakHtml}${fiveHtml}</div>` : ""}
-        ${weekHtml}
-        ${quizStatsHtml}
+        <div class="hot-tags">${hotTags.map(t => `<a class="tag" href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`).join("")}</div>
       </section>
-
+      ${returning ? "" : exploreHtml}
+      <section class="home-learning">
+        ${dueBannerHtml}
+        ${resumeHtml}
+        <div class="section-head" style="margin:0">
+          <h2>${target ? '<a href="/roadmap">我的备考计划 →</a>' : "学习进度"}</h2>
+          ${weekHtml ? `<a class="more" href="/?to=week-report">查看周报 →</a>` : ""}
+        </div>
+        <div class="grid grid-cols-2">${fiveHtml}${streakHtml}</div>
+        <div class="muted">学习进度 · <a href="/account" data-learning-status>${window.Account?.learningStatus() || "登录后自动同步"}</a></div>
+      </section>
+      ${returning ? exploreHtml : ""}
       <div class="section-head"><h2>技术体系</h2><a class="more" href="/category">查看全部 →</a></div>
       <div class="grid grid-cols-auto home-cats">${catCards}</div>
 
-      <div class="section-head"><h2>岗位体系</h2><a class="more" href="/position">查看全部岗位 →</a></div>
-      <div class="home-pos-links">${roleShortcuts}</div>
-
       <div class="section-head"><h2>最新题目</h2><a class="more" href="/questions?sort=updated">更多 →</a></div>
-      <div class="grid grid-cols-2">${qlist(recent)}</div>
+      <div class="grid grid-cols-2">${recent.map(q => qCard(q)).join("")}</div>
 
-      <div class="section-head"><h2>精选题目（AI 评分最高）</h2><a class="more" href="/questions?sort=aiScore">更多 →</a></div>
-      <div class="grid grid-cols-2">${qlist(best)}</div>
+      ${weekHtml}
+      ${quizStatsHtml}
+      <div id="daily-quote-mount"></div>
     `, () => {
-      if (App._wkInit) App._wkInit();
+      if (weekHtml && App._wkInit) App._wkInit();
       if (window.DailyQuote) window.DailyQuote.mount(document.getElementById("daily-quote-mount"));
-      const sampleBody = document.getElementById("home-sample-body");
-      if (sampleBody && sampleQ && !(sampleQ.answer || "").trim()) {
-        Cloud.ensureQuestionBody(sampleQ.id).then(full => {
-          const el = document.getElementById("home-sample-body");
-          if (!el || !full || !(full.answer || "").trim()) return;
-          const ex = sampleExcerpt(full.answer);
-          if (ex.md) el.innerHTML = U.md(ex.md) + (ex.cut ? '<p class="muted">…</p>' : "");
-        }).catch(() => {});
-      }
     });
-    maybeOnboarding();
-    $("#profile-btn").onclick = () => maybeOnboarding(true);
+    $("#profile-btn").onclick = editPlan;
+    $("#jd-start").onclick = openJobPractice;
     const heroGo = t => { const v = (t || $("#hero-search").value).trim(); if (v) { shPush(v); Stats.recordAction("home_search", v); App.go("/questions?q=" + encodeURIComponent(v)); } };
     $("#hero-search").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim()) heroGo(); });
     $("#hero-go").onclick = () => heroGo();
@@ -1477,8 +1557,7 @@
       U.toast(staleToggle.checked ? "已开启温故知新：3 天前看过的题会混入今日清单" : "已关闭温故知新", "info");
       pageHome();
     };
-    $$(".hot-tags .tag").forEach(t => t.onclick = () => App.go("/questions?q=" + encodeURIComponent(t.dataset.tag)));
-    $$(".home-role").forEach(a => a.addEventListener("click", () => Stats.recordAction("role_entry", a.textContent.trim().slice(0, 60))));
+    $$(".home-role a").forEach(a => a.addEventListener("click", () => Stats.recordAction("role_entry", a.getAttribute("aria-label"))));
     $$("#main .num[data-roll]").forEach(el => U.rollNumber(el, parseInt(el.dataset.roll)));
     /* 深链滚到首页某区块（如页脚「学习周报」→ #/?to=week-report）。
        只认白名单内的 id，避免任意 id 被构造成跳转；滚完把 to 从 hash 里摘掉，
@@ -1486,29 +1565,250 @@
     scrollToSection(HOME_SCROLL_TARGETS);
   }
 
-  function maybeOnboarding(force) {
-    try {
-      if (!force && (localStorage.getItem("iti_profile") || localStorage.getItem("iti_onboard_skip") === "1")) return;
-      const roles = [["42", "Java 后端"], ["37", "前端"], ["100", "算法"], ["86", "运维 / DevOps"], ["101", "AI / 大模型"], ["27", "测试"]];
-      const m = U.modal({ title: "定制你的刷题计划", closable: false });
-      m.body.innerHTML = `
-        <label class="field"><span>目标岗位</span><select id="ob-pos" class="full">${roles.map(r => `<option value="${r[0]}">${r[1]}</option>`).join("")}</select></label>
-        <label class="field"><span>工作年限</span><select id="ob-year" class="full">${["0-1年","1-3年","3-5年","5年以上"].map(y => `<option>${y}</option>`).join("")}</select></label>
-        <label class="field"><span>每日目标</span><select id="ob-daily" class="full">${[5,10,15,20].map(n => `<option value="${n}">${n} 题</option>`).join("")}</select></label>`;
-      const save = document.createElement("button");
-      save.className = "btn btn-primary"; save.textContent = "保存并开始";
-      const skip = document.createElement("button");
-      skip.className = "btn"; skip.textContent = "暂不设置";
-      save.onclick = () => {
-        saveProfile({
-          posid: parseInt(m.body.querySelector("#ob-pos").value, 10),
-          years: m.body.querySelector("#ob-year").value,
-          daily: parseInt(m.body.querySelector("#ob-daily").value, 10),
-          savedAt: Date.now()
-        });
-        m.close(); pageHome();
+  function sessionId() {
+    return Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join("-");
+  }
+  // 本地保留整份题号，链接只带当前组。补练沿用原组的下一组位置。
+  function jobGroup(sheet, ids) {
+    const url = "/practice?" + new URLSearchParams({ scope: "jd", ids: ids.join(","), sheet: sheet.id });
+    return { url, sheet, ids, i: 0, marks: {} };
+  }
+  function nextJobGroup(sheet, start = sheet.offset + 10) {
+    const available = new Set(Services.published().map(q => q.id));
+    for (let offset = start; offset < sheet.all.length; offset += 10) {
+      const ids = sheet.all.slice(offset, offset + 10).filter(id => available.has(id));
+      if (ids.length) return jobGroup({ ...sheet, offset }, ids);
+    }
+    return null;
+  }
+  function selectJobGroup(all, offset) {
+    const existing = savedPractices().find(s => s.sheet && s.sheet.all.length === all.length &&
+      s.sheet.all.every((id, i) => all[i] === id));
+    if (existing && (offset == null || existing.sheet.offset === offset)) return existing;
+    const unused = existing && (existing.complete || (!existing.i && !existing.sheet.offset && !Object.keys(existing.marks).length));
+    const sheet = { ...(unused ? existing.sheet : { id: sessionId() }), all, offset: offset || 0 };
+    return jobGroup(sheet, all.slice(sheet.offset, sheet.offset + 10));
+  }
+  function openJobPractice() {
+    const dialog = U.modal({ title: "按招聘 JD 组题" });
+    dialog.el.classList.add("jd-dialog");
+    dialog.body.innerHTML = `<label class="field"><span>职位描述或技术要求</span>
+      <textarea class="full" id="jd-text" rows="4" maxlength="8000" autocomplete="off" spellcheck="false" placeholder="例如：熟悉 Java、Spring Boot、Redis 和 MySQL"></textarea>
+      <div class="field-hint">仅在当前浏览器匹配，不保存职位描述。</div></label>
+      <div class="jd-result"></div>`;
+    dialog.foot.innerHTML = `<button class="btn" id="jd-match">匹配题库</button>
+      <button class="btn btn-primary" id="jd-run" disabled>开始练习</button>`;
+    const input = dialog.body.querySelector("#jd-text");
+    const result = dialog.body.querySelector(".jd-result");
+    const run = dialog.foot.querySelector("#jd-run");
+    const match = dialog.foot.querySelector("#jd-match");
+    let selected = [], all = [];
+    let revision = 0;
+    input.oninput = () => {
+      revision++;
+      selected = [];
+      result.textContent = "";
+      input.rows = 4;
+      run.disabled = true;
+      run.textContent = "开始练习";
+      match.textContent = "匹配题库";
+      match.disabled = !input.value.trim();
+    };
+    input.oninput();
+    match.onclick = async () => {
+      const request = ++revision;
+      match.disabled = run.disabled = true;
+      match.textContent = "匹配中…";
+      result.textContent = "";
+      let status;
+      try { status = await studyStatus(); }
+      catch (_) { /* 记录不可用时只展示题库数据。 */ }
+      if (!input.isConnected || revision !== request) return;
+      match.disabled = false;
+      match.textContent = "匹配题库";
+      const { groups, missing } = Services.jobQuestions(input.value, status);
+      const total = groups.length + missing.length;
+      selected = [];
+      if (!total) {
+        result.innerHTML = '<p role="status" class="secondary">未识别到技术名称，请补充岗位所需的语言、框架或工具。</p>';
+        return;
+      }
+      input.rows = 2;
+      const coverage = Math.round(groups.length * 100 / total);
+      result.innerHTML = `<div class="wk-head" role="status"><b>题库覆盖 ${coverage}%</b><span class="muted">已识别的 ${total} 项技能中，${groups.length} 项有题</span></div>
+        ${missing.length ? `<p class="jd-missing">暂无匹配题 · ${missing.map(U.esc).join("、")}</p>` : ""}`;
+      if (!groups.length) return;
+      const combine = groups.length > 1;
+      result.insertAdjacentHTML("beforeend", `<div class="jd-skills pill-row" role="group" aria-label="专项练习">
+        ${combine ? '<button type="button" class="tag" data-skill="-1">全部技能</button>' : ""}
+        ${groups.map((g, i) => `<button type="button" class="tag" data-skill="${i}">${U.esc(g.name)}</button>`).join("")}
+        </div>
+        <div class="jd-progress" role="status"></div>
+        <div class="state-quick" role="group" aria-label="练习范围"></div>
+        <div class="jd-preview" aria-live="polite"></div>`);
+      let skill = combine ? -1 : 0;
+      let filter = "all", offset = 0;
+      const preview = result.querySelector(".jd-preview");
+      const filters = result.querySelector(".state-quick");
+      const show = () => {
+        const scope = skill < 0 ? groups : [groups[skill]];
+        const pool = Services.jobSelection(scope, filter);
+        selected = pool.slice(offset, offset + 10);
+        all = pool.map(q => q.id);
+        run.disabled = !selected.length;
+        run.textContent = selected.length ? `开始练习 · ${selected.length} 题` : "开始练习";
+        const source = skill < 0 ? "综合练习" : groups[skill].name + " 专项";
+        const page = Math.floor(offset / 10) + 1;
+        const pages = Math.ceil(pool.length / 10);
+        preview.innerHTML = `<div class="wk-head"><b>${U.esc(source)}</b><span class="muted">${pool.length} 道可练</span>
+          <button class="btn btn-sm" id="jd-save">保存完整题单</button>
+          ${pages > 1 ? `<span class="jd-pages">
+            <button class="icon-btn" id="jd-prev" title="上一组" aria-label="上一组" ${!offset ? "disabled" : ""}>${U.icon("chevronRight")}</button>
+            <span class="muted">${page}/${pages} 组</span>
+            <button class="icon-btn" id="jd-next" title="下一组" aria-label="下一组" ${page === pages ? "disabled" : ""}>${U.icon("chevronRight")}</button></span>` : ""}
+          </div><ol start="${offset + 1}">${selected.map(q => `<li>${U.esc(q.title)}</li>`).join("")}</ol>`;
+        const save = preview.querySelector("#jd-save");
+        save.onclick = () => {
+          const row = selectJobGroup(all);
+          row.sheet.keep = true;
+          if (!savePractice(row.url, row)) return;
+          save.textContent = "已保存 · 查看";
+          save.onclick = () => { dialog.close(); App.go("/practice"); };
+          U.toast(`已保存 ${all.length} 题，可在刷题练习中继续`, "success");
+        };
+        if (pages > 1) {
+          for (const [id, delta] of [["jd-prev", -10], ["jd-next", 10]]) {
+            preview.querySelector("#" + id).onclick = () => {
+              offset += delta;
+              show();
+              const control = preview.querySelector("#" + id);
+              (control.disabled ? preview.querySelector(".icon-btn:enabled") : control).focus({preventScroll:true});
+            };
+          }
+        }
+        for (const button of filters.children) {
+          const active = button.dataset.filter === filter;
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-pressed", String(active));
+        }
       };
-      skip.onclick = () => { localStorage.setItem("iti_onboard_skip", "1"); m.close(); };
+      const choose = index => {
+        skill = index;
+        filter = "all";
+        offset = 0;
+        for (const button of result.querySelectorAll("[data-skill]")) {
+          const active = Number(button.dataset.skill) === skill;
+          button.classList.toggle("tag-primary", active);
+          button.setAttribute("aria-pressed", String(active));
+        }
+        const scope = skill < 0 ? groups : [groups[skill]];
+        const pool = Services.jobSelection(scope);
+        const counts = { all: pool.length, new: 0, weak: 0, done: 0, mastered: 0 };
+        if (status) for (const q of pool) counts[status(q.id)]++;
+        const states = [["weak","待复习"], ["new","未练习"], ["done","已练习"], ["mastered","已掌握"]]
+          .filter(([key]) => counts[key]);
+        result.querySelector(".jd-progress").textContent = !status ? "学习记录暂时不可用，已按题库匹配" :
+          states.length === 1 ? `共 ${pool.length} 题，全部${states[0][1]}` : `已掌握 ${counts.mastered}/${pool.length} 题`;
+        filters.innerHTML = states.length > 1 ? [["all","全部"], ...states]
+          .map(([key, label]) => `<button type="button" data-filter="${key}">${label} ${counts[key]}</button>`).join("") : "";
+        show();
+      };
+      for (const button of result.querySelectorAll("[data-skill]")) {
+        button.onclick = () => choose(Number(button.dataset.skill));
+      }
+      filters.onclick = event => {
+        const key = event.target.closest("[data-filter]")?.dataset.filter;
+        if (!key) return;
+        filter = key;
+        offset = 0;
+        show();
+      };
+      choose(skill);
+    };
+    run.onclick = () => {
+      if (!selected.length) return;
+      const row = selectJobGroup(all, all.indexOf(selected[0].id));
+      if (!savePractice(row.url, row)) return;
+      dialog.close();
+      App.go(row.url);
+    };
+  }
+
+  function editPlan() {
+    try {
+      const profile = getProfile();
+      const popular = homeRoles().map(r => r.pos);
+      const seen = new Set();
+      const roles = popular.concat(Services.positions).filter(pos => {
+        const key = Services.posKey(pos);
+        if (Services.isHiddenPosition(pos) || seen.has(key) || Services.positionPool(pos).length < 5) return false;
+        seen.add(key);
+        return true;
+      });
+      if (!roles.length) return U.toast("暂时没有可选岗位", "warn");
+      const m = U.modal({ title: "定制你的刷题计划" });
+      m.body.innerHTML = `
+        <label class="field"><span>目标岗位</span><input id="ob-search" type="search" class="full" placeholder="搜索岗位名称或方向"></label>
+        <select id="ob-pos" aria-label="目标岗位" class="full" style="margin-bottom:14px"></select>
+        <label class="field"><span>工作年限</span><select id="ob-year" class="full">${["0-1年","1-3年","3-5年","5年以上"].map(y => `<option>${y}</option>`).join("")}</select></label>
+        <span class="ob-period" id="ob-period">备考周期</span><div class="pill-row" id="ob-presets" role="group" aria-labelledby="ob-period">${[0,7,14,30].map(n => `<button class="btn btn-sm" data-days="${n}">${n ? n + " 天冲刺" : "日常练习"}</button>`).join("")}</div>
+        <label class="field"><span>面试日期（可选）</span><input class="full" type="date" id="ob-date" min="${dayOffset(1)}"></label>
+        <label class="field"><span>每日目标</span><select id="ob-daily" class="full">${[5,10,15,20].map(n => `<option value="${n}">${n} 题</option>`).join("")}</select></label>
+        <div class="muted" id="ob-summary" aria-live="polite"></div>`;
+      const save = document.createElement("button");
+      save.className = "btn btn-primary"; save.textContent = "保存计划";
+      const field = name => m.body.querySelector("#ob-" + name);
+      const pos = field("pos"), years = field("year"), daily = field("daily"), date = field("date");
+      if (profile.years) years.value = profile.years;
+      if (profile.daily) daily.value = profile.daily;
+      if (daysTo(profile.interview) > 0) date.value = profile.interview;
+      const selection = () => ({ posid: Number(pos.value), years: years.value, interview: date.value, daily: Number(daily.value) });
+      const update = (suggest = false) => {
+        const days = daysTo(date.value);
+        const count = pos.value ? planPool(selection()).length : 0;
+        const invalid = !date.validity.valid || (date.value && !(days > 0));
+        save.disabled = !count || !!invalid;
+        for (const btn of field("presets").children) {
+          const active = Number(btn.dataset.days) === (days || 0);
+          btn.classList.toggle("btn-primary", active);
+          btn.setAttribute("aria-pressed", String(active));
+        }
+        if (suggest && days > 0) daily.value = [5,10,15,20].find(n => n * days >= count) || 20;
+        const n = Math.min(count, Number(daily.value));
+        field("summary").textContent = !count ? "没有匹配的岗位" : invalid ? "请选择明天或之后的面试日期" :
+          days > 0 ? `面试前可练 ${days} 天，每天 ${n} 题，可覆盖 ${Math.min(days * n, count)} / ${count} 题` :
+          `可练 ${count} 题，每天 ${n} 题`;
+      };
+      const search = (suggest = false) => {
+        const query = field("search").value.toLowerCase().replace(/\s+/g, "");
+        const selected = Number(pos.value || profile.posid);
+        pos.innerHTML = roles.filter(p => Services.posFullName(p).toLowerCase().replace(/\s+/g, "").includes(query))
+          .map(p => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${U.esc(Services.posFullName(p))}</option>`).join("");
+        update(suggest && selected !== Number(pos.value));
+      };
+      field("search").oninput = () => search(true);
+      search();
+      pos.onchange = years.onchange = date.oninput = () => update(true);
+      daily.onchange = () => update();
+      for (const btn of field("presets").children) btn.onclick = () => {
+        const days = Number(btn.dataset.days);
+        date.value = days ? dayOffset(days) : "";
+        update(true);
+      };
+      const skip = document.createElement("button");
+      skip.className = "btn"; skip.textContent = "取消";
+      save.onclick = async () => {
+        update();
+        if (save.disabled) return;
+        const plan = selection();
+        const unchanged = Object.keys(plan).every(k => plan[k] === profile[k]);
+        if (!saveProfile({ ...plan, start: unchanged && profile.start || dateKey(), savedAt: Date.now() })) return;
+        App.dailyList = await buildDailyList();
+        m.close();
+        if (parseHash().parts[0] === "roadmap") await pageRoadmap();
+        else await pageHome();
+      };
+      skip.onclick = () => m.close();
       m.foot.appendChild(save); m.foot.appendChild(skip);
     } catch (e) {}
   }
@@ -1847,7 +2147,7 @@
       if (!uniq.length) return "";
       return `<div class="section-head" style="margin-top:24px"><h2>${U.esc(s.stage)}</h2><span class="tag tag-ai">${U.esc(s.list[0] ? s.list[0].tag : "")}</span></div>
       <div class="grid grid-cols-auto">${uniq.map(p => {
-        const qn = Services.questionCountForPosition(p);
+        const qn = Services.positionPool(p).length;
         const skillN = Services.skillsOf(p.id).length;
         const demand = p.demand || "中";
         const catLink = p.categoryId ? `<a href="/category?cat=${p.categoryId}">${U.esc(p.category || "")}</a>` : U.esc(p.category || "");
@@ -1890,9 +2190,11 @@
     const skills = Services.skillsOf(p.id);
     const required = skills.filter(s => s.required);
     const bonus = skills.filter(s => !s.required);
-    const qn = Services.questionCountForPosition(p);
-    // 难度分布
-    const posQs = Services.questions.filter(q => Services.matchPosition(q, p));
+    const posQs = Services.positionPool(p);
+    const qn = posQs.length;
+    const plan = Services.positionPlan(posQs);
+    const planUrl = `/practice?scope=featured&pos=${p.id}`;
+    const startLabel = plan.all.length < qn ? `练精选 ${plan.all.length} 题` : `顺序练习 ${qn} 题`;
     const dist = { "初级": 0, "中级": 0, "高级": 0, "专家": 0 };
     posQs.forEach(q => { if (dist[q.difficulty] != null) dist[q.difficulty]++; });
     /* 未整理技术栈的岗位（目前占多数）此前会摆一座「技术栈数量 0」+ 两行「暂无配置」，
@@ -1953,33 +2255,22 @@
         /* 岗位题单（20261021）：把岗位题按「基础 → 进阶 → 冲刺」排成可执行顺序；
            题量 <5 的岗位明确提示，并推荐同阶段题量充足的相邻岗位，避免点进来只有两题。 */
         const thin = qn < 5;
-        const used = new Set();
-        const take = (pred, n) => {
-          const arr = posQs.filter(q => !used.has(q.id) && pred(q));
-          const out = arr.slice(0, n);
-          out.forEach(q => used.add(q.id));
-          return out;
-        };
-        const base = take(q => q.difficulty === "初级" || q.difficulty === "中级", 8);
-        const adv = take(() => true, 8);
-        const sprint = take(() => true, 8);
+        const { base, adv, sprint, all } = plan;
         const row = (q) => `<li style="margin:5px 0"><a href="/question/${q.id}">${U.esc(q.title)}</a> <span class="tag diff-${q.difficulty}" style="transform:scale(.85)">${U.esc(q.difficulty)}</span></li>`;
         const stageCard = (title, desc, list) => list.length ? `<div class="card"><div class="section-head" style="margin:0 0 6px"><h2 style="font-size:15px">${title}</h2><span class="muted" style="font-size:12px">${list.length} 题</span></div><div class="muted" style="font-size:12px;margin-bottom:6px">${desc}</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">${list.map(row).join("")}</ol></div>` : "";
-        const all = thin ? posQs.slice(0, 12) : [];
         const allCard = thin ? `<div class="card"><div class="section-head" style="margin:0 0 6px"><h2 style="font-size:15px">该岗位全部题目</h2><span class="muted" style="font-size:12px">${posQs.length} 题</span></div><div class="muted" style="font-size:12px;margin-bottom:6px">当前题量较少，先按顺序把这些题过一遍；建议同时看相邻岗位。</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">${all.map(row).join("")}</ol></div>` : "";
         const allPos = Services.positionsByStage().flatMap(x => x.list).filter(x => x.id !== p.id && !Services.isHiddenPosition(x) && (x.stage || "") === (p.stage || ""));
         const adj = allPos.filter(x => Services.questionCountForPosition(x) >= 8).slice(0, 3);
         const adjHtml = adj.length ? `<div class="note" style="margin-top:12px;font-size:13px">同阶段题量更足的岗位：${adj.map(x => `<a href="/position/${x.id}">${U.esc(Services.posFullName(x))}（${Services.questionCountForPosition(x)} 题）</a>`).join(" · ")}</div>` : "";
-        return `<div class="section-head"><h2>岗位题单</h2><a class="more" href="/practice?scope=pos&pos=${p.id}&mode=seq">按题单顺序刷 →</a></div>
-          ${thin ? `<div class="note" style="margin-bottom:10px">该岗位题量偏少，目前只有 <b>${qn}</b> 题，题单先覆盖现有题目；后续会继续补题。${adjHtml}</div>` : `<div class="muted" style="font-size:13px;margin:-4px 0 10px">本页精选 ${used.size}/${qn} 题，按「基础 → 进阶 → 冲刺」顺序分组；要看完整题单请点下方「查看全部题目」。</div>`}
+        return `<div class="section-head"><h2>岗位题单</h2>${qn ? `<a class="more" href="${planUrl}">${startLabel} →</a>` : ""}</div>
+          ${thin ? `<div class="note" style="margin-bottom:10px">该岗位目前有 <b>${qn}</b> 题。${adjHtml}</div>` : `<div class="muted" style="font-size:13px;margin:-4px 0 10px">本页精选 ${all.length}/${qn} 题，按「基础 → 进阶 → 冲刺」顺序分组。</div>`}
           <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">${thin ? allCard : stageCard("第 1 阶段 · 基础", "先过初级/中级高频题，建立知识框架", base) + stageCard("第 2 阶段 · 进阶", "覆盖中级/高级场景题，练分析和取舍", adv) + stageCard("第 3 阶段 · 冲刺", "面试前快速过题，优先看高浏览/高收藏", sprint)}</div>`;
       })()}
       <div class="section-head"><h2>热门题目</h2></div>
       <div class="grid grid-cols-2">${hot.length ? hot.map(q => qCard(q)).join("") : '<div class="muted">暂无题目</div>'}</div>
       <div class="pill-row" style="margin-top:20px">
         <a class="btn btn-primary" href="/mock?pos=${p.id}">${U.icon("play")} 一键模拟面试</a>
-        <a class="btn" href="/quiz?posid=${p.id}&n=20">20 题限时小测</a>
-        <a class="btn" href="/questions?posid=${p.id}">${U.esc("按技术分类刷题")}</a>
+        ${qn >= 5 ? `<a class="btn" href="/quiz?posid=${p.id}&n=20">${Math.min(qn,20)} 题限时小测</a>` : ""}
         <a class="btn" href="/questions?posid=${p.id}">查看全部题目</a>
       </div>
     `, () => {
@@ -1998,20 +2289,16 @@
   }
 
   /* ============================ 岗位刷题计划 ============================ */
-  /* 把岗位已关联的题目按技术分类聚合成 4–8 周计划（计算逻辑在 js/roadmap.js）。
-     题量太少的岗位不在此页列出 —— 点进去只有一两周反而像页面坏了。 */
-  const RM_MIN_Q = 20;
   function rmHours(min) {
     if (!min) return "0 分钟";
     if (min < 60) return min + " 分钟";
     const h = min / 60;
     return (h >= 10 ? Math.round(h) : Math.round(h * 10) / 10) + " 小时";
   }
-  /* 完成度：按题量算百分比，但只要动过手就至少显示 1% ——
-     279 道题里做完 1 道四舍五入是 0%，进度条毫无变化会让人以为没生效 */
   function rmPct(done, total) {
-    if (!total) return 0;
-    return done > 0 ? Math.max(1, Math.round(done / total * 100)) : 0;
+    if (!total || !done) return 0;
+    if (done === total) return 100;
+    return Math.min(99.99, Math.max(0.01, Math.round(done * 10000 / total) / 100));
   }
   /* 可生成路线图的岗位（去重、隐藏岗位过滤、题量门槛） */
   function rmPosStages() {
@@ -2024,7 +2311,7 @@
         const key = Services.posKey(p);
         if (seen.has(key)) return;
         seen.add(key);
-        if (Services.questionCountForPosition(p) < RM_MIN_Q) return;
+        if (!Services.positionPool(p).length) return;
         list.push(p);
       });
       out.push({ stage: s.stage, list: list });
@@ -2032,54 +2319,136 @@
     return out.filter(s => s.list.length);
   }
   /* 路线图里单题的勾选行（点标题进详情，点圆圈切换掌握） */
-  function rmRowHtml(q) {
-    const done = Roadmap.isMastered(q.id);
+  function rmRowHtml(q, posId) {
+    const done = Roadmap.isMastered(q.id, posId);
     return `<div class="rm-row${done ? " done" : ""}" data-q="${q.id}">
-      <button type="button" class="rm-check${done ? " on" : ""}" data-act="chk" aria-pressed="${done}" aria-label="标记为已掌握">${U.icon("check")}</button>
-      <a class="rm-title" href="/question/${q.id}">${U.esc(q.title)}</a>
+      <button type="button" class="rm-check${done ? " on" : ""}" data-act="chk" aria-pressed="${done}" aria-label="${done ? "在本岗重新练习" : "标记为已掌握"} ${U.esc(q.title)}">${U.icon("check")}</button>
+      <a class="rm-title" href="/question/${q.id}?roadmap=${posId}">${U.esc(q.title)}</a>
       <span class="tag diff-${U.esc(q.difficulty || "")}">${U.esc(q.difficulty || "")}</span>
     </div>`;
+  }
+
+  function weekUrl(posId, week, all = false) {
+    return `/practice?scope=roadmap&pos=${posId}&week=${week}&mode=seq${all ? "&all=1" : ""}&run=1`;
+  }
+
+  function roadmapResume(rm) {
+    for (const saved of savedPractices()) {
+      const params = new URL(saved.url, location.origin).searchParams;
+      const week = Number(params.get("week"));
+      if (params.get("scope") !== "roadmap" || Number(params.get("pos")) !== rm.pos.id ||
+          params.get("all") || !rm.weeks[week - 1]) continue;
+      const w = rm.weeks[week - 1];
+      if (w.ids.includes(saved.ids[saved.i]) && Roadmap.masteredCount(w.ids, rm.pos.id) < w.count) {
+        return { week, url: saved.url, id: saved.ids[saved.i] };
+      }
+    }
+    return null;
+  }
+
+  async function goalSummary(target, profile) {
+    const { five, fiveLeft, completed, byId } = await dailyProgress();
+    const remaining = daysTo(profile.interview);
+    const days = remaining > 0 ? `距面试 ${remaining} 天` : remaining === 0 ? "今天面试" : remaining < 0 ? "面试日期已过" : "日常练习";
+    const rm = Roadmap.build(target);
+    const week = Roadmap.nextWeek(rm);
+    const resume = roadmapResume(rm);
+    const { due } = await Services.weakList();
+    const name = Services.posFullName(target);
+    const planIds = planPool(profile).map(q => q.id);
+    const mastered = Roadmap.masteredCount(planIds, target.id);
+    const pct = rmPct(mastered, planIds.length);
+    const next = byId.get(fiveLeft[0]);
+    const weekly = `<a class="btn btn-sm" href="/roadmap/${target.id}">${U.icon("map")} ${rm.short ? "短期计划" : "完整路线"} · ${rm.weeks.length} 周</a>
+      ${week ? `<a class="btn btn-sm" id="goal-week" href="${U.esc(resume?.url || weekUrl(target.id, week))}">${U.icon("play")} ${resume ? "继续上次" : "练习"} · 第 ${resume?.week || week} 周</a>` :
+      `<a class="btn btn-sm" href="/mock?pos=${target.id}">已全部掌握 · 模拟面试</a>`}
+      ${rm.short ? `<a class="btn btn-sm" href="/questions?posid=${target.id}">岗位题库 · ${rm.total} 题</a>` : ""}`;
+    return `<section id="rm-goal" class="home-learning" style="margin-top:14px">
+      <div class="section-head" style="margin:0;gap:8px;flex-wrap:wrap">
+        <h2 style="overflow-wrap:anywhere">${U.esc(name)}</h2>
+        <button class="btn btn-sm" id="profile-btn">${U.icon("user")} 修改计划</button>
+      </div>
+      <div class="pill-row"><span class="tag tag-primary">${days}</span><span class="tag">${U.esc(profile.years || "全部年限")}</span>
+        <span class="tag">每天 ${Math.min(planIds.length, Number(profile.daily) || 5)} 题</span></div>
+      <div class="card" style="padding:16px 18px">
+        <div class="wk-head"><b>今日题单</b><span id="goal-count" class="tag ${next ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
+          <span class="spacer"></span>
+          ${next ? `<a id="goal-daily" class="btn btn-sm btn-primary" href="${dailyLink(next.id)}">${completed ? "继续练习" : "开始刷题"} →</a>` :
+          `<a class="btn btn-sm" href="/mock?pos=${target.id}">模拟面试</a>`}</div>
+        <p class="secondary" style="margin:10px 0;overflow-wrap:anywhere">${next ? `下一题 · ${U.esc(next.title)}` : "今日题单已完成"}</p>
+        <div class="progress"><span style="width:${pct}%"></span></div>
+        <div class="progress-text">计划范围已掌握 ${mastered}/${planIds.length} · ${pct}%</div>
+        <div class="pill-row" style="margin-top:12px">${weekly}
+          <a class="btn btn-sm" href="/review">${U.icon("clock")} 到期复习 · ${due.length} 题</a>
+        </div>
+      </div>
+    </section>`;
   }
 
   async function pageRoadmap() {
     document.title = "刷题计划 · IT面试题库";
     await Roadmap.load();
+    const profile = getProfile();
+    const target = Services.getPosition(Number(profile.posid));
+    const goal = target && Services.positionPool(target).length ? await goalSummary(target, profile) : "";
     const stages = rmPosStages();
-    if (!stages.length) {
+    if (!stages.length && !goal) {
       setMain(`<div class="empty"><div class="em-ic">${U.icon("map")}</div>
-        <h3>暂无可用刷题计划</h3><p class="secondary">岗位题量达到 ${RM_MIN_Q} 道后即可生成 4–8 周学习计划。</p>
+        <h3>暂无可用刷题计划</h3>
         <a class="btn btn-primary" href="/position">${U.icon("briefcase")} 去岗位体系看看</a></div>`);
       return;
     }
-    let posN = 0, doneAll = 0, totAll = 0, startedN = 0;
-    const body = stages.map(s => {
+    const unique = new Set();
+    const positions = stages.flatMap(s => s.list);
+    positions.forEach(p => Roadmap.build(p).weeks.forEach(w => w.ids.forEach(id => unique.add(id))));
+    const started = positions.filter(p => Roadmap.started(p.id));
+    const doneAll = Roadmap.masteredCount(unique);
+    const renderStage = s => {
       const cards = s.list.map(p => {
         const rm = Roadmap.build(p);
         const pct = rmPct(rm.mastered, rm.total);
-        posN++; doneAll += rm.mastered; totAll += rm.total;
-        if (rm.mastered > 0) startedN++;
         return `<a class="card card-hover" href="/roadmap/${p.id}" style="text-decoration:none">
-          <div style="font-weight:700">${U.esc(Services.posFullName(p))}</div>
-          <div class="muted" style="font-size:12px;margin-top:4px">${rm.weeks.length} 周 · ${rm.total} 题 · 约 ${rmHours(rm.minutes)}</div>
+          <div style="font-weight:700;overflow-wrap:anywhere">${U.esc(Services.posFullName(p))}${p.id === target?.id ? ' <span class="tag tag-primary">目标岗位</span>' : ""}</div>
+          <div class="muted" style="font-size:12px;margin-top:4px">${rm.short ? "短期计划 · " : ""}${rm.weeks.length} 周 · ${rm.total} 题 · 约 ${rmHours(rm.minutes)}</div>
           <div class="progress" style="margin-top:10px"><span style="width:${pct}%"></span></div>
           <div class="progress-text">已掌握 ${rm.mastered}/${rm.total} · ${pct}%</div>
         </a>`;
       }).join("");
       return `<div class="section-head" style="margin-top:24px"><h2>${U.esc(s.stage)}</h2><span class="tag">${s.list.length} 个岗位</span></div>
         <div class="grid grid-cols-3">${cards}</div>`;
-    }).join("");
+    };
+    if (parseHash().parts[0] !== "roadmap" || parseHash().parts[1]) return;
     setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>刷题计划</span></div>
-      <h1>岗位刷题计划</h1>
-      <p class="secondary">把每个岗位的题目按技术分类拆成 4–8 周的计划，每天只需几道题就能跟上进度。
-        在「刷题练习」里点「已掌握」会自动记入计划，也可以直接在下面打勾。</p>
-      <div class="roadmap-summary">
-        <div class="rm-stat"><div class="num">${posN}</div><div class="label">可规划岗位</div></div>
-        <div class="rm-stat"><div class="num">${startedN}</div><div class="label">已开始</div></div>
-        <div class="rm-stat"><div class="num">${rmPct(doneAll, totAll)}%</div><div class="label">总掌握度</div><div class="rm-sub">${doneAll}/${totAll}</div></div>
+      <div class="section-head" style="margin:0;gap:10px;flex-wrap:wrap">
+        <h1 style="margin:0">${goal ? "我的备考计划" : "岗位刷题计划"}</h1>
+        ${goal ? "" : `<button class="btn btn-primary btn-sm" id="profile-btn">${U.icon("user")} 定制计划</button>`}
       </div>
-      ${body}
-      <p class="muted" style="margin-top:24px">题量不足 ${RM_MIN_Q} 道的岗位暂不生成计划，可直接在
-        <a href="/position">岗位体系</a>中浏览其技术栈与题目。</p>`);
+      ${goal}
+      ${goal ? `<div class="section-head"><h2>全部岗位计划</h2></div>` : ""}
+      <div class="roadmap-summary">
+        <div class="rm-stat"><div class="num">${positions.length}</div><div class="label">可规划岗位</div></div>
+        <div class="rm-stat"><div class="num">${started.length}</div><div class="label">已开始</div></div>
+        <div class="rm-stat"><div class="num">${rmPct(doneAll, unique.size)}%</div><div class="label">总掌握度</div><div class="rm-sub">${doneAll}/${unique.size} · 去重</div></div>
+      </div>
+      <div class="pill-row" style="align-items:center">
+        <input id="rm-search" type="search" style="flex:1 1 210px;min-width:0" placeholder="搜索岗位名称或方向" aria-label="搜索岗位名称或方向">
+        <label class="pill-row" style="align-items:center;min-height:36px;cursor:pointer"><input type="checkbox" id="rm-started" style="margin:0;width:16px;height:16px">仅看已开始</label>
+      </div>
+      <div id="rm-results"></div>`);
+    $("#profile-btn").onclick = editPlan;
+    const clean = s => s.toLowerCase().replace(/\s+/g, "");
+    const filter = () => {
+      const term = clean($("#rm-search").value);
+      const onlyStarted = $("#rm-started").checked;
+      const groups = stages.map(s => ({ ...s, list: s.list.filter(p =>
+        (!onlyStarted || Roadmap.started(p.id)) && clean(Services.posFullName(p)).includes(term)) }));
+      $("#rm-results").innerHTML = groups.filter(s => s.list.length).map(renderStage).join("") ||
+        `<div class="empty">${onlyStarted && !started.length ? "还没有开始练习的岗位" : "没有匹配的岗位"}<div><button class="btn btn-sm" id="rm-clear">查看全部岗位</button></div></div>`;
+      const clear = $("#rm-clear");
+      if (clear) clear.onclick = () => { $("#rm-search").value = ""; $("#rm-started").checked = false; filter(); };
+    };
+    $("#rm-search").oninput = $("#rm-started").onchange = filter;
+    filter();
   }
 
   async function pageRoadmapDetail(id) {
@@ -2094,21 +2463,22 @@
     const name = Services.posFullName(p);
     document.title = name + " 刷题计划 · IT面试题库";
 
-    if (!rm.weeks.length) {
+    if (!rm.total) {
       setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><a href="/roadmap">刷题计划</a><span class="sep">/</span><span>${U.esc(name)}</span></div>
-        <div class="empty"><div class="em-ic">${U.icon("map")}</div><h3>该岗位题目不足</h3>
-        <p class="secondary">至少需要 ${RM_MIN_Q} 道题才能生成周计划，当前 ${rm.total} 道。</p>
-        <a class="btn btn-primary" href="/questions?posid=${p.id}">${U.icon("layers")} 查看现有题目</a></div>`);
+        <div class="empty"><div class="em-ic">${U.icon("map")}</div><h3>该岗位暂无可练题目</h3>
+        <a class="btn btn-primary" href="/roadmap">查看其他岗位计划</a></div>`);
       return;
     }
 
-    const curWeek = Roadmap.nextWeek(rm);
+    let resume = roadmapResume(rm);
+    let curWeek = resume?.week || Roadmap.nextWeek(rm);
+    const rowsHtml = w => w.questions.map(q => rmRowHtml(q, p.id)).join("");
     const weekHtml = (w) => {
       /* 主题多的时候只展示前 8 个，其余折叠成计数，避免标签堆成一整屏 */
       const shown = w.topics.slice().sort((a, b) => b.count - a.count);
       const topics = shown.slice(0, 8).map(t => `<span class="tag tag-outline">${U.esc(t.name)} · ${t.count}</span>`).join("") +
         (shown.length > 8 ? `<span class="tag">其余 ${shown.length - 8} 个技术点</span>` : "");
-      const done = Roadmap.masteredCount(w.ids);
+      const done = Roadmap.masteredCount(w.ids, p.id);
       const wpct = rmPct(done, w.count);
       const dist = ["初级", "中级", "高级", "专家"]
         .filter(d => w.diffDist[d] > 0)
@@ -2118,7 +2488,7 @@
           <div class="rm-week-n">W${w.n}</div>
           <div style="flex:1;min-width:0">
             <div style="font-weight:700">${U.esc(w.title)}</div>
-            <div class="rm-week-meta">${w.count} 题 · ${rmHours(w.minutes)} · 每天约 ${w.daily} 题${w.n === curWeek ? ' · <b style="color:var(--c-primary)">建议从这里继续</b>' : ""}</div>
+            <div class="rm-week-meta">${w.count} 题 · ${rmHours(w.minutes)} · 每天约 ${w.daily} 题<b style="color:var(--c-primary)" class="rm-week-tip"></b></div>
             <div class="progress" style="margin-top:8px"><span style="width:${wpct}%"></span></div>
           </div>
           <div style="flex:none;text-align:right">
@@ -2130,9 +2500,10 @@
           <div class="pill-row" style="margin-bottom:8px">${topics}</div>
           <div class="pill-row rm-dist-row" style="margin-bottom:10px"><span class="muted" style="font-size:12px;align-self:center">难度分布</span>${dist}</div>
           <div class="pill-row" style="margin-bottom:4px">
-            <a class="btn btn-primary btn-sm" href="/practice?scope=roadmap&pos=${p.id}&week=${w.n}&mode=seq">${U.icon("play")} 开始本周练习</a>
+            <a class="btn btn-primary btn-sm rm-practice" href="${weekUrl(p.id, w.n)}">${U.icon("play")} 开始本周练习</a>
+            <a class="btn btn-sm" href="${weekUrl(p.id, w.n, true)}">重练整周</a>
             <button type="button" class="btn btn-sm" data-act="all">${U.icon("check")} 本周全部掌握</button>
-            <button type="button" class="btn btn-sm" data-act="none">${U.icon("refresh")} 取消本周标记</button>
+            <button type="button" class="btn btn-sm" data-act="none">${U.icon("refresh")} 重置本周进度</button>
           </div>
           <div class="rm-rows"></div>
         </div>
@@ -2142,21 +2513,21 @@
     const pct = rmPct(rm.mastered, rm.total);
     setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><a href="/roadmap">刷题计划</a><span class="sep">/</span><span>${U.esc(name)}</span></div>
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <h1 style="margin:0">${U.esc(name)} 学习路线</h1>
+        <h1 style="margin:0">${U.esc(name)} ${rm.short ? "短期计划" : "学习路线"}</h1>
         <span class="tag tag-ai">${U.esc(p.stage || "")}</span>
       </div>
       <p class="secondary">按技术分类由浅入深拆成 ${rm.weeks.length} 周，共 ${rm.total} 道题、约 ${rmHours(rm.minutes)}。
-        勾选表示「已掌握」，进度会自动保存并随账号同步。</p>
-      <div class="grid grid-cols-4" style="margin:16px 0">
-        <div class="card"><div class="stat"><div class="num">${rm.weeks.length}</div><div class="label">学习周数</div></div></div>
-        <div class="card"><div class="stat"><div class="num">${rm.total}</div><div class="label">题目总数</div></div></div>
-        <div class="card"><div class="stat ai"><div class="num" id="rm-done">${rm.mastered}</div><div class="label">已掌握</div></div></div>
-        <div class="card"><div class="stat"><div class="num" id="rm-pct">${pct}%</div><div class="label">完成度</div></div></div>
+        重置仅影响本路线。</p>
+      <div class="grid rm-totals" style="margin:16px 0;grid-template-columns:repeat(auto-fit,minmax(min(200px,46%),1fr))">
+        <div class="card rm-stat"><div class="num">${rm.weeks.length}</div><div class="label">学习周数</div></div>
+        <div class="card rm-stat"><div class="num">${rm.total}</div><div class="label">题目总数</div></div>
+        <div class="card rm-stat"><div class="num" id="rm-done" style="color:var(--c-ai)">${rm.mastered}</div><div class="label">已掌握</div></div>
+        <div class="card rm-stat"><div class="num" id="rm-pct">${pct}%</div><div class="label">完成度</div></div>
       </div>
       <div class="card" style="margin-bottom:6px">
         <div class="progress"><span id="rm-bar" style="width:${pct}%"></span></div>
         <div class="pill-row" style="margin-top:12px">
-          <button type="button" class="btn btn-primary btn-sm" id="rm-continue">${U.icon("play")} 继续学习（第 ${curWeek} 周）</button>
+          <a class="btn btn-primary btn-sm" id="rm-continue"></a>
           <a class="btn btn-sm" href="/practice?scope=pos&pos=${p.id}&mode=seq">${U.icon("layers")} 全岗位顺序刷题</a>
           <a class="btn btn-sm" href="/position/${p.id}">${U.icon("briefcase")} 岗位详情</a>
           <button type="button" class="btn btn-sm btn-danger" id="rm-reset" style="margin-left:auto">${U.icon("trash")} 重置本岗进度</button>
@@ -2166,11 +2537,25 @@
 
     /* —— 交互：展开/折叠、单题勾选、整周批量 —— */
     const refreshTotals = () => {
-      const done = Roadmap.masteredCount(rm.weeks.reduce((a, w) => a.concat(w.ids), []));
+      const done = Roadmap.masteredCount(rm.weeks.flatMap(w => w.ids), p.id);
       const pc = rmPct(done, rm.total);
       const el = $("#rm-done"); if (el) el.textContent = done;
       const ep = $("#rm-pct"); if (ep) ep.textContent = pc + "%";
       const eb = $("#rm-bar"); if (eb) eb.style.width = pc + "%";
+      resume = roadmapResume(rm);
+      curWeek = resume?.week || Roadmap.nextWeek(rm);
+      const next = $("#rm-continue");
+      next.href = curWeek ? resume?.url || weekUrl(p.id, curWeek) : `/mock?pos=${p.id}`;
+      next.innerHTML = U.icon("play") + (curWeek ? ` ${resume ? "继续上次" : "继续学习"}（第 ${curWeek} 周）` : " 已全部掌握 · 模拟面试");
+      $$(".rm-week").forEach((box, i) => {
+        const w = rm.weeks[i];
+        const left = w.count - Roadmap.masteredCount(w.ids, p.id);
+        box.querySelector(".rm-week-tip").textContent = !left ? " · 已完成" : w.n === curWeek ? " · 建议从这里继续" : "";
+        const link = box.querySelector(".rm-practice");
+        link.style.display = left ? "" : "none";
+        link.href = w.n === resume?.week ? resume.url : weekUrl(p.id, w.n);
+        link.innerHTML = U.icon("play") + (w.n === resume?.week ? " 继续上次" : ` 练习未掌握的 ${left} 题`);
+      });
     };
 
     $$(".rm-week").forEach(box => {
@@ -2181,7 +2566,7 @@
       const toggleTxt = box.querySelector(".rm-toggle-txt");
       const open = () => {
         /* 题目行按需渲染：大岗位（200+ 题）一次性铺开会让首屏很卡 */
-        if (rows.dataset.rendered !== "1") { rows.innerHTML = w.questions.map(rmRowHtml).join(""); rows.dataset.rendered = "1"; }
+        if (rows.dataset.rendered !== "1") { rows.innerHTML = rowsHtml(w); rows.dataset.rendered = "1"; }
         box.classList.add("open");
         head.setAttribute("aria-expanded", "true");
         if (toggleTxt) toggleTxt.textContent = "收起";
@@ -2192,44 +2577,50 @@
         if (toggleTxt) toggleTxt.textContent = "展开";
       };
       const syncWeek = () => {
-        const done = Roadmap.masteredCount(w.ids);
+        const done = Roadmap.masteredCount(w.ids, p.id);
         const pc = rmPct(done, w.count);
         const bar = box.querySelector(".rm-week-head .progress > span");
         if (bar) bar.style.width = pc + "%";
         const cnt = box.querySelector(".rm-week-count");
         if (cnt) cnt.textContent = done + "/" + w.count;
-        if (rows.dataset.rendered === "1") rows.innerHTML = w.questions.map(rmRowHtml).join("");
+        if (rows.dataset.rendered === "1") rows.innerHTML = rowsHtml(w);
+        if (done === w.count) clearWeekPractice(p.id, w.n);
         refreshTotals();
       };
       head.onclick = (e) => { if (e.target.closest("button, a")) return; box.classList.contains("open") ? close() : open(); };
       head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); box.classList.contains("open") ? close() : open(); } };
-      rows.onclick = (e) => {
+      rows.onclick = async (e) => {
         const btn = e.target.closest('[data-act="chk"]');
         if (!btn) return;
         e.preventDefault();
         const qid = parseInt(btn.closest(".rm-row").dataset.q);
-        const on = Roadmap.toggle(qid);
+        const on = Roadmap.toggle(qid, p.id);
+        btn.disabled = true;
+        if (!await saveRouteProgress(on && qid)) { btn.disabled = false; return; }
         syncWeek();
-        U.toast(on ? "已标记掌握" : "已取消标记", on ? "success" : "warn");
+        U.toast(on ? "已标记掌握" : "已加入本岗待练题目", on ? "success" : "warn");
       };
-      box.querySelector('.rm-week-body [data-act="all"]').onclick = () => {
-        w.ids.forEach(qid => Roadmap.setMastered(qid, true));
+      box.querySelector('.rm-week-body [data-act="all"]').onclick = async () => {
+        w.ids.forEach(qid => Roadmap.setMastered(qid, true, p.id));
+        if (!await saveRouteProgress()) return;
         syncWeek(); U.toast("本周 " + w.count + " 题已全部标记掌握", "success");
       };
-      box.querySelector('.rm-week-body [data-act="none"]').onclick = () => {
-        w.ids.forEach(qid => Roadmap.setMastered(qid, false));
-        syncWeek(); U.toast("已取消本周标记", "warn");
+      box.querySelector('.rm-week-body [data-act="none"]').onclick = async () => {
+        if (!(await U.confirm("重置本周路线和练习断点？其他岗位、题库掌握记录和打卡将保留。"))) return;
+        Roadmap.reset(p.id, w.ids);
+        if (!await saveRouteProgress()) return;
+        clearWeekPractice(p.id, w.n);
+        syncWeek(); U.toast("已重置本周进度", "info");
       };
-      /* 进度条宽度写在 HTML 里的内联 style，展开后不会自动刷新，这里补一次 */
-      syncWeek();
       if (w.n === curWeek) { open(); }
       else { close(); }
     });
-
-    $("#rm-continue").onclick = () => { App.go("/practice?scope=roadmap&pos=" + p.id + "&week=" + curWeek + "&mode=seq"); };
+    refreshTotals();
     $("#rm-reset").onclick = async () => {
-      if (!(await U.confirm("确定重置「" + name + "」的掌握标记？进度是按题目记录的，若其它岗位含相同题目，其标记也会一并取消。", { danger: true }))) return;
-      rm.weeks.forEach(w => w.ids.forEach(qid => Roadmap.setMastered(qid, false)));
+      if (!(await U.confirm("重置「" + name + "」的路线和每周练习断点？其他岗位、题库掌握记录和打卡将保留。", { danger: true }))) return;
+      Roadmap.reset(p.id, rm.weeks.flatMap(w => w.ids), true);
+      if (!await saveRouteProgress()) return;
+      clearWeekPractice(p.id);
       U.toast("已重置本岗进度", "success");
       pageRoadmapDetail(p.id);
     };
@@ -2252,22 +2643,19 @@
       base = base.filter(x => Services.matchPosition(x, pos));
     }
     const stateMode = q.state || "";
+    const status = await studyStatus();
     const statePredicates = [];
     if (stateMode === "fav") {
       const ids = new Set((await Services.getFavorites()).map(x => x.id));
       statePredicates.push(x => ids.has(x.id));
-    } else if (stateMode === "weak") {
-      const ids = new Set((await Services.getWeakQuestions()).map(x => x.id));
-      statePredicates.push(x => ids.has(x.id));
-    } else if (stateMode === "new") {
-      const rows = await DB.db.histories.toArray();
-      const ids = new Set(rows.map(x => x.questionId));
-      statePredicates.push(x => !ids.has(x.id));
+    } else if (Object.hasOwn(studyStates, stateMode)) {
+      statePredicates.push(x => status(x.id) === stateMode);
     }
 
     const filters = { difficulty: q.diff ? [q.diff] : [], type: q.type ? [q.type] : [], source: [], status: q.status ? [q.status] : [], tags: [], aiMin: null, aiMax: null, q: q.q || "", predicates: statePredicates,
       catFilter: q.fcat ? parseInt(q.fcat, 10) : null, posFilter: q.fpos ? parseInt(q.fpos, 10) : null };
-    let sortBy = q.sort || "updated";
+    let sortBy = q.sort || "";
+    const activeSort = () => sortBy || (filters.q.trim() ? "relevance" : "updated");
     if (q.nocat) base = base.filter(x => x.categoryId == null);   /* 全景图「未归类」节点跳转过来 */
     /* 来源预筛选（题库全景图来源构成条跳转过来）：?source=ai|manual|import|submission|seed|principles|url|other */
     if (q.source) {
@@ -2288,20 +2676,21 @@
     let page = Math.max(1, parseInt(q.page, 10) || 1);
     let totalPages = 1;
 
-    /* 路由参数写在 hash 里（#/questions?sort=…&page=…）。改 URL 必须走 hash：
-       直接改 url.search 会写成一个没有 hash 的地址，把整条路由抹掉。 */
+    /* 翻页、切换排序时沿用当前路由格式，兼容旧的 #/questions 链接。 */
     const syncRouteParams = (patch) => {
       try {
-        const raw = location.hash.indexOf("#/") === 0 ? location.hash.slice(1) : (location.pathname + location.search);
+        const useHash = location.hash.startsWith("#/");
+        const raw = useHash ? location.hash.slice(1) : (location.pathname + location.search);
         const qi = raw.indexOf("?");
         const path = qi < 0 ? raw : raw.slice(0, qi);
+        if (path !== "/questions") return;
         const sp = new URLSearchParams(qi < 0 ? "" : raw.slice(qi + 1));
         Object.keys(patch).forEach(k => {
           const v = patch[k];
           if (v === null || v === undefined || v === "") sp.delete(k); else sp.set(k, String(v));
         });
-        const qs = sp.toString();
-        history.replaceState(null, "", "#" + path + (qs ? "?" + qs : ""));
+        const qs = sp.toString().replace(/\+/g, "%20");
+        history.replaceState(null, "", (useHash ? "#" : "") + path + (qs ? "?" + qs : ""));
       } catch (_) {}
     };
 
@@ -2329,8 +2718,8 @@
       put("state", stateMode);
       put("cat", q.cat); put("posid", q.posid); put("pos", q.pos);
       put("fcat", filters.catFilter); put("fpos", filters.posFilter);
-      if (sortBy !== "updated") put("sort", sortBy);
-      return sp.toString();
+      if (sortBy) put("sort", sortBy);
+      return sp.toString().replace(/\+/g, "%20");
     };
     const renderSavedFilters = () => {
       const box = $("#saved-filters");
@@ -2354,7 +2743,7 @@
     };
 
     const updateFilterBadge = () => {
-      const n = (filters.difficulty.length ? 1 : 0) + (filters.type.length ? 1 : 0)
+      const n = (filters.q.trim() ? 1 : 0) + (filters.difficulty.length ? 1 : 0) + (filters.type.length ? 1 : 0)
         + (filters.source.length ? 1 : 0) + (filters.status.length ? 1 : 0) + (stateMode ? 1 : 0)
         + (filters.catFilter ? 1 : 0) + (filters.posFilter ? 1 : 0);
       const b = $("#filter-badge");
@@ -2362,7 +2751,15 @@
       b.textContent = n;
       b.style.display = n ? "" : "none";
     };
+    let results = [], fuseMap = null;
     const apply = (resetPage) => {
+      const term = filters.q.trim();
+      if (!term && sortBy === "relevance") sortBy = "";
+      $("#q-keyword").textContent = term ? ` / ${term}` : "";
+      $$("#sort-seg button").forEach(b => {
+        b.hidden = b.dataset.s === "relevance" && !term;
+        b.classList.toggle("active", b.dataset.s === activeSort());
+      });
       let arr = Search.filter(base, filters);
       /* 结果页二次筛选：分类含子分类、岗位按技术栈匹配 */
       if (filters.catFilter) {
@@ -2373,12 +2770,17 @@
         const p = Services.getPosition(filters.posFilter);
         if (p) arr = arr.filter(x => Services.matchPosition(x, p));
       }
-      const fuseMap = (filters.q && Services.fuse) ? Search.run(Services.fuse, filters.q) : null;
-      if (fuseMap) arr = arr.filter(x => fuseMap.has(x.id));
-      arr = Search.sort(arr, sortBy);
-      Stats.recordSearch(filters.q, arr.length);
+      fuseMap = (term && Services.fuse) ? Search.run(Services.fuse, term) : null;
+      if (fuseMap && activeSort() === "relevance") {
+        // Fuse 的返回顺序已按相关度排序，交集保留该顺序，避免同义词命中被更新时间提前。
+        const allowed = new Map(arr.map(item => [item.id, item]));
+        results = Array.from(fuseMap.keys(), id => allowed.get(id)).filter(Boolean);
+      } else {
+        results = Search.sort(fuseMap ? arr.filter(x => fuseMap.has(x.id)) : arr, activeSort());
+      }
+      Stats.recordSearch(filters.q, results.length);
       if (resetPage !== false) page = 1;   /* 筛选 / 搜索 / 来源一变就回第一页，否则停在越界页会渲染出空白列表 */
-      renderGrid(arr);
+      renderGrid(results);
       updateFilterBadge();
     };
     const renderGrid = (arr) => {
@@ -2421,14 +2823,14 @@
         $$("#q-grid [data-sug]").forEach(b => b.onclick = () => { $("#q-search").value = b.dataset.sug; filters.q = b.dataset.sug; apply(); });
         const zc = $("#zero-clear"); if (zc) zc.onclick = () => App.go("/questions");
         $("#q-count").textContent = "0";
-        totalPages = 1; const pg0 = $("#q-pager"); if (pg0) pg0.innerHTML = "";   /* 空结果要清掉分页，否则残留上一页的页码 */
+        totalPages = 1;
+        renderPager();
         return;
       }
       $("#q-count").textContent = arr.length;
       totalPages = Math.max(1, Math.ceil(arr.length / PAGE_SIZE));
       if (page > totalPages) page = totalPages;    /* 数据变少时夹住页码，避免停在空页 */
-      const fuseMap = (filters.q && Services.fuse) ? Search.run(Services.fuse, filters.q) : null;
-      grid.innerHTML = arr.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(x => qCard(x, fuseMap ? fuseMap.get(x.id) : null)).join("");
+      grid.innerHTML = arr.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(x => qCard(x, fuseMap ? fuseMap.get(x.id) : null, status(x.id))).join("");
       renderPager();
     };
 
@@ -2450,7 +2852,7 @@
       const t = Math.min(Math.max(1, p | 0), totalPages);
       if (t === page) return;
       page = t;
-      renderGrid(Search.sort(Search.filter(base, filters), sortBy));
+      renderGrid(results);
       const g = $("#q-grid");
       if (!g) return;
       const topbar = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h"), 10) || 60;
@@ -2461,7 +2863,7 @@
       const pg = $("#q-pager"); if (!pg) return;
       if (page < 1) page = 1;                       /* 自身兜底夹取，不依赖调用方 */
       if (page > totalPages) page = totalPages;
-      syncRouteParams({ page: totalPages > 1 && page > 1 ? page : null });
+      syncRouteParams({ q: filters.q.trim(), sort: sortBy, diff: filters.difficulty[0], type: filters.type[0], page: totalPages > 1 && page > 1 ? page : null });
       if (totalPages <= 1) { pg.innerHTML = ""; return; }
       const btn = (label, p, cls, dis) => `<button type="button" class="${cls || ""}" data-p="${p}"${dis ? " disabled" : ""}>${label}</button>`;
       let h = btn("‹ 上一页", page - 1, "pg-nav", page <= 1);
@@ -2503,7 +2905,7 @@
       }).join("");
     })();
     setMain(`
-      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(decodeURIComponent(q.pos))}</span>` : ""}</div>
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(decodeURIComponent(q.pos))}</span>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
       <h1 style="margin-bottom:10px">题目列表 <span class="muted" id="q-count" style="font-size:16px"></span></h1>
       <!-- 排序段控从 .toolbar 里提出来，与「筛选」按钮合成一行（2026-09-24 评审 P1-6）：
            原先桌面端筛选区纵向堆 4 行、移动端占掉近半屏，题目要到 470px 之后才出现。
@@ -2516,10 +2918,11 @@
         <button type="button" class="btn btn-sm" id="save-filter" title="把当前筛选条件保存为快捷入口">${U.icon("bookmark")} 存筛选</button>
         <span class="spacer"></span>
         <div class="seg" id="sort-seg">
-          <button data-s="updated" class="${sortBy === "updated" ? "active" : ""}">最新</button>
-          <button data-s="views" class="${sortBy === "views" ? "active" : ""}">最热</button>
-          <button data-s="favorites" class="${sortBy === "favorites" ? "active" : ""}">收藏</button>
-          <button data-s="aiScore" class="${sortBy === "aiScore" ? "active" : ""}">AI评分</button>
+          <button data-s="relevance">相关度</button>
+          <button data-s="updated">最新</button>
+          <button data-s="views">最热</button>
+          <button data-s="favorites">收藏</button>
+          <button data-s="aiScore">AI评分</button>
         </div>
       </div>
       <div class="toolbar collapsible" id="q-toolbar">
@@ -2537,15 +2940,13 @@
       </div>
       <div class="state-quick" id="state-quick">
         <button data-state="" class="${!stateMode ? "active" : ""}">全部状态</button>
-        <button data-state="new" class="${stateMode === "new" ? "active" : ""}">未做过</button>
+        ${Object.entries(studyStates).map(([key, [label]]) => `<button data-state="${key}" class="${stateMode === key ? "active" : ""}">${label}</button>`).join("")}
         <button data-state="fav" class="${stateMode === "fav" ? "active" : ""}">已收藏</button>
-        <button data-state="weak" class="${stateMode === "weak" ? "active" : ""}">错题</button>
       </div>
       <div id="saved-filters" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px"></div>
       <div class="grid grid-cols-2" id="q-grid"></div>
       <div class="pager" id="q-pager"></div>
     `);
-    const reSort = (s) => { Object.keys({ updated: 1, views: 1, favorites: 1, aiScore: 1 }).forEach(k => {}); };
     /* 移动端筛选面板开合（桌面端按钮由 CSS 隐藏、面板常开）。
        刻意不在「选完即收」—— 用户常要连调两三个条件，自动收起反而更烦。 */
     const ftBtn = $("#filter-toggle");
@@ -2577,11 +2978,12 @@
         const [path, query] = raw.split("?");
         const p = new URLSearchParams(query || "");
         if (next) p.set("state", next); else p.delete("state");
-        App.go(path + (p.toString() ? "?" + p.toString() : ""));
+        App.go(path + (p.toString() ? "?" + p.toString().replace(/\+/g, "%20") : ""));
       };
     });
     $("#f-diff").onchange = e => { filters.difficulty = e.target.value ? [e.target.value] : []; syncDiffQuick(); apply(); };
     $("#f-type").onchange = e => { filters.type = e.target.value ? [e.target.value] : []; apply(); };
+    if (filters.type.length) $("#f-type").value = filters.type[0];
     if (filters.source.length) { const f = $("#f-source"); if (f) f.value = filters.source[0]; }   // 同步来源下拉框（?source= 跳转时）
     $("#f-source").onchange = e => { filters.source = e.target.value ? [e.target.value] : []; apply(); };
     /* 结果页二次筛选（20261021）：分类含子分类，岗位按技术栈匹配；同步到 URL，刷新不丢 */
@@ -2599,8 +3001,7 @@
     };
     if (Auth.isAdmin()) $("#f-status").onchange = e => { filters.status = e.target.value ? [e.target.value] : []; apply(); };
     $$("#sort-seg button").forEach(b => b.onclick = () => {
-      $$("#sort-seg button").forEach(x => x.classList.remove("active")); b.classList.add("active");
-      const s = b.dataset.s; sortBy = s; syncRouteParams({ sort: s });
+      sortBy = b.dataset.s;
       apply();
     });
     /* 保存当前筛选：名称弹窗 + 本机 localStorage；空条件不保存 */
@@ -2634,27 +3035,97 @@
   }
 
   /* ============================ 限时小测 ============================ */
+  const quizKey = "iti_quiz_state";
+  const quizReports = async () => (await DB.getSetting("quizResults")) || [];
+  function savedQuizzes() {
+    return readSessions(quizKey).filter(s => typeof s.key === "string" && s.key.startsWith("quiz|") &&
+      Number.isFinite(s.left) && s.left >= 0 && s.ids.length <= 50 && new Set(s.ids).size === s.ids.length)
+      .map(s => ({ ...s, attempt: s.attempt || s.at || 1 }));
+  }
+  function saveQuiz(attempt, row, tick = false) {
+    const rows = savedQuizzes().filter(s => s.attempt !== attempt);
+    if (row) rows.unshift({ ...row, attempt });
+    return writeSessions(quizKey, rows, !tick || row.left % 15 === 0);
+  }
+  function quizSummary(r) {
+    const total = r.ids.length;
+    const ok = r.ids.filter(id => r.marks[id] === "master").length;
+    const bad = r.ids.filter(id => r.marks[id] === "unknown").length;
+    const unrated = r.ids.filter(id => !r.marks[id] && r.answers[id]?.trim()).length;
+    return { scope: r.scope, total, ok, bad, skipped: total - ok - bad - unrated, unrated,
+      score: Math.round(ok / total * 100), duration: r.duration, at: r.at, attempt: r.attempt };
+  }
+  function showQuizReport(r, again) {
+    const { ok, score, duration, total, skipped, unrated, bad } = quizSummary(r);
+    const byId = new Map(Services.published().map(item => [item.id, item]));
+    const wrong = r.ids.filter(id => r.marks[id] === "unknown" && byId.has(id));
+    const counts = new Map();
+    for (const id of wrong) {
+      const cat = byId.get(id).categoryId;
+      if (cat != null) counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+    const weakTop = Array.from(counts).sort((a,b) => b[1] - a[1]).slice(0, 3)
+      .map(([id, n]) => `${Services.catName(id) || "#" + id} ${n} 题`);
+    const result = id => r.marks[id] === "master" ? "已掌握" : r.marks[id] === "unknown" ? "不会" :
+      r.answers[id]?.trim() ? "已答未自评" : "未作答";
+    const detail = (id, index) => {
+      const question = byId.get(id);
+      return `<details class="quiz-detail"><summary>${index + 1}. <span class="tag ${r.marks[id] === "master" ? "tag-success" : r.marks[id] ? "tag-danger" : ""}">${result(id)}</span>
+          ${question ? U.esc(question.title) : `题目 #${id} 已下架`}</summary>
+        <p style="white-space:pre-wrap">${U.esc(r.answers[id]?.trim() || "未填写文字回答")}</p>
+        ${question ? `<a href="/question/${id}">查看参考答案</a>` : ""}</details>`;
+    };
+    setMain(`<div class="breadcrumb"><a href="/quiz">限时小测</a><span class="sep">/</span><span>结果</span></div>
+      <h1>掌握率 ${score}%</h1>
+      <div class="card" id="quiz-report">
+        <div class="pill-row" style="margin:0 0 12px">
+          <span class="tag tag-success">已掌握 ${ok}</span><span class="tag tag-danger">不会 ${bad}</span>
+          <span class="tag">未作答 ${skipped}</span>${unrated ? `<span class="tag">已答未自评 ${unrated}</span>` : ""}
+          <span class="tag">${U.esc(r.scope)}</span><span class="tag">用时 ${mockTime(duration * 1000)}</span>
+          <span class="tag">平均 ${Math.round(duration / total)} 秒/题</span>
+        </div>
+        ${weakTop.length ? `<h2>薄弱方向</h2><div class="pill-row">${weakTop.map(x => `<span class="tag tag-warning">${U.esc(x)}</span>`).join("")}</div>` : ""}
+        ${ok === total ? `<p class="secondary">这轮全部标记为已掌握，可以换更高难度继续挑战。</p>` : ""}
+        <div class="pill-row" style="margin-top:14px">
+          ${wrong.length ? `<a class="btn btn-primary" id="quiz-wrong" href="/practice?scope=quiz&ids=${wrong.join(",")}">${U.icon("refresh")} 重练本场错题 · ${wrong.length}</a>` : ""}
+          ${again ? `<button class="btn ${wrong.length ? "" : "btn-primary"}" id="quiz-again">${U.icon("refresh")} 再来一轮</button>` : ""}
+          <a class="btn" href="/quiz">小测历史</a><a class="btn" href="/review">去错题重练</a>
+        </div>
+      </div>
+      <div class="section-head"><h2>逐题结果</h2><span class="muted">${U.fmtDate(r.at)}</span></div>
+      <div class="card quiz-result">${r.ids.map(detail).join("")}</div>`);
+    if (again) $("#quiz-again").onclick = again;
+  }
   async function pageQuiz(q) {
     document.title = "限时小测 · IT面试题库";
-    const published = Services.questions.filter(x => x.status === "published");
-    const quizPositions = Services.positions.filter(p => !Services.isHiddenPosition(p) && Services.questionCountForPosition(p) >= 5)
-      .slice().sort((a, b) => Services.posFullName(a).localeCompare(Services.posFullName(b), "zh-CN"));
-    let pool = [], scopeName = "全库", total = 20, minutes = 30, stateKey = "", saved = null;
-    const loadSaved = () => {
-      try {
-        const s = JSON.parse(localStorage.getItem("iti_quiz_state") || "null");
-        if (s && s.key === stateKey) return s;
-      } catch (e) {}
-      return null;
+    const published = Services.published();
+    const reports = await quizReports();
+    if (q.result) {
+      const report = reports.find(r => String(r.attempt) === q.result);
+      if (report) return showQuizReport(report);
+      U.toast("未找到这场小测的记录", "warn");
+      delete q.result;
+    }
+    const byId = new Map(published.map(item => [item.id, item]));
+    const pending = unfinishedSessions(byId).filter(row => row.kind === "quiz");
+    const historyItem = (r, i) => {
+      const stats = quizSummary(r);
+      return `<div class="resume-row">
+        <div><b>${U.esc(r.scope)} · ${stats.score}%</b>
+          <div class="muted">${U.fmtDate(r.at)} · 共 ${stats.total} 题 · 不会 ${stats.bad} 题</div></div>
+        <a class="btn btn-sm" href="/quiz?result=${encodeURIComponent(r.attempt)}">复盘</a>
+        <button class="icon-btn" data-drop-report="${i}" title="删除记录" aria-label="删除小测记录">${U.icon("trash")}</button>
+      </div>`;
     };
-    const saveState = (s) => { try { localStorage.setItem("iti_quiz_state", JSON.stringify(s)); } catch (e) {} };
-    const clearState = () => { try { localStorage.removeItem("iti_quiz_state"); } catch (e) {} };
+    const quizPositions = Services.positions.filter(p => !Services.isHiddenPosition(p) && Services.positionPool(p).length >= 5)
+      .slice().sort((a, b) => Services.posFullName(a).localeCompare(Services.posFullName(b), "zh-CN"));
+    let pool = [], scopeName = "全库", total = 20, requested = 20, minutes = 30, stateKey = "", saved = null;
     const configure = () => {
       pool = published.slice();
       scopeName = "全库";
       if (q.posid) {
         const pos = Services.getPosition(parseInt(q.posid));
-        if (pos) { pool = pool.filter(x => Services.matchPosition(x, pos)); scopeName = Services.posFullName(pos); }
+        if (pos) { pool = Services.positionPool(pos); scopeName = Services.posFullName(pos); }
       }
       if (q.cat) {
         const id = parseInt(q.cat);
@@ -2663,10 +3134,12 @@
         scopeName = Services.catName(id) || scopeName;
       }
       if (q.diff) pool = pool.filter(x => x.difficulty === q.diff);
-      total = Math.min(Math.max(parseInt(q.n, 10) || 20, 5), 50, pool.length);
+      requested = Math.min(50, Math.max(5, parseInt(q.n, 10) || 20));
+      total = Math.min(requested, pool.length);
       minutes = Math.max(1, Math.round(total * 1.5));
       stateKey = ["quiz", q.posid || "", q.cat || "", q.diff || "", total].join("|");
-      saved = loadSaved();
+      saved = pending.find(s => s.key === stateKey && s.ids.length === total &&
+        s.ids.every(id => pool.some(x => x.id === id)) && (!q.resume || String(s.attempt) === q.resume));
     };
     configure();
 
@@ -2683,7 +3156,8 @@
             ${[["", "全部难度"], ["初级", "初级"], ["中级", "中级"], ["高级", "高级"], ["专家", "专家"]].map(x => `<option value="${x[0]}" ${(q.diff || "") === x[0] ? "selected" : ""}>${x[1]}</option>`).join("")}
           </select></label>
           <label class="field"><span>入卷题数</span><select id="quiz-count">
-            ${[10, 20, 30, 50].map(n => `<option value="${n}" ${(parseInt(q.n, 10) || 20) === n ? "selected" : ""}>${n} 题</option>`).join("")}
+            ${[...new Set([5, 10, 20, 30, 50, requested])].sort((a,b) => a-b)
+              .map(n => `<option value="${n}" ${requested === n ? "selected" : ""}>${n} 题</option>`).join("")}
           </select></label>
         </div>
         <div class="pill-row" style="margin:0 0 12px">
@@ -2696,10 +3170,32 @@
         ${pool.length < 5 ? `<div class="note" style="margin-bottom:12px">当前范围可用题目不足 5 道，请更换岗位或难度。</div>` : ""}
         <div class="pill-row">
           ${saved ? `<button class="btn" id="quiz-resume">继续上次（第 ${saved.i + 1}/${saved.ids.length} 题）</button>` : ""}
-          <button class="btn btn-primary" id="quiz-start" ${pool.length < 5 ? "disabled" : ""}>${U.icon("play")} 开始小测</button>
+          <button class="btn btn-primary" id="quiz-start" ${pool.length < 5 ? "disabled" : ""}>${U.icon("play")} ${saved ? "另开一场" : "开始小测"}</button>
           <a class="btn" href="/practice">${U.icon("refresh")} 自由刷题</a>
         </div>
+      </div>
+      <div style="max-width:760px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px">
+        ${sessionList(pending, byId, false, "未完成小测")}
+        ${reports.length ? `<section class="card" id="quiz-history">
+          <div class="pf-card-head"><h2>小测历史</h2><span class="tag">${reports.length} 场</span></div>
+          ${reports.slice(0, 5).map(historyItem).join("")}
+          ${reports.length > 5 ? `<details><summary>其余 ${reports.length - 5} 场</summary>${reports.slice(5).map((r,i) => historyItem(r,i+5)).join("")}</details>` : ""}
+        </section>` : ""}
       </div>`, () => {
+        $$("#unfinished [data-remove]").forEach(b => b.onclick = async () => {
+          if (await U.confirm("删除这场小测的进度和未交卷答案？", { danger: true }) &&
+              b.isConnected && pending[Number(b.dataset.remove)].remove()) pageQuiz(q);
+        });
+        $$("[data-drop-report]").forEach(b => b.onclick = async () => {
+          if (!await U.confirm("删除本场逐题记录和回答？周报统计、错题和掌握标记会保留。", { danger: true }) || !b.isConnected) return;
+          const id = reports[Number(b.dataset.dropReport)].attempt;
+          try {
+            await DB.db.transaction("rw", DB.db.settings, async () => {
+              await DB.setSetting("quizResults", (await quizReports()).filter(r => r.attempt !== id));
+            });
+            pageQuiz(q);
+          } catch (_) { U.toast("删除失败，请重试", "warn"); }
+        });
         const onConfig = () => {
           q.posid = $("#quiz-pos").value;
           q.diff = $("#quiz-diff").value;
@@ -2707,25 +3203,35 @@
           /* 从分类页带入的范围，在用户主动选岗位后让位给新岗位。 */
           if (q.posid) delete q.cat;
           configure();
+          const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v));
+          history.replaceState(null, "", "/quiz?" + params.toString().replace(/\+/g, "%20"));
           renderIntro();
         };
         ["#quiz-pos", "#quiz-diff", "#quiz-count"].forEach(id => { $(id).onchange = onConfig; });
         const r = $("#quiz-resume");
-        if (r) r.onclick = () => { Stats.recordAction("quiz_resume", scopeName); start(pool.filter(x => saved.ids.indexOf(x.id) >= 0), saved); };
+        if (r) r.onclick = () => { Stats.recordAction("quiz_resume", scopeName); start(saved); };
         $("#quiz-start").onclick = () => { if (pool.length >= 5) { Stats.recordAction("quiz_start", scopeName); start(); } };
       });
 
-    const start = (resumePool, resume) => {
+    const start = (resume) => {
       const list = (resume && resume.ids && resume.ids.length)
         ? resume.ids.map(id => pool.find(x => x.id === id)).filter(Boolean)
         : pool.slice().sort(() => Math.random() - .5).slice(0, total);
-      let i = (resume && resume.i) || 0, ok = 0, bad = [], timer = null;
-      let left = (resume && resume.left) || minutes * 60;
-      const startedAt = (resume && resume.startedAt) || Date.now();
+      let i = (resume && resume.i) || 0, timer = null, finishing = false;
+      let left = resume ? resume.left : minutes * 60;
+      const deadline = Date.now() + left * 1000;
       const answers = (resume && resume.answers) || {};
+      const attempt = resume?.attempt || sessionId();
+      const marks = (resume && resume.marks) || {};
       const fmt = n => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
       const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
-      const persist = () => saveState({ key: stateKey, ids: list.map(x => x.id), i, left, startedAt, answers });
+      stopSessionTimer = stopTimer;
+      const ids = list.map(x => x.id);
+      let editedAt = Date.now();
+      const persist = (tick = false) => {
+        if (!tick) editedAt = Date.now();
+        return saveQuiz(attempt, { key: stateKey, ids, i, left, answers, marks, at: editedAt }, tick);
+      };
       const keywordHint = (it, val) => {
         const words = (it.tags || []).concat(String(it.title || "").split(/[，。,.\s、：:？?！!]+/)).filter(x => x && x.length > 1);
         const hit = words.filter(w => String(val || "").indexOf(w) >= 0).length;
@@ -2733,6 +3239,8 @@
       };
       const show = () => {
         const it = list[i];
+        const ok = list.filter(x => marks[x.id] === "master").length;
+        const bad = list.filter(x => marks[x.id] === "unknown").length;
         persist();
         Stats.recordAction("quiz_question", String(it.id));
         setMain(`
@@ -2740,130 +3248,146 @@
           <div class="quiz-head">
             <span class="tag tag-primary">剩余 ${fmt(left)}</span>
             <span class="tag">已掌握 ${ok}</span>
-            <span class="tag">不会 ${bad.length}</span>
+            <span class="tag">不会 ${bad}</span>
+            <span class="tag">待自评 ${list.length - ok - bad}</span>
+            ${marks[it.id] ? `<span class="tag">本题已选${marks[it.id] === "master" ? "掌握" : "不会"}</span>` : ""}
           </div>
-          <div class="card qd-body md">${U.md(it.body || it.title)}</div>
+          <div class="card qd-body md"><b>${U.esc(it.title)}</b><div id="quiz-body">${U.md(it.body || "")}</div></div>
           <label class="field quiz-answer"><span>你的回答</span><textarea id="qans-input" placeholder="先用自己的话说一遍，再看参考答案">${U.esc(answers[it.id] || "")}</textarea></label>
           <div style="margin:12px 0"><button class="btn btn-primary" id="qa">${U.icon("eye")} 显示答案</button><span id="kw-hint"></span></div>
-          <div class="qd-answer md" id="qans" style="display:none">${U.md(it.answer)}</div>
+          <div class="qd-answer md" id="qans" style="display:none"></div>
           <div id="qmark" class="pill-row" style="display:none;margin-top:12px">
             <button class="btn btn-success" data-m="ok">${U.icon("check")} 已掌握</button>
             <button class="btn btn-danger" data-m="bad">不会</button>
           </div>
-          <div class="quiz-pager pill-row"><button class="btn" id="qprev">上一题</button><button class="btn btn-primary" id="qnext">下一题 →</button></div>`);
+          <div class="quiz-pager pill-row"><button class="btn" id="qprev" ${i ? "" : "disabled"}>上一题</button><button class="btn btn-primary" id="qnext">${i === list.length - 1 ? "交卷" : "下一题 →"}</button></div>`);
         U.highlightAll(main);
         const input = $("#qans-input");
+        input.dataset.learningKey = "quizzes:" + attempt;
         if (input) input.oninput = () => {
           answers[it.id] = input.value;
           persist();
           $("#kw-hint").innerHTML = keywordHint(it, input.value);
         };
-        $("#qa").onclick = () => { $("#qans").style.display = "block"; $("#qmark").style.display = "flex"; U.highlightAll($("#qans")); };
-        $$("#qmark button").forEach(b => b.onclick = async () => {
-          if (b.dataset.m === "ok") { ok++; bad = bad.filter(x => x !== it); }
-          else if (bad.indexOf(it) < 0) bad.push(it);
-          await next();
+        bindAnswer(it, $("#qa"), $("#quiz-body"), $("#qans"), $("#qmark"));
+        $$("#qmark button").forEach(b => b.onclick = () => {
+          if (finishing) return;
+          marks[it.id] = b.dataset.m === "ok" ? "master" : "unknown";
+          next();
         });
-        $("#qprev").onclick = () => { if (i > 0) { i--; show(); } };
+        $("#qprev").onclick = () => { if (!finishing && i > 0) { i--; show(); } };
         $("#qnext").onclick = next;
       };
       const next = async () => {
+        if (finishing) return;
         if (i < list.length - 1) { i++; show(); }
         else await finish();
       };
       const finish = async () => {
+        if (finishing) return;
+        finishing = true;
         stopTimer();
-        clearState();
-        const score = list.length ? Math.round((list.length - bad.length) / list.length * 100) : 0;
-        const duration = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-        for (const it of list) {
-          try { await Services.addHistory(it.id); } catch (e) {}
-          if (bad.indexOf(it) >= 0) {
-            try { await Services.addWeak(it.id, "unknown"); } catch (e) {}
-          } else {
-            try { if (await Services.isWeak(it.id)) await Services.removeWeak(it.id); } catch (e) {}
+        persist();
+        const submit = $("#qnext");
+        submit.disabled = $("#qans-input").disabled = true;
+        const report = { attempt, ids, marks, answers, scope: scopeName, at: Date.now(),
+          duration: Math.max(1, minutes * 60 - left) };
+        let duplicate;
+        try {
+          duplicate = await recordAssessments(marks, Number(q.posid), report);
+        } catch (err) {
+          if (submit.isConnected) {
+            submit.disabled = false;
+            submit.textContent = "重新交卷";
+            submit.onclick = () => { finishing = false; finish(); };
+            U.toast("进度未保存，请重新交卷", "warn");
           }
+          return;
         }
-        Stats.recordQuiz({ scope: scopeName, total: list.length, ok: list.length - bad.length, bad: bad.length, score, duration });
-        const weakCats = {};
-        bad.forEach(x => { if (x.categoryId != null) weakCats[x.categoryId] = (weakCats[x.categoryId] || 0) + 1; });
-        const weakTop = Object.entries(weakCats).sort((a, b) => b[1] - a[1]).slice(0, 3)
-          .map(([cid, n]) => { const c = Services.catMap.get(parseInt(cid)); return `${c ? c.name : "#" + cid} ${n} 题`; });
-        setMain(`
-          <div class="breadcrumb"><a href="/quiz">限时小测</a><span class="sep">/</span><span>结果</span></div>
-          <h1>掌握率 ${score}%</h1>
-          <div class="card">
-            <div class="pill-row" style="margin:0 0 12px">
-              <span class="tag tag-success">掌握 ${list.length - bad.length}</span>
-              <span class="tag tag-danger">不会 ${bad.length}</span>
-              <span class="tag">${U.esc(scopeName)}</span>
-              <span class="tag">用时 ${Math.round(duration / 60)} 分钟</span>
-              <span class="tag">平均 ${Math.round(duration / list.length)} 秒/题</span>
-            </div>
-            ${weakTop.length ? `<h2>薄弱方向</h2><div class="pill-row">${weakTop.map(x => `<span class="tag tag-warning">${U.esc(x)}</span>`).join("")}</div>` : ""}
-            ${bad.length ? `<h2>错题清单</h2><div class="quiz-result">${bad.map(x => `<a href="/question/${x.id}">${U.esc(x.title)}</a>`).join("")}</div>` : `<p class="secondary">这轮全部标记为已掌握，可以换更高难度继续挑战。</p>`}
-            <div class="pill-row"><button class="btn btn-primary" id="quiz-again">${U.icon("refresh")} 再来一轮</button><a class="btn" href="/review">去错题重练</a></div>
-          </div>`, () => { $("#quiz-again").onclick = () => start(); });
+        saveQuiz(attempt, null);
+        if (!duplicate) Stats.recordQuiz(quizSummary(report));
+        if (!submit.isConnected) return;
+        const base = location.pathname + location.search;
+        history.replaceState(null, "", "/quiz?result=" + encodeURIComponent(attempt));
+        showQuizReport(duplicate || report, () => {
+          history.replaceState(null, "", base);
+          start();
+        });
       };
       show();
+      if (left <= 0) return finish();
       timer = setInterval(() => {
-        left--;
-        persist();
+        left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        persist(true);
         const el = document.querySelector(".quiz-head .tag");
         if (el) el.textContent = "剩余 " + fmt(left);
         if (left <= 0) { stopTimer(); U.toast("时间到，小测已结束", "warn"); finish(); }
       }, 1000);
     };
+    if (q.resume) {
+      const url = new URL(location.href);
+      url.searchParams.delete("resume");
+      history.replaceState(null, "", url);
+      delete q.resume;
+      if (saved) return start(saved);
+      U.toast("这场小测已结束或题目已变更", "warn");
+      configure();
+    }
     renderIntro();
   }
 
   /* ============================ 题目详情页 ============================ */
-  async function pageQuestionDetail(id) {
-    let q = await Services.getQuestion(parseInt(id));
-    /* 答案懒加载（2026-10-06，首访 metaOnly 的配套）。
-       ⚠️ 绝不能在这里 await 到拿到答案为止：首访只拉了元数据，答案要现从分片取，
-       弱网下可能几秒 —— 那样用户点开题目会看到「白屏几秒」，
-       比「先显示题干、答案稍后出现」差得多（这正是实测发现的问题）。
-       所以：最多等 ANS_WAIT 毫秒，超时就先把页面渲染出来；
-       同时挂一个后台补齐，拿到后写回本机并（若用户还停在这题）重渲染。 */
-    const ANS_WAIT = 1200;
-    if (q && !(q.answer || "").trim()) {
-      const qid = q.id;
-      /* 用英文变量名：中文标识符在压缩/转译/编码链路上容易出意外（本次就踩了
-         「const 与变量名之间丢空格」导致 ReferenceError）。 */
-      const hydrating = Cloud.ensureQuestionBody(qid).then(async (full) => {
-        if (!full || !(full.answer || "").trim()) return false;
-        try {
-          await DB.db.questions.update(qid, {
-            answer: full.answer, body: full.body || "", firstPrinciples: full.firstPrinciples
-          });
-        } catch (_) {}
-        await Services.reload();
-        /* 用户可能已经切走了，只有仍停在这题才重渲染，避免打断浏览 */
-        if (String(location.hash || "").replace(/^#\/question\//, "") === String(qid)) {
-          pageQuestionDetail(qid);
-        }
-        return true;
-      }).catch(() => false);
-
-      try {
-        const got = await Promise.race([
-          hydrating,
-          new Promise((r) => setTimeout(() => r(null), ANS_WAIT))
-        ]);
-        if (got === true) { q = await Services.getQuestion(parseInt(id)); }
-      } catch (_) { /* 补齐异常按「先渲染」处理 */ }
+  function answerSections(text) {
+    // 在已净化的 Markdown 块之间分段，保留完整列表、代码、表格和原始复制内容。
+    const template = document.createElement("template");
+    template.innerHTML = U.md(text);
+    const blocks = Array.from(template.content.children);
+    if (Array.from(template.content.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) return template.innerHTML;
+    const follow = blocks.findIndex(b => b.matches("h1,h2,h3,h4,h5,h6,p,blockquote") &&
+      /^(?:常见|面试|常识)?追问(?:点|[：:\s\d]|$)/.test(b.textContent.trim()));
+    const details = (title, items) => `<details class="wk-sec" style="font-size:inherit"><summary>${title}</summary>${items.map(b => b.outerHTML).join("")}</details>`;
+    const tail = follow > 0 ? details("常见追问", blocks.splice(follow)) : "";
+    const first = blocks[0];
+    if (!first) return template.innerHTML;
+    const headingOnly = first.matches("p") && first.firstElementChild?.matches("strong,b") &&
+      first.textContent.trim() === first.firstElementChild.textContent.trim();
+    const lead = first.matches("h1,h2,h3,h4,h5,h6") || headingOnly || /[：:]$/.test(first.textContent.trim()) ? 2 : 1;
+    const brief = blocks.slice(0, lead);
+    const short = brief.map(b => b.textContent).join("").length <= 320 && !brief.some(b => b.matches("pre,table"));
+    if (!short) {
+      const points = blocks.flatMap(b => Array.from(b.querySelectorAll("li > strong:first-child"), el => el.textContent));
+      if (points.length >= 3 && points.length <= 10 && points.every(t => t.length < 32)) {
+        return `<b>面试要点</b><p>${U.esc(points.join(" · "))}</p>` + details("详细解析", blocks) + tail;
+      }
+      return `<b>详细解析</b>` + blocks.map(b => b.outerHTML).join("") + tail;
     }
+    return `<b>面试简答</b>` + brief.map(b => b.outerHTML).join("") +
+      (blocks.length > lead ? details("详细解析", blocks.slice(lead)) : "") + tail;
+  }
+
+  async function pageQuestionDetail(id, params = {}) {
+    await Cloud.reviewReady;
+    if (parseHash().parts[1] !== String(id)) return;
+    const q = await Services.getQuestion(parseInt(id));
     if (!q) { setMain(`<div class="empty">未找到该题目</div>`); return; }
+    const daily = params.daily === dateKey() && App.dailyDay === params.daily && App.dailyList.includes(q.id);
+    const sourcePos = Services.getPosition(Number(daily ? getProfile().posid : params.roadmap));
+    const routeId = sourcePos && Services.matchPosition(q, sourcePos) ? sourcePos.id : undefined;
+    const dailyIndex = daily ? App.dailyList.indexOf(q.id) : -1;
+    const isCurrent = () => {
+      const route = parseHash();
+      return route.parts[0] === "question" && route.parts[1] === id && route.q.daily === params.daily && route.q.roadmap === params.roadmap;
+    };
+    if (!isCurrent()) return;
     document.title = q.title + " · IT面试题库";   // 详情页 title 用题目标题
     setCanonical("/q/" + q.id);
     await Services.incViews(q.id); await Services.reload();
     await Services.addHistory(q.id);   // 必须用数字 id：路由里的字符串 id 写进 IndexedDB 后类型不匹配，读取永远查不到
     Stats.recordView(id);
-    markDailyDone(q.id);
-    try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title })); } catch (e) {}
+    try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title, daily: daily ? params.daily : "", roadmap: daily ? undefined : routeId, at: Date.now() })); } catch (e) {}
     const fav = await Services.isFavorite(q.id);
-    const weakInfo = await Services.weakInfo(q.id);   // 该题的复习状态（null=不在错题本）
+    const weakInfo = await Services.weakInfo(q.id);
+    await Roadmap.load();
     const related = (q.relatedIds || []).map(rid => Services.questions.find(x => x.id === rid)).filter(Boolean);
     if (!related.length) related.push(...Services.questions.filter(x => x.id !== q.id && x.categoryId === q.categoryId).slice(0, 4));
     const posByName = new Map(); Services.positions.forEach(p => { posByName.set(p.name, p); if (p.direction) posByName.set(Services.posFullName(p), p); });
@@ -2874,8 +3398,9 @@
     const techTags = (q.tags || []).filter(t => t != null && String(t).trim()).map(t => `<span class="tag">${U.esc(t)}</span>`).join("");
     const path = (q.catPath && q.catPath.length) ? q.catPath : (q.categoryId != null ? Services.categoryPath(q.categoryId) : []);
     const pathHtml = path.map((n, i) => `<a href="/category?cat=${i === path.length - 1 ? q.categoryId : ''}">${U.esc(n)}</a>${i < path.length - 1 ? '<span class="sep">/</span>' : ""}`).join("");
-    /* 我的批注（只在本机 / 个人加密备份中流转）：复习时先看到「我自己的话」，再往下看标准答案 */
+    /* 复习时先看到个人批注，再往下看标准答案。 */
     const myNote = await DB.noteGet(q.id);
+    if (!isCurrent()) return;
     const noteQuote = (myNote && myNote.text)
       ? `<div class="note-quote"><span class="nq-tag">✍️ 我的批注</span>${U.esc(myNote.text)}</div>`
       : "";
@@ -2892,6 +3417,8 @@
       </div>`;
     setMain(`
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span>${pathHtml}<span class="sep">/</span><span>#${q.id}</span></div>
+      ${daily ? `<a class="tag tag-primary" id="daily-index" href="/">今日题单 · 第 ${dailyIndex + 1}/${App.dailyList.length} 题</a>` :
+        routeId ? `<a class="tag tag-primary" href="/roadmap/${routeId}">${U.esc(Services.posFullName(sourcePos))} · 返回学习路线</a>` : ""}
       <div class="qd-head">
         <h1>${U.esc(q.title)}</h1>
         <div class="q-meta" style="margin:10px 0">
@@ -2908,15 +3435,15 @@
           ${sourceUrl
             ? `<span>来源：<a href="${U.esc(sourceUrl)}" target="_blank" rel="noopener nofollow">${U.esc(sourceHost || srcLabel(q.source))} ↗</a></span>`
             : (srcLabel(q.source) ? `<span>来源：${U.esc(srcLabel(q.source))}</span>` : "")}
-          ${(q.aiScore || 0) > 0 ? `<span title="由 AI 质检模型给出，仅供内容质量参考，不等同于人工复核">AI 质量参考分 ${q.aiScore}</span>` : ""}
-          ${q.reviewedAt ? `<span>已人工复核 · ${U.fmtDate(q.reviewedAt)}</span>` : ""}
+          <span>${q.reviewedAt ? `已人工复核 · ${U.fmtDate(q.reviewedAt)}` : "未人工复核"}</span>
         </div>
       </div>
-      <div class="qd-body md">${U.md(q.body)}</div>
+      <div class="qd-body md" id="detail-body">${U.md(q.body)}</div>
       <div class="q-actions">
         <button class="btn btn-primary btn-lg q-actions-main" id="show-answer">${U.icon("eye")} 查看答案</button>
         <div class="q-actions-sub">
           <button class="btn ${fav ? "btn-danger" : ""}" id="fav-btn">${fav ? U.icon("bookmarkFill") + " 取消收藏" : U.icon("bookmark") + " 收藏"}</button>
+          <button class="btn ${Roadmap.isMastered(q.id, routeId) ? "btn-success" : ""}" id="master-btn" aria-pressed="${Roadmap.isMastered(q.id, routeId)}">${U.icon("check")} 已掌握</button>
           <button class="btn" id="weak-btn" title="加入错题重练，按记忆曲线安排复习">${U.icon("alert")} 不太会</button>
           <button class="btn" id="share-btn" title="分享这道题（手机调起分享面板，电脑复制链接）">${U.icon("link")} 分享</button>
           <button class="btn" id="hit-btn" title="这家公司/面试里真的问到了这道题？点一下帮后来的兄弟主攻高频"></button>
@@ -2934,7 +3461,7 @@
       </div>
       <div class="note-card${myNote && myNote.text ? "" : " is-empty"}" id="note-card">
         <div class="note-head"><b>✍️ 我的批注</b><span class="muted" id="note-saved"></span><span class="note-toggle-hint">点击展开</span></div>
-        <textarea id="note-input" placeholder="写下你自己的想法、踩过的坑、面试时打算怎么讲…（只存在这台设备，随加密备份一起走，不会公开）"></textarea>
+        <textarea id="note-input" placeholder="写下你的思路、踩过的坑、面试时打算怎么讲…（登录后随账号同步）"></textarea>
         <div class="pill-row" style="margin-top:8px">
           <button class="btn btn-primary btn-sm" id="note-save">保存批注</button>
           <button class="btn btn-sm" id="note-clear">清空</button>
@@ -2952,19 +3479,43 @@
           <button class="btn btn-sm" id="qd-font-reset" type="button" aria-label="恢复默认字号">A</button>
           <button class="btn btn-sm" id="qd-font-inc" type="button" aria-label="放大答案字号">A+</button>
         </div>
-        ${answerQualityPanel(q)}
-        ${noteQuote}${(q.answer || "").trim()
-        ? U.md(q.answer)
-        : '<div class="muted" style="padding:8px 0">答案正在从云端载入…（首访只会先取题目清单，答案按需补上，通常几秒内完成）</div>'}</div>
+        ${noteQuote}<div id="detail-answer"></div></div>
       ${pagerHtml(true)}
       <div class="section-head"><h2>相关推荐</h2></div>
       <div class="grid grid-cols-2">${related.map(x => qCard(x)).join("")}</div>
       ${pagerHtml(false)}
     `, () => { U.highlightAll(main); });
-    $("#show-answer").onclick = () => { const b = $("#answer-box"); b.style.display = b.style.display === "none" ? "block" : "none"; U.highlightAll(b); };
+    const answerContent = $("#detail-answer");
+    const bodyContent = $("#detail-body");
+    const loadAnswer = async () => {
+      answerContent.textContent = "答案加载中…";
+      if (!(q.answer || "").trim()) {
+        const full = await Cloud.ensureQuestionBody(q.id).catch(() => null);
+        if (!answerContent.isConnected) return;
+        if (!full || !(full.answer || "").trim()) {
+          answerContent.innerHTML = `<button class="btn btn-sm">答案未加载，重试</button>`;
+          answerContent.querySelector("button").onclick = loadAnswer;
+          return;
+        }
+        const fields = { answer: full.answer, body: full.body || q.body || "", firstPrinciples: full.firstPrinciples };
+        Object.assign(q, fields);
+        bodyContent.innerHTML = U.md(q.body);
+        U.highlightAll(bodyContent);
+        DB.db.questions.update(q.id, fields).catch(console.warn);
+      }
+      answerContent.innerHTML = answerQualityPanel(q) + answerSections(q.answer);
+      if (ansBox.style.display !== "none") U.highlightAll(answerContent);
+    };
+    $("#show-answer").onclick = () => {
+      const open = ansBox.style.display === "none";
+      ansBox.style.display = open ? "block" : "none";
+      $("#show-answer").innerHTML = U.icon("eye") + (open ? " 收起答案" : " 查看答案");
+      if (open) U.highlightAll(ansBox);
+    };
     /* 答案复制 / 字号（20261020）：面试准备时经常要把题目和答案贴到笔记/微信；
        字号只作用于答案区，存本机，刷新后保持。 */
     const ansBox = $("#answer-box");
+    loadAnswer();
     const rawAnswer = () => (q.answer || "").trim();
     const copyAns = $("#copy-answer");
     if (copyAns) copyAns.onclick = async () => {
@@ -3001,7 +3552,7 @@
       moreBtn.textContent = open ? "收起" : "更多";
       moreBtn.setAttribute("aria-expanded", open ? "true" : "false");
     };
-    /* 我的批注：纯本地保存（IndexedDB），保存后同步回显到答案顶部 */
+    /* 批注写入 IndexedDB 后回显到答案顶部。 */
     try {
       const noteEl = $("#note-input");
       if (noteEl) {
@@ -3034,7 +3585,7 @@
             paintSaved(r ? r.updatedAt : 0);
             syncQuote(r ? r.text : "");
             if (r && r.text) expandNote();
-            U.toast(r ? "批注已保存（仅本机可见）" : "批注已清空", "success");
+            U.toast(r ? "批注已保存" : "批注已清空", "success");
           } catch (e) { console.warn("note save error", e); U.toast("批注保存失败", "error"); }
         };
         $("#note-clear").onclick = async () => {
@@ -3055,15 +3606,29 @@
       $("#fav-btn").innerHTML = nowFav ? U.icon("bookmarkFill") + " 取消收藏" : U.icon("bookmark") + " 收藏";
       U.toast(nowFav ? "已收藏" : "已取消收藏", "success");
     };
-    $("#weak-btn").onclick = async () => {
-      if (weakInfo) { U.toast("该题已在错题重练（第 " + (weakInfo.box + 1) + "/8 阶段），到「错题重练」页复习即可", "info"); return; }
-      await Services.addWeak(q.id, "unknown");
-      App.reviewDue = (App.reviewDue || 0) + 1;
-      renderSidebar(parseHash());
-      U.toast("已加入错题重练，到期会提醒复习", "warn");
-      const info = await Services.weakInfo(q.id);
-      if (info) { const st = $("#weak-status"); if (!st) { const b = $("#weak-btn"); b.insertAdjacentHTML("afterend", `<span class="tag tag-warning" id="weak-status">📅 复习中 · ${Services.EBBS_LABEL[info.box]} 后</span>`); } }
+    const masterBtn = $("#master-btn"), weakBtn = $("#weak-btn");
+    let lastMark;
+    const assess = async mark => {
+      if (mark === lastMark || masterBtn.disabled) return;
+      masterBtn.disabled = weakBtn.disabled = true;
+      try {
+        await recordAssessments({ [q.id]: mark }, routeId);
+        lastMark = mark;
+        const info = await Services.weakInfo(q.id);
+        if (!masterBtn.isConnected) return;
+        const ok = mark === "master";
+        masterBtn.classList.toggle("btn-success", ok);
+        masterBtn.setAttribute("aria-pressed", String(ok));
+        weakBtn.classList.toggle("btn-warning", !ok);
+        weakBtn.setAttribute("aria-pressed", String(!ok));
+        $("#weak-status")?.remove();
+        if (info) weakBtn.insertAdjacentHTML("afterend", `<span class="tag tag-warning" id="weak-status">下次复习 · ${Services.EBBS_LABEL[info.box]}后</span>`);
+        U.toast(ok ? "已记录掌握" : "已加入错题重练", ok ? "success" : "warn");
+      } catch (err) { U.toast("自评未保存，请重试", "error"); }
+      finally { masterBtn.disabled = weakBtn.disabled = false; }
     };
+    masterBtn.onclick = () => assess("master");
+    weakBtn.onclick = () => assess("unknown");
     /* 分享：弹窗预览精美卡片图 → 可直接分享到微信；同时提供复制链接（用户主动取消分享时不降级） */
     $("#share-btn").onclick = () => openShareDialog(q);
     /* 「考到过」轻互动（20261005a）：匿名标记这道题在真实面试中被问到过。
@@ -3195,16 +3760,7 @@
       openVariantChallenge(vBox.querySelector("#v-body"), q, {
         onAssess(good) {
           if (good) return;
-          (async () => {
-            await Services.addWeak(q.id, "unknown");
-            App.reviewDue = (App.reviewDue || 0) + 1;
-            renderSidebar(parseHash());
-            const info = await Services.weakInfo(q.id);
-            if (info && !$("#weak-status")) {
-              $("#variant-btn").insertAdjacentHTML("afterend", `<span class="tag tag-warning" id="weak-status" title="该题已进入错题重练，按记忆曲线第 ${info.box + 1}/8 阶段循环">📅 复习中</span>`);
-            }
-            U.toast("原题已加入错题重练，到期会提醒复习", "warn");
-          })();
+          assess("unknown");
         },
       });
     }
@@ -3253,6 +3809,7 @@
           }
           renderGradeResult(res, j);
           gHistSet(q.id, { at: Date.now(), my, score: j.score, verdict: j.verdict });
+          await recordCompletions([q.id]);
           btn.disabled = false; btn.textContent = "改一改，重新交卷";
         } catch (e) {
           btn.disabled = false; btn.textContent = "交卷评分";
@@ -3445,21 +4002,33 @@
       };
       $("#opt-btn").onclick = () => openOptimizeModal(q);
     }
-    // 上/下一题（同分类内按 id 顺序循环；与刷题页的顺序行为一致）
-    const siblings = Services.questions.filter(x => x.categoryId === q.categoryId).sort((a, b) => a.id - b.id);
-    const sibIdx = siblings.findIndex(x => x.id === q.id);
-    if (sibIdx >= 0 && siblings.length > 1) {
+    const siblings = daily ? App.dailyList : routeId ? Roadmap.build(sourcePos).weeks.flatMap(w => w.ids) :
+      Services.questions.filter(x => x.categoryId === q.categoryId).map(x => x.id).sort((a, b) => a - b);
+    const sibIdx = siblings.indexOf(q.id);
+    if (sibIdx >= 0 && (daily || siblings.length > 1)) {
       /* 消费方是**两组**翻页（答案区下方 + 页面最底），所以按类遍历绑定，
          不能再用 $("#next-btn").onclick —— 那样只有第一组生效。 */
       const saveQdScroll = () => { try { sessionStorage.setItem("qd_scroll_" + q.id, String(window.scrollY)); } catch (e) {} };
-      const goNext = () => { saveQdScroll(); App.go("/question/" + siblings[(sibIdx + 1) % siblings.length].id); };
-      const goPrev = () => { saveQdScroll(); App.go("/question/" + siblings[(sibIdx - 1 + siblings.length) % siblings.length].id); };
-      $$(".qd-pager .js-next").forEach(b => { b.onclick = goNext; });
-      $$(".qd-pager .js-prev").forEach(b => { b.onclick = goPrev; });
+      const go = delta => {
+        saveQdScroll();
+        const i = sibIdx + delta;
+        if (daily) App.go(siblings[i] && dateKey() === params.daily ? dailyLink(siblings[i]) : "/");
+        else if (routeId) App.go(siblings[i] ? `/question/${siblings[i]}?roadmap=${routeId}` : `/roadmap/${routeId}`);
+        else App.go("/question/" + siblings[(i + siblings.length) % siblings.length]);
+      };
+      $$(".qd-pager .js-next").forEach(b => {
+        if (daily && sibIdx === siblings.length - 1) b.textContent = "返回今日题单";
+        else if (routeId && sibIdx === siblings.length - 1) b.textContent = "返回学习路线";
+        b.onclick = () => go(1);
+      });
+      $$(".qd-pager .js-prev").forEach(b => {
+        b.disabled = (daily || !!routeId) && !sibIdx;
+        b.onclick = () => go(-1);
+      });
       /* 空闲时预取下一题的答案分片：点「下一题」时少等一次网络（20261020） */
       try {
-        const nextId = siblings[(sibIdx + 1) % siblings.length].id;
-        if (nextId !== q.id && window.Cloud && Cloud.ensureQuestionBody) {
+        const nextId = daily || routeId ? siblings[sibIdx + 1] : siblings[(sibIdx + 1) % siblings.length];
+        if (nextId && nextId !== q.id && window.Cloud && Cloud.ensureQuestionBody) {
           const prefetch = () => Cloud.ensureQuestionBody(nextId).catch(() => {});
           if ("requestIdleCallback" in window) window.requestIdleCallback(prefetch, { timeout: 3000 });
           else setTimeout(prefetch, 1500);
@@ -3494,11 +4063,11 @@
          泛选 $(".pill-row") 会命中批注卡片里的按钮行（文档顺序靠前） */
       const kbRow = $("#prev-btn") ? $("#prev-btn").parentElement : $(".pill-row");
       if (kbRow) kbRow.appendChild(kbHint);
-      /* 用 tooltip 方式展示快捷键（悬浮高亮）；打上 data-tooltip-kbd 供 CSS 兜底隐藏 */
-      setTimeout(() => {
-        const btn = $("#show-answer");
-        if (btn) { U.tooltip(btn, "空格键：展开/收起答案", { dir: "top" }); btn.setAttribute("data-tooltip-kbd", "1"); }
-      }, 100);
+      const btn = $("#show-answer");
+      if (btn) {
+        btn.dataset.tooltip = "空格键：展开/收起答案";
+        btn.dataset.tooltipKbd = "1";
+      }
     }
     setPageKeys(e => {
       if (typingInField(e)) return;
@@ -3620,57 +4189,65 @@
      不值得为它加一张 IndexedDB 表；换设备丢失也不影响复习调度本身。 —— */
   function reviewStats() {
     let days = [];
-    try { days = JSON.parse(localStorage.getItem("review_days") || "[]"); } catch (e) {}
+    try { days = JSON.parse(learningValue("review_days") || "[]"); } catch (e) {}
     const has = new Set(days);
     let streak = 0;
     const d = new Date();
     if (!has.has(dateKey(d))) d.setDate(d.getDate() - 1);
     while (has.has(dateKey(d))) { streak++; d.setDate(d.getDate() - 1); }
     let done = 0;
-    try { done = parseInt(localStorage.getItem("review_done_" + dateKey())) || 0; } catch (e) {}
+    try { done = parseInt(learningValue("review_done_" + dateKey())) || 0; } catch (e) {}
     return { streak, done };
   }
   function markReviewDone() {
     const today = dateKey();
     try {
-      const n = (parseInt(localStorage.getItem("review_done_" + today)) || 0) + 1;
-      localStorage.setItem("review_done_" + today, String(n));
+      const n = (parseInt(learningValue("review_done_" + today)) || 0) + 1;
+      saveLearningValue("review_done_" + today, String(n), "今日复习次数");
       let days = [];
-      try { days = JSON.parse(localStorage.getItem("review_days") || "[]"); } catch (e) {}
-      if (days.indexOf(today) < 0) { days.push(today); if (days.length > 400) days = days.slice(-400); localStorage.setItem("review_days", JSON.stringify(days)); }
-    } catch (e) {}
+      try { days = JSON.parse(learningValue("review_days") || "[]"); } catch (e) {}
+      if (days.indexOf(today) < 0) { days.push(today); saveLearningValue("review_days", JSON.stringify(days.slice(-400)), "复习打卡"); }
+    } catch (e) { U.toast("复习打卡未保存，请检查浏览器存储", "warn"); }
     return reviewStats();
   }
 
   async function pageReview() {
     document.title = "错题重练 · IT面试题库";
+    if (stopSessionTimer) { stopSessionTimer(); stopSessionTimer = null; }
     const { due, upcoming } = await Services.weakList();
+    if (parseHash().path !== "/review") return;
     App.reviewDue = due.length;
     renderSidebar(parseHash());
-    /* 复习打卡头部（20261005a）：今日进度条 + 连续天数。目标值取进入页面时的到期数，
-       完成数跨渲染持久（localStorage），「还不会」不计数、下次到期再算 */
-    const dueTotal = Math.max(due.length, reviewStats().done);
+    // 一道题今天可能复习多次，进度分母包含已完成、当前到期及稍后的次数。
     const rv0 = reviewStats();
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const later = upcoming.filter(w => w.dueAt < midnight.getTime()).length;
+    const dueTotal = due.length + later + rv0.done;
+    const fmtTime = ts => { const d = new Date(ts); return (dateKey(d) === dateKey() ? "今天" : (d.getMonth() + 1) + "/" + d.getDate()) + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
     const rvPct = Math.min(100, Math.round((rv0.done / Math.max(1, dueTotal)) * 100));
-    const rvHeader = (due.length || rv0.done) ? `<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px">
+    const rvHeader = dueTotal ? `<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px">
       <div style="font-size:22px">📆</div>
       <div style="flex:1;min-width:200px">
-        <div style="font-weight:600;font-size:14px">今日复习进度 <span id="rv-done" style="color:var(--primary,#2563EB)">${rv0.done}</span> / ${dueTotal}${due.length ? "" : " · 今日任务已清空 🎉"}</div>
+          <div style="font-weight:600;font-size:14px">今日复习进度 <span id="rv-done" style="color:var(--primary,#2563EB)">${rv0.done}</span> / ${dueTotal}${due.length || later ? "" : " · 今日任务已清空 🎉"}</div>
         <div style="height:6px;background:var(--border,#e2e8f0);border-radius:99px;margin-top:6px;overflow:hidden"><div id="rv-bar" style="height:100%;width:${rvPct}%;background:linear-gradient(90deg,#10b981,#3b82f6);border-radius:99px;transition:width .4s"></div></div>
       </div>
       <span id="rv-streak" class="tag ${rv0.streak >= 3 ? "tag-warning" : ""}" title="每天完成至少 1 次复习即打卡，中断清零">🔥 连续复习 ${rv0.streak} 天</span>
     </div>` : "";
     const scheduleBucket = (offset) => {
       const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + offset);
-      const next = d.getTime() + 864e5;
+      const end = new Date(d);
+      const next = end.setDate(end.getDate() + 1);
       return [...due, ...upcoming].filter(w => (w.dueAt || 0) >= d.getTime() && (w.dueAt || 0) < next).length;
     };
-    const scheduleHtml = (due.length || upcoming.length) ? `<div class="card" style="padding:12px 16px;margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    const scheduleHtml = (due.length || upcoming.length) ? `<div class="card" id="review-schedule" style="padding:12px 16px;margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <b style="font-size:13px">复习计划</b>
-      <span class="tag tag-warning">今天 ${due.length}</span>
+      <span class="tag tag-warning">当前到期 ${due.length}</span>
+      <span class="tag">今天稍后 ${later}</span>
       <span class="tag">明天 ${scheduleBucket(1)}</span>
       <span class="tag">后天 ${scheduleBucket(2)}</span>
       <span class="tag">近 7 天 ${[...due, ...upcoming].filter(w => (w.dueAt || 0) < Date.now() + 7 * 864e5).length}</span>
+      ${upcoming.length ? `<span class="muted">下次复习 ${fmtTime(upcoming[0].dueAt)}</span>` : ""}
     </div>` : "";
     /* 一次性取出全部批注建索引（避免每张卡片各查一次库） */
     let noteByQ = new Map();
@@ -3681,16 +4258,14 @@
       const txt = n.text.length > 60 ? n.text.slice(0, 60) + "…" : n.text;
       return `<div class="note-mini">✍️ <b>我的批注</b>：${U.esc(txt)}</div>`;
     };
-    const ivlLabel = w => Services.EBBS_LABEL[Math.min(w.box || 0, Services.EBBS_LABEL.length - 1)];
-    const fmtTime = ts => { const d = new Date(ts); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
     const cardOf = (w, isDue) => {
       const q = w._q;
       return `<div class="card rv-card" data-qid="${q.id}">
         <div style="display:flex;align-items:center;gap:10px">
           <a href="/question/${q.id}" style="text-decoration:none;flex:1;min-width:0"><b>${U.esc(q.title)}</b></a>
-          <span class="tag ${isDue ? "tag-warning" : ""}">${isDue ? "第 " + ((w.box || 0) + 1) + " 次 · 待复习" : ivlLabel(w) + "后"}</span>
+          <span class="tag ${isDue ? "tag-warning" : ""}">${isDue ? "第 " + ((w.box || 0) + 1) + " 次 · 待复习" : fmtTime(w.dueAt)}</span>
         </div>
-        <div class="muted" style="font-size:12px;margin-top:4px">${w.marked === "unknown" ? "不会" : "不熟悉"} · 排期 ${fmtTime(w.dueAt)}${w.lastOkAt ? " · 上次会了 " + fmtTime(w.lastOkAt) : ""}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${Roadmap.isMastered(q.id) ? "已掌握 · 定期巩固" : w.marked === "unknown" ? "不会" : "不熟悉"}${isDue ? " · 排期 " + fmtTime(w.dueAt) : ""}${w.lastOkAt ? " · 上次会了 " + fmtTime(w.lastOkAt) : ""}</div>
         ${noteLine(q.id)}
         <div class="pill-row" style="margin-top:10px">
           ${isDue ? `<button class="btn btn-success btn-sm" data-act="ok">${U.icon("check")} 会了</button>
@@ -3700,17 +4275,22 @@
         </div>
       </div>`;
     };
+    await Roadmap.load();
+    if (parseHash().path !== "/review") return;
+    const panels = $$("#main .rv-card .vc-panel").map(node => [node.closest(".rv-card").dataset.qid, node]);
+    const active = document.activeElement;
+    const scroll = window.scrollY;
     setMain(`
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>错题重练</span></div>
-      <div class="section-head"><h2>🧠 错题重练</h2><span class="muted">艾宾浩斯记忆曲线 · 点「⚡ AI 闯关」先答变式题验证真掌握，或直接自评</span></div>
+      <div class="section-head" style="flex-wrap:wrap"><h2>🧠 错题重练</h2><span class="muted">艾宾浩斯记忆曲线</span></div>
       ${rvHeader}
       ${scheduleHtml}
       ${due.length
         ? `<h3 style="margin:14px 0 10px">📌 待复习（${due.length}）</h3><div style="display:grid;gap:10px">${due.map(w => cardOf(w, true)).join("")}</div>`
         : `<div class="empty">
-             <div class="em-ic">${U.icon("check")}</div>
+             <div class="em-ic" style="margin-inline:auto">${U.icon("check")}</div>
              <div class="em-title">当前没有到期的复习任务</div>
-             <div class="em-desc">在题目详情点「不太会」，或在刷题练习里标「不会 / 不熟悉」，题目就会进入这里并按艾宾浩斯记忆曲线排期：答「会了」拉长间隔，答「还不会」5 分钟后再来一次。</div>
+             ${upcoming.length ? "" : `<div class="em-desc">标记为「不会」或「不熟悉」的题目会按记忆曲线安排复习。</div>`}
              <div class="empty-cta">
                <a class="btn btn-primary" href="/practice?scope=weak">${U.icon("refresh")} 练薄弱题</a>
                <a class="btn" href="/questions">${U.icon("layers")} 去题库标记</a>
@@ -3719,13 +4299,40 @@
       ${upcoming.length ? `<h3 style="margin:22px 0 10px">🕒 已排程（${upcoming.length}）</h3><div style="display:grid;gap:10px">${upcoming.map(w => cardOf(w, false)).join("")}</div>` : ""}
       ${due.length && U.canHover() ? `<div class="muted kbd-hint" style="font-size:12px;margin-top:14px">快捷键：回车 确认「会了」· Esc 关闭弹窗</div>` : ""}
     `);
+    // 到期或跨天重排列表时保留正在作答的变式题、已揭示的答案和自评。
+    for (const [id, panel] of panels) {
+      const host = $(`.rv-card[data-qid="${id}"]`);
+      if (!host) continue;
+      if (!host.querySelector('[data-act="challenge"]') && !panel.querySelector(".vc-close")) {
+        const close = document.createElement("button");
+        close.className = "btn btn-sm vc-close";
+        close.textContent = "收起变式题";
+        close.onclick = () => panel.remove();
+        panel.appendChild(close);
+      }
+      host.appendChild(panel);
+    }
+    if (panels.length) {
+      if (active?.isConnected) active.focus({ preventScroll: true });
+      window.scrollTo(0, scroll);
+    }
+    const refresh = () => {
+      if (parseHash().path !== "/review") return;
+      if ($(".rv-card [data-act]:disabled")) {
+        updateTimer = setTimeout(refresh, 1000);
+        return;
+      }
+      const y = window.scrollY;
+      pageReview().then(() => { if (parseHash().path === "/review") window.scrollTo(0, y); });
+    };
+    let updateTimer = setTimeout(refresh, Math.max(50, Math.min(midnight.getTime(), upcoming[0]?.dueAt || Infinity) - Date.now() + 50));
+    stopSessionTimer = () => clearTimeout(updateTimer);
     const wByQid = new Map([...due, ...upcoming].map(w => [w._q.id, w]));
     $$("#main .rv-card [data-act]").forEach(b => b.onclick = async () => {
       const card = b.closest(".rv-card");
       const qid = parseInt(card.dataset.qid);
       const act = b.dataset.act;
-      if (act === "del") { await Services.removeWeak(qid); U.toast("已移出错题本", "info"); }
-      else if (act === "challenge") {
+      if (act === "challenge") {
         const w = wByQid.get(qid);
         if (!w) { U.toast("数据未就绪，请刷新页面重试", "warn"); return; }
         let panel = card.querySelector(".vc-panel");
@@ -3749,40 +4356,33 @@
             if (graded) return;
             good ? okN++ : badN++;
             prog.textContent = "已答 " + (okN + badN) + "/" + total;
-            if (badN > 0) {
+            if (badN > 0 || (total && okN === total)) {
               graded = true;
-              Services.weakGrade(qid, false).then(() => U.toast("本关未通过：记忆间隔已重置，5 分钟后重试", "warn"));
-            } else if (total && okN === total) {
-              graded = true;
-              Services.weakGrade(qid, true).then(async () => {
-                U.toast("🎉 闯关成功！下次复习时间已顺延", "success");
-                App.reviewDue = Math.max(0, (App.reviewDue || 0) - 1);
-                /* 复习打卡：闯关成功等同「会了」（20261005a） */
-                const st = markReviewDone();
-                const rd = document.getElementById("rv-done"); if (rd) rd.textContent = st.done;
-                const rb = document.getElementById("rv-bar"); if (rb) rb.style.width = Math.min(100, Math.round((st.done / Math.max(1, dueTotal)) * 100)) + "%";
-                const rs = document.getElementById("rv-streak"); if (rs) { rs.textContent = "🔥 连续复习 " + st.streak + " 天"; if (st.streak >= 3) rs.classList.add("tag-warning"); }
-                renderSidebar(parseHash());
-                try {
-                  const info = await Services.weakInfo(qid);
-                  const st = card.querySelector(".tag");
-                  if (st) {
-                    st.classList.remove("tag-warning");
-                    st.textContent = "✅ 已顺延" + (info ? " · " + Services.EBBS_LABEL[Math.min(info.box || 0, Services.EBBS_LABEL.length - 1)] + "后" : "");
-                  }
-                } catch (e) {}
-              });
+              panel.closest(".rv-card")?.querySelector(badN ? '[data-act="again"]' : '[data-act="ok"]')?.click();
             }
           },
         });
         return;
       }
-      else {
-        await Services.weakGrade(qid, act === "ok");
-        if (act === "ok") markReviewDone();   /* 复习打卡（20261005a）：pageReview 重渲染会自动刷新进度 */
-        U.toast(act === "ok" ? "👍 已掌握，下次复习时间已顺延" : "好的，5 分钟后再次提醒", act === "ok" ? "success" : "warn");
+      const controls = card.querySelectorAll("[data-act]");
+      controls.forEach(el => el.disabled = true);
+      try {
+        if (act === "del") { await Services.removeWeak(qid); U.toast("已移出错题本", "info"); }
+        else {
+          await recordAssessments({ [qid]: act === "ok" ? "master" : "unknown" });
+          if (act === "ok") markReviewDone();
+          U.toast(act === "ok" ? "👍 已掌握，下次复习时间已顺延" : "好的，5 分钟后再次提醒", act === "ok" ? "success" : "warn");
+        }
+      } catch (_) {
+        controls.forEach(el => el.disabled = false);
+        U.toast("复习进度未保存，请重试", "warn");
+        return;
       }
-      pageReview();
+      if (card.isConnected) {
+        const panel = card.querySelector(".vc-panel");
+        if (panel && panel.style.display === "none") panel.remove();
+        pageReview();
+      }
     });
   }
 
@@ -3916,12 +4516,202 @@
 
   /* ============================ 使用指南 ============================ */
   /* 使用指南已拆分至 js/guide.js（window.pageHelp 全局可用），模块化第一刀 */
+  const practiceKey = "iti_practice_v1";
+  const mockKey = "iti_mock_v1";
+  const pendingWrites = new Map();
+  function saveLearningValue(key, value, label, notify = true) {
+    if (window.Account && !Account.learningActive()) return false;
+    const previous = pendingWrites.get(key);
+    try {
+      if (value == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      if (notify || previous) window.Account?.learningChanged();
+      if (previous) {
+        previous.notice?.remove();
+        pendingWrites.delete(key);
+        U.toast(label + "已保存", "success");
+      }
+      return true;
+    } catch (_) {
+      const entry = { value, notice: previous?.notice };
+      pendingWrites.set(key, entry);
+      if (!entry.notice?.isConnected) {
+        entry.notice = U.toast(label + "未保存，请检查浏览器存储", "warn", 0, {
+          action: { label: "重试", onClick: () => {
+            const latest = pendingWrites.get(key);
+            if (!latest) return;
+            latest.notice = null;
+            saveLearningValue(key, latest.value, label);
+          } }
+        });
+      }
+      return false;
+    }
+  }
+  function learningValue(key) {
+    return pendingWrites.has(key) ? pendingWrites.get(key).value : localStorage.getItem(key);
+  }
+  function readSessions(key) {
+    try {
+      const raw = JSON.parse(learningValue(key) || "[]");
+      // 旧版只有一份未交卷记录，单场继续兼容原格式。
+      const rows = key === quizKey && !Array.isArray(raw) ? [raw] : raw;
+      return rows.filter(s => s && Array.isArray(s.ids) && Number.isInteger(s.i) &&
+        s.i >= 0 && Number.isInteger(s.ids[s.i]));
+    } catch (_) { return []; }
+  }
+  function writeSessions(key, rows, notify = true) {
+    const value = rows.length ? JSON.stringify(key === quizKey && rows.length === 1 ? rows[0] : rows) : null;
+    return saveLearningValue(key, value, key === quizKey ? "小测进度" : key === mockKey ? "面试进度" : "练习进度", notify);
+  }
+  function savedPractices() {
+    return readSessions(practiceKey).filter(s => typeof s.url === "string" && s.url.startsWith("/practice?") &&
+      (!s.sheet || (/^[a-z0-9]+-[a-z0-9]+$/.test(s.sheet.id) && Array.isArray(s.sheet.all) &&
+        Number.isInteger(s.sheet.offset) && s.sheet.offset >= 0 && s.sheet.offset < s.sheet.all.length)));
+  }
+  function savePractice(url, state) {
+    const rows = savedPractices().filter(s => s.url !== url && (!state?.sheet || s.sheet?.id !== state.sheet.id));
+    if (state) rows.unshift({ ...state, url, at: Date.now() });
+    return writeSessions(practiceKey, rows);
+  }
+  function unfinishedSessions(byId) {
+    const rows = [];
+    for (const s of savedPractices()) {
+      if (s.complete) continue;
+      const params = new URL(s.url, location.origin).searchParams;
+      const scope = params.get("scope");
+      const pos = Services.getPosition(Number(params.get("pos")));
+      const name = Services.posFullName(pos);
+      const labels = {
+        all: "全库练习", weak: "薄弱题本", hist: "浏览历史", pos: "岗位练习", featured: "岗位精选",
+        roadmap: `第 ${Number(params.get("week"))} 周${params.has("all") ? "重练" : "计划"}`,
+        mock: "面试补练", quiz: "小测错题重练", jd: "JD 专项练习", cat: Services.catName(Number(params.get("cat"))) || "技术分类"
+      };
+      if (!Object.hasOwn(labels, scope) || (["roadmap","featured","pos"].includes(scope) && !pos)) continue;
+      let item = s;
+      if (s.sheet && !s.ids.some(id => byId.has(id))) item = nextJobGroup(s.sheet);
+      if (!item) continue;
+      const group = item.sheet ? `第 ${1 + Math.floor(item.sheet.offset / 10)} 组 · 共 ${item.sheet.all.length} 题` : "";
+      const mode = params.get("mode");
+      const label = [name, labels[scope], params.get("diff"), group,
+        mode && scope !== "roadmap" ? (mode === "seq" ? "顺序" : "随机") : ""].filter(Boolean).join(" · ");
+      rows.push({ ...item, at: s.at, label, kind: scope, remove: () => savePractice(s.url, null) });
+    }
+    for (const s of savedMocks()) {
+      const pos = Services.getPosition(s.posId);
+      rows.push({ ...s, kind: "interview", label: `模拟面试 · ${Services.posFullName(pos)} · ${s.years}`,
+        url: mockUrl(s), remove: () => forgetMock(s.id) });
+    }
+    for (const quiz of savedQuizzes()) {
+      if (!quiz.ids.every(id => byId.has(id))) continue;
+      const [, posid, cat, diff, n] = quiz.key.split("|");
+      const params = new URLSearchParams({ n, resume: quiz.attempt || 1 });
+      if (posid) params.set("posid", posid);
+      if (cat) params.set("cat", cat);
+      if (diff) params.set("diff", diff);
+      const name = Services.posFullName(Services.getPosition(Number(posid))) || (cat && Services.catName(Number(cat))) || "全库";
+      rows.push({ ...quiz, kind: "quiz", url: "/quiz?" + params, label: `限时小测 · ${name}${diff ? " · " + diff : ""}`,
+        at: quiz.at || Number(quiz.attempt) || 0, remove: () => saveQuiz(quiz.attempt, null) });
+    }
+    return rows.flatMap(s => {
+      const ids = s.ids.filter(id => byId.has(id));
+      if (!ids.length) return [];
+      const i = Math.min(ids.length - 1, s.ids.slice(0, s.i).filter(id => byId.has(id)).length);
+      return [{ ...s, ids, i }];
+    }).sort((a, b) => (b.at || 0) - (a.at || 0));
+  }
+  function sessionList(rows, byId, completed = false, title = "未完成练习") {
+    if (!rows.length) return "";
+    const item = (s, i) => `<div class="resume-row" data-kind="${s.kind}">
+      <div><b>${U.esc(s.label)}</b>
+        ${s.sheet || s.kind === "quiz" ? `<div class="muted resume-title">${U.esc(byId.get(s.ids[s.i])?.title || "")}</div>` : ""}
+        <div class="muted">${completed ? "已练完" : `第 ${s.i + 1}/${s.ids.length} 题`}${s.kind === "quiz" ? " · 剩余 " + mockTime(s.left * 1000) : ""}${s.at ? " · " + U.fmtDate(s.at) : ""}</div>
+      </div>
+      <a class="btn btn-sm" href="${U.esc(s.url)}">${completed ? "重练" : "继续"}</a>
+      <button class="icon-btn" data-remove="${i}" title="删除进度" aria-label="删除进度 ${U.esc(s.label)}">${U.icon("trash")}</button>
+    </div>`;
+    return `<section class="card" id="${completed ? "saved-jobs" : "unfinished"}">
+      <div class="pf-card-head"><h2>${completed ? "已完成的 JD 题单" : title}</h2><span class="tag">${rows.length} 组</span></div>
+      ${rows.slice(0, 4).map(item).join("")}
+      ${rows.length > 4 ? `<details><summary>其余 ${rows.length - 4} 组</summary>${rows.slice(4).map((s, i) => item(s, i + 4)).join("")}</details>` : ""}
+    </section>`;
+  }
+  function clearWeekPractice(posId, week) {
+    for (const row of savedPractices()) {
+      const params = new URL(row.url, location.origin).searchParams;
+      if (params.get("scope") === "roadmap" && Number(params.get("pos")) === posId &&
+          (!week || Number(params.get("week")) === week)) savePractice(row.url, null);
+    }
+  }
   async function pagePractice(q) {
     document.title = "刷题练习 · IT面试题库";
-    const mode = q.mode || "random";
     const diffs = ["初级", "中级", "高级", "专家"];
     const scope = q.scope || (q.cat ? "cat" : q.pos ? "pos" : "all");
-    if (scope === "weak" && !q.mode) mode = "seq";   // 薄弱题本默认按「最近标记优先」顺序
+    const mode = q.mode || (["weak", "roadmap"].includes(scope) ? "seq" : "random");
+    const params = new URLSearchParams({ scope });
+    const custom = ["jd", "mock", "quiz"].includes(scope);
+    if (custom) params.set("ids", String(q.ids || "").split(",").slice(0, scope === "quiz" ? 50 : scope === "mock" ? 20 : 10).map(Number).join(","));
+    if (scope === "jd" && /^[a-z0-9]+-[a-z0-9]+$/.test(q.sheet)) params.set("sheet", q.sheet);
+    for (const k of ["cat", "pos", "week"]) if (q[k]) params.set(k, String(Number(q[k])));
+    if (!custom && scope !== "featured") {
+      params.set("mode", mode);
+      if (scope === "roadmap" && q.all === "1") params.set("all", "1");
+      if (q.diff) params.set("diff", q.diff);
+      params.set("run", "1");
+    }
+    let url = "/practice?" + params.toString();
+    let saved = savedPractices().find(s => params.has("sheet") ? s.sheet?.id === q.sheet : s.url === url);
+    if (custom) {
+      const byId = new Map(Services.published().map(item => [item.id, item]));
+      if (saved?.sheet) {
+        if (!saved.ids.some(id => byId.has(id))) {
+          const next = nextJobGroup(saved.sheet);
+          if (!next) savePractice(saved.url, null);
+          saved = next;
+        }
+        if (saved) {
+          url = saved.url;
+          history.replaceState(null, "", url);
+        }
+      }
+      const ids = new Set(saved?.sheet ? saved.ids : params.get("ids").split(",").map(Number));
+      const list = Array.from(ids, id => byId.get(id)).filter(Boolean);
+      if (!list.length) return setMain(`<div class="empty">题单已失效，<a href="${scope === "mock" ? "/mock" : scope === "quiz" ? "/quiz" : "/"}">重新组题</a></div>`);
+      return runPractice(list, url, saved, scope === "mock" ? Services.getPosition(Number(q.pos)) : null);
+    }
+    if (scope === "featured") {
+      const pos = Services.getPosition(Number(q.pos));
+      const plan = Services.positionPlan(Services.positionPool(pos));
+      if (!plan.all.length) return setMain(`<div class="empty">暂无可练习的题目，<a href="/position">重新选择岗位</a></div>`);
+      return runPractice(plan.all, url, saved, pos);
+    }
+    if (scope === "roadmap") {
+      await Roadmap.load();
+      const pos = Services.getPosition(Number(q.pos));
+      const week = Roadmap.build(pos).weeks[Number(q.week) - 1];
+      if (!week) return setMain(`<div class="empty">未找到该周计划，<a href="/roadmap">返回刷题计划</a></div>`);
+      const list = week.questions.filter(item => (!q.diff || q.diff === item.difficulty) &&
+        (q.all === "1" || !Roadmap.isMastered(item.id, pos.id)));
+      if (!list.length) {
+        savePractice(url, null);
+        return setMain(`<div class="empty"><h2>${q.diff ? "该难度暂无待练题目" : "本周已全部掌握"}</h2>
+          <a class="btn btn-primary" href="/roadmap/${pos.id}">返回计划</a>
+          <a class="btn" href="${weekUrl(pos.id, week.n, true)}">重练整周</a></div>`);
+      }
+      let checkpoint;
+      if (saved) {
+        // 用题号恢复位置。旧版断点可能是按分类排序的，不能沿用它的题序。
+        const available = new Set(list.map(item => item.id));
+        const focus = saved.ids.slice(saved.i).find(id => available.has(id));
+        const index = list.findIndex(item => item.id === focus);
+        checkpoint = { ...saved, ids: list.map(item => item.id), i: Math.max(0, index) };
+      }
+      Roadmap.start(pos.id);
+      await saveRouteProgress();
+      if (parseHash().parts[0] !== "practice") return;
+      history.replaceState(null, "", url);
+      return runPractice(list, url, checkpoint, pos, week.n);
+    }
 
     /* 构建分类树 options */
     const buildCatOpts = (nodes, depth = 0) => nodes.map(c =>
@@ -3942,7 +4732,7 @@
         return true;
       });
       if (!uniq.length) return "";
-      return `<optgroup label="${U.esc(s.stage)}">${uniq.map(p => `<option value="${p.id}" ${q.pos == p.id ? "selected" : ""}>${U.esc(Services.posFullName(p))} (${Services.questionCountForPosition(p)})</option>`).join("")}</optgroup>`;
+      return `<optgroup label="${U.esc(s.stage)}">${uniq.map(p => `<option value="${p.id}" ${q.pos == p.id ? "selected" : ""}>${U.esc(Services.posFullName(p))} (${Services.positionPool(p).length})</option>`).join("")}</optgroup>`;
     }).join("");
 
     /* 计算题目池 */
@@ -3956,17 +4746,10 @@
       pool = Services.published().slice();
       if (scope === "cat" && q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); pool = pool.filter(x => ids.indexOf(x.categoryId) >= 0); }
       if (scope === "pos" && q.pos) { const pos = Services.getPosition(parseInt(q.pos)); pool = pool.filter(x => Services.matchPosition(x, pos)); }
-      /* 路线图：只刷某一周的题。题集由 js/roadmap.js 计算，与路线图页完全同源，
-         不会出现「路线图说这周 30 题、练习却只有 12 题」的错位 */
-      if (scope === "roadmap" && q.pos) {
-        const ids = window.Roadmap ? Roadmap.weekQuestionIds(q.pos, q.week) : [];
-        const idSet = new Set(ids);
-        pool = pool.filter(x => idSet.has(x.id));
-      }
     }
     if (q.diff) pool = pool.filter(x => x.difficulty === q.diff);
 
-    const start = (order) => {
+    const start = (order, resume) => {
       let list = pool.slice();
       if (scope === "weak") {
         // 薄弱题本：保持「最近标记优先」原序（getWeakQuestions 已按 updatedAt 倒序），
@@ -3976,8 +4759,12 @@
         if (order === "random") list.sort(() => Math.random() - 0.5);
         if (order === "seq") list.sort((a, b) => (a.categoryId || 0) - (b.categoryId || 0));
       }
-      runPractice(list);
+      if (!list.length) return U.toast("没有可用题目", "warn");
+      history.replaceState(null, "", url);
+      runPractice(list, url, resume, scope === "pos" ? Services.getPosition(Number(q.pos)) : null);
     };
+    if (q.run === "1" && pool.length && saved) return start(mode, saved);
+    if (!pool.length && saved) savePractice(url, null);
 
     const scopeUrl = (s) => {
       const p = new URLSearchParams();
@@ -3986,12 +4773,15 @@
       if (s !== "all") p.set("scope", s);
       if (s === "cat" && $("#pcat").value) p.set("cat", $("#pcat").value);
       if (s === "pos" && $("#ppos").value) p.set("pos", $("#ppos").value);
-      /* 路线图模式：切难度/模式时要保留岗位与周次，否则会被甩回全部题目 */
-      if (s === "roadmap" && q.pos) { p.set("pos", q.pos); if (q.week) p.set("week", q.week); }
       return "/practice?" + p.toString();
     };
 
     const weakN = Services.weakCount || 0;
+    const byId = new Map(Services.published().map(item => [item.id, item]));
+    const sessions = unfinishedSessions(byId);
+    const completedJobs = savedPractices().filter(s => s.complete && s.sheet?.keep).map(s => ({
+      ...s, kind: "jd", label: `JD 专项练习 · 共 ${s.sheet.all.length} 题`, remove: () => savePractice(s.url, null)
+    }));
 
     const selectedCatLabel = scope === "cat" && q.cat ? U.esc(Services.catName(parseInt(q.cat))) : "";
     const selectedPosLabel = scope === "pos" && q.pos ? U.esc(Services.posFullName(Services.getPosition(parseInt(q.pos)))) : "";
@@ -4018,7 +4808,6 @@
             <button type="button" class="btn btn-sm ${scope === "weak" ? "btn-primary" : "btn-secondary"}" data-scope="weak">${U.icon("alert")} 薄弱题本 (${weakN})</button>
           </div>
           ${scope === "weak" ? `<div class="row" style="margin-top:10px"><span class="muted" style="font-size:12px">仅练习标记为「不熟悉」或「不会」的题目。${weakN ? "" : " 当前为空，去全部题目里标记吧。"}</span>${weakN ? `<button class="btn btn-sm btn-danger" id="clear-weak" style="margin-left:auto">清空薄弱题本</button>` : ""}</div>` : ""}
-          ${scope === "roadmap" ? `<div class="row" style="margin-top:10px"><span class="muted" style="font-size:12px">${U.icon("map")} 来自「${selectedPosLabel || "该岗位"}」刷题计划第 ${U.esc(String(q.week || 1))} 周，共 ${pool.length} 题。</span><a class="btn btn-sm" href="/roadmap/${U.esc(String(q.pos || ""))}" style="margin-left:auto">${U.icon("chevronRight")} 返回计划</a></div>` : ""}
         </div>
 
         <div id="cat-panel" class="field ${scope === "cat" ? "" : "hidden"}">
@@ -4035,10 +4824,13 @@
 
         <label class="field"><span>难度筛选（可选）</span>
           <select id="pd" class="full"><option value="">全部</option>${diffs.map(d => `<option ${q.diff === d ? "selected" : ""}>${d}</option>`).join("")}</select></label>
-        <button class="btn btn-primary btn-lg full" id="start-p">${U.icon("play")} 开始刷题</button>
+        ${saved && pool.length ? `<button class="btn full" id="resume-p" style="margin-bottom:10px">继续上次（第 ${saved.i + 1}/${saved.ids.length} 题）</button>` : ""}
+        <button class="btn btn-primary btn-lg full" id="start-p">${U.icon("play")} ${saved ? "重新开始" : "开始刷题"}</button>
       </div>
       </div>
       <aside class="page-form-side">
+        ${sessionList(sessions, byId)}
+        ${sessionList(completedJobs, byId, true)}
         <div class="card">
           <div class="pf-card-head"><h2>薄弱题本</h2><span class="tag ${weakN ? "tag-warning" : ""}">${weakN} 题</span></div>
           <p class="pf-card-desc">${weakN
@@ -4054,12 +4846,20 @@
           <div class="pf-card-actions">
             <a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
             <a class="btn btn-sm" href="/mock">${U.icon("play")} 模拟面试</a>
+            <a class="btn btn-sm" href="/quiz">${U.icon("clock")} 限时小测</a>
             <a class="btn btn-sm" href="/roadmap">${U.icon("map")} 刷题计划</a>
             <a class="btn btn-sm" href="/history">${U.icon("history")} 浏览历史</a>
           </div>
         </div>
       </aside>
       </div>`);
+
+    $$(".resume-row [data-remove]").forEach(button => button.onclick = async () => {
+      const rows = button.closest("#saved-jobs") ? completedJobs : sessions;
+      const row = rows[Number(button.dataset.remove)];
+      if (!await U.confirm(`删除「${row.label}」的题单和本轮进度？已记录的掌握、错题和打卡会保留。`, { danger: true })) return;
+      if (button.isConnected && row.remove()) pagePractice(q);
+    });
 
     /* 范围切换 */
     $$("#psc button").forEach(b => b.onclick = () => App.go(scopeUrl(b.dataset.scope)));
@@ -4099,56 +4899,179 @@
     $("#pd").onchange = e => App.go(scopeUrl(scope));
     $("#pm").onchange = e => App.go(scopeUrl(scope));
     $("#start-p").onclick = () => start($("#pm").value);
+    if ($("#resume-p")) $("#resume-p").onclick = () => start($("#pm").value, saved);
     const sideWeak = $("#side-weak");
     if (sideWeak) sideWeak.onclick = () => App.go(scopeUrl("weak"));
   }
 
-  function runPractice(list) {
+  /* 题库首次启动只含元数据，切题后不再更新原来的节点。 */
+  function bindAnswer(q, reveal, body, answer, mark) {
+    let loading;
+    function ensureText() {
+      if (q.answer) return Promise.resolve(q);
+      if (!loading) loading = Cloud.ensureQuestionBody(q.id).catch(() => null).then(full => {
+        if (full && full.body && body.isConnected) {
+          body.innerHTML = U.md(full.body);
+          U.highlightAll(body);
+        }
+        if (!full || !full.answer) loading = null;
+        return full;
+      });
+      return loading;
+    }
+    if (!q.answer) ensureText();
+    reveal.onclick = async () => {
+      reveal.disabled = true;
+      reveal.textContent = "正在加载答案…";
+      const full = await ensureText();
+      if (!reveal.isConnected) return;
+      if (!full || !full.answer) {
+        reveal.disabled = false;
+        reveal.textContent = "答案未加载，重试";
+        return;
+      }
+      reveal.style.display = "none";
+      answer.innerHTML = U.md(full.answer);
+      answer.style.display = "block";
+      mark.style.display = "flex";
+      U.highlightAll(answer);
+    };
+  }
+
+  function runPractice(list, url, saved, position, week, sheet = saved?.sheet) {
     if (!list.length) { U.toast("没有可用题目", "warn"); return; }
-    let i = 0, mastered = 0, weak = 0;
+    const original = list;
+    const isJob = new URL(url, location.origin).searchParams.get("scope") === "jd";
+    let i = 0, marks = {};
+    if (saved) {
+      const byId = new Map(list.map(q => [q.id, q]));
+      const resumed = saved.ids.map(id => byId.get(id)).filter(Boolean);
+      if (resumed.length) {
+        list = resumed;
+        i = Math.min(saved.ids.slice(0, saved.i).filter(id => byId.has(id)).length, list.length - 1);
+        marks = saved.marks || {};
+      }
+    }
+    const ids = list.map(q => q.id);
     const show = () => {
       const q = list[i];
-      const weakTag = q._weakMarked ? `<div class="tag tag-warning" style="margin:0 0 10px">${q._weakMarked === "unknown" ? "不会" : "不熟悉"} · 来自薄弱题本</div>` : "";
-      setMain(`<div class="breadcrumb"><a href="/practice">刷题练习</a><span class="sep">/</span><span>第 ${i + 1}/${list.length} 题</span></div>
-        ${weakTag}
-        <div class="card qd-body md">${U.md(q.body)}</div>
+      savePractice(url, { ids, i, marks, sheet });
+      const weakTag = q._weakMarked ? `<div class="tag tag-warning" style="margin:0 0 10px">来自薄弱题本</div>` : "";
+      const source = isJob ? `<a href="/">首页</a><span class="sep">/</span><span>JD 专项练习</span>`
+        : week ? `<a href="/roadmap/${position.id}">${U.esc(Services.posFullName(position))} · 第 ${week} 周</a>`
+        : position ? `<a href="/position/${position.id}">${U.esc(Services.posFullName(position))}</a>` : `<a href="/practice">刷题练习</a>`;
+      setMain(`<div class="breadcrumb">${source}<span class="sep">/</span><span>第 ${i + 1}/${list.length} 题</span></div>
+        ${marks[q.id] ? `<span class="tag ${marks[q.id] === "master" ? "tag-success" : "tag-warning"}" data-study="${marks[q.id] === "master" ? "mastered" : "weak"}">本轮自评 · ${marks[q.id] === "master" ? "已掌握" : marks[q.id] === "familiar" ? "不熟悉" : "不会"}</span>` : weakTag}
+        <div class="card qd-body md"><b>${U.esc(q.title)}</b><div id="practice-body">${U.md(q.body || "")}</div></div>
         <div style="margin:12px 0"><button class="btn btn-primary" id="sa">${U.icon("eye")} 显示答案</button></div>
-        <div class="qd-answer md" id="ab" style="display:none">${U.md(q.answer)}</div>
+        <div class="qd-answer md" id="ab" style="display:none"></div>
         <div id="mark" style="display:none;margin-top:12px" class="pill-row">
           <button class="btn btn-success" data-m="master">${U.icon("check")} 已掌握</button>
           <button class="btn btn-warning" data-m="familiar">不熟悉</button>
           <button class="btn btn-danger" data-m="unknown">不会</button>
         </div>
-        <div class="pill-row" style="margin-top:14px"><button class="btn" id="prev">← 上一题</button><button class="btn btn-primary" id="next">下一题 →</button></div>`);
+        <div class="pill-row" style="margin-top:14px"><button class="btn" id="prev">← 上一题</button><button class="btn btn-primary" id="next">下一题 →</button>
+          <button class="btn btn-sm" id="restart-practice">${U.icon("refresh")} 重新开始</button></div>`);
       U.highlightAll(main);
-      $("#sa").onclick = () => { const b = $("#ab"); b.style.display = "block"; $("#mark").style.display = "flex"; U.highlightAll(b); };
+      $("#sa").dataset.learningKey = "practices:" + (sheet?.id || url);
+      bindAnswer(q, $("#sa"), $("#practice-body"), $("#ab"), $("#mark"));
+      $("#prev").disabled = i === 0;
+      if (i === list.length - 1) $("#next").textContent = "完成练习";
+      $("#restart-practice").onclick = () => runPractice(original, url, null, position, week, sheet);
       const mark = async (m) => {
+        const buttons = $$("#mark button, #next, #prev, #restart-practice");
+        const step = $("#next");
+        buttons.forEach(b => b.disabled = true);
         try {
-          if (m === "master") {
-            mastered++;
-            if (await Services.isWeak(q.id)) { await Services.weakGrade(q.id, true); U.toast("已掌握 · 复习间隔已拉长", "success"); }
-            else U.toast("已标记为掌握", "success");
-            /* 同步记入岗位刷题计划进度（题目不在任何计划里时无副作用） */
-            if (window.Roadmap) { try { await Roadmap.markMastered(q.id); } catch (_) {} }
-          }
-          else { weak++; await Services.addWeak(q.id, m); U.toast("已加入错题重练 · 按记忆曲线安排复习", "warn"); }
-        } catch (e) { console.warn("mark error", e); U.toast("标记失败：" + (e && e.message), "error"); }
-        next();
+          if (marks[q.id] !== m || Roadmap.isMastered(q.id, position?.id) !== (m === "master")) await recordAssessments({ [q.id]: m }, position?.id);
+          marks[q.id] = m;
+          if (!step.isConnected) return;
+          U.toast(m === "master" ? "已标记为掌握" : "已加入错题重练", m === "master" ? "success" : "warn");
+          next();
+        } catch (e) {
+          buttons.forEach(b => b.disabled = b.id === "prev" && !i);
+          U.toast("自评未保存，请重试", "error");
+        }
       };
       $$("#mark button").forEach(b => b.onclick = () => mark(b.dataset.m));
       $("#next").onclick = next; $("#prev").onclick = () => { if (i > 0) { i--; show(); } };
-      function next() { if (i < list.length - 1) { i++; show(); } else { finishPractice(list.length, mastered, weak); } }
+      function next() {
+        if (i < list.length - 1) { i++; show(); return; }
+        if (isJob) return finishJobPractice(ids, marks, sheet, url);
+        savePractice(url, null);
+        const rated = ids.filter(id => marks[id]);
+        const mastered = rated.filter(id => marks[id] === "master").length;
+        finishPractice(list.length, mastered, rated.length - mastered, week && position);
+      }
     };
     show();
   }
-  function finishPractice(total, mastered, weak) {
+  function finishJobPractice(ids, marks, sheet, url) {
+    const skipped = ids.filter(id => !marks[id]);
+    const weak = ids.filter(id => marks[id] && marks[id] !== "master");
+    const next = sheet && nextJobGroup(sheet);
+    if (next) {
+      if (savePractice(next.url, next)) history.replaceState(null, "", next.url);
+    } else {
+      // 主动保存的题单在完结后仍可整套重练，临时题单只保留到练完为止。
+      const first = sheet?.keep && nextJobGroup(sheet, 0);
+      if (first) savePractice(first.url, { ...first, complete: true });
+      else savePractice(url, null);
+      history.replaceState(null, "", "/practice");
+    }
+    const repeat = subset => {
+      const row = jobGroup(sheet || { id: sessionId(), all: ids, offset: 0 }, subset);
+      if (savePractice(row.url, row)) App.go(row.url);
+    };
+    setMain(`<div class="empty jd-summary"><div class="em-ic">${U.icon("check")}</div>
+      <h2>JD 专项练习完成</h2><p>本组共 ${ids.length} 题 · 掌握 ${ids.length - skipped.length - weak.length} · 待加强 ${weak.length} · 未作答 ${skipped.length}</p>
+      <div class="empty-cta">
+        ${next ? `<button class="btn btn-primary" id="jd-continue">下一组 · ${next.ids.length} 题 ${U.icon("chevronRight")}</button>` : ""}
+        ${weak.length ? `<button class="btn" id="jd-weak">重练薄弱题 · ${weak.length}</button>` : ""}
+        ${skipped.length ? `<button class="btn" id="jd-skipped">补练未作答 · ${skipped.length}</button>` : ""}
+        ${weak.length === ids.length || skipped.length === ids.length ? "" : `<button class="btn" id="jd-repeat">${U.icon("refresh")} 重练本组</button>`}
+        <button class="btn" id="jd-rematch">重新组题</button>
+      </div></div>`);
+    if (next) $("#jd-continue").onclick = () => App.go(next.url);
+    if (weak.length) $("#jd-weak").onclick = () => repeat(weak);
+    if (skipped.length) $("#jd-skipped").onclick = () => repeat(skipped);
+    if ($("#jd-repeat")) $("#jd-repeat").onclick = () => repeat(ids);
+    $("#jd-rematch").onclick = openJobPractice;
+  }
+  function finishPractice(total, mastered, weak, route) {
     setMain(`<div class="empty"><div class="em-ic">${U.icon("check")}</div>
-      <h2>刷题完成</h2><p>共 ${total} 题 · 掌握 ${mastered} · 待加强 ${weak}</p>
+      <h2>刷题完成</h2><p>共 ${total} 题 · 掌握 ${mastered} · 待加强 ${weak} · 未作答 ${total - mastered - weak}</p>
       ${weak ? `<p class="muted">${weak} 道已加入薄弱题本，<a href="/practice">返回练习页</a>选择「薄弱题本」可专练这些题。</p>` : ""}
-      <a class="btn btn-primary" href="/practice">${U.icon("refresh")} 再来一轮</a></div>`);
+      ${route ? `<a class="btn btn-primary" href="/roadmap/${route.id}">${U.icon("map")} 返回学习路线</a>` :
+      `<a class="btn btn-primary" href="/practice">${U.icon("refresh")} 再来一轮</a>`}</div>`);
   }
 
   /* ============================ 模拟面试 ============================ */
+  const mockYears = ["校招/实习", "0-1年", "1-3年", "3-5年", "5年以上"];
+  const mockUrl = s => `/mock?pos=${s.posId}&resume=${s.id}`;
+  function savedMocks() {
+    return readSessions(mockKey).flatMap(s => {
+      const pos = Services.getPosition(s.posId);
+      if (!pos || !/^[a-z0-9]+-[a-z0-9]+$/.test(s.id) || !mockYears.includes(s.years) ||
+          !Number.isFinite(s.elapsed) || s.elapsed < 0 || s.ids.length > 20 || new Set(s.ids).size !== s.ids.length) return [];
+      const available = new Set(Services.positionPool(pos).map(q => q.id));
+      const ids = s.ids.filter(id => available.has(id));
+      const i = s.ids.slice(0, s.i).filter(id => available.has(id)).length;
+      if (i >= ids.length) return [];
+      const marks = {};
+      for (const id of ids.slice(0, i)) {
+        if (["master", "familiar", "unknown"].includes(s.marks?.[id])) marks[id] = s.marks[id];
+      }
+      return [{ ...s, ids, i, marks }];
+    });
+  }
+  function forgetMock(id) {
+    return writeSessions(mockKey, readSessions(mockKey).filter(s => s.id !== id));
+  }
+  function mockTime(ms) {
+    const seconds = Math.floor(ms / 1000);
+    return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
+  }
   async function pageMock() {
     document.title = "模拟面试 · IT面试题库";
     const byStage = Services.positionsByStage();
@@ -4164,27 +5087,40 @@
     }
     /* 按岗位名排序，便于搜索匹配 */
     allPos.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    const datalistId = "m-pos-list";
-    const posIdsAttr = allPos.map(p => p.id).join(",");
-    const years = ["校招/实习", "0-1年", "1-3年", "3-5年", "5年以上"];
+    const years = mockYears;
     const url = new URL(location.href);
-    const posId = url.searchParams.get("pos");
+    const profile = getProfile();
+    const posId = url.searchParams.get("pos") || profile.posid;
+    const pending = savedMocks();
+    const resume = url.searchParams.get("resume");
+    if (resume) {
+      const session = pending.find(s => s.id === resume);
+      if (session) return runMock(session);
+      history.replaceState(null, "", "/mock");
+      U.toast("这场面试已结束或题单已失效", "info");
+    }
+    const recent = pending.find(s => s.posId === Number(posId)) || pending[0];
     setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>模拟面试</span></div>
       <h1>模拟面试</h1><p class="secondary">选择目标岗位与年限，系统按技术栈权重随机抽取题目，隐藏答案计时作答。</p>
       <!-- 两栏布局（2026-09-24 评审 P1-5）：表单原先固定 560px 靠左、右栏约 600px 全空。
            右侧放「面试流程说明」与热身入口，都是这张表单真正缺少的上下文。 -->
       <div class="page-form">
       <div class="page-form-main">
+      ${recent ? `<div class="card" style="margin-bottom:14px;overflow-wrap:anywhere">
+        <div class="pf-card-head"><h2>未完成的面试</h2><a href="/practice">管理进度</a></div>
+        <p class="pf-card-desc">${U.esc(Services.posFullName(Services.getPosition(recent.posId)))} · ${U.esc(recent.years)}
+          · 第 ${recent.i + 1}/${recent.ids.length} 题 · ${mockTime(recent.elapsed)}</p>
+        <a class="btn btn-sm" id="m-resume" href="${mockUrl(recent)}">${U.icon("play")} 继续面试</a>
+      </div>` : ""}
       <div class="card">
         <label class="field"><span>目标岗位</span>
-          <input id="m-pos-input" class="full" type="text" list="${datalistId}" placeholder="输入岗位名或关键词搜索…" autocomplete="off">
-          <datalist id="${datalistId}">${allPos.map(p => `<option value="${U.esc(p.name)}" data-id="${p.id}">${U.esc(Services.posFullName(p))}</option>`).join("")}</datalist>
+          <input id="m-pos-input" class="full" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-describedby="m-pos-hint" placeholder="输入岗位名或关键词搜索…" autocomplete="off">
           <input type="hidden" id="m-pos" value="">
-          <div id="m-pos-hint" class="muted" style="font-size:12px;margin-top:4px"></div>
+          <div id="m-pos-hint" class="muted" aria-live="polite" style="font-size:12px;margin-top:4px"></div>
         </label>
         <label class="field"><span>工作年限</span><select id="m-year" class="full">${years.map(y => `<option>${y}</option>`).join("")}</select></label>
         <label class="field"><span>题目数量</span><select id="m-num" class="full"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
-        <button class="btn btn-primary btn-lg full" id="m-start">${U.icon("play")} 开始模拟面试</button>
+        <button class="btn btn-primary btn-lg full" id="m-start">${U.icon("play")} ${recent ? "开始新面试" : "开始模拟面试"}</button>
       </div>
       </div>
       <aside class="page-form-side">
@@ -4206,109 +5142,162 @@
         </div>
       </aside>
       </div>`);
-    /* 岗位输入：匹配 datalist 选项时把 hidden input 设成 id */
     const posInput = $("#m-pos-input");
     const posHidden = $("#m-pos");
     const posHint = $("#m-pos-hint");
-    const buildOptions = (val) => {
-      const lower = (val || "").toLowerCase();
-      return allPos.filter(p => {
-        const name = Services.posFullName(p);
-        return name.toLowerCase().includes(lower) || p.name.toLowerCase().includes(lower);
-      }).slice(0, 20);
+    const clean = s => s.toLowerCase().replace(/\s+/g, "");
+    const resolve = () => allPos.find(p => clean(Services.posFullName(p)) === clean(posInput.value));
+    let active = -1;
+    const close = () => {
+      $("#m-pos-dropdown")?.remove();
+      active = -1;
+      posInput.setAttribute("aria-expanded", "false");
+      posInput.removeAttribute("aria-controls");
+      posInput.removeAttribute("aria-activedescendant");
     };
-    posInput.addEventListener("input", () => {
-      const val = posInput.value.trim();
-      const matches = buildOptions(val);
-      posHint.textContent = matches.length ? `找到 ${matches.length} 个岗位，回车或点击选择` : "";
-      /* 原生 datalist 无法动态过滤，改用自定义下拉 */
-      posInput.setAttribute("list", "");  // 清空内置 datalist，改用自定义
-      let dropdown = document.getElementById("m-pos-dropdown");
-      if (dropdown) dropdown.remove();
-      if (matches.length > 0 && !val) {
-        /* 无输入时显示全部 */
-        renderDropdown(matches);
-      } else if (matches.length > 0) {
-        renderDropdown(matches);
-      }
-    });
-    posInput.addEventListener("blur", () => { setTimeout(() => { const dd = $("#m-pos-dropdown"); if (dd) dd.remove(); }, 150); });
-    posInput.addEventListener("focus", () => { if (!$("#m-pos-dropdown")) renderDropdown(allPos.slice(0, 30)); });
-    /* 回车选中第一个匹配项 */
+    const select = p => {
+      posHidden.value = p.id;
+      posInput.value = Services.posFullName(p);
+      posHint.textContent = "";
+      close();
+    };
+    const search = () => {
+      close();
+      const val = clean(posInput.value);
+      const exact = resolve();
+      posHidden.value = exact ? exact.id : "";
+      const matches = allPos.filter(p => clean(Services.posFullName(p)).includes(val));
+      posHint.textContent = !val || exact ? "" : matches.length ? `找到 ${matches.length} 个岗位` : "未找到匹配岗位";
+      if (matches.length) renderDropdown(matches);
+    };
+    posInput.oninput = search;
+    posInput.onfocus = search;
+    posInput.onblur = close;
     posInput.addEventListener("keydown", e => {
+      if (e.isComposing) return;
+      if (e.key === "Escape") return close();
+      if (!["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+      e.preventDefault();
+      if (!$("#m-pos-dropdown")) search();
+      const choices = $$("#m-pos-dropdown .mpos-item");
+      if (!choices.length) return;
       if (e.key === "Enter") {
-        e.preventDefault();
-        const dd = $("#m-pos-dropdown");
-        const first = dd ? dd.querySelector(".mpos-item") : null;
-        if (first) first.click();
+        if (active < 0 && resolve()) return select(resolve());
+        return choices[Math.max(active, 0)].click();
       }
+      active = e.key === "ArrowDown" ? (active + 1) % choices.length : (active <= 0 ? choices.length : active) - 1;
+      choices.forEach((item, i) => {
+        item.classList.toggle("active", i === active);
+        item.setAttribute("aria-selected", String(i === active));
+      });
+      posInput.setAttribute("aria-activedescendant", choices[active].id);
+      choices[active].scrollIntoView({ block: "nearest" });
     });
     function renderDropdown(items) {
-      let dd = document.getElementById("m-pos-dropdown");
-      if (!dd) {
-        dd = document.createElement("div");
-        dd.id = "m-pos-dropdown";
-        dd.style.cssText = "position:absolute;z-index:100;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-md);max-height:240px;overflow-y:auto;width:100%;";
-        posInput.parentElement.style.position = "relative";
-        posInput.parentElement.appendChild(dd);
-      }
-      dd.innerHTML = items.map(p => {
-        const name = Services.posFullName(p);
-        const active = posHidden.value == p.id ? 'style="background:var(--c-primary-50);color:var(--c-primary)"' : "";
-        return `<div class="mpos-item" data-id="${p.id}" ${active}>${U.esc(name)}</div>`;
-      }).join("");
-      dd.querySelectorAll(".mpos-item").forEach(el => {
-        el.onmouseenter = () => dd.querySelectorAll(".mpos-item").forEach(e => e.style.background = "");
-        el.onmouseleave = () => el.style.background = "";
-        el.onclick = () => {
-          posHidden.value = el.dataset.id;
-          posInput.value = allPos.find(p => p.id == el.dataset.id) ? Services.posFullName(allPos.find(p => p.id == el.dataset.id)) : "";
-          posHint.textContent = "";
-          dd.remove();
-        };
-      });
+      const dd = document.createElement("div");
+      dd.id = "m-pos-dropdown";
+      dd.setAttribute("role", "listbox");
+      dd.style.cssText = "position:absolute;left:0;z-index:100;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-md);max-height:240px;overflow-y:auto;width:100%;";
+      posInput.parentElement.style.position = "relative";
+      posInput.parentElement.appendChild(dd);
+      posInput.setAttribute("aria-controls", dd.id);
+      posInput.setAttribute("aria-expanded", "true");
+      dd.innerHTML = items.map(p => `<div class="mpos-item" id="m-option-${p.id}" role="option" data-id="${p.id}">${U.esc(Services.posFullName(p))}</div>`).join("");
+      dd.onmousedown = e => e.preventDefault();
+      dd.onclick = e => {
+        e.preventDefault();
+        const item = e.target.closest(".mpos-item");
+        if (item) select(Services.getPosition(Number(item.dataset.id)));
+      };
     }
-    if (posId) {
-      const p = allPos.find(x => x.id == posId);
-      if (p) { posHidden.value = p.id; posInput.value = Services.posFullName(p); }
-    }
+    const initial = allPos.find(p => p.id === Number(posId));
+    if (initial) select(initial);
+    if (years.includes(profile.years)) $("#m-year").value = profile.years;
     $("#m-start").onclick = () => {
-      if (!posHidden.value) { U.toast("请先选择一个目标岗位", "warn"); posInput.focus(); return; }
-      startMock(parseInt(posHidden.value), $("#m-year").value, parseInt($("#m-num").value));
+      const pos = resolve();
+      if (!pos) { U.toast("请先选择一个目标岗位", "warn"); posInput.focus(); return; }
+      select(pos);
+      startMock(pos.id, $("#m-year").value, parseInt($("#m-num").value));
     };
   }
 
   async function startMock(posId, years, num) {
     const pos = Services.getPosition(posId);
-    let pool;
-    if (pos) {
-      const skills = Services.skillsOf(posId);
-      // 按技术栈权重抽取
-      const weighted = [];
-      skills.forEach(s => { const w = s.stars * (s.required ? 2 : 1); for (let k = 0; k < w; k++) weighted.push(s.techName); });
-      const matched = Services.questions.filter(q => Services.matchPosition(q, pos));
-      if (matched.length >= num) pool = matched;
-      else {
-        pool = matched.slice();
-        // 用技术栈补充
-        weighted.forEach(t => { const extra = Services.questions.filter(q => (q.tags || []).indexOf(t) >= 0 && pool.indexOf(q) < 0); pool = pool.concat(extra); });
-        if (pool.length < num) pool = pool.concat(Services.published().filter(q => pool.indexOf(q) < 0));
-      }
-      pool = pool.slice(0, Math.max(num, pool.length));
-      pool.sort(() => Math.random() - 0.5);
-      pool = pool.slice(0, num);
-    } else { pool = Services.published().sort(() => Math.random() - 0.5).slice(0, num); }
-    if (!pool.length) { U.toast("题库题目不足", "warn"); return; }
-    let i = 0, t0 = Date.now(), unknownList = [], marks = {}, mastery = { master: 0, familiar: 0, unknown: 0 }, cov = {};
+    const skills = Services.skillsOf(posId);
+    const matched = Services.positionPool(pos);
+    if (!matched.length) { U.toast("该岗位暂无已发布题目，请更换岗位", "warn"); return; }
+    const preferred = planPool({ posid: posId, years: years === "校招/实习" ? "0-1年" : years });
+    // 加权无放回抽样，题量不足时仅用本岗位其他难度补齐。
+    const draw = questions => questions.map(q => {
+      const weight = skills.reduce((sum, s) => sum + ((s.techName === q.catName || (q.tags || []).includes(s.techName))
+        ? (Number(s.stars) || 1) * (s.required ? 2 : 1) : 0), 1);
+      return { q, key: -Math.log(1 - Math.random()) / weight };
+    }).sort((a, b) => a.key - b.key).map(item => item.q);
+    const pool = draw(preferred).slice(0, num);
+    if (pool.length < num) {
+      const used = new Set(pool.map(q => q.id));
+      pool.push(...draw(matched.filter(q => !used.has(q.id))).slice(0, num - pool.length));
+    }
+    if (pool.length < num) U.toast(`该岗位共 ${pool.length} 道可用题目，本轮全部抽取`, "info");
+    const session = { id: sessionId(), posId, years, ids: pool.map(q => q.id), i: 0, marks: {}, elapsed: 0 };
+    history.pushState(null, "", mockUrl(session));
+    runMock(session);
+  }
+
+  function runMock(session) {
+    const { posId, years, ids, marks } = session;
+    const pos = Services.getPosition(posId);
+    const byId = new Map(Services.positionPool(pos).map(q => [q.id, q]));
+    const pool = ids.map(id => byId.get(id));
+    let i = session.i, elapsed = session.elapsed;
+    let since = document.hidden ? null : performance.now();
+    let stopped = false;
+    const duration = () => elapsed + (since === null ? 0 : performance.now() - since);
+    let editedAt = Date.now();
+    const persist = (tick = false) => {
+      if (stopped) return;
+      if (!tick) editedAt = Date.now();
+      const row = { ...session, i, elapsed: Math.round(duration()), at: editedAt };
+      return writeSessions(mockKey, [row, ...readSessions(mockKey).filter(s => s.id !== session.id)]);
+    };
+    const pause = () => {
+      if (since === null) return;
+      elapsed = duration();
+      since = null;
+      persist();
+    };
+    const visibility = () => {
+      if (document.hidden) pause();
+      else if (since === null) since = performance.now();
+    };
+    const tick = setInterval(() => {
+      if (since === null) return;
+      const timer = $("#timer");
+      if (timer) timer.textContent = mockTime(duration());
+      if (Math.floor(duration() / 1000) % 5 === 0) persist(true);
+    }, 1000);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", pause);
+    window.addEventListener("pageshow", visibility);
+    const stop = () => {
+      stopped = true;
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", visibility);
+      stopSessionTimer = null;
+    };
+    stopSessionTimer = (superseded = false) => { if (!superseded) pause(); stop(); };
     const show = () => {
       const q = pool[i];
-      (q.tags || []).forEach(t => cov[t] = (cov[t] || 0) + 1);
-      setMain(`<div class="breadcrumb"><a href="/mock">模拟面试</a><span class="sep">/</span><span>${U.esc(pos ? pos.name : "通用")} · 第 ${i + 1}/${pool.length} 题</span></div>
+      persist();
+      setMain(`<div class="breadcrumb"><a href="/mock?pos=${pos.id}">模拟面试</a><span class="sep">/</span><span>${U.esc(Services.posFullName(pos))} · 第 ${i + 1}/${pool.length} 题</span></div>
         <div class="card"><div class="row" style="justify-content:space-between"><span class="tag diff-${q.difficulty}">${q.difficulty}</span>
-          <span class="muted" id="timer">${U.icon("clock")} 00:00</span></div>
-          <div class="qd-body md" style="margin-top:10px">${U.md(q.body)}</div>
+          <span class="muted">${U.icon("clock")} <span id="timer">${mockTime(duration())}</span></span>
+          <button class="btn btn-sm" id="m-pause">暂停面试</button></div>
+          <div class="qd-body md" data-q="${q.id}" style="margin-top:10px"><b>${U.esc(q.title)}</b><div id="mock-body">${U.md(q.body || "")}</div></div>
           <div style="margin-top:12px"><button class="btn btn-primary" id="sa">${U.icon("eye")} 查看答案</button></div>
-          <div class="qd-answer md" id="ab" style="display:none">${U.md(q.answer)}</div>
+          <div class="qd-answer md" id="ab" style="display:none"></div>
           <div id="mark" style="display:none;margin-top:12px" class="pill-row">
             <button class="btn btn-success" data-m="master">${U.icon("check")} 掌握</button>
             <button class="btn btn-warning" data-m="familiar">不熟悉</button>
@@ -4317,33 +5306,56 @@
           <div class="pill-row" style="margin-top:14px"><button class="btn btn-primary" id="next">${i === pool.length - 1 ? "提交面试" : "下一题 →"}</button></div>
         </div>`);
       U.highlightAll(main);
-      const tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $("#timer").innerHTML = U.icon("clock") + " " + String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }, 1000);
-      $("#sa").onclick = () => { const b = $("#ab"); b.style.display = "block"; $("#mark").style.display = "flex"; U.highlightAll(b); };
+      $("#m-pause").dataset.learningKey = "mocks:" + session.id;
+      $("#m-pause").onclick = () => {
+        if (!persist()) return;
+        history.replaceState(null, "", `/mock?pos=${pos.id}`);
+        route();
+      };
+      bindAnswer(q, $("#sa"), $("#mock-body"), $("#ab"), $("#mark"));
       const mk = async (m) => {
+        const step = $("#next");
+        const buttons = $$("#mark button, #next, #m-pause");
+        buttons.forEach(b => b.disabled = true);
+        try { await recordAssessments({ [q.id]: m }, pos.id); }
+        catch (_) { U.toast("自评未保存，请重试", "error"); buttons.forEach(b => b.disabled = false); return; }
+        if (stopped || !step.isConnected) return;
         marks[q.id] = m;
-        mastery[m]++;
-        /* 标「不会/不熟悉」的题同步进错题本，纳入艾宾浩斯复习闭环（与练习页行为一致） */
-        if (m === "unknown" || m === "familiar") {
-          try {
-            if (!(await Services.isWeak(q.id))) await Services.addWeak(q.id, m === "unknown" ? "不会" : "不熟悉");
-            else if (m === "unknown") await Services.weakGrade(q.id, false);   // 再次不会：复习间隔重置
-          } catch (_) {}
-        }
-        if (m === "unknown") unknownList.push(q.title);
-        clearInterval(tick); next();
+        next();
       };
       $$("#mark button").forEach(b => b.onclick = () => mk(b.dataset.m));
-      const next = () => { clearInterval(tick); if (i < pool.length - 1) { i++; show(); } else finishMock(pos, years, pool, mastery, unknownList, cov, t0, marks); };
+      const next = () => {
+        if (stopped) return;
+        if (i < pool.length - 1) { i++; show(); }
+        else {
+          const ms = duration();
+          stop();
+          forgetMock(session.id);
+          history.replaceState(null, "", `/mock?pos=${pos.id}`);
+          $$("#mark button, #next, #sa, #m-pause").forEach(b => b.disabled = true);
+          finishMock(pos, years, pool, ms, marks, session.id);
+        }
+      };
       $("#next").onclick = next;
     };
     show();
   }
-  async function finishMock(pos, years, pool, mastery, unknownList, cov, t0, marks) {
-    const sec = Math.floor((Date.now() - t0) / 1000);
+  async function finishMock(pos, years, pool, ms, marks, id) {
+    const screen = $("#next");
+    const name = Services.posFullName(pos);
+    const sec = Math.floor(ms / 1000);
+    const mastery = { master: 0, familiar: 0, unknown: 0 };
+    const cov = Object.create(null);
+    for (const q of pool) {
+      if (marks[q.id]) mastery[marks[q.id]]++;
+      for (const tag of q.tags || []) cov[tag] = (cov[tag] || 0) + 1;
+    }
     const covKeys = Object.keys(cov);
     /* 逐题结果：mark 是本次面试的原始判断，用于报告建议；skip 表示未标记 */
     const results = pool.map(q => ({ q: q, mark: (marks || {})[q.id] || "skip" }));
     const weak = results.filter(r => r.mark === "familiar" || r.mark === "unknown");
+    const skipped = results.filter(r => r.mark === "skip");
+    const retry = rows => `/practice?scope=mock&pos=${pos.id}&ids=${rows.map(r => r.q.id).join(",")}`;
     const weakCat = new Map();
     weak.forEach(r => {
       const name = r.q.catName || "未分类";
@@ -4357,26 +5369,27 @@
       const name = s.techName || "";
       return s.required && name && !covered.has(name) && !pool.some(q => q.catName === name || (q.tags || []).indexOf(name) >= 0);
     }).slice(0, 4);
-    const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : "未标记";
+    const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : "未作答";
     const statusCls = m => m === "master" ? "tag-success" : m === "familiar" ? "tag-warning" : m === "unknown" ? "tag-danger" : "tag-outline";
-    const weakLink = "/practice?scope=weak&mode=seq";
+    const weakLink = "/review";
     const recItems = [];
-    if (weak.length) recItems.push(`<li><b>错题本</b>：本次 ${weak.length} 题已自动加入错题本（不熟悉 ${mastery.familiar} · 不会 ${mastery.unknown}），已按艾宾浩斯排期。<a href="${weakLink}">按到期顺序复习 →</a></li>`);
-    else recItems.push(`<li><b>本次没有标记不熟悉/不会</b>：可以再做一组 20 题限时小测，或换一个岗位交叉验证。</li>`);
+    if (skipped.length) recItems.push(`<li>还有 ${skipped.length} 题未作答。<a id="mock-skipped" href="${retry(skipped)}">补练未作答题 →</a></li>`);
+    if (weak.length) recItems.push(`<li>本次有 ${weak.length} 道薄弱题。<a id="mock-weak" href="${retry(weak)}">重练本次薄弱题 →</a></li>`);
+    if (mastery.master === pool.length) recItems.push(`<li>本轮已全部掌握。<a href="/quiz?posid=${pos.id}&n=20">继续岗位小测 →</a></li>`);
     topCats.slice(0, 2).forEach(c => {
       const href = c.id != null ? `/practice?scope=cat&cat=${c.id}&mode=seq` : `/questions?q=${encodeURIComponent(c.name)}`;
       recItems.push(`<li><b>薄弱分类 · ${U.esc(c.name)}</b>（${c.count} 题）：<a href="${href}">按该分类顺序刷 →</a></li>`);
     });
-    if (pos) recItems.push(`<li><b>岗位题单</b>：回到 ${U.esc(pos.name)} 的「基础 → 进阶 → 冲刺」题单，把这次暴露的薄弱点串起来。<a href="/practice?scope=pos&pos=${pos.id}&mode=seq">进入岗位题单 →</a></li>`);
+    recItems.push(`<li><a href="/position/${pos.id}">${U.esc(name)}岗位题单 →</a></li>`);
     if (gaps.length) recItems.push(`<li><b>本次未抽到的必考技术栈</b>：${gaps.map(s => s.categoryId != null ? `<a href="/category?cat=${s.categoryId}">${U.esc(s.techName)}</a>` : `<a href="/questions?q=${encodeURIComponent(s.techName)}">${U.esc(s.techName)}</a>`).join("、")}（只是没抽到，不代表不会；建议下一轮覆盖）</li>`);
     const resultHtml = `<details class="card" style="max-width:640px;margin:12px auto 0;text-align:left"><summary style="cursor:pointer;font-weight:700">逐题结果（${results.length} 题）</summary><div style="margin-top:8px;font-size:13px;line-height:1.9">${results.map(r => `<div><span class="tag ${statusCls(r.mark)}">${statusText(r.mark)}</span> <a href="/question/${r.q.id}">${U.esc(r.q.title)}</a></div>`).join("")}</div></details>`;
-    let md = `# 模拟面试报告\n\n- 岗位：${pos ? pos.name : "通用"}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown}\n- 技术覆盖：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
+    const md = `# 模拟面试报告\n\n- 岗位：${name}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown} 未作答：${skipped.length}\n- 抽题范围：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
     /* 云端保存：登录后写入，失败静默，绝不打断面试结果展示 */
     let saved = false;
     try {
-      if (window.Account && Account.isLoggedIn()) {
+      if (skipped.length < pool.length && window.Account && Account.isLoggedIn()) {
         saved = await Account.saveReport({
-          position: pos ? pos.name : "通用", years: String(years || ""),
+          id, position: name, years: String(years || ""),
           total: pool.length, master: mastery.master, familiar: mastery.familiar,
           unknown: mastery.unknown, duration: sec, coverage: covKeys.join("、"),
         });
@@ -4385,7 +5398,7 @@
     /* 历次成绩趋势：拉取云端历史做对比（未登录或接口不可用时静默跳过） */
     let histHtml = "";
     try {
-      const all = (window.Account && Account.isLoggedIn()) ? (await Account.getReports()) : [];
+      const all = saved ? (await Account.getReports()).filter(r => r.position === name) : [];
       const pct = r => (r.total ? Math.round(r.master / r.total * 100) : 0);
       if (all.length > 1) {
         const rowHtml = r => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border)">
@@ -4404,34 +5417,40 @@
           </div>
           ${rows}
           ${collapsed ? `<div id="hist-extra" style="display:none">${all.slice(6).map(rowHtml).join("")}</div>` : ""}
-          <div class="muted" style="font-size:12px;margin-top:8px">共 ${all.length} 次记录${saved ? " · 本次已存云端" : ""}${collapsed ? ` · <a href="#" id="hist-more" style="color:var(--c-primary)">查看全部</a>` : ""}</div>
+          <div class="muted" style="font-size:12px;margin-top:8px">共 ${all.length} 次记录 · <span data-learning-status>${Account.learningStatus()}</span>${collapsed ? ` · <a href="#" id="hist-more" style="color:var(--c-primary)">查看全部</a>` : ""}</div>
         </div>`;
       } else if (saved) {
-        histHtml = `<div style="max-width:520px;margin:16px auto 0;padding:12px 14px;border:1px solid var(--c-primary,#2563EB);background:rgba(37,99,235,.08);border-radius:10px;font-size:14px;line-height:1.6"><b style="color:var(--c-primary,#2563EB)">账户提示 · </b>本次成绩已存到云端，再面一次就能看到趋势对比</div>`;
+        histHtml = `<div style="max-width:520px;margin:16px auto 0;padding:12px 14px;border:1px solid var(--c-primary,#2563EB);background:rgba(37,99,235,.08);border-radius:10px;font-size:14px;line-height:1.6"><b style="color:var(--c-primary,#2563EB)">本次成绩 · </b><span data-learning-status>${Account.learningStatus()}</span>，再面一次就能看到趋势对比</div>`;
       } else {
         /* 未登录：结果页云端功能处原本「隐身」，补引导避免用户困惑；升级为醒目提示条，避免低调灰字被忽略 */
         histHtml = `<div style="max-width:520px;margin:16px auto 0;padding:12px 14px;border:1px solid var(--c-primary,#2563EB);background:rgba(37,99,235,.08);border-radius:10px;font-size:14px;line-height:1.6"><b style="color:var(--c-primary,#2563EB)">账户提示 · </b>登录后可保存成绩到云端，并留存历次趋势对比 · <a href="/account" style="color:var(--c-primary,#2563EB);font-weight:600">去登录 →</a></div>`;
       }
     } catch (e) {}
-    setMain(`<div class="empty" style="text-align:left">
-      <h2>${U.icon("check")} 面试完成</h2>
-      <div class="grid grid-cols-2" style="max-width:520px;margin:16px auto">
+    if (!screen.isConnected) return;
+    if (skipped.length === pool.length) histHtml = `<p class="muted">本轮未作答，不计入学习打卡和成绩趋势。</p>`;
+    else if (!saved && window.Account && Account.isLoggedIn()) histHtml = `<p class="muted">本轮报告未同步，可导出到本机。</p>`;
+    setMain(`<div style="max-width:640px;margin:0 auto;text-align:left;overflow-wrap:anywhere">
+      <h2>${U.icon("check")} ${U.esc(name)} · 面试报告</h2>
+      <div class="grid" style="margin:16px auto;grid-template-columns:repeat(2,minmax(0,1fr))">
         <div class="card"><div class="num">${pool.length}</div><div class="label">题目</div></div>
         <div class="card"><div class="num">${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}</div><div class="label">用时</div></div>
         <div class="card"><div class="num" style="color:var(--c-success)">${mastery.master}</div><div class="label">掌握</div></div>
         <div class="card"><div class="num" style="color:var(--c-danger)">${mastery.unknown}</div><div class="label">不会</div></div>
+        <div class="card"><div class="num" style="color:var(--c-warning)">${mastery.familiar}</div><div class="label">不熟悉</div></div>
+        <div class="card"><div class="num" id="mock-skip-count">${skipped.length}</div><div class="label">未作答</div></div>
       </div>
-      <p class="secondary">技术方向覆盖：${covKeys.join("、") || "—"}</p>
+      <p class="secondary">${U.esc(years)} · 已自评 ${pool.length - skipped.length}/${pool.length} 题${skipped.length === pool.length ? "" : ` · 自评掌握率 ${Math.round(mastery.master / pool.length * 100)}%`}</p>
       <div class="card" style="max-width:640px;margin:12px auto;text-align:left">
         <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">下一步建议</h2><span class="muted" style="font-size:12px">按优先级排序</span></div>
         <ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.8">${recItems.join("")}</ol>
       </div>
       ${weak.length ? `<div class="note" style="max-width:640px;margin:0 auto 10px">已自动加入错题本 <b>${weak.length}</b> 题 · <a href="${weakLink}">去错题本复习 →</a></div>` : ""}
       ${resultHtml}
+      <p class="secondary">抽题范围：${U.esc(covKeys.join("、") || "—")}</p>
       ${histHtml}
       <div class="pill-row" style="justify-content:center">
         <button class="btn btn-primary" id="exp">${U.icon("download")} 导出报告(MD)</button>
-        <a class="btn" href="/mock">${U.icon("refresh")} 再面一次</a>
+        <a class="btn" href="/mock?pos=${pos.id}">${U.icon("refresh")} 再面一次</a>
       </div></div>`);
     $("#exp").onclick = () => U.download("模拟面试报告.md", md, "text/markdown");
     const histMore = $("#hist-more");
@@ -6062,8 +7081,7 @@
       if (seen || deepLink) {
         try { sessionStorage.setItem("iti_boot_seen", "1"); } catch (_) {}
         ov.style.display = "none";
-        finished = true;
-        if (readyResolve) readyResolve();
+        reveal();
         return;
       }
       try { sessionStorage.setItem("iti_boot_seen", "1"); } catch (_) {}
@@ -6137,7 +7155,11 @@
       /* 提前撤屏（3s 上限 / 点击跳过）时正文可能还没渲染，先放个占位，route() 会覆盖 */
       const main = el("main");
       if (main && !main.innerHTML.trim()) {
-        main.innerHTML = '<div class="container"><div class="skeleton" style="height:120px"></div></div>';
+        main.innerHTML = `<div class="container"><p role="status">正在准备题库…</p>
+          <div class="skeleton" style="height:120px"></div><button hidden id="boot-retry">重新加载</button></div>`;
+        const retry = el("boot-retry");
+        retry.onclick = () => location.reload();
+        setTimeout(() => { if (retry.isConnected) retry.hidden = false; }, 5000);
       }
       target = 100;
       setTimeout(() => {
@@ -6172,10 +7194,11 @@
   const Stats = (() => {
     /* --- 本地计数（localStorage） --- */
     function readLocal() {
-      try { return JSON.parse(localStorage.getItem("local_stats") || '{"total":0,"daily":{},"views":{}}'); }
+      try { return JSON.parse(learningValue("local_stats") || '{"total":0,"daily":{},"views":{}}'); }
       catch (e) { return { total: 0, daily: {}, views: {} }; }
     }
-    function writeLocal(d) {
+    function writeLocal(d, quiz = false) {
+      if (quiz || pendingWrites.has("local_stats")) return saveLearningValue("local_stats", JSON.stringify(d), "小测统计");
       try { localStorage.setItem("local_stats", JSON.stringify(d)); } catch (e) {}
     }
     function recordVisit() {
@@ -6191,7 +7214,7 @@
       const d = readLocal();
       const k = String(id);
       const today = dateKey();
-      d.daily[today] = (d.daily[today] || 0) + 1;   /* 看题也算当日活跃，保证打卡/热力图完整 */
+      d.daily[today] = (d.daily[today] || 0) + 1;
       d.views[k] = (d.views[k] || 0) + 1;
       writeLocal(d);
       cfPost("/view", { id });   /* 上报题目浏览到 Cloudflare Worker（fire-and-forget） */
@@ -6211,7 +7234,7 @@
       d.quizzes = d.quizzes || [];
       d.quizzes.unshift(Object.assign({ at: Date.now() }, r));
       d.quizzes = d.quizzes.slice(0, 100);
-      writeLocal(d);
+      writeLocal(d, true);
       cfPost("/event", { type: "quiz", scope: r.scope, total: r.total, ok: r.ok, bad: r.bad, score: r.score });
     }
     function recordAction(name, detail) {
@@ -6230,7 +7253,7 @@
         .map(([id, n]) => ({ id, views: n }))
         .sort((a, b) => b.views - a.views)
         .slice(0, 20);
-      /* daily 必须返回：streakInfo（学习打卡卡）依赖它推导连续/累计/热力图 */
+      /* 保留访问统计，学习打卡另取每日完成记录。 */
       const quizzes = (d.quizzes || []).slice(0, 20);
       const week = Date.now() - 7 * 864e5;
       const weekQuizzes = quizzes.filter(x => (x.at || 0) >= week);
@@ -6475,7 +7498,8 @@
          云端更新放到首屏之后后台做；不再为一次 meta 探测白等 6 秒（常见卡在 0%）。 */
       let localCount = 0;
       try { localCount = await DB.db.questions.count(); } catch (_) {}
-      const localFast = localCount >= 400 && !Cloud.isEditor();
+      const localFast = localCount >= 400 && (!Cloud.isEditor() || location.pathname === "/");
+      if (localCount) Cloud.reviewReady = Cloud.repairReviews().catch(e => console.warn("复核记录暂未同步", e));
       if (localFast) { Boot.set(25, "从本机载入题库…"); _pm("boot:local-fast"); }
       /* 跳过无谓的 seed（2026-10-06 移动端优化，实测省 1.6s）
          原先首访一定要先把 seed 的 99 题写进 IndexedDB，紧接着 Cloud.syncIfNeeded
@@ -6526,21 +7550,23 @@
       try { const n = await DB.migrateMergeDuplicateCategories(); if (n > 0) { console.log("已合并", n, "个重复分类"); U.toast("已自动合并 " + n + " 个重复分类", "info"); } } catch (_) {}
       _pm("boot:migrate-done");
       Boot.set(55, localFast ? "本机题库就绪，后台检查更新…" : "检查云端题库更新…");
-      if (!localFast) try {
+      async function syncLibrary() {
         const r = await Cloud.syncIfNeeded(justSeeded);
         _pm("boot:sync-done");
-        if (r && r.applied) U.toast(r.recovered ? "题库补全完成：共 " + r.count + " 题" : "已同步云端题库最新版（共 " + r.count + " 题）", "success");
+        if (r && r.applied && !justSeeded) U.toast(r.recovered ? "题库补全完成：共 " + r.count + " 题" : "已同步云端题库最新版（共 " + r.count + " 题）", "success");
         if (r && r.pending) cloudPending = r;
         /* 网络失败（而非「云端没有快照」）：访客可能只有 seed 的 99 题，安排提示与重试 */
         if (r && r.failed) { console.warn("cloud sync fetch failed:", r.detail, "attempts=", r.attempts); armSyncRecovery(); }
         /* 编辑端（配置过 Token）：不做全量同步，但增量吸收云端自动扩充的新题，
            避免本地题库落后于线上而不自知。失败不影响启动。 */
         if (r && r.skipped && r.reason === "editor") {
+          let changed = false;
           try {
             const a = await Cloud.absorbRemote();
             /* 自动同步结果：补新题 + 自动修复降质答案分别告知，
                两个都有值时合并成一条提示，避免弹两下 */
             if (a && (a.added > 0 || a.restored > 0 || a.posFixed > 0)) {
+              changed = true;
               const parts = [];
               if (a.added > 0) parts.push("补入 " + a.added + " 道新题");
               if (a.restored > 0) parts.push("恢复 " + a.restored + " 道被降质/截断的答案");
@@ -6560,8 +7586,11 @@
               }
             } catch (e3) { console.warn("localVsRemote error", e3); }
           } catch (e2) { console.warn("absorbRemote error", e2); }
+          return changed;
         }
-      } catch (e) { console.warn("cloud sync error", e); }
+        return r && r.applied;
+      }
+      if (!localFast) await syncLibrary().catch(e => console.warn("cloud sync error", e));
       /* 兜底（配合上面的「跳过 seed」）：探测云端成功但真正拉取时失败
          （弱网中途断、远端 5xx 等），本机就会是一张空库 —— 那比「慢」更糟。
          这里检查题库是否真的落到了本机，为空就补跑 seed，保证任何情况下
@@ -6600,18 +7629,17 @@
         if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash.slice(1));
       } catch (e) {}
       _pm("boot:route-start");
-      route();
+      Stats.recordVisit();
+      await route();
       _pm("boot:route-called");
       /* 本机快速路径：首屏已出，后台再检查/吸收云端更新；成功则静默重载数据并重绘当前页 */
       if (localFast) {
         setTimeout(async () => {
           try {
-            const r = await Cloud.syncIfNeeded(false);
-            if (r && r.applied) {
+            if (await syncLibrary()) {
               await Services.reload();
               App.dailyList = await buildDailyList();
-              route();
-              U.toast("题库已更新到最新版（" + r.count + " 题）", "success");
+              if (document.querySelector("#hero-search") && !document.querySelector(".modal")) route();
             }
           } catch (e) { console.warn("background sync error", e); }
         }, 1200);
@@ -6629,7 +7657,6 @@
         }
       }
       if (cloudPending) U.toast("检测到云端共享题库（" + cloudPending.count + " 题）。本机已有数据未自动覆盖，如需使用共享题库请到「系统设置 → 云端共享题库」手动同步", "info");
-      Stats.recordVisit();
       refreshVisitorStats();
       setInterval(refreshVisitorStats, 60000);
       try { Cloud.initAuto(); } catch (e) { console.warn("autopub init error", e); }
@@ -6638,7 +7665,9 @@
       try { startReviewWatcher(); } catch (e) { console.warn("review watcher error", e); }   // 艾宾浩斯到期复习提醒
     } catch (e) {
       console.error("init error", e);
-      U.toast("页面初始化出错，请刷新重试", "error");
+      setMain(`<div class="empty" role="alert"><p>题库加载失败，请检查网络或浏览器存储设置。</p>
+        <button class="btn btn-primary" id="init-retry">重新加载</button></div>`);
+      $("#init-retry").onclick = () => location.reload();
     } finally {
       Boot.finish();
     }
@@ -6654,19 +7683,19 @@
   let reviewWatchTimer = null;
   function startReviewWatcher() {
     if (reviewWatchTimer) return;
-    const notified = new Set();   // 本会话已提醒过的 questionId
+    const notified = new Set();   // 同一题每次重新到期后再提醒
     let firstRun = true;
     const check = async () => {
       try {
         if (!Services.questions || !Services.questions.length) return;
         const { due } = await Services.weakList();
-        if (!due.length) { firstRun = false; return; }
-        due.forEach(w => notified.add(w.questionId));   // 启动时已有的一律静默，不打扰打开页面
-        const fresh = firstRun ? [] : due.filter(w => !notified.has(w.questionId));
+        const key = w => w.questionId + ":" + w.dueAt;
+        const fresh = firstRun ? [] : due.filter(w => !notified.has(key(w)));
+        notified.clear();
+        due.forEach(w => notified.add(key(w)));
         firstRun = false;
-        if (fresh.length) {
+        if (fresh.length && parseHash().path !== "/review") {
           U.toast("📚 有 " + fresh.length + " 道题到复习时间了，去「错题重练」巩固记忆", "info", 6000);
-          fresh.forEach(w => notified.add(w.questionId));
         }
         const item = document.querySelector('.side-nav-item[href="/review"]');
         if (item && due.length) item.classList.add("nav-pulse");
@@ -6881,6 +7910,34 @@
   function refreshNav() { try { renderTopbar(); renderSidebar(parseHash()); } catch (e) {} }
 
   /* ---- 暴露给 account.js 等兄弟模块的内部函数（app.js 是 IIFE，默认不外泄） ---- */
-  App._internals = { $, setMain, route, renderTopbar, renderSidebar, refreshNav, refreshVisitorStats };
+  function stopLearning() {
+    stopSessionTimer?.(true);
+    stopSessionTimer = null;
+  }
+  async function refreshLearning(redraw, kinds = [], changedKeys = new Set()) {
+    const active = document.querySelector("[data-learning-key]");
+    if (active && changedKeys.has(active.dataset.learningKey)) {
+      stopLearning();
+      App.go("/practice");
+      U.toast("这场练习已在其他设备更新，请查看最新进度", "info");
+      redraw = false;
+    }
+    if (kinds.some(k => ["favorites","histories","weakBank"].includes(k))) {
+      await Cloud.applyRemovedQuestions(await Cloud.getRemovedMap());
+    }
+    await Roadmap.reload();
+    Services.weakCount = await DB.db.weakBank.count();
+    App.reviewDue = (await Services.weakList()).due.length;
+    App.dailyList = await buildDailyList();
+    const r = parseHash();
+    renderSidebar(r);
+    // 自动刷新列表，保留作答界面、输入焦点和弹窗。
+    if (redraw && !stopSessionTimer && !$("#sa") && !$("#exp") && !$(".modal-body") &&
+        !document.activeElement?.matches("input, textarea, select") &&
+        ["","home","history","favorites","review","roadmap","practice","quiz","mock"].includes(r.parts[0] || "") &&
+        !r.q.run && !r.q.resume && !r.q.result) await route();
+  }
+  App._internals = { $, setMain, route, renderTopbar, renderSidebar, refreshNav, refreshVisitorStats,
+    pendingWrites, learningValue, refreshLearning, stopLearning };
   window.App = App;
 })();

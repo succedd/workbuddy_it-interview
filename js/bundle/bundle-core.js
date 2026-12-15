@@ -1,7 +1,7 @@
 /* =========================================================================
  *  js/bundle/bundle-core.js  —— **自动生成，请勿直接编辑**
  * =========================================================================
- *  由 tools/bundle-js.py 按依赖顺序拼接以下 10 个文件（基础设施：工具 / 数据库 / 服务 / 云端）：
+ *  由 tools/bundle-js.py 按依赖顺序拼接以下 11 个文件（基础设施：工具 / 数据库 / 服务 / 云端）：
  *    · js/utils.js
  *    · js/turnstile.js
  *    · js/db.js
@@ -10,6 +10,7 @@
  *    · js/aiprompts.js
  *    · js/api.js
  *    · js/services.js
+ *    · js/roadmap.js
  *    · js/cloud.js
  *    · js/backup.js
 
@@ -664,8 +665,7 @@
     dailyDone: "++id, day"
   });
 
-  /* v4：个人题目批注（详情页「我的批注」）。只在本机与个人加密备份中流转，
-     不随题库快照发布上云，也不会改动 questions 表本身。 */
+  /* v4：个人题目批注不随题库快照发布，也不会改动 questions 表本身。 */
   db.version(4).stores({
     categories: "++id, parentId, name, depth, status",
     positions: "++id, name, stage",
@@ -683,6 +683,8 @@
     notes: "++id, questionId, updatedAt"
   });
 
+  // 同步基线与退出后的账号缓存独立存放，不进入管理员 settings 备份。
+  db.version(5).stores({ learningSync: "owner" });
   const DB = { db };
 
   DB.getSetting = async function (key) {
@@ -1793,6 +1795,7 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     S.positions = await db.positions.toArray();
     S.positionSkills = await db.positionSkills.toArray();
     S.questions = await db.questions.toArray();
+    if (window.Roadmap) Roadmap.invalidate();
     S.catMap = new Map(S.categories.map(c => [c.id, c]));
     S.posMap = new Map(S.positions.map(p => [p.id, p]));
     S._computeCounts();
@@ -1904,6 +1907,99 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
   S.getQuestion = async function (id) { return await db.questions.get(id); };
   S.allQuestions = () => S.questions;
   S.published = () => S.questions.filter(q => q.status === "published");
+  S.positionPool = pos => pos ? S.questions.filter(q => q.status === "published" && S.matchPosition(q, pos)) : [];
+  const jobAliases = {
+    Java: ["Java后端", "JDK"], Python: ["Python后端"], Go: ["Golang"],
+    JavaScript: ["Java Script", "JS", "JavaScript基础"], TypeScript: ["Type Script", "TS", "TypeScript前端"],
+    "Node.js": ["NodeJS", "Node.js后端"], "Next.js": ["NextJS"], Nuxt: ["Nuxt.js", "NuxtJS"],
+    Vue: ["Vue.js", "VueJS"], Vue2: ["Vue 2"], Vue3: ["Vue 3"], React: ["React.js", "ReactJS"],
+    Kubernetes: ["K8s"], PostgreSQL: ["Postgres"], Elasticsearch: ["Elastic Search"],
+    JVM: ["JVM调优"], SQL: ["SQL基础"], Linux: ["Linux操作系统"],
+    Git: ["Git版本控制"], 微服务: ["微服务架构"], 分布式: ["分布式系统"],
+    "HTTP与HTTPS": ["HTTP", "HTTPS"], "TCP/IP协议": ["TCP/IP"],
+    LLM: ["LLM原理", "大语言模型"], RAG: ["RAG检索增强生成", "检索增强生成"],
+    "机器学习": ["机器学习基础"], "自然语言处理": ["自然语言处理NLP", "NLP"],
+    "计算机视觉": ["计算机视觉CV"], Shell: ["Shell脚本"]
+  };
+  // ReAct 是 Agent 推理方法。把库名末尾的 .js 合并，避免 JS 专项匹配到所有框架。
+  const jobText = value => String(value || "").normalize("NFKC").replace(/\bReAct\b/g, " ")
+    .toLowerCase().replace(/(\w)\.js\b/g, "$1js").trim();
+  const jobKey = value => jobText(value).replace(/\s+/g, "");
+  function jobPattern(terms) {
+    const parts = terms.slice().sort((a, b) => b.length - a.length).map(name => {
+      const key = jobText(name);
+      const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+      // 保留中英文相邻和版本号，避免把 JavaScript、MySQL、Django 拆成其他技术。
+      const left = /^[a-z]/.test(key) ? "\\b" : "";
+      const right = /[a-z0-9+#]$/.test(key) ? "(?![a-z]|[0-9]+[a-z])" : "";
+      const suffix = key === "react" ? "(?!\\s*native\\b)" : key === "java" ? "(?!\\s*script\\b)" : "";
+      return left + escaped + right + suffix;
+    });
+    return parts.join("|");
+  }
+  S.jobQuestions = function (text, status = () => "new") {
+    const names = new Map();
+    const add = (term, name) => {
+      if (jobKey(term).length >= 2 && !names.has(jobKey(term))) names.set(jobKey(term), {term, name});
+    };
+    for (const [name, aliases] of Object.entries(jobAliases)) {
+      // 带空格的别名同时匹配紧凑写法，例如 Vue 3 和 Vue3。
+      for (const term of [...aliases, name]) add(term, name);
+    }
+    for (const c of S.categories) add(c.name, c.name);
+    for (const skill of S.positionSkills) add(skill.techName, skill.techName);
+    for (const name of ["Pinia", "Vuex", "Svelte", "LangGraph", "OpenTelemetry", "DevOps", "CI/CD", "Nginx", "Nacos", "Hadoop", "MQTT"]) add(name, name);
+    const pattern = new RegExp(jobPattern([...names.values()].map(x => x.term)), "g");
+    const found = new Set();
+    // 先取最长词，单独列出的 Spring 和 Spring Boot 仍可各自匹配。
+    for (const match of jobText(text).matchAll(pattern)) found.add(names.get(jobKey(match[0])).name);
+    const groups = [...found].map(name => {
+      const terms = [name, ...(jobAliases[name] || [])];
+      if (name === "Vue") terms.push("Vue 2", "Vue 3");
+      const categoryKeys = new Set(terms.map(jobKey));
+      return { name, categoryKeys, pattern: new RegExp(jobPattern(terms)), rows: [] };
+    });
+    if (groups.length) {
+      for (const q of S.published()) {
+        const category = jobKey(q.catName);
+        const tags = (q.tags || []).map(jobText);
+        const title = jobText(q.title);
+        for (const g of groups) {
+          const rank = g.categoryKeys.has(category) ? 0 : tags.some(t => g.pattern.test(t)) ? 1 : g.pattern.test(title) ? 2 : -1;
+          if (rank >= 0) g.rows.push({ q, rank, state: status(q.id) });
+        }
+      }
+    }
+    const priority = { weak: 0, new: 1, done: 2, mastered: 3 };
+    for (const g of groups) {
+      g.rows.sort((a, b) => priority[a.state] - priority[b.state] || a.rank - b.rank || a.q.id - b.q.id);
+    }
+    const hits = groups.filter(g => g.rows.length);
+    return {
+      groups: hits, missing: groups.filter(g => !g.rows.length).map(g => g.name),
+      terms: hits.map(g => g.name), list: S.jobSelection(hits).slice(0, 10)
+    };
+  };
+  S.jobSelection = function (groups, filter = "all") {
+    const selected = new Map();
+    const lists = groups.map(g => g.rows.filter(row => filter === "all" || row.state === filter));
+    // 每个方向轮流取一题，多方向共用题目只出一次。
+    for (let i = 0; lists.some(rows => i < rows.length); i++) {
+      for (const rows of lists) {
+        const q = rows[i]?.q;
+        if (q) selected.set(q.id, q);
+      }
+    }
+    return [...selected.values()];
+  };
+  /* 展示和练习共用题单。小题库按原顺序列出，不做分组。 */
+  S.positionPlan = function (pool) {
+    if (pool.length < 5) return { all: pool };
+    const base = pool.filter(q => q.difficulty === "初级" || q.difficulty === "中级").slice(0, 8);
+    const picked = new Set(base.map(q => q.id));
+    const rest = pool.filter(q => !picked.has(q.id)).slice(0, 16);
+    return { base, adv: rest.slice(0, 8), sprint: rest.slice(8), all: base.concat(rest) };
+  };
 
   /* 收藏 / 历史 */
   S.isFavorite = async function (qid) { const r = await db.favorites.where("questionId").equals(qid).first(); return !!r; };
@@ -1994,7 +2090,8 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     return { box: w.box || 0, dueAt: w.dueAt, marked: w.marked || "" };
   };
   S.getWeakQuestions = async function () {
-    const ws = await db.weakBank.orderBy("updatedAt").reverse().toArray();   // 最近标记的在最前
+    const ws = await db.weakBank.toArray();
+    ws.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
     const out = [], seen = new Set();
     for (const w of ws) {
       let q = null;
@@ -2168,6 +2265,251 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
 })();
 
 ;/* ===== << js/services.js ===== */
+
+;/* ===== >> js/roadmap.js ===== */
+/* =========================================================================
+ *  roadmap.js  —  岗位刷题计划
+ *  把岗位题目按技术分类聚合成周计划，少于 20 题时使用短期计划。
+ *  本模块只做纯计算与进度存取，不操作 DOM；页面渲染在 app.js 的
+ *  pageRoadmap / pageRoadmapDetail，周计划练习复用现有 pagePractice。
+ * ========================================================================= */
+(function () {
+  "use strict";
+  const R = {};
+
+  /* 本机共用旧版题号集合。各岗位只另存参与记录和需要重新练习的题，
+     重置路线不删除原题的掌握记录，也不会改变其他岗位。 */
+  const KEY = "roadmapMastered";
+  const ROUTES = "roadmapRoutes";
+  let routes = {};
+  let cache = null;          // 内存缓存，避免每次渲染都读 IndexedDB
+  let writeTimer = null;
+  const buildCache = new Map();   // posId -> 路线图对象（勾选后由 invalidateBuild 清空）
+
+  R.load = async function () {
+    if (cache) return cache;
+    const [raw, saved] = await Promise.all([DB.getSetting(KEY), DB.getSetting(ROUTES)]);
+    routes = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+    cache = (raw && typeof raw === "object" && !Array.isArray(raw)) ? raw : {};
+    invalidateBuild();
+    return cache;
+  };
+  R.ready = function () { return cache !== null; };
+  R.reload = async function () {
+    if (writeTimer) clearTimeout(writeTimer);
+    writeTimer = null;
+    cache = null;
+    return R.load();
+  };
+  R.flush = async function () {
+    if (!writeTimer) return;
+    clearTimeout(writeTimer);
+    writeTimer = null;
+    await DB.db.transaction("rw", DB.db.settings, async () => {
+      await DB.setSetting(KEY, cache);
+      await DB.setSetting(ROUTES, routes);
+    });
+  };
+  /* 合并写入：连续勾选时只落盘一次，避免大批量点击打爆 IndexedDB */
+  function persist() {
+    if (writeTimer) clearTimeout(writeTimer);
+    writeTimer = setTimeout(() => R.flush().catch(() => {
+      U.toast("计划进度未保存", "warn", 0, { action: { label: "重试", onClick: persist } });
+    }), 250);
+  }
+  R.isMastered = function (qid, posId) {
+    return !!(cache && cache[qid]) && !routes[posId]?.pending?.[qid];
+  };
+  R.started = posId => !!routes[posId]?.started;
+  R.start = function (posId) {
+    if (!posId || R.started(posId)) return;
+    routes[posId] = { ...routes[posId], started: true };
+    persist();
+  };
+  R.reset = function (posId, ids, whole = false) {
+    const pending = whole ? {} : { ...routes[posId]?.pending };
+    for (const id of ids) if (R.isMastered(id)) pending[id] = true;
+    routes[posId] = { started: !whole && R.started(posId), pending };
+    persist();
+    invalidateBuild();
+  };
+  /* 勾选会改变构建结果里的 mastered 汇总值，必须让构建缓存失效，
+     否则从详情页返回列表页时进度条还停在旧数字 */
+  function invalidateBuild() { buildCache.clear(); }
+  R.setMastered = function (qid, on, posId) {
+    if (!cache) cache = {};
+    R.start(posId);
+    if (routes[posId]?.pending) delete routes[posId].pending[qid];
+    if (on) cache[qid] = Date.now(); else delete cache[qid];
+    persist();
+    invalidateBuild();
+  };
+  R.toggle = function (qid, posId) {
+    if (posId && R.isMastered(qid, posId)) R.reset(posId, [qid]);
+    else R.setMastered(qid, !R.isMastered(qid, posId), posId);
+    return R.isMastered(qid, posId);
+  };
+  /* 刷题页标记「已掌握」时同步记入路线图进度（题目未在任何路线图里也无害） */
+  R.markMastered = async function (qid) {
+    await R.load();
+    if (!cache[qid]) { cache[qid] = Date.now(); persist(); invalidateBuild(); }
+  };
+  R.masteredCount = function (ids, posId) {
+    let n = 0;
+    for (const id of ids) if (R.isMastered(id, posId)) n++;
+    return n;
+  };
+  R.clearAll = async function () {
+    cache = {};
+    routes = {};
+    persist();
+    await R.flush();
+    invalidateBuild();
+  };
+
+  /* ---------- 周计划生成 ---------- */
+  const MIN_WEEKS = 4, MAX_WEEKS = 8;
+  const PER_WEEK = 28;                                  // 每周目标题量（每题 ≈ 6 分钟 → 约 3 小时/周）
+  const MINUTE_PER_Q = 6;                               // 单题预估耗时（分钟），含读题 + 理解答案
+  const DIFF_W = { "初级": 1, "中级": 2, "高级": 3, "专家": 4 };
+
+  R.invalidate = function () { buildCache.clear(); };
+
+  /* 返回 { pos, total, mastered, minutes, weeks: [...] }；参数非法或无题时 weeks 为空数组 */
+  R.build = function (pos) {
+    const empty = { pos: pos || null, total: 0, mastered: 0, minutes: 0, weeks: [] };
+    if (!pos || pos.id == null || typeof Services === "undefined") return empty;
+    const cached = buildCache.get(pos.id);
+    if (cached) return cached;
+
+    const S = Services;
+    const qs = S.positionPool(pos);
+    if (!qs.length) return empty;
+
+    /* ① 按分类分组 */
+    const groups = new Map();
+    qs.forEach(function (q) {
+      const key = q.categoryId != null ? q.categoryId : 0;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          catId: q.categoryId != null ? q.categoryId : null,
+          name: q.categoryId != null ? (S.catName(q.categoryId) || "未分类") : "综合练习",
+          path: q.categoryId != null ? S.categoryPath(q.categoryId).join(" / ") : "岗位综合",
+          questions: []
+        });
+      }
+      groups.get(key).questions.push(q);
+    });
+    const list = Array.from(groups.values());
+    list.forEach(function (g) {
+      const sum = g.questions.reduce(function (s, q) { return s + (DIFF_W[q.difficulty] || 2); }, 0);
+      g.avgDiff = sum / g.questions.length;
+      /* 浏览或收藏题目不会改变学习路线和断点的顺序。 */
+      g.questions.sort(function (a, b) {
+        return (DIFF_W[a.difficulty] || 2) - (DIFF_W[b.difficulty] || 2) ||
+          a.id - b.id;
+      });
+    });
+
+    const short = qs.length < 20;
+    const n = short ? (qs.length < 10 ? 1 : 2)
+      : Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.round(qs.length / PER_WEEK)));
+    const cap = Math.ceil(qs.length / n);
+
+    /* ③ 超大分类先切片，否则「后端开发」这类岗位会被一个巨型分类（如 Spring）
+          一次性吃掉好几周，其余分类全挤到最后 */
+    const chunks = [];
+    list.forEach(function (g) {
+      if (g.questions.length <= cap * (short ? 1 : 1.6)) { chunks.push(g); return; }
+      const rest = g.questions.slice();
+      let part = 0;
+      while (rest.length) {
+        part++;
+        chunks.push({
+          catId: g.catId,
+          name: g.name + (part > 1 ? "（续 " + part + "）" : ""),
+          path: g.path,
+          avgDiff: g.avgDiff,
+          questions: rest.splice(0, cap)
+        });
+      }
+    });
+
+    /* ④ 贪心装箱：按「简单优先」顺序，把每块放进当前题量最少的那一周。
+          既保证整体由浅入深，又让每周题量尽量拉平 */
+    chunks.sort(function (a, b) { return a.avgDiff - b.avgDiff || b.questions.length - a.questions.length; });
+    const weeks = [];
+    for (let i = 0; i < n; i++) weeks.push({ topics: [], questions: [] });
+    chunks.forEach(function (g) {
+      let best = 0;
+      for (let i = 1; i < weeks.length; i++) if (weeks[i].questions.length < weeks[best].questions.length) best = i;
+      weeks[best].topics.push({ catId: g.catId, name: g.name, path: g.path, count: g.questions.length });
+      Array.prototype.push.apply(weeks[best].questions, g.questions);
+    });
+
+    /* ⑤ 由浅入深排序，编号 1..N（空周丢弃） */
+    const kept = weeks.filter(function (w) { return w.questions.length > 0; });
+    kept.forEach(function (w) {
+      const ids = w.questions.map(function (q) { return q.id; });
+      const sum = w.questions.reduce(function (s, q) { return s + (DIFF_W[q.difficulty] || 2); }, 0);
+      w.avgDiff = sum / w.questions.length;
+      w.count = w.questions.length;
+      w.minutes = w.count * MINUTE_PER_Q;
+      w.daily = Math.max(1, Math.ceil(w.count / 7));     // 按一周 7 天分摊的每日题量
+      w.mastered = R.masteredCount(ids, pos.id);
+      w.ids = ids;
+      const dist = { "初级": 0, "中级": 0, "高级": 0, "专家": 0 };
+      w.questions.forEach(function (q) { if (dist[q.difficulty] != null) dist[q.difficulty]++; });
+      w.diffDist = dist;
+      /* 标题只表达「这一周的主导方向」：主分类过半就直接用它，占三分之一以上标「为主」，
+         再碎就叫综合强化。刻意不做「A + B」并列 —— 装箱是按题量分配的，
+         两个分类被拼在一起往往是凑数的结果（如「Java + 常见HR面试题」），读起来莫名其妙。
+         具体包含哪些分类，交给你下面那排分类标签表达。 */
+      const sorted = w.topics.slice().sort(function (a, b) { return b.count - a.count; });
+      if (!sorted.length) w.title = "综合强化";
+      else if (sorted[0].count >= w.count * 0.6) w.title = sorted[0].name;
+      else if (sorted[0].count >= w.count * 0.35) w.title = sorted[0].name + " 为主";
+      else w.title = "综合强化";
+    });
+    kept.sort(function (a, b) { return a.avgDiff - b.avgDiff; });
+    kept.forEach(function (w, i) { w.n = i + 1; });
+
+    const out = {
+      pos: pos,
+      short,
+      total: qs.length,
+      minutes: qs.length * MINUTE_PER_Q,
+      mastered: R.masteredCount(qs.map(function (q) { return q.id; }), pos.id),
+      weeks: kept
+    };
+    buildCache.set(pos.id, out);
+    return out;
+  };
+
+  /* 供 pagePractice 用：某岗位第 N 周的题目 id 列表 */
+  R.weekQuestionIds = function (posId, weekNo) {
+    const pos = (typeof Services !== "undefined") ? Services.getPosition(parseInt(posId)) : null;
+    if (!pos) return [];
+    const r = R.build(pos);
+    const w = r.weeks[parseInt(weekNo) - 1];
+    return w ? w.ids.slice() : [];
+  };
+
+  /* 某一周在整条路线里的位置（用于「继续学习」定位下一周） */
+  R.nextWeek = function (roadmap) {
+    if (!roadmap || !roadmap.weeks.length) return null;
+    for (let i = 0; i < roadmap.weeks.length; i++) {
+      const w = roadmap.weeks[i];
+      /* 边缘情况：勾选状态变化后 w.mastered 可能过期，这里实时算一次 */
+      if (R.masteredCount(w.ids, roadmap.pos.id) < w.count) return w.n;
+    }
+    return null;
+  };
+
+  window.Roadmap = R;
+})();
+
+;/* ===== << js/roadmap.js ===== */
 
 ;/* ===== >> js/cloud.js ===== */
 /* =========================================================================
@@ -2481,6 +2823,7 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
         questions: metaQuestions,
         removedQuestions: m.removedQuestions || {},
         _fromManifest: true,
+        _reviewFields: m.reviewFields === true,
         _metaOnly: true
       };
     }
@@ -2733,7 +3076,32 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
       /* 题目已整包替换，被合并的重复题自然消失；这里只需把用户本地数据重定向到保留题 */
       await C.applyRemovedQuestions(data.removedQuestions);
       await DB.setSetting("cloudSyncedAt", data.publishedAt || 0);
+      if (!data._metaOnly || data._reviewFields) await DB.setSetting("reviewsSyncedAt", data.publishedAt || 0);
     } finally { C._suppress--; }
+  };
+
+  // 旧索引漏掉了复核字段，发布指纹未变时只补齐同版本的缺失值。
+  C.repairReviews = async function () {
+    if (C.isEditor()) return;
+    const at = await DB.getSetting("cloudSyncedAt");
+    if (!at || await DB.getSetting("reviewsSyncedAt") === at) return;
+    const data = await C.fetchManifestSnapshot(true, { metaOnly: true, manifestBytes: 6000 });
+    if (!data?._reviewFields || data.publishedAt !== at || C.isEditor()) return;
+    const reviewed = data.questions.filter(q => q.reviewedAt);
+    const db = DB.db;
+    await db.transaction("rw", db.questions, async () => {
+      const rows = await db.questions.bulkGet(reviewed.map(q => q.id));
+      const changes = [];
+      reviewed.forEach((q, i) => {
+        const row = rows[i];
+        if (row && !row.reviewedAt && !row.reviewedBy && row.title === q.title &&
+            row.updatedAt === q.updatedAt && row.status === q.status) {
+          changes.push({ ...row, reviewedAt: q.reviewedAt, reviewedBy: q.reviewedBy });
+        }
+      });
+      if (changes.length) await db.questions.bulkPut(changes);
+    });
+    await DB.setSetting("reviewsSyncedAt", at);
   };
 
   /* ---------- 启动时自动同步（仅非编辑端） ----------

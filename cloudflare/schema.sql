@@ -86,6 +86,21 @@ CREATE TABLE IF NOT EXISTS mock_reports (
 
 CREATE INDEX IF NOT EXISTS idx_reports_user ON mock_reports(user_id, created_at);
 
+-- 每个学习项目只保留最新版本，NULL 表示删除。清空账号学习数据时递增 epoch。
+CREATE TABLE IF NOT EXISTS learning_accounts (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  epoch INTEGER NOT NULL DEFAULT 0,
+  writer TEXT
+);
+CREATE TABLE IF NOT EXISTS learning_items (
+  revision INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES learning_accounts(user_id) ON DELETE CASCADE,
+  item_key TEXT NOT NULL,
+  value TEXT,
+  UNIQUE (user_id, item_key)
+);
+CREATE INDEX IF NOT EXISTS learning_since ON learning_items(user_id, revision);
+
 -- ============ 用户投稿 + AI 质检 + 专家审核（20260920a 新增）============
 -- 说明：本文件是「文档 + 手动建表」用；worker.js 里的 ensureSubmitTables() 会在启动时
 -- 用 CREATE TABLE IF NOT EXISTS 再兜一次（幂等），所以即使忘了跑 d1 execute 也能自愈。

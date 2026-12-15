@@ -57,6 +57,7 @@ GROUPS = [
         "js/aiprompts.js",
         "js/api.js",
         "js/services.js",
+        "js/roadmap.js",
         "js/cloud.js",
         "js/backup.js",
     ]),
@@ -64,12 +65,13 @@ GROUPS = [
         "js/daily-quote.js",
         "js/docs-loader.js",   # 必须先于 app.js（app.js 启动时用它预热）
         "js/sharecard.js",     # 分享卡是题目详情的核心操作，不能等 extra 才可用
+        "js/learning-data.js",
         "js/app.js",
     ]),
     # ↓ 非首屏：由加载器在关键路径出齐之后再拉，失败也不影响首屏
     ("extra", "非首屏（路由 / 交互触发时才用）", [
         "vendor/highlight.min.js",
-        "js/roadmap.js",
+        "js/learning-sync.js",
         "js/account.js",
         "js/submit.js",
         "js/panorama.js",

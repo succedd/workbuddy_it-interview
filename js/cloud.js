@@ -309,6 +309,7 @@
         questions: metaQuestions,
         removedQuestions: m.removedQuestions || {},
         _fromManifest: true,
+        _reviewFields: m.reviewFields === true,
         _metaOnly: true
       };
     }
@@ -561,7 +562,32 @@
       /* 题目已整包替换，被合并的重复题自然消失；这里只需把用户本地数据重定向到保留题 */
       await C.applyRemovedQuestions(data.removedQuestions);
       await DB.setSetting("cloudSyncedAt", data.publishedAt || 0);
+      if (!data._metaOnly || data._reviewFields) await DB.setSetting("reviewsSyncedAt", data.publishedAt || 0);
     } finally { C._suppress--; }
+  };
+
+  // 旧索引漏掉了复核字段，发布指纹未变时只补齐同版本的缺失值。
+  C.repairReviews = async function () {
+    if (C.isEditor()) return;
+    const at = await DB.getSetting("cloudSyncedAt");
+    if (!at || await DB.getSetting("reviewsSyncedAt") === at) return;
+    const data = await C.fetchManifestSnapshot(true, { metaOnly: true, manifestBytes: 6000 });
+    if (!data?._reviewFields || data.publishedAt !== at || C.isEditor()) return;
+    const reviewed = data.questions.filter(q => q.reviewedAt);
+    const db = DB.db;
+    await db.transaction("rw", db.questions, async () => {
+      const rows = await db.questions.bulkGet(reviewed.map(q => q.id));
+      const changes = [];
+      reviewed.forEach((q, i) => {
+        const row = rows[i];
+        if (row && !row.reviewedAt && !row.reviewedBy && row.title === q.title &&
+            row.updatedAt === q.updatedAt && row.status === q.status) {
+          changes.push({ ...row, reviewedAt: q.reviewedAt, reviewedBy: q.reviewedBy });
+        }
+      });
+      if (changes.length) await db.questions.bulkPut(changes);
+    });
+    await DB.setSetting("reviewsSyncedAt", at);
   };
 
   /* ---------- 启动时自动同步（仅非编辑端） ----------

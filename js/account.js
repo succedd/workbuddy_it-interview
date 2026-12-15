@@ -1,7 +1,7 @@
 /* =========================================================================
  *  account.js  —  用户帐号系统（前端）
- *  后端：Cloudflare Worker /auth/*、/me/data（D1）。
- *  能力：注册/登录/退出；收藏、刷题历史、错题本按用户云同步（换设备不丢）；
+ *  后端：Cloudflare Worker /auth/*、/me/learning（D1）。
+ *  能力：注册/登录/退出、学习记录自动同步；
  *        管理员帐号管理（列表/搜索/禁用/重置密码）。
  * ========================================================================= */
 (function () {
@@ -15,7 +15,7 @@
   const renderTopbar = _i.renderTopbar;
 
   const A = {};
-  const LS = { token: "acc_token", user: "acc_user", syncAt: "acc_sync_at" };
+  const LS = { token: "acc_token", user: "acc_user" };
 
   /* ---------------- API 入口解析（2026-09-08 重构） ----------------
    * 背景：Cloudflare 的 *.workers.dev 域名在中国大陆被 DNS 投毒 + SNI 复位，
@@ -162,13 +162,19 @@
   /* 启动时静默刷新本地缓存的用户信息（含 role/status）：
      库内提权/禁用等变更无需重新登录即可在前端生效；token 失效则清空本地会话。 */
   A.refreshMe = async function () {
-    if (!A.getToken()) return false;
+    const token = A.getToken();
+    if (!token) return false;
     try {
       const j = await call("GET", "/auth/me");
+      if (token !== A.getToken() || j.user.id !== A.getUser()?.id) return false;
       ls(LS.user, JSON.stringify(j.user));
       return true;
     } catch (e) {
-      if (e && e.status === 401) { A.logout(); }
+      if (e && e.status === 401 && token === A.getToken()) {
+        await A.logout();
+        renderTopbar();
+        App.go("/account");
+      }
       return false;
     }
   };
@@ -188,7 +194,7 @@
       const ctl = ("AbortController" in window) ? new AbortController() : null;
       const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, ms || CALL_MS) : null;
       const p = fetch(base + path, {
-        method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl && ctl.signal,
+        method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl && ctl.signal, cache: "no-store",
       });
       const clear = () => { if (timer) clearTimeout(timer); };
       p.then(clear, clear);
@@ -230,172 +236,38 @@
   /* ---------------- 注册 / 登录 / 退出 ---------------- */
   /* turnstileToken：人机验证令牌（可空）。后端未配 TURNSTILE_SECRET 时这个字段
      会被整段忽略，因此传空也不影响。 */
-  A.register = async (email, password, nick, turnstileToken) => {
+  const learning = window.createLearningSync(A);
+  A.register = async (email, password, nick, turnstileToken, includeGuest) => {
     const j = await call("POST", "/auth/register", { email, password, nick, turnstileToken: turnstileToken || "" });
-    _saveSession(j);
-    await syncUp();       // 注册即把本机已有数据带上云端
+    await learning.switchTo(j, includeGuest);
     return j.user;
   };
-  A.login = async (email, password, turnstileToken) => {
+  A.login = async (email, password, turnstileToken, includeGuest) => {
     const j = await call("POST", "/auth/login", { email, password, turnstileToken: turnstileToken || "" });
-    _saveSession(j);
-    await mergeFromCloud();   // 登录后拉取该用户云端数据并合并进本机
+    await learning.switchTo(j, includeGuest);
     return j.user;
   };
-  A.logout = () => { ls(LS.token, null); ls(LS.user, null); };
-
-  async function _saveSession(j) {
-    ls(LS.token, j.token);
-    ls(LS.user, JSON.stringify(j.user));
-    ls(LS.syncAt, String(Date.now()));
-  }
-
-  /* ---------------- 个人数据同步 ----------------
-   * 本机数据源：Dexie 表 favorites/histories/weakBank。
-   * 上传（syncUp）：整包 PUT，服务端 ON CONFLICT DO NOTHING / MAX 合并，幂等安全。
-   * 下载（mergeFromCloud）：把云端条目与本机条目做并集写入本地。
-   ----------------------------------------------- */
-  async function collectLocal() {
-    const db = DB.db;
-    let dailyRows = [];
-    try { dailyRows = await db.dailyDone.toArray(); } catch (_) { /* 旧版 DB 尚未升级时跳过 */ }
-    const [fav, his, weak] = await Promise.all([
-      db.favorites.toArray(), db.histories.toArray(), db.weakBank.toArray(),
-    ]);
-    const snap = {
-      favorites: fav.map(x => ({ id: x.questionId, at: x.createdAt })),
-      histories: his.map(x => ({ id: x.questionId, views: x.views || 1, at: x.viewedAt || x.createdAt || Date.now() })),
-      weak: weak.map(x => ({ id: x.questionId, at: x.createdAt, box: x.box || 0, dueAt: x.dueAt || null, marked: x.marked || null, lastOkAt: x.lastOkAt || null, updatedAt: x.updatedAt || x.createdAt || Date.now() })),
-      daily: dailyRows.map(r => ({ day: r.day, ids: r.ids || [] })),
-    };
-    A._rememberSnapshot(snap);   // 缓存快照，供关闭页面时 sendBeacon 兜底使用
-    return snap;
-  }
-
-  A.syncUp = syncUp;
-  async function syncUp() {
-    if (!A.isLoggedIn()) return { applied: 0 };
-    const payload = await collectLocal();
-    return call("PUT", "/me/data", payload);
-  }
-
-  /* ---------------- 关闭/隐藏页面时的兜底上传（sendBeacon） ----------------
-   * 场景：用户刷完题直接关标签页/切后台，常规 fetch 可能被浏览器取消，
-   * 导致最后一次学习数据没传上去。sendBeacon 专为这种场景设计，
-   * 失败时降级为 keepalive fetch。token 走查询参数（sendBeacon 无法带自定义 header）。
-   ----------------------------------------------- */
-  let lastLocalSnapshot = null;
-  A._rememberSnapshot = function (snap) { lastLocalSnapshot = snap; };
-
-  A.beaconSync = function () {
-    try {
-      if (!A.isLoggedIn() || !lastLocalSnapshot) return;
-      const payload = JSON.stringify(lastLocalSnapshot);
-      const url = apiBase() + "/me/data?token=" + encodeURIComponent(A.getToken());
-      let ok = false;
-      if (navigator.sendBeacon) {
-        const blob = new Blob([payload], { type: "application/json" });
-        ok = navigator.sendBeacon(url, blob);
-      }
-      if (!ok) {
-        fetch(url, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: payload,
-          keepalive: true,
-        }).catch(() => {});
-      }
-    } catch (_) { /* 兜底逻辑，任何异常静默 */ }
+  A.logout = async (erase = false) => {
+    if (!erase && A.isLoggedIn()) await Promise.race([learning.sync(), new Promise(resolve => setTimeout(resolve, 1500))]);
+    await learning.switchTo(null, false, erase);
   };
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") A.beaconSync();
-  });
-  window.addEventListener("pagehide", () => A.beaconSync());
+  A.autoSyncIfDue = learning.sync;
+  A.learningChanged = learning.schedule;
+  A.learningActive = learning.active;
+  A.learningStatus = learning.message;
 
-  /* 模拟面试报告：保存一条到云端（登录后），失败静默，绝不打断面试流程 */
   A.saveReport = async function (r) {
-    if (!A.isLoggedIn()) return false;
-    try { const res = await call("POST", "/me/reports", r); return !!(res && res.ok); }
-    catch (e) { return false; }
+    if (!A.isLoggedIn() || !learning.active()) return false;
+    const row = { ...r, id: r.id || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2), at: Date.now() };
+    await DB.db.transaction("rw", DB.db.settings, async () => {
+      const reports = await DB.getSetting("mockResults") || [];
+      await DB.setSetting("mockResults", [row, ...reports.filter(old => old.id !== row.id)]);
+    });
+    return true;
   };
-
-  /* 拉取历次模拟面试报告（最近 20 次），未登录或接口不可用时返回空数组 */
   A.getReports = async function () {
     if (!A.isLoggedIn()) return [];
-    try { const res = await call("GET", "/me/reports"); return (res && res.reports) || []; }
-    catch (e) { return []; }
-  };
-
-  A.mergeFromCloud = mergeFromCloud;
-  async function mergeFromCloud() {
-    if (!A.isLoggedIn()) return;
-    const remote = await call("GET", "/me/data");
-    const db = DB.db;
-    const now = Date.now();
-    await db.transaction("rw", [db.favorites, db.histories, db.weakBank, db.dailyDone], async () => {
-      // favorites
-      const favKeys = new Set((await db.favorites.toArray()).map(x => x.questionId));
-      const newFav = (remote.favorites || []).filter(f => !favKeys.has(f.id))
-        .map(f => ({ questionId: f.id, createdAt: f.at || now }));
-      if (newFav.length) await db.favorites.bulkAdd(newFav);
-      // histories：取较大者
-      const hisMap = new Map((await db.histories.toArray()).map(x => [x.questionId, x]));
-      const newHis = [];
-      for (const h of remote.histories || []) {
-        const cur = hisMap.get(h.id);
-        if (!cur) { newHis.push({ questionId: h.id, views: h.views || 1, viewedAt: h.at || now, createdAt: h.at || now }); }
-        else if ((h.views || 0) > (cur.views || 0)) { cur.views = h.views; cur.viewedAt = Math.max(cur.viewedAt || 0, h.at || 0); await db.histories.put(cur); }
-      }
-      if (newHis.length) await db.histories.bulkAdd(newHis);
-      // weak bank：带全量复习进度（阶段/到期时间/标记），按 updatedAt 新者胜合并
-      const weakMap = new Map((await db.weakBank.toArray()).map(x => [x.questionId, x]));
-      const newWeak = [];
-      for (const w of (remote.weak || [])) {
-        const rUpd = w.updatedAt || w.at || now;
-        const cur = weakMap.get(w.id);
-        if (!cur) {
-          newWeak.push({ questionId: w.id, createdAt: w.at || now, box: w.box || 0, dueAt: w.dueAt || null, marked: w.marked || null, lastOkAt: w.lastOkAt || null, updatedAt: rUpd });
-        } else if (rUpd > (cur.updatedAt || cur.createdAt || 0)) {
-          cur.box = w.box || 0; cur.dueAt = w.dueAt || cur.dueAt; cur.marked = w.marked || cur.marked;
-          cur.lastOkAt = w.lastOkAt || cur.lastOkAt; cur.updatedAt = rUpd;
-          await db.weakBank.put(cur);
-        }
-      }
-      if (newWeak.length) await db.weakBank.bulkAdd(newWeak);
-      // 每日打卡：按天并集，不丢任一设备的记录
-      const dayRe = /^\d{4}-\d{2}-\d{2}$/;
-      const dMap = new Map((await db.dailyDone.toArray()).map(x => [x.day, x]));
-      const newDaily = [];
-      for (const d of (remote.daily || [])) {
-        const day = String(d.day || "");
-        if (!dayRe.test(day)) continue;
-        const ids = new Set([...(dMap.get(day) ? (dMap.get(day).ids || []) : []), ...(Array.isArray(d.ids) ? d.ids : [])]);
-        const arr = Array.from(ids).filter(v => v > 0);
-        if (dMap.has(day)) { const row = dMap.get(day); row.ids = arr; await db.dailyDone.put(row); }
-        else newDaily.push({ day, ids: arr, updatedAt: now });
-      }
-      if (newDaily.length) await db.dailyDone.bulkAdd(newDaily);
-    });
-    /* 云端用户数据可能仍带着「已被合并的重复题号」，重定向到保留题，避免出现指向不存在题目的死记录 */
-    try {
-      const cm = window.Cloud;
-      if (cm && cm.getRemovedMap && cm.applyRemovedQuestions) {
-        await cm.applyRemovedQuestions(await cm.getRemovedMap());
-      }
-    } catch (_) { /* 清理失败不影响同步结果 */ }
-    await Services.reload();
-    ls(LS.syncAt, String(now));
-  }
-
-  /* 自动定期上报：登录状态下每次进入站点静默同步一次（失败不打扰） */
-  A.autoSyncIfDue = async function () {
-    try {
-      if (!A.isLoggedIn()) return;
-      const last = parseInt(ls(LS.syncAt) || "0");
-      if (Date.now() - last < 10 * 60 * 1000) return;   // 10 分钟内不重复
-      await syncUp();
-      ls(LS.syncAt, String(Date.now()));
-    } catch (_) { /* 静默失败 */ }
+    return (await DB.getSetting("mockResults") || []).slice(0, 20);
   };
 
   /* ---------------- 管理员接口 ---------------- */
@@ -407,7 +279,7 @@
   /* ---- 隐私政策第七条承诺的三项能力（20261101b） ----
      后端接口：DELETE /me/data（清学习数据）、POST /auth/delete（注销，需邮箱二次确认）。
      旧版 Worker 没有这两个接口时会返回 404，前端按此给提示，不让用户以为删了其实没删。 */
-  A.clearCloudData = () => call("DELETE", "/me/data");
+  A.clearCloudData = learning.clear;
   A.deleteAccount = (email) => call("POST", "/auth/delete", { email });
   /* 找回密码（20261021）：发信由 Worker 调 Resend；令牌 30 分钟、一次性、只存哈希 */
   A.forgotPassword = (email) => call("POST", "/auth/forgot", { email: email });
@@ -476,7 +348,7 @@
       const b = $("#reset-go"); b.disabled = true; b.textContent = "提交中…"; out.textContent = "";
       try {
         await A.resetPassword(token, p1);
-        A.logout();
+        await A.logout();
         out.style.color = "#16A34A"; out.textContent = "密码已重置，请用新密码登录。";
         U.toast("密码已重置，请重新登录", "success");
         setTimeout(() => { history.replaceState(null, "", "#/account"); route(); }, 700);
@@ -498,7 +370,7 @@
           <p>当前用户：<b>${U.esc(user.nick || user.email)}</b>${
             user.role === "admin" ? ' <span class="tag tag-primary">管理员</span>'
             : user.role === "expert" ? ' <span class="tag tag-ai">专家</span>' : ""}</p>
-          <p class="muted" style="font-size:13px">登录后，你的收藏、刷题历史与错题本会自动云同步——换设备也能接着刷。</p>
+          <p class="muted" style="font-size:13px">学习记录 · <span data-learning-status role="status">${learning.message()}</span></p>
           <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
             <button class="btn btn-primary" id="acc-sync">立即同步</button>
             <button class="btn" id="acc-pw-toggle">修改密码</button>
@@ -523,14 +395,14 @@
               可随时导出或删除云端数据，详见 <a href="/privacy" style="color:var(--c-primary,#2563eb)">隐私政策</a>。
             </p>
             <div class="pill-row" style="margin-top:10px">
-              <button class="btn btn-sm" id="acc-export">导出我的数据</button>
+              <button class="btn btn-sm" id="acc-export">导出云端数据</button>
               <button class="btn btn-sm" id="acc-clear">清空云端学习数据</button>
               <button class="btn btn-sm btn-danger" id="acc-del">注销账号</button>
             </div>
             <div id="acc-priv-box" style="display:none;margin-top:12px">
               <p class="muted" style="font-size:12px">
-                注销会<b>永久删除</b>账号，以及云端的收藏、刷题历史、错题本、打卡、面试报告、投稿与反馈记录，
-                <b>不可撤销</b>。建议先点「导出我的数据」留一份。确认请输入账号邮箱：<b>${U.esc(user.email || "")}</b>
+                注销会<b>永久删除</b>账号、本机账号缓存以及云端学习数据、投稿与反馈记录。
+                <b>不可撤销</b>。确认请输入账号邮箱：<b>${U.esc(user.email || "")}</b>
               </p>
               <label class="field"><span>账号邮箱</span><input id="acc-del-email" type="email" placeholder="you@example.com" autocapitalize="none" autocorrect="off" spellcheck="false" /></label>
               <button class="btn btn-danger" id="acc-del-go">确认注销</button>
@@ -547,20 +419,49 @@
           <p style="text-align:right;margin:-2px 0 8px"><a href="#" id="acc-forgot" style="font-size:13px">忘记密码？</a></p>
           <label class="field" id="nick-row" style="display:none"><span>昵称（可选）</span><input id="acc-nick" type="text" /></label>
           <div id="acc-ts" style="margin:12px 0"></div>
+          <label id="guest-option" hidden style="font-size:13px"><input type="checkbox" id="acc-guest"> 合并本机游客记录（含批注和回答）</label>
           <button class="btn btn-primary full" id="acc-go" style="margin-top:8px">注 册</button>
           <div id="acc-out" style="margin-top:12px;color:#DC2626;font-size:13px"></div>
-          <p class="muted" style="font-size:12px;margin-top:14px">帐号仅用于云同步你的学习数据；邮箱不对外展示。</p>
+          <p class="muted" style="font-size:12px;margin-top:14px">登录后自动同步学习进度、批注和小测回答。<a href="/privacy">隐私政策</a></p>
         `}
+        <div id="learning-data" style="margin-top:14px;border-top:1px solid rgba(128,128,128,.25);padding-top:14px">
+          <div style="font-weight:600;font-size:14px">${user ? "本机学习记录" : "游客学习记录"}</div>
+          <p class="muted" style="font-size:12px;margin-top:4px">导出文件包含批注和小测回答，未经加密，请妥善保管。</p>
+          <div class="pill-row" style="margin-top:10px">
+            <button class="btn btn-sm" id="learning-export">${U.icon("download")} 导出记录</button>
+            <button class="btn btn-sm" id="learning-import">${U.icon("upload")} 导入记录</button>
+            <input type="file" hidden accept=".json,application/json" id="learning-file">
+          </div>
+        </div>
       </div>`);
+    const file = $("#learning-file");
+    $("#learning-export").onclick = () => LearningData.download(_i.learningValue)
+      .catch(() => U.toast("导出失败，请检查存储权限", "warn"));
+    $("#learning-import").onclick = () => file.click();
+    file.onchange = async () => {
+      const selected = file.files[0];
+      file.value = "";
+      if (!selected) return;
+      if (_i.pendingWrites.size) return U.toast("本机有尚未保存的记录，请先重试保存", "warn");
+      try {
+        await LearningData.preview(selected, async () => {
+          await _i.refreshLearning(false);
+          learning.schedule();
+          if (file.isConnected) A.renderLoginPage();
+        });
+      } catch (_) { U.toast("无法读取文件，请选择本站导出的学习记录 JSON 文件", "warn"); }
+    };
 
     if (user) {
+      $("#acc-sync").textContent = learning.message().includes("暂停") ? "恢复同步" : "立即同步";
       $("#acc-sync").onclick = async () => {
-        const out = $("#acc-out"); out.textContent = "正在同步…";
-        try { const r = await syncUp(); out.textContent = "已上传本机数据（应用 " + (r.applied || 0) + " 条变更）";
-              await mergeFromCloud(); Services.reload(); route(); }
-        catch (e) { out.textContent = "同步失败：" + e.message; }
+        $("#acc-out").textContent = "";
+        try { await learning.manual(); } catch (e) { U.toast(e.message, "warn"); }
       };
-      $("#acc-logout").onclick = () => { A.logout(); U.toast("已退出登录", "info"); renderTopbar(); route(); };
+      $("#acc-logout").onclick = async () => {
+        try { await A.logout(); U.toast("已退出登录", "info"); renderTopbar(); route(); }
+        catch (e) { U.toast(e.message, "warn"); }
+      };
       /* 修改密码（20260914i）：原先只能靠「帐号管理 → 重置密码」，那会删掉自己的会话造成自锁 */
       $("#acc-pw-toggle").onclick = () => {
         const box = $("#acc-pw-box");
@@ -589,30 +490,26 @@
         const out = $("#acc-out");
         out.style.color = "#64748B"; out.textContent = "正在导出…";
         try {
-          const data = await call("GET", "/me/data");
-          let reports = [];
-          try { reports = (await A.getReports()) || []; } catch (_) { /* 报告接口不可用时跳过，不拖垮导出 */ }
-          const payload = {
-            app: "it-interview-hub", exportedAt: Date.now(),
-            account: { email: user.email || "", nick: user.nick || "", role: user.role || "user" },
-            favorites: data.favorites || [], histories: data.histories || [], weak: data.weak || [],
-            daily: data.daily || [], mockReports: Array.isArray(reports) ? reports : (reports.reports || []),
-          };
-          const n = payload.favorites.length + payload.histories.length + payload.weak.length;
+          if (!await learning.sync()) throw new Error(learning.message());
+          const state = await DB.db.learningSync.get(String(user.id));
+          const data = LearningData.empty();
+          for (const [key, value] of Object.entries(state.base)) data[key.split(":")[0]].push(JSON.parse(value));
+          const payload = { format: "itinterview-learning", version: 1, at: Date.now(), data,
+            account: { email: user.email || "", nick: user.nick || "", role: user.role || "user" } };
           U.download("it-interview-my-data.json", JSON.stringify(payload, null, 2), "application/json");
           out.style.color = "#16A34A";
-          out.textContent = `已导出：收藏 ${payload.favorites.length} / 历史 ${payload.histories.length} / 错题 ${payload.weak.length} / 面试报告 ${payload.mockReports.length}（共 ${n} 条学习记录）`;
+          out.textContent = `已导出账号信息和 ${Object.keys(state.base).length} 条学习记录。文件未经加密，请妥善保管。`;
         } catch (e) {
           out.style.color = "#DC2626"; out.textContent = "导出失败：" + e.message;
         }
       };
       $("#acc-clear").onclick = async () => {
-        if (!confirm("清空云端学习数据？\n\n将删除云端的收藏、刷题历史、错题本、打卡与面试报告；账号保留，本机数据不受影响。\n此操作不可撤销，建议先导出。")) return;
+        if (!confirm("清空云端全部学习数据？\n\n计划、进度、批注、回答和面试报告等将从云端永久删除。账号和本机记录保留，同步将暂停。")) return;
         const out = $("#acc-out");
         out.style.color = "#64748B"; out.textContent = "正在清空…";
         try {
-          const r = await A.clearCloudData();
-          out.style.color = "#16A34A"; out.textContent = "已清空云端学习数据（" + ((r && r.removed) || 0) + " 条）。本机数据仍在，如需一并清除请到设置里清理。";
+          await A.clearCloudData();
+          out.style.color = "#16A34A"; out.textContent = "云端已清空。本机记录保留，恢复同步后将重新上传。";
           U.toast("云端学习数据已清空", "success");
         } catch (e) {
           /* 旧版后端没有该接口：明确告诉用户没删成，别留「以为清了」的错觉 */
@@ -636,12 +533,12 @@
         btn.disabled = true; out.style.color = "#64748B"; out.textContent = "正在注销…";
         try {
           await A.deleteAccount(email);
-          A.logout();
+          await A.logout(true);
           U.toast("账号已注销", "success");
           renderTopbar();
           setMain(`<div class="empty"><div class="em-ic">${U.icon("check")}</div>
             <h3>账号已注销</h3>
-            <p class="muted">云端数据已删除；本机浏览器里保留的数据可在设置中清理。</p>
+            <p class="muted">云端数据和本机账号缓存已删除。</p>
             <p class="muted" style="font-size:12px">感谢使用，祝你面试顺利。</p></div>`);
         } catch (e) {
           out.style.color = "#DC2626";
@@ -653,6 +550,10 @@
       return;
     }
 
+    const option = $("#guest-option");
+    LearningData.snapshot().then(data => {
+      if (option.isConnected) option.hidden = !Object.values(data).some(rows => rows.length);
+    }).catch(() => {});
     let mode = "reg";
     const nickRow = $("#nick-row"), goBtn = $("#acc-go"), out = $("#acc-out");
     /* 人机验证（开关式）：未配置 sitekey 时 mount 直接返回 null，界面无任何变化 */
@@ -696,8 +597,9 @@
       }
       out.textContent = mode === "reg" ? "注册中…" : "登录中…";
       try {
-        if (mode === "reg") await A.register(email, pass, nick, tk);
-        else await A.login(email, pass, tk);
+        const includeGuest = $("#acc-guest").checked;
+        if (mode === "reg") await A.register(email, pass, nick, tk, includeGuest);
+        else await A.login(email, pass, tk, includeGuest);
         U.toast("欢迎，" + email, "success");
         renderTopbar(); route();
       } catch (e) {
@@ -783,7 +685,7 @@
               <div style="margin-top:8px"><button class="btn btn-sm btn-primary" id="u-relogin">${U.icon("user")} 重新登录</button></div>
             </div></td></tr>`;
           const lb = tb.querySelector("#u-relogin");
-          if (lb) lb.onclick = () => { A.logout(); App.go("/account"); };
+          if (lb) lb.onclick = async () => { await A.logout(); App.go("/account"); };
           return;
         }
         tb.innerHTML = `<tr><td colspan="7">

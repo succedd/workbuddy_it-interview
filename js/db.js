@@ -53,8 +53,7 @@
     dailyDone: "++id, day"
   });
 
-  /* v4：个人题目批注（详情页「我的批注」）。只在本机与个人加密备份中流转，
-     不随题库快照发布上云，也不会改动 questions 表本身。 */
+  /* v4：个人题目批注不随题库快照发布，也不会改动 questions 表本身。 */
   db.version(4).stores({
     categories: "++id, parentId, name, depth, status",
     positions: "++id, name, stage",
@@ -72,6 +71,8 @@
     notes: "++id, questionId, updatedAt"
   });
 
+  // 同步基线与退出后的账号缓存独立存放，不进入管理员 settings 备份。
+  db.version(5).stores({ learningSync: "owner" });
   const DB = { db };
 
   DB.getSetting = async function (key) {

@@ -15,7 +15,8 @@
 //   GET  /auth/me         -> {user}
 //   POST /auth/password   {oldPassword, newPassword}  自助改密码（保留当前会话）
 //   GET  /me/data         -> {favorites, histories, weak}    （登录后整包拉取）
-//   PUT  /me/data         {favorites, histories, weak}       （整包覆盖式合并上传）
+//   PUT  /me/data         旧客户端，首次迁移后拒绝旧快照写入
+//   GET/PUT /me/learning  按版本增量同步，包含删除标记
 // 管理员接口（role=admin）：
 //   GET  /admin/users                       -> 用户列表
 //   POST /admin/users/:id/status  {status}   -> 1 启用 / 0 禁用
@@ -530,12 +531,131 @@ async function deleteUserRows(db, uid, tables) {
 }
 const USER_DATA_TABLES = ["favorites", "histories", "weak_bank", "daily_done", "mock_reports"];
 
+const learningStores = new WeakMap();
+function ensureLearning(db) {
+  if (!learningStores.has(db)) {
+    const ready = db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS learning_accounts (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        epoch INTEGER NOT NULL DEFAULT 0, writer TEXT)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS learning_items (
+        revision INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES learning_accounts(user_id) ON DELETE CASCADE,
+        item_key TEXT NOT NULL, value TEXT, UNIQUE(user_id,item_key))`),
+      db.prepare("CREATE INDEX IF NOT EXISTS learning_since ON learning_items(user_id,revision)")
+    ]).catch(error => { learningStores.delete(db); throw error; });
+    learningStores.set(db, ready);
+  }
+  return learningStores.get(db);
+}
+
+async function hasLearning(db, uid) {
+  await ensureLearning(db);
+  return !!await db.prepare("SELECT 1 FROM learning_accounts WHERE user_id=?").bind(uid).first();
+}
+
+// 旧表和新表在一次 D1 batch 中切换。两个设备同时首次登录也只迁移一次。
+async function migrateLearning(db, uid) {
+  if (await hasLearning(db, uid)) return;
+  await ensureWeakCols(db);
+  const tables = await db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
+  const present = new Set(tables.results.map(r => r.name));
+  const sources = [
+    ["favorites", "'favorites:'||question_id", "'questionId',question_id,'createdAt',created_at"],
+    ["histories", "'histories:'||question_id", "'questionId',question_id,'createdAt',viewed_at,'viewedAt',viewed_at,'views',views"],
+    ["weak_bank", "'weakBank:'||question_id", `'questionId',question_id,'createdAt',created_at,'updatedAt',coalesce(updated_at,created_at),
+      'box',coalesce(box,0),'dueAt',coalesce(due_at,created_at),'marked',marked,'lastOkAt',last_ok_at`],
+    ["daily_done", "'dailyDone:'||day", "'day',day,'ids',json(question_ids),'updatedAt',updated_at"],
+    ["mock_reports", "'interviews:old-'||id", `'id','old-'||id,'at',created_at,'position',position,'years',years,
+      'total',total,'master',master,'familiar',familiar,'unknown',unknown,'duration',duration,'coverage',coverage`]
+  ];
+  const marker = crypto.randomUUID();
+  const queries = [db.prepare("INSERT OR IGNORE INTO learning_accounts(user_id,writer) VALUES(?,?)").bind(uid, marker)];
+  for (const [table, key, fields] of sources) {
+    if (!present.has(table)) continue;
+    const guard = "WHERE user_id=? AND EXISTS(SELECT 1 FROM learning_accounts WHERE user_id=? AND writer=?)";
+    queries.push(db.prepare(`INSERT INTO learning_items(user_id,item_key,value)
+      SELECT user_id,${key},json_object(${fields}) FROM ${table} ${guard}`).bind(uid, uid, marker));
+    queries.push(db.prepare(`DELETE FROM ${table} ${guard}`).bind(uid, uid, marker));
+  }
+  await db.batch(queries);
+}
+
+const learningFields = {
+  profile: "posid years daily start interview savedAt", plan: "day key ids",
+  mastered: "questionId at", routes: "posId started pending", dailyDone: "day ids updatedAt",
+  reviews: "day done", notes: "questionId text updatedAt", favorites: "questionId createdAt",
+  histories: "questionId createdAt views viewedAt", weakBank: "questionId createdAt updatedAt marked title box dueAt lastOkAt",
+  summaries: "scope total ok bad skipped unrated score duration at attempt",
+  practices: "ids marks at i url sheet complete", mocks: "ids marks at i id posId years elapsed",
+  quizzes: "ids marks at i attempt answers key left", reports: "ids marks at attempt answers duration scope",
+  interviews: "id at position years total master familiar unknown duration coverage"
+};
+function validLearningItem(item) {
+  if (!item || typeof item.key !== "string" || item.key.length > 2048) return false;
+  const kind = item.key.split(":")[0], row = item.value;
+  if (!Object.hasOwn(learningFields, kind) || !item.key.startsWith(kind + ":")) return false;
+  if (row === null) return true;
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  const allowed = learningFields[kind].split(" ");
+  if (Object.keys(row).some(k => !allowed.includes(k))) return false;
+  if (row.sheet && Object.keys(row.sheet).some(k => !["id","all","offset","keep"].includes(k))) return false;
+  const id = (kind === "profile" || kind === "plan") ? kind : kind === "summaries" ? row.attempt || row.at :
+    row.questionId ?? row.day ?? row.sheet?.id ?? row.url ?? row.attempt ?? row.id ?? row.posId;
+  return !!id && item.key === kind + ":" + id;
+}
+
+async function handleLearning(db, request, origin) {
+  const user = await sessionUser(db, request);
+  if (!user) return jsonResp({ error: "请重新登录" }, origin, 401);
+  const uid = user.id;
+  const revision = "SELECT coalesce(max(revision),0) AS cursor FROM learning_items WHERE user_id=?";
+  await migrateLearning(db, uid);
+  if (request.method === "GET") {
+    const since = Number(new URL(request.url).searchParams.get("since") || 0);
+    if (!Number.isSafeInteger(since) || since < 0) return jsonResp({ error: "无效版本" }, origin, 400);
+    const [meta, rows] = await db.batch([
+      db.prepare("SELECT epoch FROM learning_accounts WHERE user_id=?").bind(uid),
+      db.prepare(`SELECT revision,item_key AS key,value FROM learning_items
+        WHERE user_id=? AND revision>? ORDER BY revision LIMIT 101`).bind(uid, since)
+    ]);
+    const changes = rows.results.slice(0,100).map(r => ({ key: r.key, value: JSON.parse(r.value) }));
+    const cursor = changes.length ? rows.results[changes.length - 1].revision : since;
+    return jsonResp({ uid, epoch: meta.results[0].epoch, cursor, changes, more: rows.results.length > 100 }, origin);
+  }
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > 1024 * 1024) return jsonResp({ error: "学习记录过大" }, origin, 413);
+  let body;
+  try { body = JSON.parse(text); } catch (_) {}
+  if (!body || body.uid !== uid || !Number.isSafeInteger(body.epoch) || !Number.isSafeInteger(body.cursor) ||
+      !Array.isArray(body.changes) || !body.changes.length || body.changes.length > 200 ||
+      !body.changes.every(validLearningItem)) return jsonResp({ error: "学习记录无效" }, origin, 400);
+  // 同一事务内检查读版本，再以本次独有的标识为条件写入，防止旧客户端覆盖新记录。
+  const writer = crypto.randomUUID();
+  const [claimed, , latest] = await db.batch([
+    db.prepare(`UPDATE learning_accounts SET writer=? WHERE user_id=? AND epoch=? AND (${revision})=?`)
+      .bind(writer, uid, body.epoch, uid, body.cursor),
+    db.prepare(`INSERT OR REPLACE INTO learning_items(user_id,item_key,value)
+      SELECT ?, json_extract(j.value,'$.key'), json_extract(j.value,'$.value') FROM json_each(?) j
+      WHERE EXISTS(SELECT 1 FROM learning_accounts WHERE user_id=? AND writer=?)`)
+      .bind(uid, JSON.stringify(body.changes), uid, writer),
+    db.prepare(revision).bind(uid)
+  ]);
+  if (!claimed.meta.changes) return jsonResp({ error: "云端已有更新" }, origin, 409);
+  return jsonResp({ uid, epoch: body.epoch, cursor: latest.results[0].cursor }, origin);
+}
+
 async function handleDeleteMyData(env, request, origin) {
   const db = env.USERS;
   const u = await sessionUser(db, request);
   if (!u) return jsonResp({ error: "未登录或登录过期" }, origin, 401);
-  const removed = await deleteUserRows(db, u.id, USER_DATA_TABLES);
-  return jsonResp({ ok: true, removed }, origin);
+  await migrateLearning(db, u.id);
+  const [, result, meta] = await db.batch([
+    db.prepare("UPDATE learning_accounts SET epoch=epoch+1,writer=NULL WHERE user_id=?").bind(u.id),
+    db.prepare("DELETE FROM learning_items WHERE user_id=?").bind(u.id),
+    db.prepare("SELECT epoch FROM learning_accounts WHERE user_id=?").bind(u.id)
+  ]);
+  return jsonResp({ ok: true, removed: result.meta.changes, epoch: meta.results[0].epoch }, origin);
 }
 
 async function handleDeleteAccount(env, request, origin) {
@@ -550,6 +670,11 @@ async function handleDeleteAccount(env, request, origin) {
   if (!confirm || confirm !== String(u.email || "").trim().toLowerCase())
     return jsonResp({ error: "请输入账号邮箱以确认注销（需与当前账号邮箱完全一致）" }, origin, 400);
 
+  await ensureLearning(db);
+  await db.batch([
+    db.prepare("DELETE FROM learning_items WHERE user_id=?").bind(u.id),
+    db.prepare("DELETE FROM learning_accounts WHERE user_id=?").bind(u.id)
+  ]);
   const removed = await deleteUserRows(db, u.id,
     USER_DATA_TABLES.concat(["sessions", "password_resets", "group_members", "submissions", "reports"]));
   try { await db.prepare("DELETE FROM users WHERE id = ?").bind(u.id).run(); } catch (e) {
@@ -563,6 +688,7 @@ async function handleGetMyData(env, request, origin) {
   const db = env.USERS;
   const u = await sessionUser(db, request);
   if (!u) return jsonResp({ error: "未登录或登录过期" }, origin, 401);
+  if (await hasLearning(db, u.id)) return jsonResp({ error: "请刷新页面使用新版学习同步" }, origin, 409);
   await ensureWeakCols(db);
   const [fav, his, weak] = await db.batch([
     db.prepare("SELECT question_id AS id, created_at AS at FROM favorites WHERE user_id = ?").bind(u.id),
@@ -584,6 +710,7 @@ async function handlePutMyData(env, request, origin) {
   const db = env.USERS;
   const u = await sessionUser(db, request);
   if (!u) return jsonResp({ error: "未登录或登录过期" }, origin, 401);
+  if (await hasLearning(db, u.id)) return jsonResp({ error: "请刷新页面使用新版学习同步" }, origin, 409);
   let body;
   try { body = await request.json(); } catch (_) { return jsonResp({ error: "参数错误" }, origin, 400); }
 
@@ -669,6 +796,7 @@ async function handleSaveReport(env, request, origin) {
   const db = env.USERS;
   const u = await sessionUser(db, request);
   if (!u) return jsonResp({ error: "未登录或登录过期" }, origin, 401);
+  if (await hasLearning(db, u.id)) return jsonResp({ error: "请刷新页面使用新版学习同步" }, origin, 409);
   let b = {};
   try { b = await request.json(); } catch (_) { return jsonResp({ error: "参数错误" }, origin, 400); }
   const num = (v, d) => { const n = parseInt(v); return isNaN(n) ? d : n; };
@@ -2097,6 +2225,7 @@ export default {
         if (p === "/auth/password" && request.method === "POST") return await handleChangePassword(env, request, corsOrigin);
         if (p === "/auth/forgot" && request.method === "POST") return await handleForgotPassword(env, request, corsOrigin);
         if (p === "/auth/reset" && request.method === "POST") return await handleResetPassword(env, request, corsOrigin);
+        if (p === "/me/learning" && ["GET","PUT"].includes(request.method)) return await handleLearning(db, request, corsOrigin);
         if (p === "/me/data" && request.method === "GET") return await handleGetMyData(env, request, corsOrigin);
         if (p === "/me/data" && request.method === "PUT") return await handlePutMyData(env, request, corsOrigin);
         /* 清空学习数据 / 注销账号（20261101b，对应隐私政策第七条） */

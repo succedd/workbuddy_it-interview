@@ -22,6 +22,7 @@
     S.positions = await db.positions.toArray();
     S.positionSkills = await db.positionSkills.toArray();
     S.questions = await db.questions.toArray();
+    if (window.Roadmap) Roadmap.invalidate();
     S.catMap = new Map(S.categories.map(c => [c.id, c]));
     S.posMap = new Map(S.positions.map(p => [p.id, p]));
     S._computeCounts();
@@ -133,6 +134,99 @@
   S.getQuestion = async function (id) { return await db.questions.get(id); };
   S.allQuestions = () => S.questions;
   S.published = () => S.questions.filter(q => q.status === "published");
+  S.positionPool = pos => pos ? S.questions.filter(q => q.status === "published" && S.matchPosition(q, pos)) : [];
+  const jobAliases = {
+    Java: ["Java后端", "JDK"], Python: ["Python后端"], Go: ["Golang"],
+    JavaScript: ["Java Script", "JS", "JavaScript基础"], TypeScript: ["Type Script", "TS", "TypeScript前端"],
+    "Node.js": ["NodeJS", "Node.js后端"], "Next.js": ["NextJS"], Nuxt: ["Nuxt.js", "NuxtJS"],
+    Vue: ["Vue.js", "VueJS"], Vue2: ["Vue 2"], Vue3: ["Vue 3"], React: ["React.js", "ReactJS"],
+    Kubernetes: ["K8s"], PostgreSQL: ["Postgres"], Elasticsearch: ["Elastic Search"],
+    JVM: ["JVM调优"], SQL: ["SQL基础"], Linux: ["Linux操作系统"],
+    Git: ["Git版本控制"], 微服务: ["微服务架构"], 分布式: ["分布式系统"],
+    "HTTP与HTTPS": ["HTTP", "HTTPS"], "TCP/IP协议": ["TCP/IP"],
+    LLM: ["LLM原理", "大语言模型"], RAG: ["RAG检索增强生成", "检索增强生成"],
+    "机器学习": ["机器学习基础"], "自然语言处理": ["自然语言处理NLP", "NLP"],
+    "计算机视觉": ["计算机视觉CV"], Shell: ["Shell脚本"]
+  };
+  // ReAct 是 Agent 推理方法。把库名末尾的 .js 合并，避免 JS 专项匹配到所有框架。
+  const jobText = value => String(value || "").normalize("NFKC").replace(/\bReAct\b/g, " ")
+    .toLowerCase().replace(/(\w)\.js\b/g, "$1js").trim();
+  const jobKey = value => jobText(value).replace(/\s+/g, "");
+  function jobPattern(terms) {
+    const parts = terms.slice().sort((a, b) => b.length - a.length).map(name => {
+      const key = jobText(name);
+      const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+      // 保留中英文相邻和版本号，避免把 JavaScript、MySQL、Django 拆成其他技术。
+      const left = /^[a-z]/.test(key) ? "\\b" : "";
+      const right = /[a-z0-9+#]$/.test(key) ? "(?![a-z]|[0-9]+[a-z])" : "";
+      const suffix = key === "react" ? "(?!\\s*native\\b)" : key === "java" ? "(?!\\s*script\\b)" : "";
+      return left + escaped + right + suffix;
+    });
+    return parts.join("|");
+  }
+  S.jobQuestions = function (text, status = () => "new") {
+    const names = new Map();
+    const add = (term, name) => {
+      if (jobKey(term).length >= 2 && !names.has(jobKey(term))) names.set(jobKey(term), {term, name});
+    };
+    for (const [name, aliases] of Object.entries(jobAliases)) {
+      // 带空格的别名同时匹配紧凑写法，例如 Vue 3 和 Vue3。
+      for (const term of [...aliases, name]) add(term, name);
+    }
+    for (const c of S.categories) add(c.name, c.name);
+    for (const skill of S.positionSkills) add(skill.techName, skill.techName);
+    for (const name of ["Pinia", "Vuex", "Svelte", "LangGraph", "OpenTelemetry", "DevOps", "CI/CD", "Nginx", "Nacos", "Hadoop", "MQTT"]) add(name, name);
+    const pattern = new RegExp(jobPattern([...names.values()].map(x => x.term)), "g");
+    const found = new Set();
+    // 先取最长词，单独列出的 Spring 和 Spring Boot 仍可各自匹配。
+    for (const match of jobText(text).matchAll(pattern)) found.add(names.get(jobKey(match[0])).name);
+    const groups = [...found].map(name => {
+      const terms = [name, ...(jobAliases[name] || [])];
+      if (name === "Vue") terms.push("Vue 2", "Vue 3");
+      const categoryKeys = new Set(terms.map(jobKey));
+      return { name, categoryKeys, pattern: new RegExp(jobPattern(terms)), rows: [] };
+    });
+    if (groups.length) {
+      for (const q of S.published()) {
+        const category = jobKey(q.catName);
+        const tags = (q.tags || []).map(jobText);
+        const title = jobText(q.title);
+        for (const g of groups) {
+          const rank = g.categoryKeys.has(category) ? 0 : tags.some(t => g.pattern.test(t)) ? 1 : g.pattern.test(title) ? 2 : -1;
+          if (rank >= 0) g.rows.push({ q, rank, state: status(q.id) });
+        }
+      }
+    }
+    const priority = { weak: 0, new: 1, done: 2, mastered: 3 };
+    for (const g of groups) {
+      g.rows.sort((a, b) => priority[a.state] - priority[b.state] || a.rank - b.rank || a.q.id - b.q.id);
+    }
+    const hits = groups.filter(g => g.rows.length);
+    return {
+      groups: hits, missing: groups.filter(g => !g.rows.length).map(g => g.name),
+      terms: hits.map(g => g.name), list: S.jobSelection(hits).slice(0, 10)
+    };
+  };
+  S.jobSelection = function (groups, filter = "all") {
+    const selected = new Map();
+    const lists = groups.map(g => g.rows.filter(row => filter === "all" || row.state === filter));
+    // 每个方向轮流取一题，多方向共用题目只出一次。
+    for (let i = 0; lists.some(rows => i < rows.length); i++) {
+      for (const rows of lists) {
+        const q = rows[i]?.q;
+        if (q) selected.set(q.id, q);
+      }
+    }
+    return [...selected.values()];
+  };
+  /* 展示和练习共用题单。小题库按原顺序列出，不做分组。 */
+  S.positionPlan = function (pool) {
+    if (pool.length < 5) return { all: pool };
+    const base = pool.filter(q => q.difficulty === "初级" || q.difficulty === "中级").slice(0, 8);
+    const picked = new Set(base.map(q => q.id));
+    const rest = pool.filter(q => !picked.has(q.id)).slice(0, 16);
+    return { base, adv: rest.slice(0, 8), sprint: rest.slice(8), all: base.concat(rest) };
+  };
 
   /* 收藏 / 历史 */
   S.isFavorite = async function (qid) { const r = await db.favorites.where("questionId").equals(qid).first(); return !!r; };
@@ -223,7 +317,8 @@
     return { box: w.box || 0, dueAt: w.dueAt, marked: w.marked || "" };
   };
   S.getWeakQuestions = async function () {
-    const ws = await db.weakBank.orderBy("updatedAt").reverse().toArray();   // 最近标记的在最前
+    const ws = await db.weakBank.toArray();
+    ws.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
     const out = [], seen = new Set();
     for (const w of ws) {
       let q = null;

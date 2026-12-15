@@ -3,7 +3,7 @@
  * =========================================================================
  *  由 tools/bundle-js.py 按依赖顺序拼接以下 10 个文件（非首屏（路由 / 交互触发时才用））：
  *    · vendor/highlight.min.js
- *    · js/roadmap.js
+ *    · js/learning-sync.js
  *    · js/account.js
  *    · js/submit.js
  *    · js/panorama.js
@@ -1236,218 +1236,317 @@ return He}()
 ;"object"==typeof exports&&"undefined"!=typeof module&&(module.exports=hljs);
 ;/* ===== << vendor/highlight.min.js ===== */
 
-;/* ===== >> js/roadmap.js ===== */
-/* =========================================================================
- *  roadmap.js  —  岗位刷题计划
- *  把某个岗位已关联的题目，按「技术分类」聚合成 4–8 周的学习计划。
- *  本模块只做纯计算与进度存取，不操作 DOM；页面渲染在 app.js 的
- *  pageRoadmap / pageRoadmapDetail，周计划练习复用现有 pagePractice。
- * ========================================================================= */
-(function () {
+;/* ===== >> js/learning-sync.js ===== */
+/* 以已确认的云端版本为基线。本机数据与基线的差异就是待提交的变更，离线重开也能恢复。 */
+window.createLearningSync = function (account) {
   "use strict";
-  const R = {};
+  const data = LearningData, db = DB.db, store = db.learningSync;
+  const current = () => account.isLoggedIn() ? String(account.getUser().id) : "guest";
+  const initial = owner => ({ owner, cursor: 0, epoch: null, base: {} });
+  const keyOf = (kind, row) => kind + ":" + data.identity(kind, row);
+  const encode = (kind, row) => JSON.stringify(data.clean(kind, row));
+  const app = App._internals;
+  let owner = current(), timer, running, runningToken, retry = 0, dirty = false, paused = false, switching = false, clearing = false;
+  let message = owner === "guest" ? "仅保存在本机" : "等待同步";
 
-  /* ---------- 进度存储 ----------
-     存在 settings 表（随个人加密备份 / 账号云同步，换设备不丢）。
-     结构是**扁平集合** { "<questionId>": <markedAt> }：
-     同一道题可能同时属于多个岗位，扁平集合天然对所有路线图生效，
-     不需要按岗位分别记进度，也不会因为岗位被删而留下孤儿数据。 */
-  const KEY = "roadmapMastered";
-  let cache = null;          // 内存缓存，避免每次渲染都读 IndexedDB
-  let writeTimer = null;
-  const buildCache = new Map();   // posId -> 路线图对象（勾选后由 invalidateBuild 清空）
-
-  R.load = async function () {
-    if (cache) return cache;
-    let raw = null;
-    try { raw = await DB.getSetting(KEY); } catch (e) { raw = null; }
-    cache = (raw && typeof raw === "object" && !Array.isArray(raw)) ? raw : {};
-    return cache;
-  };
-  R.ready = function () { return cache !== null; };
-  /* 合并写入：连续勾选时只落盘一次，避免大批量点击打爆 IndexedDB */
-  function persist() {
-    if (writeTimer) clearTimeout(writeTimer);
-    writeTimer = setTimeout(function () {
-      writeTimer = null;
-      try { DB.setSetting(KEY, cache); } catch (e) {}
-    }, 250);
+  function status(text) {
+    message = text;
+    for (const el of document.querySelectorAll("[data-learning-status]")) el.textContent = text;
+    const button = document.querySelector("#acc-sync");
+    if (button) button.textContent = paused ? "恢复同步" : "立即同步";
   }
-  R.isMastered = function (qid) { return !!(cache && cache[qid]); };
-  /* 勾选会改变构建结果里的 mastered 汇总值，必须让构建缓存失效，
-     否则从详情页返回列表页时进度条还停在旧数字 */
-  function invalidateBuild() { buildCache.clear(); }
-  R.setMastered = function (qid, on) {
-    if (!cache) cache = {};
-    if (on) cache[qid] = Date.now(); else delete cache[qid];
-    persist();
-    invalidateBuild();
-  };
-  R.toggle = function (qid) { R.setMastered(qid, !R.isMastered(qid)); return R.isMastered(qid); };
-  /* 刷题页标记「已掌握」时同步记入路线图进度（题目未在任何路线图里也无害） */
-  R.markMastered = async function (qid) {
-    await R.load();
-    if (!cache[qid]) { cache[qid] = Date.now(); persist(); invalidateBuild(); }
-  };
-  R.masteredCount = function (ids) {
-    const c = cache || {};
-    let n = 0;
-    for (let i = 0; i < ids.length; i++) if (c[ids[i]]) n++;
-    return n;
-  };
-  R.clearAll = async function () {
-    cache = {};
-    try { await DB.setSetting(KEY, cache); } catch (e) {}
-    invalidateBuild();
-  };
-
-  /* ---------- 周计划生成 ---------- */
-  const MIN_WEEKS = 4, MAX_WEEKS = 8;
-  const PER_WEEK = 28;                                  // 每周目标题量（每题 ≈ 6 分钟 → 约 3 小时/周）
-  const MINUTE_PER_Q = 6;                               // 单题预估耗时（分钟），含读题 + 理解答案
-  const DIFF_W = { "初级": 1, "中级": 2, "高级": 3, "专家": 4 };
-
-  R.invalidate = function () { buildCache.clear(); };
-
-  /* 返回 { pos, total, mastered, minutes, weeks: [...] }；参数非法或无题时 weeks 为空数组 */
-  R.build = function (pos) {
-    const empty = { pos: pos || null, total: 0, mastered: 0, minutes: 0, weeks: [] };
-    if (!pos || pos.id == null || typeof Services === "undefined") return empty;
-    const cached = buildCache.get(pos.id);
-    if (cached) return cached;
-
-    const S = Services;
-    const qs = S.questions.filter(function (q) { return q.status === "published" && S.matchPosition(q, pos); });
-    if (!qs.length) return empty;
-
-    /* ① 按分类分组 */
-    const groups = new Map();
-    qs.forEach(function (q) {
-      const key = q.categoryId != null ? q.categoryId : 0;
-      if (!groups.has(key)) {
-        groups.set(key, {
-          catId: q.categoryId != null ? q.categoryId : null,
-          name: q.categoryId != null ? (S.catName(q.categoryId) || "未分类") : "综合练习",
-          path: q.categoryId != null ? S.categoryPath(q.categoryId).join(" / ") : "岗位综合",
-          questions: []
-        });
-      }
-      groups.get(key).questions.push(q);
-    });
-    const list = Array.from(groups.values());
-    list.forEach(function (g) {
-      const sum = g.questions.reduce(function (s, q) { return s + (DIFF_W[q.difficulty] || 2); }, 0);
-      g.avgDiff = sum / g.questions.length;
-      /* 组内由浅入深，同难度按热度（浏览 + 收藏）降序 */
-      g.questions.sort(function (a, b) {
-        return (DIFF_W[a.difficulty] || 2) - (DIFF_W[b.difficulty] || 2) ||
-          ((b.views || 0) + (b.favorites || 0)) - ((a.views || 0) + (a.favorites || 0));
-      });
-    });
-
-    /* ② 周数：按总量估算后夹在 4–8 周（题少也要有结构感，题多也不能长到劝退） */
-    const n = Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.round(qs.length / PER_WEEK)));
-    const cap = Math.ceil(qs.length / n);
-
-    /* ③ 超大分类先切片，否则「后端开发」这类岗位会被一个巨型分类（如 Spring）
-          一次性吃掉好几周，其余分类全挤到最后 */
-    const chunks = [];
-    list.forEach(function (g) {
-      if (g.questions.length <= cap * 1.6) { chunks.push(g); return; }
-      const rest = g.questions.slice();
-      let part = 0;
-      while (rest.length) {
-        part++;
-        chunks.push({
-          catId: g.catId,
-          name: g.name + (part > 1 ? "（续 " + part + "）" : ""),
-          path: g.path,
-          avgDiff: g.avgDiff,
-          questions: rest.splice(0, cap)
-        });
-      }
-    });
-
-    /* ④ 贪心装箱：按「简单优先」顺序，把每块放进当前题量最少的那一周。
-          既保证整体由浅入深，又让每周题量尽量拉平 */
-    chunks.sort(function (a, b) { return a.avgDiff - b.avgDiff || b.questions.length - a.questions.length; });
-    const weeks = [];
-    for (let i = 0; i < n; i++) weeks.push({ topics: [], questions: [] });
-    chunks.forEach(function (g) {
-      let best = 0;
-      for (let i = 1; i < weeks.length; i++) if (weeks[i].questions.length < weeks[best].questions.length) best = i;
-      weeks[best].topics.push({ catId: g.catId, name: g.name, path: g.path, count: g.questions.length });
-      Array.prototype.push.apply(weeks[best].questions, g.questions);
-    });
-
-    /* ⑤ 由浅入深排序，编号 1..N（空周丢弃） */
-    const kept = weeks.filter(function (w) { return w.questions.length > 0; });
-    kept.forEach(function (w) {
-      const ids = w.questions.map(function (q) { return q.id; });
-      const sum = w.questions.reduce(function (s, q) { return s + (DIFF_W[q.difficulty] || 2); }, 0);
-      w.avgDiff = sum / w.questions.length;
-      w.count = w.questions.length;
-      w.minutes = w.count * MINUTE_PER_Q;
-      w.daily = Math.max(1, Math.ceil(w.count / 7));     // 按一周 7 天分摊的每日题量
-      w.mastered = R.masteredCount(ids);
-      w.ids = ids;
-      const dist = { "初级": 0, "中级": 0, "高级": 0, "专家": 0 };
-      w.questions.forEach(function (q) { if (dist[q.difficulty] != null) dist[q.difficulty]++; });
-      w.diffDist = dist;
-      /* 标题只表达「这一周的主导方向」：主分类过半就直接用它，占三分之一以上标「为主」，
-         再碎就叫综合强化。刻意不做「A + B」并列 —— 装箱是按题量分配的，
-         两个分类被拼在一起往往是凑数的结果（如「Java + 常见HR面试题」），读起来莫名其妙。
-         具体包含哪些分类，交给你下面那排分类标签表达。 */
-      const sorted = w.topics.slice().sort(function (a, b) { return b.count - a.count; });
-      if (!sorted.length) w.title = "综合强化";
-      else if (sorted[0].count >= w.count * 0.6) w.title = sorted[0].name;
-      else if (sorted[0].count >= w.count * 0.35) w.title = sorted[0].name + " 为主";
-      else w.title = "综合强化";
-    });
-    kept.sort(function (a, b) { return a.avgDiff - b.avgDiff; });
-    kept.forEach(function (w, i) { w.n = i + 1; });
-
-    const out = {
-      pos: pos,
-      total: qs.length,
-      minutes: qs.length * MINUTE_PER_Q,
-      mastered: R.masteredCount(qs.map(function (q) { return q.id; })),
-      weeks: kept
-    };
-    buildCache.set(pos.id, out);
-    return out;
-  };
-
-  /* 供 pagePractice 用：某岗位第 N 周的题目 id 列表 */
-  R.weekQuestionIds = function (posId, weekNo) {
-    const pos = (typeof Services !== "undefined") ? Services.getPosition(parseInt(posId)) : null;
-    if (!pos) return [];
-    const r = R.build(pos);
-    const w = r.weeks[parseInt(weekNo) - 1];
-    return w ? w.ids.slice() : [];
-  };
-
-  /* 某一周在整条路线里的位置（用于「继续学习」定位下一周） */
-  R.nextWeek = function (roadmap) {
-    if (!roadmap || !roadmap.weeks.length) return 1;
-    for (let i = 0; i < roadmap.weeks.length; i++) {
-      const w = roadmap.weeks[i];
-      /* 边缘情况：勾选状态变化后 w.mastered 可能过期，这里实时算一次 */
-      if (R.masteredCount(w.ids) < w.count) return w.n;
+  const matches = token => !switching && owner !== "guest" && owner === current() && account.getToken() === token;
+  function guard(token, allowPaused = false) {
+    if (!matches(token)) throw new Error("账号已切换");
+    if (clearing || (paused && !allowPaused)) throw new Error("同步已暂停");
+    if (app.pendingWrites.size) throw new Error("本机有未保存的学习记录");
+  }
+  function schedule(delay = 650) {
+    if (switching || owner === "guest" || owner !== current() || paused) return;
+    dirty = true;
+    if (!navigator.onLine) return status("离线，联网后自动同步");
+    status("同步中…");
+    if (!timer && !running) timer = setTimeout(sync, delay);
+  }
+  // 只在写入事务成功之后触发。settings 表还包含很多与学习无关的配置。
+  for (const table of [...data.tables, "settings"]) {
+    function watch(key, transaction) {
+      if (table === "settings" && !Object.values(data.settings).includes(key)) return;
+      if (transaction._learningWatched) return;
+      transaction._learningWatched = true;
+      transaction.on("complete", () => schedule());
     }
-    return roadmap.weeks.length;
-  };
+    db[table].hook("creating", (key, row, tx) => { watch(key ?? row.key, tx); });
+    db[table].hook("updating", (changes, key, row, tx) => { watch(key, tx); });
+    db[table].hook("deleting", (key, row, tx) => { watch(key, tx); });
+  }
 
-  window.Roadmap = R;
-})();
+  // 这些值与账号一起切换，但不随学习记录上传。
+  const privateKeys = ["last_question","iti_daily_extra","iti_weekly_log","grade_hist_v1","variant_stats_v1",
+    "search_history","iti_saved_filters_v1","local_stats"];
+  async function switchTo(session, includeGuest = false, erase = false) {
+    if (switching || clearing || owner !== current()) throw new Error("账号状态已变更，请刷新");
+    if (app.pendingWrites.size) throw new Error("请先重试保存本机记录");
+    const next = session ? String(session.user.id) : "guest";
+    if (session && !Number.isSafeInteger(session.user.id)) throw new Error("账号信息无效");
+    app.stopLearning();
+    switching = true;
+    clearTimeout(timer);
+    timer = null;
+    try {
+      const local = await data.snapshot();
+      const destination = await store.get(next) || initial(next);
+      const source = await store.get(owner) || initial(owner);
+      const keys = new Set([...privateKeys, ...Object.keys(localStorage).filter(k => /^daily_done_\d{4}-\d{2}-\d{2}$/.test(k)),
+        ...Object.keys(destination.privateData || {})]);
+      const privateData = Object.fromEntries([...keys].map(k => [k, localStorage.getItem(k)]));
+      let result = next === owner ? local : destination.archive || data.empty();
+      if (includeGuest && owner === "guest" && session) result = data.merge(result, local, false).result;
+      await data.replace(local, result, async write => {
+        if (owner !== current()) throw new Error("账号已切换");
+        if (next !== owner) {
+          if (erase) await store.delete(owner);
+          else await store.put({ ...source, archive: local, privateData });
+          for (const key of keys) write(key, destination.privateData?.[key] ?? null);
+          if (result.summaries.length) {
+            const stats = JSON.parse(destination.privateData?.local_stats || "null") || { total: 0, daily: {}, views: {} };
+            write("local_stats", JSON.stringify({ ...stats, quizzes: result.summaries }));
+          }
+          delete destination.archive;
+          delete destination.privateData;
+          await store.put(destination);
+        }
+        write("acc_user", session ? JSON.stringify(session.user) : null);
+        write("acc_token", session?.token || null);
+        write("acc_sync_at", null);
+      });
+      owner = next;
+      retry = 0;
+      paused = !!destination.paused;
+      dirty = false;
+      status(session ? paused ? "云端已清空，同步已暂停" : "等待同步" : "仅保存在本机");
+    } finally { switching = false; }
+    await app.refreshLearning(false);
+    // 网络慢时让用户先进入账号页，剩余下载在后台完成。
+    if (session && !paused) await Promise.race([sync(), new Promise(resolve => setTimeout(resolve, 2500))]);
+  }
 
-;/* ===== << js/roadmap.js ===== */
+  function reconcile(kind, local, remote, base) {
+    if (!remote || (!local && base)) return null;
+    if (!local || encode(kind, local) === base) return remote;
+    if (kind === "reviews") return { ...remote, done: Math.max(local.done, remote.done) };
+    if (kind === "dailyDone") return { ...remote, ids: [...new Set([...remote.ids, ...local.ids])],
+      updatedAt: Math.max(remote.updatedAt || 0, local.updatedAt || 0) };
+    if (kind === "histories") return { ...remote, createdAt: Math.max(local.createdAt, remote.createdAt),
+      views: Math.max(local.views || 1, remote.views || 1), viewedAt: Math.max(local.viewedAt || local.createdAt, remote.viewedAt || remote.createdAt) };
+    if (kind === "plan") return local.day > remote.day ? local : remote;
+    const time = r => r.updatedAt || r.savedAt || r.at || r.createdAt || 0;
+    return time(local) > time(remote) ? local : remote;
+  }
+  // 下载后重新读取本机，不能用网络请求发出时的旧快照覆盖用户刚输入的内容。
+  async function pull(state, token) {
+    const updates = new Map();
+    let cursor = state.cursor, epoch = state.epoch;
+    for (;;) {
+      guard(token);
+      const page = await account.call("GET", "/me/learning?since=" + cursor);
+      guard(token);
+      if (String(page?.uid) !== owner || !Number.isSafeInteger(page.epoch) || !Number.isSafeInteger(page.cursor) ||
+          page.cursor < cursor || (page.more && page.cursor === cursor) || !Array.isArray(page.changes)) throw new Error("同步版本无效");
+      if (epoch !== null && page.epoch !== epoch) {
+        await store.put({ owner, paused: true, epoch: page.epoch, cursor: 0, base: {} });
+        paused = true;
+        status("云端已清空，同步已暂停");
+        return false;
+      }
+      epoch = page.epoch;
+      cursor = page.cursor;
+      for (const change of page.changes) updates.set(change.key, change.value);
+      if (!page.more) break;
+    }
+    if (!updates.size && state.epoch === epoch && !state.pending) return true;
+    const local = await data.snapshot();
+    guard(token);
+    const result = { ...local }, groups = new Map();
+    const changedKeys = new Set();
+    for (const [key, value] of updates) {
+      const kind = key.split(":")[0];
+      if (!Object.hasOwn(result, kind)) throw new Error("请刷新后同步");
+      const remote = value === null ? null : data.clean(kind, value);
+      if (remote && keyOf(kind, remote) !== key) throw new Error("学习记录不匹配");
+      if (!groups.has(kind)) groups.set(kind, new Map(local[kind].map(r => [keyOf(kind, r), r])));
+      const rows = groups.get(kind), old = rows.get(key);
+      const text = remote && JSON.stringify(remote);
+      // 请求已落库但响应丢失时，保留此后本机发生的修改或删除。
+      const next = state.pending?.[key] === text ? old : reconcile(kind, old, remote, state.base[key]);
+      if ((old ? encode(kind, old) : null) !== (next ? encode(kind, next) : null)) changedKeys.add(key);
+      if (next) rows.set(key, data.tables.includes(kind) && old ? { ...next, id: old.id } : next);
+      else rows.delete(key);
+      if (remote) state.base[key] = text;
+      else delete state.base[key];
+    }
+    for (const [kind, rows] of groups) result[kind] = [...rows.values()];
+    const changed = changedKeys.size > 0;
+    const advance = state.epoch !== epoch || state.cursor !== cursor || state.pending;
+    Object.assign(state, { cursor, epoch });
+    delete state.pending;
+    if (changed) {
+      data.order(result);
+      for (const kind of ["quizzes","mocks"]) {
+        const kept = new Set(result[kind].map(r => keyOf(kind, r)));
+        for (const row of local[kind]) if (!kept.has(keyOf(kind, row))) changedKeys.add(keyOf(kind, row));
+      }
+      await data.replace(local, result, async () => {
+        guard(token);
+        await store.put(state);
+      });
+      await app.refreshLearning(true, [...groups.keys()], changedKeys);
+    } else if (advance) await store.put(state);
+    return true;
+  }
+  async function push(state, token) {
+    const local = await data.snapshot();
+    guard(token);
+    const remaining = new Set(Object.keys(state.base));
+    const changes = [];
+    let invalid = false;
+    for (const [kind, rows] of Object.entries(local)) {
+      for (const row of rows) {
+        const key = keyOf(kind, row);
+        remaining.delete(key);
+        try {
+          const value = data.clean(kind, row);
+          if (JSON.stringify(value) !== state.base[key]) changes.push({ key, value });
+        } catch (_) { invalid = true; }
+      }
+    }
+    for (const key of remaining) changes.push({ key, value: null });
+    const encoder = new TextEncoder();
+    for (let i = 0; i < changes.length;) {
+      const batch = [];
+      let bytes = 0;
+      while (i < changes.length && batch.length < 200) {
+        bytes += encoder.encode(JSON.stringify(changes[i])).length + 1;
+        if (batch.length && bytes > 512 * 1024) break;
+        batch.push(changes[i++]);
+      }
+      guard(token);
+      state.pending = Object.fromEntries(batch.map(c => [c.key, c.value && JSON.stringify(c.value)]));
+      await store.put(state);
+      guard(token);
+      const reply = await account.call("PUT", "/me/learning", {
+        uid: Number(owner), epoch: state.epoch, cursor: state.cursor, changes: batch
+      });
+      guard(token);
+      if (String(reply?.uid) !== owner || reply.epoch !== state.epoch || !Number.isSafeInteger(reply.cursor) ||
+          reply.cursor <= state.cursor) throw new Error("云端未确认");
+      state.cursor = reply.cursor;
+      for (const [key, value] of Object.entries(state.pending)) {
+        if (value == null) delete state.base[key];
+        else state.base[key] = value;
+      }
+      delete state.pending;
+      await store.put(state);
+    }
+    if (invalid) throw new Error("部分学习记录格式异常");
+  }
+
+  async function exchange(token) {
+    guard(token);
+    const state = await store.get(owner) || initial(owner);
+    guard(token);
+    if (state.paused) {
+      paused = true;
+      status("云端已清空，同步已暂停");
+      return false;
+    }
+    for (let n = 0; n < 3; n++) {
+      if (!await pull(state, token)) return false;
+      try { await push(state, token); return true; }
+      catch (error) { if (error.status !== 409 || n === 2) throw error; }
+    }
+  }
+  function sync() {
+    clearTimeout(timer);
+    timer = null;
+    const token = account.getToken();
+    if (!matches(token) || paused) return Promise.resolve(false);
+    if (running) return token === runningToken ? running : running.then(() => matches(token) && sync());
+    if (!navigator.onLine) { status("离线，联网后自动同步"); return Promise.resolve(false); }
+    dirty = false;
+    runningToken = token;
+    status("同步中…");
+    const work = () => exchange(token);
+    running = (navigator.locks ? navigator.locks.request("iti-learning", work) : work()).then(ok => {
+      if (!matches(token) || paused || !ok) return false;
+      retry = 0;
+      localStorage.setItem("acc_sync_at", String(Date.now()));
+      if (!dirty) status("已同步");
+      return true;
+    }).catch(error => {
+      if (!matches(token) || paused) return false;
+      const expired = error.status === 401;
+      status(expired ? "登录已过期，请重新登录" : !navigator.onLine ? "离线，联网后自动同步" : "同步失败，稍后自动重试");
+      if (!expired && navigator.onLine) timer = setTimeout(sync, Math.min(60000, 2000 * 2 ** retry++));
+      return false;
+    }).finally(() => {
+      running = null;
+      runningToken = null;
+      if (dirty && !timer) schedule();
+    });
+    return running;
+  }
+
+  async function clear() {
+    const token = account.getToken();
+    guard(token, true);
+    const uid = owner, wasPaused = paused;
+    clearing = true;
+    paused = true;
+    try {
+      const result = await account.call("DELETE", "/me/data");
+      if (!result?.ok || !Number.isSafeInteger(result.epoch)) throw new Error("云端未确认清空");
+      if (!matches(token)) throw new Error("账号已切换");
+      await store.put({ ...initial(uid), epoch: result.epoch, paused: true });
+      status("云端已清空，同步已暂停");
+      return result;
+    } catch (error) {
+      if (matches(token)) { paused = wasPaused; schedule(); }
+      throw error;
+    } finally { clearing = false; }
+  }
+  async function manual() {
+    if (clearing) return;
+    if (paused) {
+      if (!confirm("恢复同步将把本机保留的学习记录重新上传到云端，是否继续？")) return;
+      await store.put(initial(owner));
+      paused = false;
+    }
+    return sync();
+  }
+  window.addEventListener("storage", event => {
+    if (event.key === "acc_token" && !switching) {
+      switching = true;
+      location.reload();
+    }
+  });
+  window.addEventListener("online", sync);
+  window.addEventListener("offline", () => { if (matches(account.getToken()) && !paused) status("离线，联网后自动同步"); });
+  window.addEventListener("focus", sync);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden || dirty || document.querySelector("[data-learning-key]")) sync();
+  });
+  setInterval(() => { if (!document.hidden && !running && !timer) sync(); }, 30000);
+  return { sync, switchTo, manual, clear, schedule, message: () => message, active: () => !switching && owner === current() };
+};
+
+;/* ===== << js/learning-sync.js ===== */
 
 ;/* ===== >> js/account.js ===== */
 /* =========================================================================
  *  account.js  —  用户帐号系统（前端）
- *  后端：Cloudflare Worker /auth/*、/me/data（D1）。
- *  能力：注册/登录/退出；收藏、刷题历史、错题本按用户云同步（换设备不丢）；
+ *  后端：Cloudflare Worker /auth/*、/me/learning（D1）。
+ *  能力：注册/登录/退出、学习记录自动同步；
  *        管理员帐号管理（列表/搜索/禁用/重置密码）。
  * ========================================================================= */
 (function () {
@@ -1461,7 +1560,7 @@ return He}()
   const renderTopbar = _i.renderTopbar;
 
   const A = {};
-  const LS = { token: "acc_token", user: "acc_user", syncAt: "acc_sync_at" };
+  const LS = { token: "acc_token", user: "acc_user" };
 
   /* ---------------- API 入口解析（2026-09-08 重构） ----------------
    * 背景：Cloudflare 的 *.workers.dev 域名在中国大陆被 DNS 投毒 + SNI 复位，
@@ -1608,13 +1707,19 @@ return He}()
   /* 启动时静默刷新本地缓存的用户信息（含 role/status）：
      库内提权/禁用等变更无需重新登录即可在前端生效；token 失效则清空本地会话。 */
   A.refreshMe = async function () {
-    if (!A.getToken()) return false;
+    const token = A.getToken();
+    if (!token) return false;
     try {
       const j = await call("GET", "/auth/me");
+      if (token !== A.getToken() || j.user.id !== A.getUser()?.id) return false;
       ls(LS.user, JSON.stringify(j.user));
       return true;
     } catch (e) {
-      if (e && e.status === 401) { A.logout(); }
+      if (e && e.status === 401 && token === A.getToken()) {
+        await A.logout();
+        renderTopbar();
+        App.go("/account");
+      }
       return false;
     }
   };
@@ -1634,7 +1739,7 @@ return He}()
       const ctl = ("AbortController" in window) ? new AbortController() : null;
       const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, ms || CALL_MS) : null;
       const p = fetch(base + path, {
-        method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl && ctl.signal,
+        method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl && ctl.signal, cache: "no-store",
       });
       const clear = () => { if (timer) clearTimeout(timer); };
       p.then(clear, clear);
@@ -1676,172 +1781,38 @@ return He}()
   /* ---------------- 注册 / 登录 / 退出 ---------------- */
   /* turnstileToken：人机验证令牌（可空）。后端未配 TURNSTILE_SECRET 时这个字段
      会被整段忽略，因此传空也不影响。 */
-  A.register = async (email, password, nick, turnstileToken) => {
+  const learning = window.createLearningSync(A);
+  A.register = async (email, password, nick, turnstileToken, includeGuest) => {
     const j = await call("POST", "/auth/register", { email, password, nick, turnstileToken: turnstileToken || "" });
-    _saveSession(j);
-    await syncUp();       // 注册即把本机已有数据带上云端
+    await learning.switchTo(j, includeGuest);
     return j.user;
   };
-  A.login = async (email, password, turnstileToken) => {
+  A.login = async (email, password, turnstileToken, includeGuest) => {
     const j = await call("POST", "/auth/login", { email, password, turnstileToken: turnstileToken || "" });
-    _saveSession(j);
-    await mergeFromCloud();   // 登录后拉取该用户云端数据并合并进本机
+    await learning.switchTo(j, includeGuest);
     return j.user;
   };
-  A.logout = () => { ls(LS.token, null); ls(LS.user, null); };
-
-  async function _saveSession(j) {
-    ls(LS.token, j.token);
-    ls(LS.user, JSON.stringify(j.user));
-    ls(LS.syncAt, String(Date.now()));
-  }
-
-  /* ---------------- 个人数据同步 ----------------
-   * 本机数据源：Dexie 表 favorites/histories/weakBank。
-   * 上传（syncUp）：整包 PUT，服务端 ON CONFLICT DO NOTHING / MAX 合并，幂等安全。
-   * 下载（mergeFromCloud）：把云端条目与本机条目做并集写入本地。
-   ----------------------------------------------- */
-  async function collectLocal() {
-    const db = DB.db;
-    let dailyRows = [];
-    try { dailyRows = await db.dailyDone.toArray(); } catch (_) { /* 旧版 DB 尚未升级时跳过 */ }
-    const [fav, his, weak] = await Promise.all([
-      db.favorites.toArray(), db.histories.toArray(), db.weakBank.toArray(),
-    ]);
-    const snap = {
-      favorites: fav.map(x => ({ id: x.questionId, at: x.createdAt })),
-      histories: his.map(x => ({ id: x.questionId, views: x.views || 1, at: x.viewedAt || x.createdAt || Date.now() })),
-      weak: weak.map(x => ({ id: x.questionId, at: x.createdAt, box: x.box || 0, dueAt: x.dueAt || null, marked: x.marked || null, lastOkAt: x.lastOkAt || null, updatedAt: x.updatedAt || x.createdAt || Date.now() })),
-      daily: dailyRows.map(r => ({ day: r.day, ids: r.ids || [] })),
-    };
-    A._rememberSnapshot(snap);   // 缓存快照，供关闭页面时 sendBeacon 兜底使用
-    return snap;
-  }
-
-  A.syncUp = syncUp;
-  async function syncUp() {
-    if (!A.isLoggedIn()) return { applied: 0 };
-    const payload = await collectLocal();
-    return call("PUT", "/me/data", payload);
-  }
-
-  /* ---------------- 关闭/隐藏页面时的兜底上传（sendBeacon） ----------------
-   * 场景：用户刷完题直接关标签页/切后台，常规 fetch 可能被浏览器取消，
-   * 导致最后一次学习数据没传上去。sendBeacon 专为这种场景设计，
-   * 失败时降级为 keepalive fetch。token 走查询参数（sendBeacon 无法带自定义 header）。
-   ----------------------------------------------- */
-  let lastLocalSnapshot = null;
-  A._rememberSnapshot = function (snap) { lastLocalSnapshot = snap; };
-
-  A.beaconSync = function () {
-    try {
-      if (!A.isLoggedIn() || !lastLocalSnapshot) return;
-      const payload = JSON.stringify(lastLocalSnapshot);
-      const url = apiBase() + "/me/data?token=" + encodeURIComponent(A.getToken());
-      let ok = false;
-      if (navigator.sendBeacon) {
-        const blob = new Blob([payload], { type: "application/json" });
-        ok = navigator.sendBeacon(url, blob);
-      }
-      if (!ok) {
-        fetch(url, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: payload,
-          keepalive: true,
-        }).catch(() => {});
-      }
-    } catch (_) { /* 兜底逻辑，任何异常静默 */ }
+  A.logout = async (erase = false) => {
+    if (!erase && A.isLoggedIn()) await Promise.race([learning.sync(), new Promise(resolve => setTimeout(resolve, 1500))]);
+    await learning.switchTo(null, false, erase);
   };
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") A.beaconSync();
-  });
-  window.addEventListener("pagehide", () => A.beaconSync());
+  A.autoSyncIfDue = learning.sync;
+  A.learningChanged = learning.schedule;
+  A.learningActive = learning.active;
+  A.learningStatus = learning.message;
 
-  /* 模拟面试报告：保存一条到云端（登录后），失败静默，绝不打断面试流程 */
   A.saveReport = async function (r) {
-    if (!A.isLoggedIn()) return false;
-    try { const res = await call("POST", "/me/reports", r); return !!(res && res.ok); }
-    catch (e) { return false; }
+    if (!A.isLoggedIn() || !learning.active()) return false;
+    const row = { ...r, id: r.id || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2), at: Date.now() };
+    await DB.db.transaction("rw", DB.db.settings, async () => {
+      const reports = await DB.getSetting("mockResults") || [];
+      await DB.setSetting("mockResults", [row, ...reports.filter(old => old.id !== row.id)]);
+    });
+    return true;
   };
-
-  /* 拉取历次模拟面试报告（最近 20 次），未登录或接口不可用时返回空数组 */
   A.getReports = async function () {
     if (!A.isLoggedIn()) return [];
-    try { const res = await call("GET", "/me/reports"); return (res && res.reports) || []; }
-    catch (e) { return []; }
-  };
-
-  A.mergeFromCloud = mergeFromCloud;
-  async function mergeFromCloud() {
-    if (!A.isLoggedIn()) return;
-    const remote = await call("GET", "/me/data");
-    const db = DB.db;
-    const now = Date.now();
-    await db.transaction("rw", [db.favorites, db.histories, db.weakBank, db.dailyDone], async () => {
-      // favorites
-      const favKeys = new Set((await db.favorites.toArray()).map(x => x.questionId));
-      const newFav = (remote.favorites || []).filter(f => !favKeys.has(f.id))
-        .map(f => ({ questionId: f.id, createdAt: f.at || now }));
-      if (newFav.length) await db.favorites.bulkAdd(newFav);
-      // histories：取较大者
-      const hisMap = new Map((await db.histories.toArray()).map(x => [x.questionId, x]));
-      const newHis = [];
-      for (const h of remote.histories || []) {
-        const cur = hisMap.get(h.id);
-        if (!cur) { newHis.push({ questionId: h.id, views: h.views || 1, viewedAt: h.at || now, createdAt: h.at || now }); }
-        else if ((h.views || 0) > (cur.views || 0)) { cur.views = h.views; cur.viewedAt = Math.max(cur.viewedAt || 0, h.at || 0); await db.histories.put(cur); }
-      }
-      if (newHis.length) await db.histories.bulkAdd(newHis);
-      // weak bank：带全量复习进度（阶段/到期时间/标记），按 updatedAt 新者胜合并
-      const weakMap = new Map((await db.weakBank.toArray()).map(x => [x.questionId, x]));
-      const newWeak = [];
-      for (const w of (remote.weak || [])) {
-        const rUpd = w.updatedAt || w.at || now;
-        const cur = weakMap.get(w.id);
-        if (!cur) {
-          newWeak.push({ questionId: w.id, createdAt: w.at || now, box: w.box || 0, dueAt: w.dueAt || null, marked: w.marked || null, lastOkAt: w.lastOkAt || null, updatedAt: rUpd });
-        } else if (rUpd > (cur.updatedAt || cur.createdAt || 0)) {
-          cur.box = w.box || 0; cur.dueAt = w.dueAt || cur.dueAt; cur.marked = w.marked || cur.marked;
-          cur.lastOkAt = w.lastOkAt || cur.lastOkAt; cur.updatedAt = rUpd;
-          await db.weakBank.put(cur);
-        }
-      }
-      if (newWeak.length) await db.weakBank.bulkAdd(newWeak);
-      // 每日打卡：按天并集，不丢任一设备的记录
-      const dayRe = /^\d{4}-\d{2}-\d{2}$/;
-      const dMap = new Map((await db.dailyDone.toArray()).map(x => [x.day, x]));
-      const newDaily = [];
-      for (const d of (remote.daily || [])) {
-        const day = String(d.day || "");
-        if (!dayRe.test(day)) continue;
-        const ids = new Set([...(dMap.get(day) ? (dMap.get(day).ids || []) : []), ...(Array.isArray(d.ids) ? d.ids : [])]);
-        const arr = Array.from(ids).filter(v => v > 0);
-        if (dMap.has(day)) { const row = dMap.get(day); row.ids = arr; await db.dailyDone.put(row); }
-        else newDaily.push({ day, ids: arr, updatedAt: now });
-      }
-      if (newDaily.length) await db.dailyDone.bulkAdd(newDaily);
-    });
-    /* 云端用户数据可能仍带着「已被合并的重复题号」，重定向到保留题，避免出现指向不存在题目的死记录 */
-    try {
-      const cm = window.Cloud;
-      if (cm && cm.getRemovedMap && cm.applyRemovedQuestions) {
-        await cm.applyRemovedQuestions(await cm.getRemovedMap());
-      }
-    } catch (_) { /* 清理失败不影响同步结果 */ }
-    await Services.reload();
-    ls(LS.syncAt, String(now));
-  }
-
-  /* 自动定期上报：登录状态下每次进入站点静默同步一次（失败不打扰） */
-  A.autoSyncIfDue = async function () {
-    try {
-      if (!A.isLoggedIn()) return;
-      const last = parseInt(ls(LS.syncAt) || "0");
-      if (Date.now() - last < 10 * 60 * 1000) return;   // 10 分钟内不重复
-      await syncUp();
-      ls(LS.syncAt, String(Date.now()));
-    } catch (_) { /* 静默失败 */ }
+    return (await DB.getSetting("mockResults") || []).slice(0, 20);
   };
 
   /* ---------------- 管理员接口 ---------------- */
@@ -1853,7 +1824,7 @@ return He}()
   /* ---- 隐私政策第七条承诺的三项能力（20261101b） ----
      后端接口：DELETE /me/data（清学习数据）、POST /auth/delete（注销，需邮箱二次确认）。
      旧版 Worker 没有这两个接口时会返回 404，前端按此给提示，不让用户以为删了其实没删。 */
-  A.clearCloudData = () => call("DELETE", "/me/data");
+  A.clearCloudData = learning.clear;
   A.deleteAccount = (email) => call("POST", "/auth/delete", { email });
   /* 找回密码（20261021）：发信由 Worker 调 Resend；令牌 30 分钟、一次性、只存哈希 */
   A.forgotPassword = (email) => call("POST", "/auth/forgot", { email: email });
@@ -1922,7 +1893,7 @@ return He}()
       const b = $("#reset-go"); b.disabled = true; b.textContent = "提交中…"; out.textContent = "";
       try {
         await A.resetPassword(token, p1);
-        A.logout();
+        await A.logout();
         out.style.color = "#16A34A"; out.textContent = "密码已重置，请用新密码登录。";
         U.toast("密码已重置，请重新登录", "success");
         setTimeout(() => { history.replaceState(null, "", "#/account"); route(); }, 700);
@@ -1944,7 +1915,7 @@ return He}()
           <p>当前用户：<b>${U.esc(user.nick || user.email)}</b>${
             user.role === "admin" ? ' <span class="tag tag-primary">管理员</span>'
             : user.role === "expert" ? ' <span class="tag tag-ai">专家</span>' : ""}</p>
-          <p class="muted" style="font-size:13px">登录后，你的收藏、刷题历史与错题本会自动云同步——换设备也能接着刷。</p>
+          <p class="muted" style="font-size:13px">学习记录 · <span data-learning-status role="status">${learning.message()}</span></p>
           <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
             <button class="btn btn-primary" id="acc-sync">立即同步</button>
             <button class="btn" id="acc-pw-toggle">修改密码</button>
@@ -1969,14 +1940,14 @@ return He}()
               可随时导出或删除云端数据，详见 <a href="/privacy" style="color:var(--c-primary,#2563eb)">隐私政策</a>。
             </p>
             <div class="pill-row" style="margin-top:10px">
-              <button class="btn btn-sm" id="acc-export">导出我的数据</button>
+              <button class="btn btn-sm" id="acc-export">导出云端数据</button>
               <button class="btn btn-sm" id="acc-clear">清空云端学习数据</button>
               <button class="btn btn-sm btn-danger" id="acc-del">注销账号</button>
             </div>
             <div id="acc-priv-box" style="display:none;margin-top:12px">
               <p class="muted" style="font-size:12px">
-                注销会<b>永久删除</b>账号，以及云端的收藏、刷题历史、错题本、打卡、面试报告、投稿与反馈记录，
-                <b>不可撤销</b>。建议先点「导出我的数据」留一份。确认请输入账号邮箱：<b>${U.esc(user.email || "")}</b>
+                注销会<b>永久删除</b>账号、本机账号缓存以及云端学习数据、投稿与反馈记录。
+                <b>不可撤销</b>。确认请输入账号邮箱：<b>${U.esc(user.email || "")}</b>
               </p>
               <label class="field"><span>账号邮箱</span><input id="acc-del-email" type="email" placeholder="you@example.com" autocapitalize="none" autocorrect="off" spellcheck="false" /></label>
               <button class="btn btn-danger" id="acc-del-go">确认注销</button>
@@ -1993,20 +1964,49 @@ return He}()
           <p style="text-align:right;margin:-2px 0 8px"><a href="#" id="acc-forgot" style="font-size:13px">忘记密码？</a></p>
           <label class="field" id="nick-row" style="display:none"><span>昵称（可选）</span><input id="acc-nick" type="text" /></label>
           <div id="acc-ts" style="margin:12px 0"></div>
+          <label id="guest-option" hidden style="font-size:13px"><input type="checkbox" id="acc-guest"> 合并本机游客记录（含批注和回答）</label>
           <button class="btn btn-primary full" id="acc-go" style="margin-top:8px">注 册</button>
           <div id="acc-out" style="margin-top:12px;color:#DC2626;font-size:13px"></div>
-          <p class="muted" style="font-size:12px;margin-top:14px">帐号仅用于云同步你的学习数据；邮箱不对外展示。</p>
+          <p class="muted" style="font-size:12px;margin-top:14px">登录后自动同步学习进度、批注和小测回答。<a href="/privacy">隐私政策</a></p>
         `}
+        <div id="learning-data" style="margin-top:14px;border-top:1px solid rgba(128,128,128,.25);padding-top:14px">
+          <div style="font-weight:600;font-size:14px">${user ? "本机学习记录" : "游客学习记录"}</div>
+          <p class="muted" style="font-size:12px;margin-top:4px">导出文件包含批注和小测回答，未经加密，请妥善保管。</p>
+          <div class="pill-row" style="margin-top:10px">
+            <button class="btn btn-sm" id="learning-export">${U.icon("download")} 导出记录</button>
+            <button class="btn btn-sm" id="learning-import">${U.icon("upload")} 导入记录</button>
+            <input type="file" hidden accept=".json,application/json" id="learning-file">
+          </div>
+        </div>
       </div>`);
+    const file = $("#learning-file");
+    $("#learning-export").onclick = () => LearningData.download(_i.learningValue)
+      .catch(() => U.toast("导出失败，请检查存储权限", "warn"));
+    $("#learning-import").onclick = () => file.click();
+    file.onchange = async () => {
+      const selected = file.files[0];
+      file.value = "";
+      if (!selected) return;
+      if (_i.pendingWrites.size) return U.toast("本机有尚未保存的记录，请先重试保存", "warn");
+      try {
+        await LearningData.preview(selected, async () => {
+          await _i.refreshLearning(false);
+          learning.schedule();
+          if (file.isConnected) A.renderLoginPage();
+        });
+      } catch (_) { U.toast("无法读取文件，请选择本站导出的学习记录 JSON 文件", "warn"); }
+    };
 
     if (user) {
+      $("#acc-sync").textContent = learning.message().includes("暂停") ? "恢复同步" : "立即同步";
       $("#acc-sync").onclick = async () => {
-        const out = $("#acc-out"); out.textContent = "正在同步…";
-        try { const r = await syncUp(); out.textContent = "已上传本机数据（应用 " + (r.applied || 0) + " 条变更）";
-              await mergeFromCloud(); Services.reload(); route(); }
-        catch (e) { out.textContent = "同步失败：" + e.message; }
+        $("#acc-out").textContent = "";
+        try { await learning.manual(); } catch (e) { U.toast(e.message, "warn"); }
       };
-      $("#acc-logout").onclick = () => { A.logout(); U.toast("已退出登录", "info"); renderTopbar(); route(); };
+      $("#acc-logout").onclick = async () => {
+        try { await A.logout(); U.toast("已退出登录", "info"); renderTopbar(); route(); }
+        catch (e) { U.toast(e.message, "warn"); }
+      };
       /* 修改密码（20260914i）：原先只能靠「帐号管理 → 重置密码」，那会删掉自己的会话造成自锁 */
       $("#acc-pw-toggle").onclick = () => {
         const box = $("#acc-pw-box");
@@ -2035,30 +2035,26 @@ return He}()
         const out = $("#acc-out");
         out.style.color = "#64748B"; out.textContent = "正在导出…";
         try {
-          const data = await call("GET", "/me/data");
-          let reports = [];
-          try { reports = (await A.getReports()) || []; } catch (_) { /* 报告接口不可用时跳过，不拖垮导出 */ }
-          const payload = {
-            app: "it-interview-hub", exportedAt: Date.now(),
-            account: { email: user.email || "", nick: user.nick || "", role: user.role || "user" },
-            favorites: data.favorites || [], histories: data.histories || [], weak: data.weak || [],
-            daily: data.daily || [], mockReports: Array.isArray(reports) ? reports : (reports.reports || []),
-          };
-          const n = payload.favorites.length + payload.histories.length + payload.weak.length;
+          if (!await learning.sync()) throw new Error(learning.message());
+          const state = await DB.db.learningSync.get(String(user.id));
+          const data = LearningData.empty();
+          for (const [key, value] of Object.entries(state.base)) data[key.split(":")[0]].push(JSON.parse(value));
+          const payload = { format: "itinterview-learning", version: 1, at: Date.now(), data,
+            account: { email: user.email || "", nick: user.nick || "", role: user.role || "user" } };
           U.download("it-interview-my-data.json", JSON.stringify(payload, null, 2), "application/json");
           out.style.color = "#16A34A";
-          out.textContent = `已导出：收藏 ${payload.favorites.length} / 历史 ${payload.histories.length} / 错题 ${payload.weak.length} / 面试报告 ${payload.mockReports.length}（共 ${n} 条学习记录）`;
+          out.textContent = `已导出账号信息和 ${Object.keys(state.base).length} 条学习记录。文件未经加密，请妥善保管。`;
         } catch (e) {
           out.style.color = "#DC2626"; out.textContent = "导出失败：" + e.message;
         }
       };
       $("#acc-clear").onclick = async () => {
-        if (!confirm("清空云端学习数据？\n\n将删除云端的收藏、刷题历史、错题本、打卡与面试报告；账号保留，本机数据不受影响。\n此操作不可撤销，建议先导出。")) return;
+        if (!confirm("清空云端全部学习数据？\n\n计划、进度、批注、回答和面试报告等将从云端永久删除。账号和本机记录保留，同步将暂停。")) return;
         const out = $("#acc-out");
         out.style.color = "#64748B"; out.textContent = "正在清空…";
         try {
-          const r = await A.clearCloudData();
-          out.style.color = "#16A34A"; out.textContent = "已清空云端学习数据（" + ((r && r.removed) || 0) + " 条）。本机数据仍在，如需一并清除请到设置里清理。";
+          await A.clearCloudData();
+          out.style.color = "#16A34A"; out.textContent = "云端已清空。本机记录保留，恢复同步后将重新上传。";
           U.toast("云端学习数据已清空", "success");
         } catch (e) {
           /* 旧版后端没有该接口：明确告诉用户没删成，别留「以为清了」的错觉 */
@@ -2082,12 +2078,12 @@ return He}()
         btn.disabled = true; out.style.color = "#64748B"; out.textContent = "正在注销…";
         try {
           await A.deleteAccount(email);
-          A.logout();
+          await A.logout(true);
           U.toast("账号已注销", "success");
           renderTopbar();
           setMain(`<div class="empty"><div class="em-ic">${U.icon("check")}</div>
             <h3>账号已注销</h3>
-            <p class="muted">云端数据已删除；本机浏览器里保留的数据可在设置中清理。</p>
+            <p class="muted">云端数据和本机账号缓存已删除。</p>
             <p class="muted" style="font-size:12px">感谢使用，祝你面试顺利。</p></div>`);
         } catch (e) {
           out.style.color = "#DC2626";
@@ -2099,6 +2095,10 @@ return He}()
       return;
     }
 
+    const option = $("#guest-option");
+    LearningData.snapshot().then(data => {
+      if (option.isConnected) option.hidden = !Object.values(data).some(rows => rows.length);
+    }).catch(() => {});
     let mode = "reg";
     const nickRow = $("#nick-row"), goBtn = $("#acc-go"), out = $("#acc-out");
     /* 人机验证（开关式）：未配置 sitekey 时 mount 直接返回 null，界面无任何变化 */
@@ -2142,8 +2142,9 @@ return He}()
       }
       out.textContent = mode === "reg" ? "注册中…" : "登录中…";
       try {
-        if (mode === "reg") await A.register(email, pass, nick, tk);
-        else await A.login(email, pass, tk);
+        const includeGuest = $("#acc-guest").checked;
+        if (mode === "reg") await A.register(email, pass, nick, tk, includeGuest);
+        else await A.login(email, pass, tk, includeGuest);
         U.toast("欢迎，" + email, "success");
         renderTopbar(); route();
       } catch (e) {
@@ -2229,7 +2230,7 @@ return He}()
               <div style="margin-top:8px"><button class="btn btn-sm btn-primary" id="u-relogin">${U.icon("user")} 重新登录</button></div>
             </div></td></tr>`;
           const lb = tb.querySelector("#u-relogin");
-          if (lb) lb.onclick = () => { A.logout(); App.go("/account"); };
+          if (lb) lb.onclick = async () => { await A.logout(); App.go("/account"); };
           return;
         }
         tb.innerHTML = `<tr><td colspan="7">
@@ -4750,7 +4751,7 @@ async function pageHelp() {
     </style>
     <div class="hero" style="padding:28px 16px 20px">
       <h1 style="font-size:22px">📖 使用指南</h1>
-      <p>5 分钟了解全部功能。数据存于本机浏览器，登录后云端同步，支持离线使用。</p>
+      <p>游客记录保存在本机。登录后，学习记录会自动同步到账号。</p>
       <div class="hot-tags">${toc.map(([id, label]) => `<span class="tag" style="cursor:pointer" data-go="help-${id}">${label}</span>`).join("")}</div>
       <div style="margin-top:12px;display:flex;gap:8px;align-items:center;max-width:420px">
         <input id="g-search" type="search" placeholder="🔍 搜索指南：复习、导出、密码…"
@@ -4761,17 +4762,19 @@ async function pageHelp() {
     ${sec("quick", "🚀 快速上手", `
       ${li("打开就能用", "无需注册登录，首次打开自动加载题库，直接刷题")}
       ${li("三种开始方式", "顶部搜索框直接搜 · 「技术体系 / 岗位体系」分类浏览 · 「随机一题」随缘学习")}
-      ${li("数据在哪", "学习记录默认存在本机浏览器；注册登录后自动云端同步，换设备不丢")}
+      ${li("数据在哪", "计划、掌握标记、练习断点、批注、收藏、历史、错题和每日完成记录会在登录后自动同步。")}
       ${li("装到手机桌面", "浏览器菜单选「添加到主屏幕」，之后像 App 一样打开，断网也能刷题；页面右下角的「安装应用」胶囊点右侧 × 可关闭，关闭后不再提示")}
       ${li("站点信息在哪", "「关于本站」页有站点与站长介绍、联系入口，以及<b>本机访问计数</b>（只统计你这台设备打开过多少次，不是全站流量）。这类本机统计原先挂在顶栏，现已移到关于页，顶栏更清爽；想看全站访问量请到后台「数据」页")}
-      ${li("侧栏分区可折叠", "左侧栏的每个分区标题（投稿 / 导航 / 管理 / 审核 / 站点）都能点击收起或展开；管理、审核、站点默认收起，点标题即可展开，你的选择会自动记住。当前所在页面的分区会被自动展开，不会把自己藏丢")}
+      ${li("侧栏分区可折叠", "「导航」可进入题库和练习，「我的学习」包含错题重练、刷题计划、收藏夹和浏览历史。「投稿」在学习入口下方，使用指南和关于本站收在「更多」里。点击分区标题可折叠，进入对应页面时会自动展开。")}
     `)}
     ${sec("find", "🔍 找题与浏览", `
       ${li("搜索", "顶栏 / 首页搜索框支持标题、标签、岗位、分类名；输入框聚焦会弹出最近搜索和热门词，边输入还会实时弹出最多 8 条联想建议（带所属分类，点选直达）。手机上顶栏也保留一个放大镜入口，点它直接展开搜索，不必先拉出侧栏", true)}
       ${li("技术体系", `${catCount} 个分类的树状目录，逐层展开找题；树顶新增分类搜索框，输入关键词即时过滤（Redis、Kubernetes 这类小分类也能直接搜到）；搜索时数字显示匹配题数，清空后恢复分类总题数。点开任一分类有「技术全景图」：顶部「架构图 / 分支树」两个按钮可来回切换视图——架构图：重点域配有人工分层架构图，节点与分支树末级均可点击直达分类，薄弱分类橙色标记；分支树：该分类及全部子分类的题量分布树，点节点直达题目列表`)}
       ${li("第一性原理必读", "每个技术域的题目列表最前面有一组置顶必读题：这门技术为什么诞生、核心思想是什么、边界在哪——先懂根子再刷细节")}
-      ${li("岗位体系", `${posCount} 个岗位及细分方向，岗位页展示技术栈、难度分布、精选题单和热门题`)}
-      ${li("题目列表筛选", "按难度、题型、来源筛选，可按最新 / 最热 / AI 评分排序。手机上筛选条件默认收起成一颗「筛选」按钮，点开才展开，让题目更早出现在首屏")}
+      ${li("岗位体系", `${posCount} 个岗位及细分方向。首页点击岗位名称可查看题单，按展示顺序练习精选题。卡片上的「一键小测」只从该岗位抽题。`)}
+      ${li("按招聘 JD 组题", "首页「JD 组题」只在浏览器内处理职位描述。题库覆盖率表示已识别技能中有题的比例。按技能和学习状态筛选后，可保存完整题单，每组最多 10 题。本机只保留题号和进度，刷新后可继续当前组或下一组。")}
+      ${li("重练 JD 题单", "主动保存的题单练完后仍保留在「刷题练习」的「已完成的 JD 题单」中，可整套重练。临时题单练完后自动移除。")}
+      ${li("题目列表筛选", "关键词搜索默认按相关度排序，也可切换到最新、最热、收藏或 AI 评分。手机上点「筛选」可修改关键词、难度、题型和来源。")}
       ${li("「考到过」标记", "题目详情页有「🎯 考到过」按钮：这场面试真考到这道题就点一下，帮后来的同学判断重点；同一台设备对同一题只计一次，点完按钮变绿显示累计人次", true)}
       ${li("来源可追溯", "题目详情页的「来源」显示真实域名（如 ethereum.org、learn.microsoft.com），点一下直达原文；发现内容有误点「报错」，填问题描述后站内提交，会显示反馈编号")}
       ${li("复制题目 / 答案", "展开答案后，答案区顶部有「复制答案」「复制题目」和 A- / A+ 字号按钮；复制内容是 Markdown，适合贴到笔记、微信或文档里")}
@@ -4785,11 +4788,11 @@ async function pageHelp() {
       ${li("AI 生成题 · 来源透视", "「AI 生成题」视图先看全库来源构成（AI / 人工 / 种子 / 原理整理 / 外部文档 / 其他），再看 AI 生成题按技术分类归组的完整清单")}
     `)}
     ${sec("roadmap", "🗺️ 刷题计划", `
-      ${li("这是什么", "侧栏「刷题计划」把每个岗位的题库自动拆成一份 4～8 周的学习计划：先易后难排周次，每周给出要刷的题量、预计小时数和主攻技术点，不用自己规划「先看什么、后看什么」")}
-      ${li("怎么用", "挑一个目标岗位（如「Java 后端开发工程师」）点进去，从第 1 周开始按顺序刷。每周都有「▶ 开始本周练习」按钮，直接进入该周的题目池，答完自动记进度")}
-      ${li("进度怎么算", "在计划里勾选、或在题目详情页点「已掌握」、或在练习中标记掌握，三处进度实时同步；刷新页面、换设备都不会丢")}
-      ${li("每周自检", "每周卡片显示「已掌握 x/y」和进度条；全部掌握后周标题会打勾。一轮走完可以「重置进度」重新开始")}
-      ${li("题量不足的岗位", "题库里题量过少（< 20 题）的岗位不会生成计划，避免排不出有意义的周计划；这类岗位建议先按分类浏览")}
+      ${li("我的备考计划", "首页和刷题计划共用目标岗位、面试日期和今日题单。完整路线包含该岗位所有难度，今日题单会按工作年限筛选。")}
+      ${li("每周练习", "按周列表顺序练习未掌握的题，离开后可继续上次的题。重练整周会包含已掌握的题。")}
+      ${li("进度怎么算", "总掌握度按不同题号计算。已开始只统计参与过的岗位。不同岗位的相同题目共用掌握记录，再次自评不会会撤销掌握并安排复习。")}
+      ${li("重置进度", "取消勾选或重置后，题目在当前路线中重新待练。其他岗位、题库掌握记录和打卡保留。整周批量标记不计入学习打卡。")}
+      ${li("短期计划", "少于 10 题的岗位安排 1 周，10 至 19 题安排 2 周。可以继续上次、重练整周，也可以单独重置本岗进度。")}
     `)}
     ${sec("docs", "📘 技术教程（「学」版块）", `
       ${li("这是什么", "按「技术方向 × 初级 / 中级 / 高级」组织的成套技术教程：一个方向一套教程，从初级第一章按顺序读到高级最后一章，就是一条完整的成长路线。与「刷题计划」的区别是——教程负责「系统地学」，题库和计划负责「练和面」")}
@@ -4798,26 +4801,31 @@ async function pageHelp() {
       ${li("每篇文档的结构", "开篇「官方文档基线」给出本篇对齐的官方文档（OWASP / RFC / 官方手册等）→ 原理讲解 → 实战案例与代码 → ⚠ 踩坑与经验 → ✅ 自检 / 排障清单（可勾选）→ 📚 延伸阅读。目录骨架取自官方文档，正文按官方目录逐节展开，读完即可与官方文档无缝衔接")}
       ${li("时效提示", "每篇标注「更新 / 适用」版本（如「适用 K8s 1.24+」）。技术文档会过时，请以适用版本为准并结合官方文档核对")}
       ${li("章末挂题", "文档最下方会自动列出本章知识点的练习题，点进去直接刷——学完立刻巩固，不用自己去找题")}
-      ${li("进度存在哪", "学习进度记录在本机浏览器（换设备不同步），清除浏览器数据会一并清掉")}
+      ${li("进度存在哪", "登录同一账号可跨设备继续练习。清除浏览器数据会删除本机尚未同步的记录。")}
       ${li("内容覆盖", docsCover)}
     `)}
     ${sec("daily", "📚 日常学习", `
-      ${li("刷题练习", "选分类 / 岗位 / 难度开一局，支持随机与顺序两种模式")}
-      ${li("限时小测", "可直接选择目标岗位、难度与 10 / 20 / 30 / 50 题；默认全库随机，岗位页进入时会自动带入当前岗位。题目变化后会重新计算可用题数与时长")}
+      ${li("未完成练习", "在「刷题练习」中可继续或删除普通练习、岗位精选、周计划、JD 题单、限时小测和模拟面试进度。删除会同步到其他设备，已记录的掌握、错题和打卡会保留。")}
+      ${li("限时小测", "每场分别保存题序、剩余时间、回答和自评。掌握率按最终标记为「已掌握」的题数除以入卷题数计算。未自评的题不会修改错题本。")}
+      ${li("小测历史", "新交卷的小测可逐题复盘，查看当时的回答，或只重练本场错题。删除逐题记录会保留周报统计、错题和掌握标记。")}
+      ${li("学习记录", "需要保留一份副本时，可在「我的帐号」导出 JSON。文件包含批注和小测回答，未经加密。导入时可预览数量，冲突时默认保留本机记录。")}
+      ${li("题目状态", "只浏览题目仍显示「未练习」。提交回答后可显示「已练习」，明确自评后显示「已掌握」或「待复习」。已掌握的错题仍按复习间隔提醒。")}
       ${li("答案质量信息", "展开答案后，答案区顶部会显示「答案质量参考」维度条：内容深度（按篇幅）、是否含示例/代码、来源类型、是否人工复核、最近更新时间——都是客观可验证的指标，帮你在读之前先对答案的分量有预期。「AI 质量参考分」由质检模型生成，只作参考，不等同于人工复核；答案超过 30 天未更新且未复核时，会提示结合官方文档理解")}
       ${li("手机滑动切题", "手机上看题时，右滑回上一题、左滑去下一题（题目详情页与刷题练习页都支持），不用去够底部按钮；手指落在输入框或代码块上时不响应，纵向滚动也不会误触")}
       ${li("底部快捷导航", "手机上屏幕底部固定一排「首页 / 题库 / 刷题 / 错题 / 收藏」，单手就能切换；「错题」上的红色数字角标就是今天到期待复习的题量")}
-      ${li("我的批注", "题目详情页可以写下自己的批注（想法、踩过的坑、面试时打算怎么讲）。展开答案时，你自己的话会显示在标准答案上方；错题重练页的复习卡片也会带一行批注摘要。批注只存在你自己的设备上，不会上传到公共题库")}
+      ${li("我的批注", "题目详情页可以写下自己的批注。展开答案时，批注显示在标准答案上方，错题重练页也会带一行摘要。登录后批注随账号同步，不会发布到公共题库。")}
       ${li("AI 变式训练", "题目详情页点「✨ AI 变式」，AI 把原题改写成 3 道同考点变式（换场景 / 改条件 / 加深追问），先自己答再看参考答案；「没答上」会自动把原题加进错题重练。同一道题全站只生成一次，之后再点秒开（需登录，每天 20 次）")}
       ${li("AI 改卷", "题目详情页点「✍️ AI 改卷」，不看答案写下自己的回答，AI 面试官按正确性 / 完整性 / 表达打 0–100 分，指出缺失点并给一段可背诵的改进版；改完可以再交一次看分数变化（需登录，每天 20 次，作答只存本机）")}
       ${li("键盘快捷键", "电脑上：详情页 ← → 切换上下一题，空格展开 / 收起答案，S 收藏")}
-      ${li("今日 5 题", "每天固定 5 道题，做完自动打勾；打开「温故知新」还会混入 3 天前看过但没掌握的题")}
-      ${li("学习打卡", "打开网站即打卡，热力图展示最近 35 天；7×5 格子自适应填满卡片宽度、圆角 5px 与卡片风格统一；连续天数看着数字涨很有成就感")}
+      ${li("今日题单", "首页可搜索目标岗位，选择工作年限和每日题数。按今日题单顺序切题，提交回答或自评才算完成。勾选加入旧题后，可额外复习最多两道浏览过的题。")}
+      ${li("冲刺计划", "可选 7、14、30 天或指定面试日期。根据面试前可练天数建议题量。每天优先补上次未完成的题，再按路线练习新题。")}
+      ${li("学习打卡", "每天至少完成一道题的作答或自评就能打卡。热力图按日期统计最近 35 天完成的不同题数，浏览和跳过不计入。")}
       ${li("学习周报", "首页底部的周报统计本周刷题数、完成 5 题天数、新增薄弱，带上周环比、每日柱状图和近 8 周对比；薄弱分类可直接点击去刷；达成周目标有彩带庆祝；点「历史」可回看近 26 周的历史周报（存于本机）")}
       ${li("分享周报", "点周报卡片上的「📸 分享周报」生成精美周报图：手机长按发给朋友，电脑复制图片后到微信聊天框 Ctrl+V 粘贴")}
-      ${li("首页每日一句", "首页顶部横幅每天自动换一条中文名言（实时来自 Hitokoto，配 LoremFlickr 意境图），当天稳定不跳动；横幅底色与点缀色每天按日历轮换不同配色（靛蓝 / 松石绿 / 紫罗兰 / 玫瑰红等 8 套，分享卡片图同色）；鼠标悬停名言卡片背景图自动放大、移开还原（带过渡动画，系统开启「减少动画」时自动禁用），点「🎲 换一条」随机换一句，点「🖼️ 分享图片」生成带名言的卡片图（下载 / 复制到剪贴板）；接口不可达时自动降级为兜底名言")}
+      ${li("首页每日一句", "首页底部每天更新一条中文名言，点「换一条」随机更换，点「分享图片」生成名言卡片。")}
     `)}
     ${sec("review", "🔁 复习与错题（艾宾浩斯记忆曲线）", `
+      ${li("复习计划", "当前到期包含逾期题，今天稍后列出今天还会到期的题。两项都为零时当天任务才算清空。已掌握的错题仍按排期定期巩固。")}
       ${li("怎么进错题本", "刷题或模拟面试中点「不太会 / 不会」，或在题目详情页点「不太会」按钮")}
       ${li("复习节奏", "系统按记忆曲线安排：5 分钟 → 30 分钟 → 12 小时 → 1 天 → 2 天 → 4 天 → 7 天 → 15 天，到期自动提醒")}
       ${li("错题重练页", "「📌 待复习」放到期题，「🕒 已排程」看未来安排；答对点「会了」顺延间隔，答错重新来；点「⚡ AI 闯关」先答 3 道 AI 变式——全对才顺延间隔，任一没答上间隔重置 5 分钟后重来，检验是真会了还是只是眼熟")}
@@ -4829,18 +4837,19 @@ async function pageHelp() {
     ${sec("mock", "🎙️ 模拟面试", `
       ${demo("模拟面试完整流程", ["选岗位 + 年限", "系统抽题提问", "自评 掌握/不熟悉/不会", "逐题推进", "生成报告 + 存云端"], 15)}
       ${li("流程", "选岗位 + 工作年限 → 系统抽题逐题提问 → 每题自评「掌握 / 不熟悉 / 不会」→ 生成报告")}
-      ${li("报告内容", "掌握率、用时、技术覆盖度；登录后自动存云端，并可看历次成绩趋势对比")}
+      ${li("暂停和续答", "暂停或离开后保留原题序和自评，暂停时间不计入报告。可从「模拟面试」或「刷题练习」找回本机未完成的面试。")}
+      ${li("报告内容", "报告区分掌握、不熟悉、不会和未作答，可单独重练薄弱题和未作答题。全部跳过不计入成绩趋势。")}
       ${li("与错题本联动", "标「不熟悉 / 不会」的题自动进错题本，按记忆曲线安排复习")}
     `)}
     ${sec("account", "👤 账号与数据", `
       ${li("注册 / 登录", "邮箱 + 密码即可；密码在服务端经「加盐 + PBKDF2-SHA256」单向派生后保存，服务器不保存明文密码（登录时把明文与盐重算一遍做比对）。登录后收藏、浏览历史、错题本、今日打卡、面试报告全部云端同步")}
       ${li("修改自己的密码", "「站点 → 账号」页有「修改密码」：填旧密码 + 新密码 + 确认即可。改完本机保持登录，只把其它设备上的登录踢下线")}
       ${li("人机验证", "注册、登录、投稿三个入口会做人机验证（Cloudflare Turnstile）用于挡批量注册与机器人刷稿。正常情况下组件是<b>隐形</b>的、不需要任何点击；只有风控认为可疑时才会浮出一个确认框。若提示「人机验证组件加载失败」，多是网络拦截了验证组件，刷新页面或换网络重试即可；表单里写好的内容不会丢")}
-      ${li("换设备", "新设备登录同一账号，学习记录自动合并恢复")}
+      ${li("换设备", "原设备显示「已同步」后，在另一台设备登录同一账号，就能继续未完成的练习、小测或模拟面试。游客记录只在登录时勾选合并后上传。")}
       ${li("我的反馈", "题目报错提交后，在「站点 → 账号 → 我的反馈」或 /feedback 查看处理进度；匿名用户凭本机保存的查询码也能看。管理员标记已修复 / 未通过后会更新")}
-      ${li("关闭页面也不丢", "关闭标签页时自动兜底上传一次，最大程度保护学习数据")}
+      ${li("离线练习", "断网时记录保存在本机，重新联网或再次打开网站后自动重试。可在账号页查看状态或立即同步。")}
       ${li("加密备份", "系统设置里可开启备份密码，本机配置（Token、AI Key 等）加密后存云端，凭密码一键恢复")}
-      ${li("导出 / 清空 / 注销", "「我的帐号 → 数据与隐私」可以：把收藏、历史、错题与面试报告<b>导出成 JSON</b>；<b>清空云端学习数据</b>（保留账号）；<b>注销账号</b>（永久删除账号与云端数据，不可撤销，建议先导出）。注销前会让你输入邮箱二次确认")}
+      ${li("导出 / 清空 / 注销", "「我的帐号 → 数据与隐私」可导出云端数据。清空云端后，本机保留记录并暂停同步。确认恢复同步后将重新上传。注销账号会永久删除账号及云端数据。")}
       ${li("隐私政策与用户协议", "<a href=\"/privacy\" style=\"color:var(--c-primary,#2563eb)\">隐私政策</a>说明我们收集什么、AI 功能会送出什么内容、保存多久；<a href=\"/terms\" style=\"color:var(--c-primary,#2563eb)\">用户协议</a>说明投稿授权与免责范围")}
       <div style="margin-top:10px;padding-left:10px;border-left:3px solid #94a3b8;line-height:1.75">
         <div style="font-weight:600">📱 登录提示「邮箱或密码错误」？先用一分钟分清是哪一种</div>
@@ -4879,7 +4888,7 @@ async function pageHelp() {
     ${sec("faq", "❓ 常见问题", `
       ${li("需要注册吗？", "不需要，打开就能刷；注册只是为了多设备同步学习记录")}
       ${li("别人访问要设管理员密码吗？", "不用，管理员是本地概念，只管「你这个人」能不能编辑题库")}
-      ${li("换电脑 / 浏览器数据还在吗？", "登录用户自动恢复；未登录用户的数据只在本机浏览器里，建议注册或用备份功能")}
+      ${li("换电脑 / 浏览器数据还在吗？", "已同步的记录可在新设备登录后恢复。游客记录和未同步的修改只在本机，清除浏览器数据前可在账号页导出。")}
       ${li("离线能用吗？", "能。安装到主屏幕后断网照常刷题（联网时会自动同步数据）")}
       ${li("页面显示异常 / 数据不对？", "先强制刷新（电脑 Ctrl+Shift+R，手机清一下浏览器缓存）；仍有问题联系管理员")}
       ${li("右下角弹出「有新版本，点击刷新」？", "点一下那个胶囊即可切到最新版，不需要手动清缓存。页面每隔几分钟会自动检查一次更新，看到提示点它就行")}
@@ -4891,7 +4900,7 @@ async function pageHelp() {
       ${li("「考到过」点错了能撤销吗？", "目前不能撤销；同一台设备对同一题只计一次，误点一次对整体参考价值影响极小，可以忽略")}
     `)}
     <div class="g-fb" id="g-feedback" style="margin-top:22px;text-align:center"></div>
-    <div class="muted" style="text-align:center;font-size:12px;margin-top:18px">文档最近更新：2026-11-01 · 更详细的开发文档见 GitHub 仓库 README</div>
+    <div class="muted" style="text-align:center;font-size:12px;margin-top:18px">文档最近更新于 2026-12-15 · 更详细的开发文档见 GitHub 仓库 README</div>
   `);
   $$("#main .hot-tags .tag").forEach(t => t.onclick = () => {
     const el = document.getElementById(t.dataset.go);
@@ -4981,7 +4990,7 @@ async function pageHelp() {
       route: "/privacy",
       file: "privacy.html",
       title: "隐私政策",
-      updated: UPDATED,
+      updated: "2026-12-15",
       desc: "IT面试题库收集哪些信息、用于什么目的、保存多久，以及你如何导出或删除自己的数据。",
       intro: "本政策说明你使用 IT面试题库（itinterview.com.cn）时，我们收集哪些信息、为什么收集、保存多久，以及你如何查看、导出和删除这些数据。",
       sections: [
@@ -4995,7 +5004,7 @@ async function pageHelp() {
           p: ["按「你主动给的」和「使用过程中自动产生的」两类分开说："],
           ul: [
             "<b>账号信息</b>：邮箱、昵称（可选）、密码。密码经「加盐 + PBKDF2-SHA256 单向派生」后保存，服务端只存派生结果与随机盐，<b>不保存明文密码</b>，因此我们也无法找回，只能通过邮件重置。",
-            "<b>学习数据</b>：收藏的题目、刷题历史（含浏览时间/次数）、错题本与复习进度、每日打卡记录、模拟面试的评分报告。登录后才上传，用于跨设备同步。",
+            "<b>学习数据</b>：登录后自动同步收藏、浏览历史、错题与复习进度、打卡、备考目标与日期、题单与掌握标记、批注、练习断点、小测回答和成绩、模拟面试进度与评分报告。JD 原文和 AI 改卷记录不随学习记录同步。登录时可选择是否合并本机游客记录。",
             "<b>你主动提交的内容</b>：投稿的面试题、题目报错反馈（含你填写的联系方式）。投稿会记录提交时的 IP 用于防滥用限流。",
             "<b>访问与设备信息</b>：全站访问计数（累计/当日）、访客所属国家与城市（来自 Cloudflare 请求头，精确到城市级，不含街道或 GPS）、题目浏览计数。这些都是<b>聚合数字</b>，不与你的账号身份绑定。",
             "<b>安全与限流信息</b>：注册/登录/投稿/AI 功能按 IP 记录短窗口计数，用于拦住刷接口；密码重置记录邮箱重置令牌的哈希、IP 哈希与 30 分钟有效期。",
@@ -5021,7 +5030,7 @@ async function pageHelp() {
         },
         {
           h: "五、Cookie 与本地存储",
-          p: ["本站不用 Cookie 记录身份，登录凭据（令牌，有效期 30 天）与未登录时的学习数据保存在浏览器的本地存储（localStorage / IndexedDB）中。你可以随时在浏览器设置里清除它们，代价是本机未同步的数据会一起丢失。"],
+          p: ["本站不用 Cookie 记录身份。登录令牌（有效期 30 天）和学习记录保存在浏览器的本地存储中。退出后保留该账号的本机记录，重新登录后可继续同步。断网时先本地保存，恢复联网后自动重试。清除浏览器数据会丢失尚未同步的记录。"],
           p: ["人机验证（Cloudflare Turnstile）在注册/登录等环节启用，它会按自身策略进行必要校验。"],
         },
         {
@@ -5038,8 +5047,8 @@ async function pageHelp() {
           h: "七、你的权利",
           p: ["登录后在「我的帐号 → 数据与隐私」可以自助完成："],
           ul: [
-            "<b>导出我的数据</b>：把云端的收藏、历史、错题与面试报告导出成 JSON 文件下载到本地。",
-            "<b>清空云端学习数据</b>：删除云端的收藏、历史与错题记录（保留账号，本机数据不受影响）。",
+            "<b>导出云端数据</b>：导出账号信息和学习记录。JSON 文件未经加密，请妥善保管。",
+            "<b>清空云端学习数据</b>：删除云端全部学习记录，保留账号和本机记录，暂停同步。若确认恢复同步，本机记录将重新上传。",
             "<b>注销账号</b>：永久删除账号，以及云端的学习数据、模拟面试报告、投稿与反馈记录；注销不可撤销，请先导出需要保留的内容。",
           ],
           p: ["未登录用户的数据只在本机，清除浏览器数据即为删除。若你想让我们处理上述范围之外的请求，可以通过 " + CONTACT + " 联系我们。"],

@@ -1,0 +1,302 @@
+/* 以已确认的云端版本为基线。本机数据与基线的差异就是待提交的变更，离线重开也能恢复。 */
+window.createLearningSync = function (account) {
+  "use strict";
+  const data = LearningData, db = DB.db, store = db.learningSync;
+  const current = () => account.isLoggedIn() ? String(account.getUser().id) : "guest";
+  const initial = owner => ({ owner, cursor: 0, epoch: null, base: {} });
+  const keyOf = (kind, row) => kind + ":" + data.identity(kind, row);
+  const encode = (kind, row) => JSON.stringify(data.clean(kind, row));
+  const app = App._internals;
+  let owner = current(), timer, running, runningToken, retry = 0, dirty = false, paused = false, switching = false, clearing = false;
+  let message = owner === "guest" ? "仅保存在本机" : "等待同步";
+
+  function status(text) {
+    message = text;
+    for (const el of document.querySelectorAll("[data-learning-status]")) el.textContent = text;
+    const button = document.querySelector("#acc-sync");
+    if (button) button.textContent = paused ? "恢复同步" : "立即同步";
+  }
+  const matches = token => !switching && owner !== "guest" && owner === current() && account.getToken() === token;
+  function guard(token, allowPaused = false) {
+    if (!matches(token)) throw new Error("账号已切换");
+    if (clearing || (paused && !allowPaused)) throw new Error("同步已暂停");
+    if (app.pendingWrites.size) throw new Error("本机有未保存的学习记录");
+  }
+  function schedule(delay = 650) {
+    if (switching || owner === "guest" || owner !== current() || paused) return;
+    dirty = true;
+    if (!navigator.onLine) return status("离线，联网后自动同步");
+    status("同步中…");
+    if (!timer && !running) timer = setTimeout(sync, delay);
+  }
+  // 只在写入事务成功之后触发。settings 表还包含很多与学习无关的配置。
+  for (const table of [...data.tables, "settings"]) {
+    function watch(key, transaction) {
+      if (table === "settings" && !Object.values(data.settings).includes(key)) return;
+      if (transaction._learningWatched) return;
+      transaction._learningWatched = true;
+      transaction.on("complete", () => schedule());
+    }
+    db[table].hook("creating", (key, row, tx) => { watch(key ?? row.key, tx); });
+    db[table].hook("updating", (changes, key, row, tx) => { watch(key, tx); });
+    db[table].hook("deleting", (key, row, tx) => { watch(key, tx); });
+  }
+
+  // 这些值与账号一起切换，但不随学习记录上传。
+  const privateKeys = ["last_question","iti_daily_extra","iti_weekly_log","grade_hist_v1","variant_stats_v1",
+    "search_history","iti_saved_filters_v1","local_stats"];
+  async function switchTo(session, includeGuest = false, erase = false) {
+    if (switching || clearing || owner !== current()) throw new Error("账号状态已变更，请刷新");
+    if (app.pendingWrites.size) throw new Error("请先重试保存本机记录");
+    const next = session ? String(session.user.id) : "guest";
+    if (session && !Number.isSafeInteger(session.user.id)) throw new Error("账号信息无效");
+    app.stopLearning();
+    switching = true;
+    clearTimeout(timer);
+    timer = null;
+    try {
+      const local = await data.snapshot();
+      const destination = await store.get(next) || initial(next);
+      const source = await store.get(owner) || initial(owner);
+      const keys = new Set([...privateKeys, ...Object.keys(localStorage).filter(k => /^daily_done_\d{4}-\d{2}-\d{2}$/.test(k)),
+        ...Object.keys(destination.privateData || {})]);
+      const privateData = Object.fromEntries([...keys].map(k => [k, localStorage.getItem(k)]));
+      let result = next === owner ? local : destination.archive || data.empty();
+      if (includeGuest && owner === "guest" && session) result = data.merge(result, local, false).result;
+      await data.replace(local, result, async write => {
+        if (owner !== current()) throw new Error("账号已切换");
+        if (next !== owner) {
+          if (erase) await store.delete(owner);
+          else await store.put({ ...source, archive: local, privateData });
+          for (const key of keys) write(key, destination.privateData?.[key] ?? null);
+          if (result.summaries.length) {
+            const stats = JSON.parse(destination.privateData?.local_stats || "null") || { total: 0, daily: {}, views: {} };
+            write("local_stats", JSON.stringify({ ...stats, quizzes: result.summaries }));
+          }
+          delete destination.archive;
+          delete destination.privateData;
+          await store.put(destination);
+        }
+        write("acc_user", session ? JSON.stringify(session.user) : null);
+        write("acc_token", session?.token || null);
+        write("acc_sync_at", null);
+      });
+      owner = next;
+      retry = 0;
+      paused = !!destination.paused;
+      dirty = false;
+      status(session ? paused ? "云端已清空，同步已暂停" : "等待同步" : "仅保存在本机");
+    } finally { switching = false; }
+    await app.refreshLearning(false);
+    // 网络慢时让用户先进入账号页，剩余下载在后台完成。
+    if (session && !paused) await Promise.race([sync(), new Promise(resolve => setTimeout(resolve, 2500))]);
+  }
+
+  function reconcile(kind, local, remote, base) {
+    if (!remote || (!local && base)) return null;
+    if (!local || encode(kind, local) === base) return remote;
+    if (kind === "reviews") return { ...remote, done: Math.max(local.done, remote.done) };
+    if (kind === "dailyDone") return { ...remote, ids: [...new Set([...remote.ids, ...local.ids])],
+      updatedAt: Math.max(remote.updatedAt || 0, local.updatedAt || 0) };
+    if (kind === "histories") return { ...remote, createdAt: Math.max(local.createdAt, remote.createdAt),
+      views: Math.max(local.views || 1, remote.views || 1), viewedAt: Math.max(local.viewedAt || local.createdAt, remote.viewedAt || remote.createdAt) };
+    if (kind === "plan") return local.day > remote.day ? local : remote;
+    const time = r => r.updatedAt || r.savedAt || r.at || r.createdAt || 0;
+    return time(local) > time(remote) ? local : remote;
+  }
+  // 下载后重新读取本机，不能用网络请求发出时的旧快照覆盖用户刚输入的内容。
+  async function pull(state, token) {
+    const updates = new Map();
+    let cursor = state.cursor, epoch = state.epoch;
+    for (;;) {
+      guard(token);
+      const page = await account.call("GET", "/me/learning?since=" + cursor);
+      guard(token);
+      if (String(page?.uid) !== owner || !Number.isSafeInteger(page.epoch) || !Number.isSafeInteger(page.cursor) ||
+          page.cursor < cursor || (page.more && page.cursor === cursor) || !Array.isArray(page.changes)) throw new Error("同步版本无效");
+      if (epoch !== null && page.epoch !== epoch) {
+        await store.put({ owner, paused: true, epoch: page.epoch, cursor: 0, base: {} });
+        paused = true;
+        status("云端已清空，同步已暂停");
+        return false;
+      }
+      epoch = page.epoch;
+      cursor = page.cursor;
+      for (const change of page.changes) updates.set(change.key, change.value);
+      if (!page.more) break;
+    }
+    if (!updates.size && state.epoch === epoch && !state.pending) return true;
+    const local = await data.snapshot();
+    guard(token);
+    const result = { ...local }, groups = new Map();
+    const changedKeys = new Set();
+    for (const [key, value] of updates) {
+      const kind = key.split(":")[0];
+      if (!Object.hasOwn(result, kind)) throw new Error("请刷新后同步");
+      const remote = value === null ? null : data.clean(kind, value);
+      if (remote && keyOf(kind, remote) !== key) throw new Error("学习记录不匹配");
+      if (!groups.has(kind)) groups.set(kind, new Map(local[kind].map(r => [keyOf(kind, r), r])));
+      const rows = groups.get(kind), old = rows.get(key);
+      const text = remote && JSON.stringify(remote);
+      // 请求已落库但响应丢失时，保留此后本机发生的修改或删除。
+      const next = state.pending?.[key] === text ? old : reconcile(kind, old, remote, state.base[key]);
+      if ((old ? encode(kind, old) : null) !== (next ? encode(kind, next) : null)) changedKeys.add(key);
+      if (next) rows.set(key, data.tables.includes(kind) && old ? { ...next, id: old.id } : next);
+      else rows.delete(key);
+      if (remote) state.base[key] = text;
+      else delete state.base[key];
+    }
+    for (const [kind, rows] of groups) result[kind] = [...rows.values()];
+    const changed = changedKeys.size > 0;
+    const advance = state.epoch !== epoch || state.cursor !== cursor || state.pending;
+    Object.assign(state, { cursor, epoch });
+    delete state.pending;
+    if (changed) {
+      data.order(result);
+      for (const kind of ["quizzes","mocks"]) {
+        const kept = new Set(result[kind].map(r => keyOf(kind, r)));
+        for (const row of local[kind]) if (!kept.has(keyOf(kind, row))) changedKeys.add(keyOf(kind, row));
+      }
+      await data.replace(local, result, async () => {
+        guard(token);
+        await store.put(state);
+      });
+      await app.refreshLearning(true, [...groups.keys()], changedKeys);
+    } else if (advance) await store.put(state);
+    return true;
+  }
+  async function push(state, token) {
+    const local = await data.snapshot();
+    guard(token);
+    const remaining = new Set(Object.keys(state.base));
+    const changes = [];
+    let invalid = false;
+    for (const [kind, rows] of Object.entries(local)) {
+      for (const row of rows) {
+        const key = keyOf(kind, row);
+        remaining.delete(key);
+        try {
+          const value = data.clean(kind, row);
+          if (JSON.stringify(value) !== state.base[key]) changes.push({ key, value });
+        } catch (_) { invalid = true; }
+      }
+    }
+    for (const key of remaining) changes.push({ key, value: null });
+    const encoder = new TextEncoder();
+    for (let i = 0; i < changes.length;) {
+      const batch = [];
+      let bytes = 0;
+      while (i < changes.length && batch.length < 200) {
+        bytes += encoder.encode(JSON.stringify(changes[i])).length + 1;
+        if (batch.length && bytes > 512 * 1024) break;
+        batch.push(changes[i++]);
+      }
+      guard(token);
+      state.pending = Object.fromEntries(batch.map(c => [c.key, c.value && JSON.stringify(c.value)]));
+      await store.put(state);
+      guard(token);
+      const reply = await account.call("PUT", "/me/learning", {
+        uid: Number(owner), epoch: state.epoch, cursor: state.cursor, changes: batch
+      });
+      guard(token);
+      if (String(reply?.uid) !== owner || reply.epoch !== state.epoch || !Number.isSafeInteger(reply.cursor) ||
+          reply.cursor <= state.cursor) throw new Error("云端未确认");
+      state.cursor = reply.cursor;
+      for (const [key, value] of Object.entries(state.pending)) {
+        if (value == null) delete state.base[key];
+        else state.base[key] = value;
+      }
+      delete state.pending;
+      await store.put(state);
+    }
+    if (invalid) throw new Error("部分学习记录格式异常");
+  }
+
+  async function exchange(token) {
+    guard(token);
+    const state = await store.get(owner) || initial(owner);
+    guard(token);
+    if (state.paused) {
+      paused = true;
+      status("云端已清空，同步已暂停");
+      return false;
+    }
+    for (let n = 0; n < 3; n++) {
+      if (!await pull(state, token)) return false;
+      try { await push(state, token); return true; }
+      catch (error) { if (error.status !== 409 || n === 2) throw error; }
+    }
+  }
+  function sync() {
+    clearTimeout(timer);
+    timer = null;
+    const token = account.getToken();
+    if (!matches(token) || paused) return Promise.resolve(false);
+    if (running) return token === runningToken ? running : running.then(() => matches(token) && sync());
+    if (!navigator.onLine) { status("离线，联网后自动同步"); return Promise.resolve(false); }
+    dirty = false;
+    runningToken = token;
+    status("同步中…");
+    const work = () => exchange(token);
+    running = (navigator.locks ? navigator.locks.request("iti-learning", work) : work()).then(ok => {
+      if (!matches(token) || paused || !ok) return false;
+      retry = 0;
+      localStorage.setItem("acc_sync_at", String(Date.now()));
+      if (!dirty) status("已同步");
+      return true;
+    }).catch(error => {
+      if (!matches(token) || paused) return false;
+      const expired = error.status === 401;
+      status(expired ? "登录已过期，请重新登录" : !navigator.onLine ? "离线，联网后自动同步" : "同步失败，稍后自动重试");
+      if (!expired && navigator.onLine) timer = setTimeout(sync, Math.min(60000, 2000 * 2 ** retry++));
+      return false;
+    }).finally(() => {
+      running = null;
+      runningToken = null;
+      if (dirty && !timer) schedule();
+    });
+    return running;
+  }
+
+  async function clear() {
+    const token = account.getToken();
+    guard(token, true);
+    const uid = owner, wasPaused = paused;
+    clearing = true;
+    paused = true;
+    try {
+      const result = await account.call("DELETE", "/me/data");
+      if (!result?.ok || !Number.isSafeInteger(result.epoch)) throw new Error("云端未确认清空");
+      if (!matches(token)) throw new Error("账号已切换");
+      await store.put({ ...initial(uid), epoch: result.epoch, paused: true });
+      status("云端已清空，同步已暂停");
+      return result;
+    } catch (error) {
+      if (matches(token)) { paused = wasPaused; schedule(); }
+      throw error;
+    } finally { clearing = false; }
+  }
+  async function manual() {
+    if (clearing) return;
+    if (paused) {
+      if (!confirm("恢复同步将把本机保留的学习记录重新上传到云端，是否继续？")) return;
+      await store.put(initial(owner));
+      paused = false;
+    }
+    return sync();
+  }
+  window.addEventListener("storage", event => {
+    if (event.key === "acc_token" && !switching) {
+      switching = true;
+      location.reload();
+    }
+  });
+  window.addEventListener("online", sync);
+  window.addEventListener("offline", () => { if (matches(account.getToken()) && !paused) status("离线，联网后自动同步"); });
+  window.addEventListener("focus", sync);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden || dirty || document.querySelector("[data-learning-key]")) sync();
+  });
+  setInterval(() => { if (!document.hidden && !running && !timer) sync(); }, 30000);
+  return { sync, switchTo, manual, clear, schedule, message: () => message, active: () => !switching && owner === current() };
+};

@@ -65,6 +65,7 @@ META_FIELDS = (
     "id", "categoryId", "title", "difficulty", "type", "positionIds",
     "positionNames", "years", "tags", "source", "aiScore", "status",
     "views", "favorites", "relatedIds", "createdAt", "updatedAt",
+    "reviewedAt", "reviewedBy",
 )
 
 # 单题超过这个字节数就不适合分片（超大题本来就少，单独一片反而更灵活）
@@ -155,6 +156,7 @@ def build(raw: str, data: dict, write: bool):
     manifest["version"] = data.get("version", 1)
     manifest["publishedAt"] = data.get("publishedAt", 0)
     manifest["schema"] = "manifest-v1"
+    manifest["reviewFields"] = True
     manifest["shards"] = shard_names
     manifest["categories"] = data.get("categories") or []
     manifest["positions"] = data.get("positions") or []
