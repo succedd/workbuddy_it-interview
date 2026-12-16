@@ -1,0 +1,7 @@
+{
+  "name": "iti-pages-minify",
+  "private": true,
+  "dependencies": {
+    "terser": "5.40.0"
+  }
+}

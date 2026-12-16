@@ -321,6 +321,17 @@ for (const d of ROOT_DIRS) {
   }
 }
 
+// 部署环境按锁文件安装构建工具，依赖留在 tools/，不发布到站点。
+const minifierDir = path.join(HERE, "minify");
+if (!fs.existsSync(path.join(minifierDir, "node_modules", "terser", "package.json"))) {
+  const install = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
+    cwd: minifierDir, stdio: "inherit", shell: process.platform === "win32"
+  });
+  if (install.status !== 0) fail("无法安装脚本压缩工具，请在 tools/minify 运行 npm ci --ignore-scripts");
+}
+const { minifyBundles } = await import("./minify/bundles.mjs");
+await minifyBundles(DIST);
+
 // ---------- 5) 放置高级模式 Worker ----------
 copyFile(WORKER_SRC, WORKER_DEST);
 files += 1;
