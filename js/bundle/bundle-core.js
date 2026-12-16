@@ -1179,6 +1179,18 @@
     "锁": "suo"
   };
 
+  const groups = [
+    ["k8s", "kubernetes"], ["js", "javascript"], ["ts", "typescript"],
+    ["jvm", "java虚拟机", "java 虚拟机"], ["gc", "垃圾回收", "垃圾收集"],
+    ["mq", "消息队列", "message queue"], ["db", "数据库", "database", "shujuku"],
+    ["llm", "大语言模型", "大模型"], ["rag", "检索增强生成", "检索增强"],
+    ["ci/cd", "持续集成", "持续交付"], ["ioc", "控制反转"], ["aop", "面向切面"],
+    ["cas", "比较并交换"], ["jwt", "json web token"], ["rpc", "远程过程调用"],
+    ["mvcc", "多版本并发控制"], ["cache", "缓存"]
+  ];
+  const equivalents = new Map(groups.flatMap(group => group.map(word => [word, group])));
+  const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
   S.aliases = function (q) {
     const hay = [q.title, q.body, q.answer, q.catName, (q.tags || []).join(" "), (q.positionNames || []).join(" ")].join(" ");
     let out = [];
@@ -1217,32 +1229,55 @@
 
   S.run = function (fuse, term) {
     if (!term || !term.trim()) return null;
-    const res = fuse.search(term.trim());
+    const query = term.trim().toLowerCase();
+    const group = equivalents.get(query);
+    const terms = group ? [query, ...group.filter(word => word !== query)] : [query];
     const map = new Map();
-    res.forEach(r => map.set(r.item.ref, r.matches || []));
-    return map; // id -> matches
+    const exact = new RegExp(terms.map(word => {
+      const escaped = escapeRegex(word);
+      return /^[a-z0-9]{1,3}$/.test(word) ? "(?<![a-z0-9])" + escaped + "(?![a-z0-9])" : escaped;
+    }).join("|"), "gi");
+    const hits = [];
+    for (const word of terms) {
+      for (const { item, matches } of fuse.search(word)) {
+        if (map.has(item.ref)) continue;
+        const found = [];
+        for (const key of ["title", "tags", "cat", "body", "positions", "answer", "alias"]) {
+          const value = item[key] || "";
+          const indices = Array.from(value.matchAll(exact), m => [m.index, m.index + m[0].length - 1]);
+          if (indices.length) found.push({ key, indices });
+        }
+        if (!found.length && (group || query.length < 3)) continue;
+        const rank = !found.length ? 4 : found[0].key === "title" ?
+          (item.title.toLowerCase().includes(query) ? 0 : 1) : found[0].key === "alias" ? 3 : 2;
+        hits.push({ id: item.ref, rank, matches: found.length ? found : matches || [] });
+        map.set(item.ref, true);
+      }
+    }
+    return new Map(hits.sort((a, b) => a.rank - b.rank).map(row => [row.id, row.matches]));
   };
 
-  /* 高亮：把匹配子串包 <mark> */
   S.highlight = function (text, matches, key) {
     if (!text) return "";
-    const ms = (matches || []).filter(m => m.key === key);
-    if (!ms.length) return U.esc(text);
-    let out = "";
-    let idx = 0;
-    ms.forEach(m => {
-      const v = m.value || "";
-      const i = v.toLowerCase().indexOf(m.key ? "" : "");
-      // Fuse match.indices 给出 [start,end] 区间
-      (m.indices || []).forEach(([s, e]) => {
-        if (s < idx) return;
-        out += U.esc(v.slice(idx, s));
-        out += "<mark>" + U.esc(v.slice(s, e + 1)) + "</mark>";
-        idx = e + 1;
-      });
-      if (idx < v.length) out += U.esc(v.slice(idx));
-    });
-    return out || U.esc(text);
+    const ranges = (matches || []).filter(m => m.key === key)
+      .flatMap(m => m.indices || []).sort((a, b) => a[0] - b[0]);
+    let out = "", cursor = 0;
+    for (const [start, end] of ranges) {
+      if (end < cursor || start >= text.length) continue;
+      const from = Math.max(start, cursor);
+      out += U.esc(text.slice(cursor, from)) + "<mark>" + U.esc(text.slice(from, end + 1)) + "</mark>";
+      cursor = end + 1;
+    }
+    return out + U.esc(text.slice(cursor));
+  };
+
+  S.excerpt = function (text, matches) {
+    const hit = matches.find(m => m.key === "answer")?.indices?.[0]?.[0] || 0;
+    const start = Math.max(0, hit - 50);
+    const fragment = (text || "").slice(start, start + 180);
+    const indices = matches.filter(m => m.key === "answer").flatMap(m => m.indices || [])
+      .map(([a,b]) => [a - start, b - start]).filter(([a,b]) => a >= 0 && b < fragment.length);
+    return (start ? "…" : "") + S.highlight(fragment, [{ key: "answer", indices }], "answer");
   };
 
   /* 筛选 */
@@ -2068,13 +2103,21 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
      会了：box+1 并按新间隔排期；还不会：回到 box=0，5分钟后重来。 */
   S.EBBS = [5 * 60e3, 30 * 60e3, 12 * 3600e3, 864e5, 2 * 864e5, 4 * 864e5, 7 * 864e5, 15 * 864e5];
   S.EBBS_LABEL = ["5分钟", "30分钟", "12小时", "1天", "2天", "4天", "7天", "15天"];
+  S.weakLabel = w => {
+    const repeated = w.updatedAt > w.createdAt && (!w.lastOkAt || w.updatedAt > w.lastOkAt);
+    return (repeated ? "反复答错" : "首次答错") + (w.marked === "familiar" ? " · 不熟悉" : " · 不会");
+  };
   S.addWeak = async function (qid, marked) {
     const q = await db.questions.get(qid);
     const title = q ? (q.title || "") : "";
     const now = Date.now();
     const existing = await db.weakBank.where("questionId").equals(qid).first();
-    if (existing) await db.weakBank.update(existing.id, { marked, title, updatedAt: now });
-    else await db.weakBank.add({ questionId: qid, title, marked, createdAt: now, updatedAt: now, box: 0, dueAt: now + S.EBBS[0] });
+    const repeated = !!existing;
+    const box = marked === "familiar" && !repeated ? 1 : 0;
+    const wait = repeated && marked === "unknown" ? 2 * 60e3 : S.EBBS[box];
+    const values = { marked, title, updatedAt: now, box, dueAt: now + wait };
+    if (existing) await db.weakBank.update(existing.id, values);
+    else await db.weakBank.add({ questionId: qid, createdAt: now, ...values });
     S.weakCount = await db.weakBank.count();
   };
   S.removeWeak = async function (qid) {
@@ -2083,6 +2126,13 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
   };
   S.isWeak = async function (qid) { const r = await db.weakBank.where("questionId").equals(qid).first(); return !!r; };
   /* 单题复习详情：详情页展示记忆曲线状态用（box 阶段 / 下次到期时间） */
+  S.reviewDelay = dueAt => {
+    const minutes = Math.ceil((dueAt - Date.now()) / 60000);
+    if (minutes <= 0) return "待复习";
+    if (minutes < 60) return minutes + "分钟后";
+    if (minutes < 1440) return Math.ceil(minutes / 60) + "小时后";
+    return Math.ceil(minutes / 1440) + "天后";
+  };
   S.weakInfo = async function (qid) {
     const w = await db.weakBank.where("questionId").equals(qid).first();
     if (!w) return null;
@@ -3755,9 +3805,7 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     return JSON.parse(dec.decode(plain));
   };
 
-  /* ---------- 发布加密备份到 GitHub ----------
-   * 双推 release + main + 配置分支（与题库发布一致）：恢复端 fetch 的是
-   * 站点同源（Pages 发布分支）的副本，只写单一分支会让恢复读到过期或 404。 */
+  /* 恢复直接读取 release 上的密文，备份提交无需重建站点。 */
   B.publishBackup = async function () {
     if (!Cloud || !Cloud.token()) throw new Error("尚未配置发布 Token");
     const pass = B.getPassphrase();
@@ -3766,7 +3814,7 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     const branches = [...new Set(["release", "main", Cloud.branch()])];
     for (const br of branches) {
       await Cloud.putFile(FILE_PATH, JSON.stringify(payload),
-        "备份本地数据（加密） " + new Date(payload.savedAt).toLocaleString("zh-CN"), br);
+        "[skip ci] 备份本地数据（加密） " + new Date(payload.savedAt).toLocaleString("zh-CN"), br);
     }
     /* 写「备份时间」本身也是一次 settings 写入：不压制会被本模块自己的
        settings 表钩子当作数据变化再次拉起备份，形成自触发死循环 */
@@ -3777,9 +3825,27 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
 
   /* ---------- 从云端恢复 ---------- */
   B.fetchBackup = async function () {
-    const r = await fetch(FILE_URL + "?v=" + Date.now(), { cache: "no-store" });
-    if (!r.ok) throw new Error("云端没有备份文件（HTTP " + r.status + "）");
-    return await r.json();
+    const url = "https://api.github.com/repos/" + Cloud.repo() + "/contents/" + FILE_PATH + "?ref=release";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const headers = { Accept: "application/vnd.github.raw+json" };
+      if (Cloud.token()) headers.Authorization = "Bearer " + Cloud.token();
+      const r = await fetch(url, { headers, cache: "no-store", signal: controller.signal });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const payload = await r.json();
+      if (payload?.v !== 1 || !payload.ciphertext) throw new Error("备份格式异常");
+      return payload;
+    } catch (error) {
+      const fallback = await fetch(FILE_URL + "?v=" + Date.now(), { cache: "no-store" });
+      if (!fallback.ok) throw new Error("无法读取最新备份，请稍后重试");
+      const payload = await fallback.json();
+      const at = payload.savedAt ? new Date(payload.savedAt).toLocaleString("zh-CN") : "时间未知";
+      if (!confirm("暂时无法读取最新备份。站点副本（" + at + "）可能较旧，确定使用它恢复吗？")) {
+        throw new Error("已取消恢复");
+      }
+      return payload;
+    } finally { clearTimeout(timeout); }
   };
 
   B.restore = async function (pass) {

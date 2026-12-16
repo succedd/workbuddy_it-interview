@@ -37,6 +37,18 @@
     "锁": "suo"
   };
 
+  const groups = [
+    ["k8s", "kubernetes"], ["js", "javascript"], ["ts", "typescript"],
+    ["jvm", "java虚拟机", "java 虚拟机"], ["gc", "垃圾回收", "垃圾收集"],
+    ["mq", "消息队列", "message queue"], ["db", "数据库", "database", "shujuku"],
+    ["llm", "大语言模型", "大模型"], ["rag", "检索增强生成", "检索增强"],
+    ["ci/cd", "持续集成", "持续交付"], ["ioc", "控制反转"], ["aop", "面向切面"],
+    ["cas", "比较并交换"], ["jwt", "json web token"], ["rpc", "远程过程调用"],
+    ["mvcc", "多版本并发控制"], ["cache", "缓存"]
+  ];
+  const equivalents = new Map(groups.flatMap(group => group.map(word => [word, group])));
+  const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
   S.aliases = function (q) {
     const hay = [q.title, q.body, q.answer, q.catName, (q.tags || []).join(" "), (q.positionNames || []).join(" ")].join(" ");
     let out = [];
@@ -75,32 +87,55 @@
 
   S.run = function (fuse, term) {
     if (!term || !term.trim()) return null;
-    const res = fuse.search(term.trim());
+    const query = term.trim().toLowerCase();
+    const group = equivalents.get(query);
+    const terms = group ? [query, ...group.filter(word => word !== query)] : [query];
     const map = new Map();
-    res.forEach(r => map.set(r.item.ref, r.matches || []));
-    return map; // id -> matches
+    const exact = new RegExp(terms.map(word => {
+      const escaped = escapeRegex(word);
+      return /^[a-z0-9]{1,3}$/.test(word) ? "(?<![a-z0-9])" + escaped + "(?![a-z0-9])" : escaped;
+    }).join("|"), "gi");
+    const hits = [];
+    for (const word of terms) {
+      for (const { item, matches } of fuse.search(word)) {
+        if (map.has(item.ref)) continue;
+        const found = [];
+        for (const key of ["title", "tags", "cat", "body", "positions", "answer", "alias"]) {
+          const value = item[key] || "";
+          const indices = Array.from(value.matchAll(exact), m => [m.index, m.index + m[0].length - 1]);
+          if (indices.length) found.push({ key, indices });
+        }
+        if (!found.length && (group || query.length < 3)) continue;
+        const rank = !found.length ? 4 : found[0].key === "title" ?
+          (item.title.toLowerCase().includes(query) ? 0 : 1) : found[0].key === "alias" ? 3 : 2;
+        hits.push({ id: item.ref, rank, matches: found.length ? found : matches || [] });
+        map.set(item.ref, true);
+      }
+    }
+    return new Map(hits.sort((a, b) => a.rank - b.rank).map(row => [row.id, row.matches]));
   };
 
-  /* 高亮：把匹配子串包 <mark> */
   S.highlight = function (text, matches, key) {
     if (!text) return "";
-    const ms = (matches || []).filter(m => m.key === key);
-    if (!ms.length) return U.esc(text);
-    let out = "";
-    let idx = 0;
-    ms.forEach(m => {
-      const v = m.value || "";
-      const i = v.toLowerCase().indexOf(m.key ? "" : "");
-      // Fuse match.indices 给出 [start,end] 区间
-      (m.indices || []).forEach(([s, e]) => {
-        if (s < idx) return;
-        out += U.esc(v.slice(idx, s));
-        out += "<mark>" + U.esc(v.slice(s, e + 1)) + "</mark>";
-        idx = e + 1;
-      });
-      if (idx < v.length) out += U.esc(v.slice(idx));
-    });
-    return out || U.esc(text);
+    const ranges = (matches || []).filter(m => m.key === key)
+      .flatMap(m => m.indices || []).sort((a, b) => a[0] - b[0]);
+    let out = "", cursor = 0;
+    for (const [start, end] of ranges) {
+      if (end < cursor || start >= text.length) continue;
+      const from = Math.max(start, cursor);
+      out += U.esc(text.slice(cursor, from)) + "<mark>" + U.esc(text.slice(from, end + 1)) + "</mark>";
+      cursor = end + 1;
+    }
+    return out + U.esc(text.slice(cursor));
+  };
+
+  S.excerpt = function (text, matches) {
+    const hit = matches.find(m => m.key === "answer")?.indices?.[0]?.[0] || 0;
+    const start = Math.max(0, hit - 50);
+    const fragment = (text || "").slice(start, start + 180);
+    const indices = matches.filter(m => m.key === "answer").flatMap(m => m.indices || [])
+      .map(([a,b]) => [a - start, b - start]).filter(([a,b]) => a >= 0 && b < fragment.length);
+    return (start ? "…" : "") + S.highlight(fragment, [{ key: "answer", indices }], "answer");
   };
 
   /* 筛选 */

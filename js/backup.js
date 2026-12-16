@@ -98,9 +98,7 @@
     return JSON.parse(dec.decode(plain));
   };
 
-  /* ---------- 发布加密备份到 GitHub ----------
-   * 双推 release + main + 配置分支（与题库发布一致）：恢复端 fetch 的是
-   * 站点同源（Pages 发布分支）的副本，只写单一分支会让恢复读到过期或 404。 */
+  /* 恢复直接读取 release 上的密文，备份提交无需重建站点。 */
   B.publishBackup = async function () {
     if (!Cloud || !Cloud.token()) throw new Error("尚未配置发布 Token");
     const pass = B.getPassphrase();
@@ -109,7 +107,7 @@
     const branches = [...new Set(["release", "main", Cloud.branch()])];
     for (const br of branches) {
       await Cloud.putFile(FILE_PATH, JSON.stringify(payload),
-        "备份本地数据（加密） " + new Date(payload.savedAt).toLocaleString("zh-CN"), br);
+        "[skip ci] 备份本地数据（加密） " + new Date(payload.savedAt).toLocaleString("zh-CN"), br);
     }
     /* 写「备份时间」本身也是一次 settings 写入：不压制会被本模块自己的
        settings 表钩子当作数据变化再次拉起备份，形成自触发死循环 */
@@ -120,9 +118,27 @@
 
   /* ---------- 从云端恢复 ---------- */
   B.fetchBackup = async function () {
-    const r = await fetch(FILE_URL + "?v=" + Date.now(), { cache: "no-store" });
-    if (!r.ok) throw new Error("云端没有备份文件（HTTP " + r.status + "）");
-    return await r.json();
+    const url = "https://api.github.com/repos/" + Cloud.repo() + "/contents/" + FILE_PATH + "?ref=release";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const headers = { Accept: "application/vnd.github.raw+json" };
+      if (Cloud.token()) headers.Authorization = "Bearer " + Cloud.token();
+      const r = await fetch(url, { headers, cache: "no-store", signal: controller.signal });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const payload = await r.json();
+      if (payload?.v !== 1 || !payload.ciphertext) throw new Error("备份格式异常");
+      return payload;
+    } catch (error) {
+      const fallback = await fetch(FILE_URL + "?v=" + Date.now(), { cache: "no-store" });
+      if (!fallback.ok) throw new Error("无法读取最新备份，请稍后重试");
+      const payload = await fallback.json();
+      const at = payload.savedAt ? new Date(payload.savedAt).toLocaleString("zh-CN") : "时间未知";
+      if (!confirm("暂时无法读取最新备份。站点副本（" + at + "）可能较旧，确定使用它恢复吗？")) {
+        throw new Error("已取消恢复");
+      }
+      return payload;
+    } finally { clearTimeout(timeout); }
   };
 
   B.restore = async function (pass) {

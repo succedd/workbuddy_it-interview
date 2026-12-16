@@ -1283,17 +1283,18 @@ window.createLearningSync = function (account) {
 
   // 这些值与账号一起切换，但不随学习记录上传。
   const privateKeys = ["last_question","iti_daily_extra","iti_weekly_log","grade_hist_v1","variant_stats_v1",
-    "search_history","iti_saved_filters_v1","local_stats"];
+    "search_history","iti_saved_filters_v1","local_stats", "iti_answer_view_v1", "iti_feedback_tickets", "iti_plan_budget_v1"];
   async function switchTo(session, includeGuest = false, erase = false) {
     if (switching || clearing || owner !== current()) throw new Error("账号状态已变更，请刷新");
     if (app.pendingWrites.size) throw new Error("请先重试保存本机记录");
     const next = session ? String(session.user.id) : "guest";
-    if (session && !Number.isSafeInteger(session.user.id)) throw new Error("账号信息无效");
+    if (session && (!Number.isSafeInteger(session.user.id) || session.user.id <= 0 || !session.token)) throw new Error("账号信息无效");
     app.stopLearning();
     switching = true;
     clearTimeout(timer);
     timer = null;
     try {
+      const previousToken = account.getToken();
       const local = await data.snapshot();
       const destination = await store.get(next) || initial(next);
       const source = await store.get(owner) || initial(owner);
@@ -1303,7 +1304,7 @@ window.createLearningSync = function (account) {
       let result = next === owner ? local : destination.archive || data.empty();
       if (includeGuest && owner === "guest" && session) result = data.merge(result, local, false).result;
       await data.replace(local, result, async write => {
-        if (owner !== current()) throw new Error("账号已切换");
+        if (owner !== current() || account.getToken() !== previousToken) throw new Error("账号已切换");
         if (next !== owner) {
           if (erase) await store.delete(owner);
           else await store.put({ ...source, archive: local, privateData });
@@ -1331,9 +1332,31 @@ window.createLearningSync = function (account) {
     if (session && !paused) await Promise.race([sync(), new Promise(resolve => setTimeout(resolve, 2500))]);
   }
 
+  // 用上次成功同步的快照判断每道题谁改过，避免整场覆盖。
+  function mergeExercise(kind, local, remote, base) {
+    const previous = base && JSON.parse(base);
+    const latest = local.at > remote.at ? local : remote;
+    const sameIds = row => row && JSON.stringify(row.ids) === JSON.stringify(remote.ids);
+    if (!sameIds(local) || !sameIds(previous)) return latest;
+    const merged = { ...latest };
+    for (const field of kind === "quizzes" ? ["marks", "answers"] : ["marks"]) {
+      const result = {};
+      for (const id of remote.ids) {
+        const a = local[field]?.[id], b = remote[field]?.[id], was = previous[field]?.[id];
+        const value = a === was ? b : b === was ? a : latest[field]?.[id];
+        if (value != null) result[id] = value;
+      }
+      merged[field] = result;
+    }
+    if (kind === "quizzes") merged.left = Math.min(local.left, remote.left);
+    if (kind === "mocks") merged.elapsed = Math.max(local.elapsed, remote.elapsed);
+    return merged;
+  }
+
   function reconcile(kind, local, remote, base) {
     if (!remote || (!local && base)) return null;
     if (!local || encode(kind, local) === base) return remote;
+    if (["quizzes", "mocks", "practices"].includes(kind)) return mergeExercise(kind, local, remote, base);
     if (kind === "reviews") return { ...remote, done: Math.max(local.done, remote.done) };
     if (kind === "dailyDone") return { ...remote, ids: [...new Set([...remote.ids, ...local.ids])],
       updatedAt: Math.max(remote.updatedAt || 0, local.updatedAt || 0) };
@@ -1352,19 +1375,20 @@ window.createLearningSync = function (account) {
       const page = await account.call("GET", "/me/learning?since=" + cursor);
       guard(token);
       if (String(page?.uid) !== owner || !Number.isSafeInteger(page.epoch) || !Number.isSafeInteger(page.cursor) ||
-          page.cursor < cursor || (page.more && page.cursor === cursor) || !Array.isArray(page.changes)) throw new Error("同步版本无效");
+          page.cursor < 0 || !Array.isArray(page.changes)) throw new Error("同步版本无效");
       if (epoch !== null && page.epoch !== epoch) {
         await store.put({ owner, paused: true, epoch: page.epoch, cursor: 0, base: {} });
         paused = true;
         status("云端已清空，同步已暂停");
         return false;
       }
+      if (page.cursor < cursor || (page.more && page.cursor === cursor)) throw new Error("同步版本无效");
       epoch = page.epoch;
       cursor = page.cursor;
       for (const change of page.changes) updates.set(change.key, change.value);
       if (!page.more) break;
     }
-    if (!updates.size && state.epoch === epoch && !state.pending) return true;
+    if (!updates.size && state.epoch === epoch && state.cursor === cursor && !state.pending) return true;
     const local = await data.snapshot();
     guard(token);
     const result = { ...local }, groups = new Map();
@@ -1525,7 +1549,10 @@ window.createLearningSync = function (account) {
     return sync();
   }
   window.addEventListener("storage", event => {
-    if (event.key === "acc_token" && !switching) {
+    if (!switching && (event.key === "acc_token" || event.key === null ||
+        (event.key === "acc_user" && owner !== current()))) {
+      clearTimeout(timer);
+      app.stopLearning();
       switching = true;
       location.reload();
     }

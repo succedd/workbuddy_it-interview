@@ -2224,7 +2224,7 @@
     return `<a class="card card-hover q-card" href="/question/${q.id}">
       <div class="q-title">${hl(q.title, "title")}</div>
       <div class="q-excerpt">${hl((q.body || "").replace(/[#*`>]/g, "").slice(0, 100), "body")}</div>
-      ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.highlight((q.answer || "").replace(/[#*`>]/g, "").slice(0, 180), matches, "answer")}</div>` : ""}
+      ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
       <div class="q-meta">
         ${state ? studyTag(state) : ""}
         <span class="tag ${diffCls}">${q.difficulty}</span>
@@ -2306,13 +2306,13 @@
       let rows = "";
       try {
         if (Services.fuse) {
-          const res = Services.fuse.search(term);
+          const res = Search.run(Services.fuse, term);
           const seen = new Set();
-          for (const r of res) {
-            const q = Services.questions.find(x => x.id === r.item.ref);
+          for (const [id, hits] of res) {
+            const q = Services.questions.find(x => x.id === id);
             if (!q || seen.has(q.title)) continue;
             seen.add(q.title);
-            rows += `<div class="sd-item" data-q="${U.esc(q.title)}"><span class="sd-ic">${U.icon("search")}</span><span class="sd-q">${U.esc(q.title)}</span><span class="sd-cat muted">${U.esc(q.catName || "")}</span></div>`;
+            rows += `<div class="sd-item" data-q="${U.esc(q.title)}"><span class="sd-ic">${U.icon("search")}</span><span class="sd-q">${Search.highlight(q.title, hits, "title")}</span><span class="sd-cat muted">${U.esc(q.catName || "")}</span></div>`;
             if (seen.size >= 8) break;
           }
         }
@@ -2493,8 +2493,8 @@
         }
         for (const [id, mark] of entries) {
           const mastered = mark === "master";
-          if (await Services.isWeak(id)) await Services.weakGrade(id, mastered);
-          if (!mastered) await Services.addWeak(id, mark);
+          if (mastered) await Services.weakGrade(id, true);
+          else await Services.addWeak(id, mark);
         }
         await recordCompletions(completed);
         for (const [id, mark] of entries) Roadmap.setMastered(id, mark === "master", posId);
@@ -3163,7 +3163,8 @@
         <label class="field"><span>工作年限</span><select id="ob-year" class="full">${["0-1年","1-3年","3-5年","5年以上"].map(y => `<option>${y}</option>`).join("")}</select></label>
         <span class="ob-period" id="ob-period">备考周期</span><div class="pill-row" id="ob-presets" role="group" aria-labelledby="ob-period">${[0,7,14,30].map(n => `<button class="btn btn-sm" data-days="${n}">${n ? n + " 天冲刺" : "日常练习"}</button>`).join("")}</div>
         <label class="field"><span>面试日期（可选）</span><input class="full" type="date" id="ob-date" min="${dayOffset(1)}"></label>
-        <label class="field"><span>每日目标</span><select id="ob-daily" class="full">${[5,10,15,20].map(n => `<option value="${n}">${n} 题</option>`).join("")}</select></label>
+        <label class="field"><span>每日可用时间</span><select id="ob-time" class="full"><option value="">按题量安排</option>${[10,15,20,30,45,60,90].map(n => `<option value="${n}">${n} 分钟</option>`).join("")}</select></label>
+        <label class="field"><span>每日目标</span><select id="ob-daily" class="full">${Array.from({ length: 20 }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === 5 ? "selected" : ""}>${n} 题</option>`).join("")}</select></label>
         <div class="muted" id="ob-summary" aria-live="polite"></div>`;
       const save = document.createElement("button");
       save.className = "btn btn-primary"; save.textContent = "保存计划";
@@ -3171,6 +3172,10 @@
       const pos = field("pos"), years = field("year"), daily = field("daily"), date = field("date");
       if (profile.years) years.value = profile.years;
       if (profile.daily) daily.value = profile.daily;
+      try {
+        const budget = JSON.parse(localStorage.getItem("iti_plan_budget_v1") || "null");
+        if (budget && budget.savedAt === profile.savedAt) field("time").value = budget.minutes;
+      } catch (_) {}
       if (daysTo(profile.interview) > 0) date.value = profile.interview;
       const selection = () => ({ posid: Number(pos.value), years: years.value, interview: date.value, daily: Number(daily.value) });
       const update = (suggest = false) => {
@@ -3183,7 +3188,12 @@
           btn.classList.toggle("btn-primary", active);
           btn.setAttribute("aria-pressed", String(active));
         }
-        if (suggest && days > 0) daily.value = [5,10,15,20].find(n => n * days >= count) || 20;
+        if (field("time").value && count) {
+          const pool = planPool(selection());
+          const costs = { "初级": 3, "中级": 5, "高级": 8, "专家": 10 };
+          const average = pool.reduce((sum, q) => sum + (costs[q.difficulty] || 5), 0) / count;
+          daily.value = String(Math.min(count, 20, Math.max(1, Math.floor(Number(field("time").value) / average))));
+        } else if (suggest && days > 0) daily.value = [5,10,15,20].find(n => n * days >= count) || 20;
         const n = Math.min(count, Number(daily.value));
         field("summary").textContent = !count ? "没有匹配的岗位" : invalid ? "请选择明天或之后的面试日期" :
           days > 0 ? `面试前可练 ${days} 天，每天 ${n} 题，可覆盖 ${Math.min(days * n, count)} / ${count} 题` :
@@ -3199,7 +3209,8 @@
       field("search").oninput = () => search(true);
       search();
       pos.onchange = years.onchange = date.oninput = () => update(true);
-      daily.onchange = () => update();
+      field("time").onchange = () => update();
+      daily.onchange = () => { field("time").value = ""; update(); };
       for (const btn of field("presets").children) btn.onclick = () => {
         const days = Number(btn.dataset.days);
         date.value = days ? dayOffset(days) : "";
@@ -3212,7 +3223,12 @@
         if (save.disabled) return;
         const plan = selection();
         const unchanged = Object.keys(plan).every(k => plan[k] === profile[k]);
-        if (!saveProfile({ ...plan, start: unchanged && profile.start || dateKey(), savedAt: Date.now() })) return;
+        const savedAt = Date.now();
+        if (!saveProfile({ ...plan, start: unchanged && profile.start || dateKey(), savedAt })) return;
+        try {
+          if (field("time").value) localStorage.setItem("iti_plan_budget_v1", JSON.stringify({ savedAt, minutes: Number(field("time").value) }));
+          else localStorage.removeItem("iti_plan_budget_v1");
+        } catch (_) {}
         App.dailyList = await buildDailyList();
         m.close();
         if (parseHash().parts[0] === "roadmap") await pageRoadmap();
@@ -4170,7 +4186,7 @@
         b.hidden = b.dataset.s === "relevance" && !term;
         b.classList.toggle("active", b.dataset.s === activeSort());
       });
-      let arr = Search.filter(base, filters);
+      let arr = Search.filter(base, Services.fuse ? { ...filters, q: "" } : filters);
       /* 结果页二次筛选：分类含子分类、岗位按技术栈匹配 */
       if (filters.catFilter) {
         const ids = [filters.catFilter].concat(Services.descendantIds(filters.catFilter));
@@ -4679,7 +4695,7 @@
           persist();
           $("#kw-hint").innerHTML = keywordHint(it, input.value);
         };
-        bindAnswer(it, $("#qa"), $("#quiz-body"), $("#qans"), $("#qmark"));
+        bindAnswer(it, $("#qa"), $("#quiz-body"), $("#qans"), $("#qmark"), "quiz:" + attempt);
         $$("#qmark button").forEach(b => b.onclick = () => {
           if (finishing) return;
           marks[it.id] = b.dataset.m === "ok" ? "master" : "unknown";
@@ -4863,7 +4879,7 @@
             <button class="btn" id="grade-btn" title="写下你的回答，AI 面试官按评分表打分并给改进版">✍️ AI 改卷</button>
             <button class="btn" id="report-btn" title="发现题目内容有误？点此提交纠错反馈">⚠ 报错</button>
           </div>
-          ${weakInfo ? `<span class="tag tag-warning" id="weak-status" title="该题在错题重练中，按记忆曲线第 ${weakInfo.box + 1}/8 阶段循环">📅 复习中 · ${weakInfo.dueAt <= Date.now() ? "待复习" : Services.EBBS_LABEL[weakInfo.box] + " 后"}</span>` : ""}
+          ${weakInfo ? `<span class="tag tag-warning" id="weak-status" title="该题在错题重练中，按记忆曲线第 ${weakInfo.box + 1}/8 阶段循环">📅 复习中 · ${Services.reviewDelay(weakInfo.dueAt)}</span>` : ""}
           ${Auth.isAdmin() ? `<a class="btn btn-sm" href="/admin/question/${q.id}">${U.icon("edit")} 编辑</a>
             <button class="btn btn-sm" id="del-btn">${U.icon("trash")} 删除</button>
             <button class="btn btn-sm btn-ai" id="opt-btn">${U.icon("sparkles")} AI优化</button>` : ""}
@@ -5032,7 +5048,7 @@
         weakBtn.classList.toggle("btn-warning", !ok);
         weakBtn.setAttribute("aria-pressed", String(!ok));
         $("#weak-status")?.remove();
-        if (info) weakBtn.insertAdjacentHTML("afterend", `<span class="tag tag-warning" id="weak-status">下次复习 · ${Services.EBBS_LABEL[info.box]}后</span>`);
+        if (info) weakBtn.insertAdjacentHTML("afterend", `<span class="tag tag-warning" id="weak-status">下次复习 · ${Services.reviewDelay(info.dueAt)}</span>`);
         U.toast(ok ? "已记录掌握" : "已加入错题重练", ok ? "success" : "warn");
       } catch (err) { U.toast("自评未保存，请重试", "error"); }
       finally { masterBtn.disabled = weakBtn.disabled = false; }
@@ -5675,7 +5691,7 @@
           <a href="/question/${q.id}" style="text-decoration:none;flex:1;min-width:0"><b>${U.esc(q.title)}</b></a>
           <span class="tag ${isDue ? "tag-warning" : ""}">${isDue ? "第 " + ((w.box || 0) + 1) + " 次 · 待复习" : fmtTime(w.dueAt)}</span>
         </div>
-        <div class="muted" style="font-size:12px;margin-top:4px">${Roadmap.isMastered(q.id) ? "已掌握 · 定期巩固" : w.marked === "unknown" ? "不会" : "不熟悉"}${isDue ? " · 排期 " + fmtTime(w.dueAt) : ""}${w.lastOkAt ? " · 上次会了 " + fmtTime(w.lastOkAt) : ""}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${Roadmap.isMastered(q.id) ? "已掌握 · 定期巩固" : Services.weakLabel(w)}${isDue ? " · 排期 " + fmtTime(w.dueAt) : ""}${w.lastOkAt ? " · 上次会了 " + fmtTime(w.lastOkAt) : ""}</div>
         ${noteLine(q.id)}
         <div class="pill-row" style="margin-top:10px">
           ${isDue ? `<button class="btn btn-success btn-sm" data-act="ok">${U.icon("check")} 会了</button>
@@ -5781,7 +5797,9 @@
         else {
           await recordAssessments({ [qid]: act === "ok" ? "master" : "unknown" });
           if (act === "ok") markReviewDone();
-          U.toast(act === "ok" ? "👍 已掌握，下次复习时间已顺延" : "好的，5 分钟后再次提醒", act === "ok" ? "success" : "warn");
+          const review = await Services.weakInfo(qid);
+          const minutes = review && Math.max(1, Math.ceil((review.dueAt - Date.now()) / 60000));
+          U.toast(act === "ok" ? "👍 已掌握，下次复习时间已顺延" : minutes ? "好的，" + minutes + " 分钟后再次提醒" : "复习安排已更新", act === "ok" ? "success" : "warn");
         }
       } catch (_) {
         controls.forEach(el => el.disabled = false);
@@ -5829,7 +5847,11 @@
   async function pageHistory() {
     document.title = "浏览历史 · IT面试题库";
     const all = await Services.getHistories();   /* [{q, at, views}] 按浏览时间倒序 */
-    const [weakRows, favRows] = await Promise.all([DB.db.weakBank.toArray(), DB.db.favorites.toArray()]);
+    const [weakRows, favRows, days] = await Promise.all([
+      DB.db.weakBank.toArray(), DB.db.favorites.toArray(), DB.db.dailyDone.toArray(), Roadmap.load()
+    ]);
+    const practiced = new Set(days.flatMap(row => row.ids || []));
+    const mastered = Services.published().filter(q => Roadmap.isMastered(q.id)).length;
     const weakSet = new Set(weakRows.map(w => w.questionId));
     const favSet = new Set(favRows.map(f => f.questionId));
     const PAGE = 40; let shown = Math.min(PAGE, all.length);
@@ -5896,11 +5918,13 @@
           <a class="btn btn-sm btn-primary" href="/practice?scope=hist" title="把历史题目作为题池开始刷题">${U.icon("play")} 重刷历史</a>
           <button class="btn btn-sm btn-danger" id="clear-h">${U.icon("trash")} 清空</button></div></div>
       <input id="his-q" class="full" style="max-width:280px;margin-bottom:12px" placeholder="在历史中搜索标题 / 标签…" />
+      <span class="muted" id="study-totals">浏览 ${all.length} 题 · 练习 ${practiced.size} 题 · 已掌握 ${mastered} 题</span>
       <div class="grid grid-cols-2" id="his-grid"></div>`);
     $("#his-q").addEventListener("input", U.debounce(e => { term = e.target.value; shown = PAGE; renderGrid(); }, 250));
     $("#clear-h").onclick = async () => {
       if (!all.length) return;
       if (!(await U.confirm("确定清空全部浏览历史？（8 秒内可撤销）", { danger: true }))) return;
+      const undoOwner = window.Account?.getUser()?.id;
       const backup = await DB.db.histories.toArray();
       await DB.db.histories.clear();
       U.toast("已清空浏览历史（8 秒内可撤销）", "info", 8000);
@@ -5911,6 +5935,10 @@
         el.style.borderLeftColor = "var(--c-warning)";
         el.innerHTML = '<span style="flex:1">误删了？点这撤销</span><button class="btn btn-sm" type="button">撤销清空</button>';
         el.querySelector("button").onclick = async () => {
+          if (window.Account?.getUser()?.id !== undoOwner || (window.Account && !Account.learningActive())) {
+            el.remove();
+            return;
+          }
           try { await DB.db.histories.bulkAdd(backup); } catch (e) {}
           el.remove();
           U.toast("已恢复 " + backup.length + " 条浏览记录", "success");
@@ -6315,7 +6343,15 @@
   }
 
   /* 题库首次启动只含元数据，切题后不再更新原来的节点。 */
-  function bindAnswer(q, reveal, body, answer, mark) {
+  // 仅记录展开状态，不缓存答案正文。切换账号时与本机私有记录一起切换。
+  function bindAnswer(q, reveal, body, answer, mark, sessionKey) {
+    const viewKey = "iti_answer_view_v1";
+    const state = JSON.stringify([sessionKey, q.id]);
+    let wasOpen = false;
+    try {
+      wasOpen = localStorage.getItem(viewKey) === state;
+      if (!wasOpen) localStorage.removeItem(viewKey);
+    } catch (_) {}
     let loading;
     function ensureText() {
       if (q.answer) return Promise.resolve(q);
@@ -6345,7 +6381,9 @@
       answer.style.display = "block";
       mark.style.display = "flex";
       U.highlightAll(answer);
+      try { localStorage.setItem(viewKey, state); } catch (_) {}
     };
+    if (wasOpen) reveal.click();
   }
 
   function runPractice(list, url, saved, position, week, sheet = saved?.sheet) {
@@ -6384,10 +6422,13 @@
           <button class="btn btn-sm" id="restart-practice">${U.icon("refresh")} 重新开始</button></div>`);
       U.highlightAll(main);
       $("#sa").dataset.learningKey = "practices:" + (sheet?.id || url);
-      bindAnswer(q, $("#sa"), $("#practice-body"), $("#ab"), $("#mark"));
+      bindAnswer(q, $("#sa"), $("#practice-body"), $("#ab"), $("#mark"), "practice:" + url);
       $("#prev").disabled = i === 0;
       if (i === list.length - 1) $("#next").textContent = "完成练习";
-      $("#restart-practice").onclick = () => runPractice(original, url, null, position, week, sheet);
+      $("#restart-practice").onclick = () => {
+        try { localStorage.removeItem("iti_answer_view_v1"); } catch (_) {}
+        runPractice(original, url, null, position, week, sheet);
+      };
       const mark = async (m) => {
         const buttons = $$("#mark button, #next, #prev, #restart-practice");
         const step = $("#next");
@@ -6722,7 +6763,7 @@
         history.replaceState(null, "", `/mock?pos=${pos.id}`);
         route();
       };
-      bindAnswer(q, $("#sa"), $("#mock-body"), $("#ab"), $("#mark"));
+      bindAnswer(q, $("#sa"), $("#mock-body"), $("#ab"), $("#mark"), "mock:" + session.id);
       const mk = async (m) => {
         const step = $("#next");
         const buttons = $$("#mark button, #next, #m-pause");
@@ -6786,6 +6827,26 @@
     if (skipped.length) recItems.push(`<li>还有 ${skipped.length} 题未作答。<a id="mock-skipped" href="${retry(skipped)}">补练未作答题 →</a></li>`);
     if (weak.length) recItems.push(`<li>本次有 ${weak.length} 道薄弱题。<a id="mock-weak" href="${retry(weak)}">重练本次薄弱题 →</a></li>`);
     if (mastery.master === pool.length) recItems.push(`<li>本轮已全部掌握。<a href="/quiz?posid=${pos.id}&n=20">继续岗位小测 →</a></li>`);
+    const topics = new Map();
+    for (const row of results) {
+      if (row.mark === "skip") continue;
+      for (const tag of new Set(row.q.tags?.length ? row.q.tags : [row.q.catName || "未分类"])) {
+        if (!topics.has(tag)) topics.set(tag, { tag, total: 0, rows: [], score: 0 });
+        const topic = topics.get(tag);
+        topic.total++;
+        if (row.mark === "master") continue;
+        topic.rows.push(row);
+        topic.score += row.mark === "unknown" ? 2 : 1;
+      }
+    }
+    const seenTopics = new Set();
+    for (const t of [...topics.values()].sort((a, b) => b.score - a.score || b.rows.length / b.total - a.rows.length / a.total)) {
+      if (!t.rows.length || seenTopics.size === 3) break;
+      const href = retry(t.rows);
+      if (seenTopics.has(href)) continue;
+      seenTopics.add(href);
+      recItems.push(`<li><b>薄弱知识点 · ${U.esc(t.tag)}</b>（${t.rows.length}/${t.total} 题待巩固）：<a data-mock-topic href="${href}">专项重练 →</a></li>`);
+    }
     topCats.slice(0, 2).forEach(c => {
       const href = c.id != null ? `/practice?scope=cat&cat=${c.id}&mode=seq` : `/questions?q=${encodeURIComponent(c.name)}`;
       recItems.push(`<li><b>薄弱分类 · ${U.esc(c.name)}</b>（${c.count} 题）：<a href="${href}">按该分类顺序刷 →</a></li>`);

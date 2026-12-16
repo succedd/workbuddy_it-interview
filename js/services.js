@@ -295,13 +295,21 @@
      会了：box+1 并按新间隔排期；还不会：回到 box=0，5分钟后重来。 */
   S.EBBS = [5 * 60e3, 30 * 60e3, 12 * 3600e3, 864e5, 2 * 864e5, 4 * 864e5, 7 * 864e5, 15 * 864e5];
   S.EBBS_LABEL = ["5分钟", "30分钟", "12小时", "1天", "2天", "4天", "7天", "15天"];
+  S.weakLabel = w => {
+    const repeated = w.updatedAt > w.createdAt && (!w.lastOkAt || w.updatedAt > w.lastOkAt);
+    return (repeated ? "反复答错" : "首次答错") + (w.marked === "familiar" ? " · 不熟悉" : " · 不会");
+  };
   S.addWeak = async function (qid, marked) {
     const q = await db.questions.get(qid);
     const title = q ? (q.title || "") : "";
     const now = Date.now();
     const existing = await db.weakBank.where("questionId").equals(qid).first();
-    if (existing) await db.weakBank.update(existing.id, { marked, title, updatedAt: now });
-    else await db.weakBank.add({ questionId: qid, title, marked, createdAt: now, updatedAt: now, box: 0, dueAt: now + S.EBBS[0] });
+    const repeated = !!existing;
+    const box = marked === "familiar" && !repeated ? 1 : 0;
+    const wait = repeated && marked === "unknown" ? 2 * 60e3 : S.EBBS[box];
+    const values = { marked, title, updatedAt: now, box, dueAt: now + wait };
+    if (existing) await db.weakBank.update(existing.id, values);
+    else await db.weakBank.add({ questionId: qid, createdAt: now, ...values });
     S.weakCount = await db.weakBank.count();
   };
   S.removeWeak = async function (qid) {
@@ -310,6 +318,13 @@
   };
   S.isWeak = async function (qid) { const r = await db.weakBank.where("questionId").equals(qid).first(); return !!r; };
   /* 单题复习详情：详情页展示记忆曲线状态用（box 阶段 / 下次到期时间） */
+  S.reviewDelay = dueAt => {
+    const minutes = Math.ceil((dueAt - Date.now()) / 60000);
+    if (minutes <= 0) return "待复习";
+    if (minutes < 60) return minutes + "分钟后";
+    if (minutes < 1440) return Math.ceil(minutes / 60) + "小时后";
+    return Math.ceil(minutes / 1440) + "天后";
+  };
   S.weakInfo = async function (qid) {
     const w = await db.weakBank.where("questionId").equals(qid).first();
     if (!w) return null;
