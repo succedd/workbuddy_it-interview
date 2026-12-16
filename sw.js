@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 版本号变更即清理旧缓存，保证更新生效。
  */
-const VERSION = "20261216a";
+const VERSION = "20261216b";
 const CACHE = "iti-pwa-v" + VERSION;
 /* 大库完整性校验的「下限」字节数（2026-12-04 改）。
    ⚠️ 这里原本写的是「期望字节数」并做精确相等比较：
@@ -26,6 +26,10 @@ const LARGE_ASSETS_MIN = {
   "/vendor/echarts.min.js": 1010238,   // 实际 1030855
   "/vendor/xlsx.full.min.js": 864093    // 实际 881727
 };
+function isScript(res) {
+  return res && res.ok && /(?:javascript|ecmascript)/i.test(res.headers.get("content-type") || "");
+}
+
 const APP_SHELL = [
   "/", "/index.html",
   /* ⚠️ 2026-12-04 修：这里原本列着 7 个独立 CSS（variables / style / animations /
@@ -71,7 +75,12 @@ self.addEventListener("install", (event) => {
        改成逐项 add：某一项失败只影响它自己，其余照常进缓存。
        失败项打印 console.warn 便于排查（仍然不阻断 SW 安装）。 */
     const results = await Promise.allSettled(
-      APP_SHELL.map((u) => cache.add(new Request(u, { cache: "reload" })))
+      APP_SHELL.map(async u => {
+        if (await cache.match(u)) return;
+        const res = await fetch(u, { cache: u.includes("?v=") ? "default" : "reload" });
+        if (!res.ok || (u.endsWith(".js?v=" + VERSION) && !isScript(res))) throw new Error(u);
+        await cache.put(u, res);
+      })
     );
     const failed = [];
     results.forEach((r, i) => { if (r.status === "rejected") failed.push(APP_SHELL[i]); });
@@ -85,7 +94,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k.startsWith("iti-pwa-v") && k !== CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -123,7 +132,7 @@ self.addEventListener("fetch", (event) => {
         const net = await fetch(req, { cache: "reload" });
         /* 只缓存首页：否则 /q/<id>.html 等分享页会被写进 "/" 缓存键，污染离线首页 */
         const p = new URL(req.url).pathname;
-        if (p === "/" || p === "/index.html") {
+        if (net.ok && (p === "/" || p === "/index.html") && (net.headers.get("content-type") || "").includes("text/html")) {
           const cache = await caches.open(CACHE);
           cache.put("/", net.clone()).catch(() => {});
           cache.put("/index.html", net.clone()).catch(() => {});
@@ -213,6 +222,30 @@ self.addEventListener("fetch", (event) => {
         return net;
       } catch (_) {
         return Response.error();
+      }
+    })());
+    return;
+  }
+
+  // 重试与普通请求共享同版本缓存。失效的 HTML 响应不能当作脚本保存。
+  if ((url.pathname.startsWith("/js/") || url.pathname.startsWith("/vendor/")) &&
+      url.pathname.endsWith(".js") && !LARGE_ASSETS_MIN[url.pathname] &&
+      url.searchParams.get("v") === VERSION) {
+    event.respondWith((async () => {
+      const key = url.origin + url.pathname + "?v=" + VERSION;
+      const cache = await caches.open(CACHE).catch(() => null);
+      const hit = cache && await cache.match(key).catch(() => null);
+      if (isScript(hit) && !url.searchParams.has("r")) return hit;
+      try {
+        const res = await fetch(req);
+        if (!isScript(res)) return isScript(hit) ? hit : res;
+        if (cache) {
+          const write = cache.put(key, res.clone()).catch(() => {});
+          event.waitUntil(write);
+        }
+        return res;
+      } catch (_) {
+        return isScript(hit) ? hit : Response.error();
       }
     })());
     return;
