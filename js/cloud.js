@@ -83,11 +83,17 @@
   };
 
   /* ---------- 工具 ---------- */
-  function fetchT(url, opts, ms) {
+  function fetchT(url, opts, ms, read) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), ms || 10000);
     return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }))
+      .then(r => read ? read(r) : r)
       .finally(() => clearTimeout(t));
+  }
+
+  // JSON 下载到一半断流也要超时，不能收到响应头就撤掉计时器。
+  function fetchJson(url, opts, ms) {
+    return fetchT(url, opts, ms, async r => ({ status: r.status, ok: r.ok, data: r.ok ? await r.json() : null }));
   }
 
   function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
@@ -154,9 +160,9 @@
     for (let i = 0; i < attempts; i++) {
       tries = i + 1;
       try {
-        const r = await fetchT(url, init, timeout);
+        const r = await fetchJson(url, init, timeout);
         if (r.ok) {
-          const j = await r.json();
+          const j = r.data;
           /* version 兼容：历史快照恒为 1；2026-08-27 起扩充流水线每次合并会递增，
              因此只要求是正整数，不再限定 ===1 */
           if (j && Number.isInteger(j.version) && j.version >= 1 && Array.isArray(j.questions)) {
@@ -196,61 +202,55 @@
   const MANIFEST_PATH = "/data/manifest.json";
   const SHARD_PATH = "/data/shards/";
   const SHARD_TIMEOUT = 12000;
-  C._shardCache = {};        /* 分片名 -> questions数组（内存，供同片多题复用） */
-  C._shardFailed = {};       /* 分片名 -> true，本次会话内不再重试（避免反复超时拖慢） */
-  C._shardInflight = {};     /* 分片名 -> 进行中的 Promise：首页懒加载与后台补齐同时要同一片时只下载一次 */
-
-  /* 取一片答案正文。失败返回 null，调用方负责降级。 */
-  C.fetchShard = function (name) {
-    if (!name) return Promise.resolve(null);
-    if (C._shardCache[name]) return Promise.resolve(C._shardCache[name]);
-    if (C._shardInflight[name]) return C._shardInflight[name];
-    const p = fetchShardOnce(name);
-    C._shardInflight[name] = p;
-    p.then(() => { delete C._shardInflight[name]; });
-    return p;
-  };
-  async function fetchShardOnce(name) {
-    if (C._shardFailed[name]) return null;
-    try {
-      const r = await fetchT(SHARD_PATH + name + ".json", { cache: "no-cache" }, SHARD_TIMEOUT);
-      if (!r.ok) { C._shardFailed[name] = true; return null; }
-      const j = await r.json();
-      if (!j || !Array.isArray(j.questions)) { C._shardFailed[name] = true; return null; }
-      C._shardCache[name] = j.questions;
-      return j.questions;
-    } catch (e) {
-      C._shardFailed[name] = true;
-      return null;
+  const shardCache = new Map(), shardInflight = new Map();
+  let localIndex;
+  async function getLocalIndex() {
+    const at = await DB.getSetting("cloudSyncedAt");
+    if (!localIndex || localIndex.at !== at) {
+      localIndex = { at, map: (await DB.getSetting("shardMap")) || {} };
     }
+    return localIndex;
   }
 
-  /* 按题号取出该题：先看分片缓存，miss 则拉整片。取不到返回 null。
-     分片号来源有三个层次（可靠性递减）：
-       ① 调用方直接给的 meta._sh
-       ② 本次会话缓存的 manifest 索引（C._manifestById）
-       ③ 持久化在 settings 里的 shardMap —— **刷新页面后靠它**。
-     ③ 是必需的：metaOnly 首访写入本机的题目不带 _sh（那是内部字段，不该进题库数据），
-     若只靠内存索引，用户一刷新就再也定位不到答案所在的分片，永远补不回来。 */
-  C.ensureQuestionBody = async function (qid, optMeta) {
+  // 仅复用同一版、同一片的成功结果。失败后立即释放请求，手动重试无需刷新页面。
+  C.fetchShard = async function (name, index) {
+    if (!/^s\d+$/.test(name)) return null;
+    const { at, map } = index || await getLocalIndex();
+    if (!at) return null;
+    const key = at + ":" + name;
+    const hit = shardCache.get(name);
+    if (hit && hit.at === at) return hit.questions;
+    if (shardInflight.has(key)) return shardInflight.get(key);
+    const request = (async () => {
+      try {
+        const { data } = await fetchJson(SHARD_PATH + name + ".json", { cache: "no-cache" }, SHARD_TIMEOUT);
+        if (!data || data.name !== name || data.publishedAt !== at || !Array.isArray(data.questions)) return null;
+        const ids = new Set(Object.keys(map).filter(id => map[id] === name).map(Number));
+        if (!ids.size || data.questions.length !== ids.size || data.questions.some(q =>
+          !q || !ids.delete(q.id) || typeof q.answer !== "string" || !q.answer.trim())) return null;
+        shardCache.set(name, { at, questions: data.questions });
+        return data.questions;
+      } catch (_) { return null; }
+    })();
+    shardInflight.set(key, request);
+    try { return await request; } finally { shardInflight.delete(key); }
+  };
+
+  /* 只使用本机已应用的索引，避免分享、复核或后台检查新版本时串用其他版本的分片。 */
+  C.ensureQuestionBody = async function (qid) {
     const id = Number(qid);
     if (!id) return null;
-    let shard = null;
-    const meta = optMeta || (C._manifestById && C._manifestById[id]);
-    if (meta && meta._sh) shard = meta._sh;
-    if (!shard) {
+    const index = await getLocalIndex();
+    const name = index.map[id];
+    const arr = await C.fetchShard(name, index);
+    if (!arr || await DB.getSetting("cloudSyncedAt") !== index.at) return null;
+    // 手动重试成功的整片也要落盘，避免用户在下一次后台重试前关页而丢失进度。
+    if (!C.isEditor()) {
       try {
-        if (!C._shardMap) C._shardMap = (await DB.getSetting("shardMap")) || {};
-        shard = C._shardMap[id];
-      } catch (_) { /* 取不到就返回 null，调用方按「没答案」渲染 */ }
+        if (await saveAnswers(index.at, name, arr)) await Services.reload();
+      } catch (e) { console.warn("[cloud] 答案暂未写入本机", e); }
     }
-    if (!shard) return null;
-    const arr = await C.fetchShard(shard);
-    if (!arr) return null;
-    for (let i = 0; i < arr.length; i++) {
-      if (Number(arr[i].id) === id) return arr[i];
-    }
-    return null;
+    return arr.find(q => q.id === id) || null;
   };
 
   /* 用 manifest + 分片组装出一个「与 fetchRemote 同构」的快照对象。
@@ -261,9 +261,7 @@
     const url = MANIFEST_PATH + (noCache ? "?v=" + Date.now() : "");
     let m;
     try {
-      const r = await fetchT(url, noCache ? { cache: "no-store" } : undefined, mb);
-      if (!r.ok) return null;
-      m = await r.json();
+      m = (await fetchJson(url, noCache ? { cache: "no-store" } : undefined, mb)).data;
     } catch (e) { return null; }
     if (!m || m.schema !== "manifest-v1" || !Array.isArray(m.questions)) return null;
     /* ⚠️ 这里曾经用 version.json 的 count 做硬校验（题数必须严格相等），
@@ -276,8 +274,15 @@
        manifest 与 shards 由 tools/split-published.py 一次产出，它们之间必须一致，
        这个约束才是真正有意义的。外部指纹只用于「要不要重新下载」的判断，
        不该拿来决定「这份数据能不能用」。 */
-    if (!Array.isArray(m.shards) || !m.shards.length) return null;
-    C._shardNames = m.shards.slice();      /* 记下来，供后台补齐答案时用 */
+    if (!Number.isInteger(m.publishedAt) || !m.publishedAt || !m.questions.length ||
+        !Array.isArray(m.shards) || !m.shards.length || m.shards.some(n => !/^s\d+$/.test(n))) return null;
+    const names = m.shards, map = {};
+    if (new Set(names).size !== names.length) return null;
+    for (const q of m.questions) {
+      if (!q || !Number.isInteger(q.id) || q.id <= 0 || map[q.id] || !names.includes(q._sh)) return null;
+      map[q.id] = q._sh;
+    }
+    if (new Set(Object.values(map)).size !== names.length) return null;
 
     /* ---- metaOnly：首访专用，只拿元数据不拿答案 ----
        为什么首访要这样：实测首访若把 manifest + 全部 6 片都拉下来要 3.4MB 原文，
@@ -289,8 +294,6 @@
          · 首屏渲染完成后在后台静默补齐（C.hydrateAnswers）
        这样首访传输量从 3.4MB 降到约 0.9MB 原文（br 约 123KB）。 */
     if (o.metaOnly) {
-      C._manifestById = {};
-      for (const q of m.questions) C._manifestById[Number(q.id)] = q;
       const metaQuestions = m.questions.map(meta => {
         const c = Object.assign({}, meta);
         delete c._sh;
@@ -309,14 +312,19 @@
         questions: metaQuestions,
         removedQuestions: m.removedQuestions || {},
         _fromManifest: true,
+        _shardMap: map,
         _reviewFields: m.reviewFields === true,
         _metaOnly: true
       };
     }
 
-    /* 并发拉全部答案分片。6 片各约 137KB br，并发比串行快得多。 */
-    const names = Array.isArray(m.shards) ? m.shards : [];
-    const got = await Promise.all(names.map(n => C.fetchShard(n).catch(() => null)));
+    const index = { at: m.publishedAt, map };
+    const got = await Promise.all(names.map(n => C.fetchShard(n, index)));
+    const missing = names.map((_, i) => i).filter(i => !got[i]);
+    if (missing.length && navigator.onLine !== false) {
+      await sleep(900);
+      await Promise.all(missing.map(async i => { got[i] = await C.fetchShard(names[i], index); }));
+    }
 
     /* ⚠️ 严格的一票否决：只要有**任何一片**没拉下来，整个 manifest 快照直接作废，
        回退整包 published.json。
@@ -356,6 +364,7 @@
       if (merged.remark == null) delete merged.remark;
       return merged;
     }).filter(Boolean);
+    if (questions.length !== m.questions.length) return null;
 
     C._manifestById = {};
     for (const q of m.questions) C._manifestById[Number(q.id)] = q;
@@ -369,6 +378,7 @@
       questions: questions,
       removedQuestions: m.removedQuestions || {},
       _fromManifest: true,
+      _shardMap: map,
       _missShards: missShards
     };
   };
@@ -388,51 +398,59 @@
     return C.fetchRemote(noCache, opts);
   };
 
-  /* ---------- 后台补齐答案（2026-10-06 首访优化配套） ----------
-   * 首访只拉了 manifest（元数据），答案为空。等首屏渲染完之后，在后台把 6 个分片
-   * 依次拉回来写进本机表，让后续的详情页/搜索/离线都有完整内容。
-   *
-   * 安全约束（重要）：
-   *  ① 只在「刚刚 metaOnly 写入过」的情况下调用一次，由 _needHydrate 标记控制。
-   *     这样它面对的必然是刚写入的干净元数据，不会覆盖用户自己的改动。
-   *  ② 用 update 而不是 bulkPut：只动 answer/body，绝不触碰用户可能改过的
-   *     其他字段（remark 本机批注、views/favorites 等计数）。
-   *  ③ 单片失败不影响其余片，也不重试（弱网下重试只会更慢）；失败的片留给
-   *     详情页懒加载兜底（C.ensureQuestionBody 会现场去取）。
-   *  ④ 全程静默：不弹 toast。用户没点任何东西，不该被打扰。 */
-  C._needHydrate = false;
-  C.hydrateAnswers = async function () {
-    if (!C._needHydrate) return { hydrated: 0, reason: "notNeeded" };
-    const names = C._shardNames || [];
-    if (!names.length) { C._needHydrate = false; return { hydrated: 0, reason: "noShards" }; }
+  // 旧版只持久化了题号映射；首次升级按本机缺失的答案恢复进度，不重下完整分片。
+  async function answerProgress(index) {
     const db = DB.db;
+    return db.transaction("rw", db.settings, db.questions, async () => {
+      if (C.isEditor() || await DB.getSetting("cloudSyncedAt") !== index.at) return [];
+      const state = await DB.getSetting("answerSync");
+      if (state) return state.at === index.at ? state.pending : [];
+      const missing = new Set();
+      await db.questions.each(q => {
+        if (!q.answer && index.map[q.id]) missing.add(index.map[q.id]);
+      });
+      const pending = Array.from(missing);
+      await DB.setSetting("answerSync", { at: index.at, pending });
+      return pending;
+    });
+  }
+
+  // 分片和进度原子提交。事务内重新读本机记录，避免覆盖另一标签页刚写的批注或新版题库。
+  async function saveAnswers(at, name, arr) {
+    const db = DB.db;
+    return db.transaction("rw", db.settings, db.questions, async () => {
+      const state = await DB.getSetting("answerSync");
+      if (!state || state.at !== at || !state.pending.includes(name) ||
+          await DB.getSetting("cloudSyncedAt") !== at || C.isEditor()) return 0;
+      const rows = await db.questions.bulkGet(arr.map(q => q.id));
+      const changes = [];
+      arr.forEach((q, i) => {
+        const row = rows[i];
+        if (!row || row.answer || row.title !== q.title) return;
+        row.answer = q.answer;
+        if (!row.body && q.body) row.body = q.body;
+        if (!row.firstPrinciples && q.firstPrinciples) row.firstPrinciples = q.firstPrinciples;
+        changes.push(row);
+      });
+      if (changes.length) await db.questions.bulkPut(changes);
+      state.pending = state.pending.filter(n => n !== name);
+      await DB.setSetting("answerSync", state);
+      return changes.length;
+    });
+  }
+
+  async function hydrate() {
+    if (C.isEditor()) return { hydrated: 0, failed: 0 };
+    const index = await getLocalIndex();
+    if (!index.at || !Object.keys(index.map).length) return { hydrated: 0, failed: 0 };
+    const names = await answerProgress(index);
     let updated = 0, failed = 0;
     for (const name of names) {
-      const arr = await C.fetchShard(name);
-      if (!arr || !arr.length) { failed++; continue; }
+      if (C.isEditor() || await DB.getSetting("cloudSyncedAt") !== index.at) break;
+      const arr = await C.fetchShard(name, index);
+      if (!arr) { failed++; continue; }
       try {
-        /* ⚠️ 这里必须「先读本机记录 → 合并 answer/body → bulkPut」，不能逐条 update。
-           初版写成 `for (q of arr) await db.questions.update(q.id, {...})`，
-           1540 条就是 1540 次索引查找+写入，实测把主线程压死（首屏内容就绪从
-           8.6s 恶化到 13.7s，长任务 19→45 个）——后台任务抢占了前台渲染。
-           现在改成一次 bulkGet + 一次 bulkPut：
-             · 保留本机其余字段（用户批注 remark、views/favorites 计数等）不被覆盖；
-             · 一个事务写完整片，主线程占用降到可忽略。 */
-        const ids = arr.map(q => Number(q.id)).filter(Boolean);
-        const locals = await db.questions.bulkGet(ids);
-        const localMap = new Map();
-        for (const rec of locals) if (rec) localMap.set(Number(rec.id), rec);
-        const merged = arr.map(q => {
-          const id = Number(q.id);
-          const local = localMap.get(id);
-          if (!local) return q;                       /* 本机没有就整条写入 */
-          return Object.assign({}, local, {           /* 有则只覆盖答案正文两字段 */
-            answer: q.answer == null ? "" : q.answer,
-            body: q.body == null ? "" : q.body
-          });
-        });
-        await db.questions.bulkPut(merged);
-        updated += merged.length;
+        updated += await saveAnswers(index.at, name, arr);
       } catch (e) {
         failed++;
         console.warn("[cloud] 分片补齐失败:", name, e && e.message);
@@ -440,13 +458,17 @@
       /* 让出一帧再做下一片，避免长时间占住主线程影响用户操作 */
       await new Promise(r => setTimeout(r, 0));
     }
-    C._needHydrate = false;
     if (updated) {
       try { await Services.reload(); } catch (_) {}
       try { if (C._emit) C._emit(); } catch (_) {}
     }
     C._lastHydrate = { updated, failed, at: Date.now() };
     return { hydrated: updated, failed };
+  }
+  let hydrating;
+  C.hydrateAnswers = function () {
+    if (!hydrating) hydrating = hydrate().finally(() => { hydrating = null; });
+    return hydrating;
   };
 
   /* ---------- 版本指纹（20261005a 数据瘦身） ----------
@@ -461,9 +483,7 @@
   C.fetchMeta = async function (opt) {
     const o = opt || {};
     try {
-      const r = await fetchT(C.META_URL + "?v=" + Date.now(), { cache: "no-store" }, o.timeout || 6000);
-      if (!r.ok) return null;
-      const j = await r.json();
+      const { data: j } = await fetchJson(C.META_URL + "?v=" + Date.now(), { cache: "no-store" }, o.timeout || 6000);
       if (j && Number.isInteger(j.publishedAt) && j.publishedAt >= 0 && Number.isInteger(j.count)) return j;
       return null;
     } catch (e) { return null; }
@@ -549,7 +569,9 @@
     const db = DB.db;
     C._suppress++;
     try {
-      await db.transaction("rw", [db.categories, db.positions, db.positionSkills, db.questions], async () => {
+      const at = data.publishedAt || 0, map = data._shardMap || {};
+      const pending = data._metaOnly ? Array.from(new Set(Object.values(map))) : [];
+      await db.transaction("rw", [db.categories, db.positions, db.positionSkills, db.questions, db.settings], async () => {
         await db.categories.clear();
         await db.positions.clear();
         await db.positionSkills.clear();
@@ -558,11 +580,14 @@
         if (data.positions && data.positions.length) await db.positions.bulkAdd(data.positions);
         if (data.positionSkills && data.positionSkills.length) await db.positionSkills.bulkAdd(data.positionSkills);
         if (data.questions && data.questions.length) await db.questions.bulkAdd(data.questions);
+        await DB.setSetting("cloudSyncedAt", at);
+        await DB.setSetting("shardMap", map);
+        await DB.setSetting("answerSync", { at, pending });
+        if (!data._metaOnly || data._reviewFields) await DB.setSetting("reviewsSyncedAt", at);
       });
+      localIndex = { at, map };
       /* 题目已整包替换，被合并的重复题自然消失；这里只需把用户本地数据重定向到保留题 */
       await C.applyRemovedQuestions(data.removedQuestions);
-      await DB.setSetting("cloudSyncedAt", data.publishedAt || 0);
-      if (!data._metaOnly || data._reviewFields) await DB.setSetting("reviewsSyncedAt", data.publishedAt || 0);
     } finally { C._suppress--; }
   };
 
@@ -631,28 +656,10 @@
          确实存在用户自己的数据时才走 pending，让用户手动确认 */
       if (!(await C.looksUnseeded())) return { pending: true, count: (data.questions || []).length };
       await C.applyRemote(data);
-      if (data._metaOnly) await C._markMetaOnly();   /* 答案待后台补齐 */
       return { applied: true, count: (data.questions || []).length, recovered: true, metaOnly: !!data._metaOnly };
     }
     await C.applyRemote(data);
-    if (data._metaOnly) await C._markMetaOnly();     /* 答案待后台补齐 */
     return { applied: true, count: (data.questions || []).length, metaOnly: !!data._metaOnly };
-  };
-
-  /* metaOnly 写入后要做的两件事：标记待补齐 + 持久化「题号→分片」映射。
-     映射必须落盘，否则刷新页面后懒加载找不到分片（详见 ensureQuestionBody 注释）。 */
-  C._markMetaOnly = async function () {
-    C._needHydrate = true;
-    try {
-      const map = {};
-      for (const q of (C._manifestById ? Object.values(C._manifestById) : [])) {
-        if (q && q._sh) map[q.id] = q._sh;
-      }
-      if (Object.keys(map).length) {
-        await DB.setSetting("shardMap", map);
-        C._shardMap = map;
-      }
-    } catch (e) { console.warn("[cloud] shardMap 持久化失败（详情页懒加载将退回后台补齐结果）", e && e.message); }
   };
 
   /* 手动立即同步（设置页按钮）：强制采用云端版本，覆盖本地题库 */

@@ -25,6 +25,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -397,6 +398,14 @@ if (leaked.length) fail("dist/ 里出现内部文件：" + leaked.join(", "));
       "\n  修复：把文件加进本脚本的 ROOT_FILES / ROOT_DIRS 白名单。"
     );
   }
+  // 按实际压缩后的发布文件生成指纹，升级时拒绝截断、混版或错误页响应。
+  const hashes = {};
+  for (const entry of entries.filter(p => p.startsWith("/js/bundle/") || p === "/css/bundle.css")) {
+    hashes[entry] = createHash("sha256").update(fs.readFileSync(path.join(DIST, entry))).digest("hex");
+  }
+  const marker = "const SHELL_HASHES = {};";
+  if (Object.keys(hashes).length !== 5 || !swText.includes(marker)) fail("离线关键资源指纹生成失败");
+  fs.writeFileSync(path.join(DIST, "sw.js"), swText.replace(marker, "const SHELL_HASHES = " + JSON.stringify(hashes) + ";"));
   console.log("[OK] sw.js APP_SHELL 的 " + entries.length + " 个条目全部存在于 dist/");
 })();
 

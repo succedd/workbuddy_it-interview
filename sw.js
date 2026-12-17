@@ -5,10 +5,12 @@
  *  - 跨域资源（jsdelivr CDN、百度统计、API worker）：不拦截，交由浏览器正常处理
  *  - echarts / xlsx 大库：缓存前校验 content-length，避免 SW 写入不完整响应后
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
- * 版本号变更即清理旧缓存，保证更新生效。
+ * 新版首页和关键资源全部就绪，才接管并清理旧缓存。
  */
-const VERSION = "20261216c";
+const VERSION = "20261217a";
 const CACHE = "iti-pwa-v" + VERSION;
+const SHELL_HASHES = {};
+const HOME_TIMEOUT = 2500;
 /* 大库完整性校验的「下限」字节数（2026-12-04 改）。
    ⚠️ 这里原本写的是「期望字节数」并做精确相等比较：
        "/vendor/xlsx.full.min.js": 881749
@@ -63,29 +65,50 @@ const APP_SHELL = [
   "/data/seed.js?v=" + VERSION
 ];
 
-self.addEventListener("install", (event) => {
+function isHome(path) {
+  return path === "/" || path === "/index.html";
+}
+
+async function validShell(path, res) {
+  if (!res || res.status !== 200) return false;
+  const type = res.headers.get("content-type") || "";
+  if (isHome(path)) {
+    if (!type.includes("text/html")) return false;
+    const html = await res.clone().text();
+    return html.includes('window.PAGE_VER = "' + VERSION + '"') && html.includes("</html>");
+  }
+  if (path.endsWith(".js") && !isScript(res)) return false;
+  if (path.endsWith(".css") && !type.includes("text/css")) return false;
+  if (!SHELL_HASHES[path]) return true;
+  const digest = await crypto.subtle.digest("SHA-256", await res.clone().arrayBuffer());
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("") === SHELL_HASHES[path];
+}
+
+async function cacheShell(cache, key) {
+  const path = key.split("?")[0];
+  if (await validShell(path, await cache.match(key))) return;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const res = await fetch(key, { cache: key.includes("?v=") ? "no-cache" : "reload", signal: ctrl.signal });
+    if (!await validShell(path, res)) throw new Error(key);
+    await cache.put(key, res);
+  } finally { clearTimeout(timer); }
+}
+
+self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    /* ⚠️ 2026-12-04 修：这里原本是 `await cache.addAll(APP_SHELL)` 外面套 catch。
-       addAll 是**原子**操作 —— 只要有一项失败（404 / 超时 / 离线），整个调用 reject，
-       **一个文件都不会被缓存**。而外层 catch 还静默吞掉了异常，
-       于是「offline.html 线上 404」这一件事，就让整个 App Shell 全部不预缓存，
-       PWA 离线首访直接空库 —— 且控制台没有任何报错，问题长期无人察觉。
-
-       改成逐项 add：某一项失败只影响它自己，其余照常进缓存。
-       失败项打印 console.warn 便于排查（仍然不阻断 SW 安装）。 */
-    const results = await Promise.allSettled(
-      APP_SHELL.map(async u => {
-        if (await cache.match(u)) return;
-        const res = await fetch(u, { cache: u.includes("?v=") ? "default" : "reload" });
-        if (!res.ok || (u.endsWith(".js?v=" + VERSION) && !isScript(res))) throw new Error(u);
-        await cache.put(u, res);
-      })
-    );
-    const failed = [];
-    results.forEach((r, i) => { if (r.status === "rejected") failed.push(APP_SHELL[i]); });
-    if (failed.length) {
-      console.warn("[sw] 预缓存部分失败（不影响其余资源，运行时仍会补缓存）:", failed.join(", "));
+    const results = await Promise.allSettled(APP_SHELL.map(key => cacheShell(cache, key)));
+    const failed = APP_SHELL.filter((_, i) => results[i].status === "rejected");
+    // /index.html 在部分站点会被重定向；两个入口只要有一个有效就可共用。
+    if (failed.includes("/") && failed.includes("/index.html")) throw new Error("新版首页未就绪");
+    if (failed.some(key => key.startsWith("/js/bundle/") || key.startsWith("/css/bundle.css"))) {
+      throw new Error("新版离线资源未就绪: " + failed.join(", "));
+    }
+    for (const key of failed) {
+      if (isHome(key)) await cache.put(key, await cache.match(key === "/" ? "/index.html" : "/"));
+      else console.warn("[sw] 可选资源暂未缓存:", key);
     }
     await self.skipWaiting();
   })());
@@ -125,24 +148,43 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === "navigate") {
-    event.respondWith((async () => {
-      try {
-        /* cache:"reload" 强制绕过 HTTP 缓存（Cloudflare Pages 的 HTML 同样会被边缘缓存），
-           否则 network-first 的 fetch 仍会命中 10 分钟缓存，发版后用户要等 10 分钟才能拿到新版 */
-        const net = await fetch(req, { cache: "reload" });
-        /* 只缓存首页：否则 /q/<id>.html 等分享页会被写进 "/" 缓存键，污染离线首页 */
-        const p = new URL(req.url).pathname;
-        if (net.ok && (p === "/" || p === "/index.html") && (net.headers.get("content-type") || "").includes("text/html")) {
-          const cache = await caches.open(CACHE);
-          cache.put("/", net.clone()).catch(() => {});
-          cache.put("/index.html", net.clone()).catch(() => {});
-        }
-        return net;
-      } catch (_) {
-        /* 离线兜底链（2026-10-05）：SPA 首页 → 兜底 offline 页，不再直接 Response.error() 白屏 */
-        return (await caches.match("/index.html")) || (await caches.match("/"))
-          || (await caches.match("/offline.html")) || Response.error();
+    if (url.searchParams.get("resetCache") === "1") return;
+    const home = isHome(url.pathname);
+    const current = caches.open(CACHE).catch(() => null);
+    const offline = current.then(async cache => {
+      if (!cache) return null;
+      for (const key of ["/", "/index.html"]) {
+        const hit = await cache.match(key);
+        if (await validShell(key, hit)) return hit;
       }
+      return null;
+    }).catch(() => null);
+    // 竞争的是完整 HTML（含响应体）。慢请求后台完成后，只能更新同版本首页。
+    let write;
+    const network = (async () => {
+      const res = await fetch(req, { cache: "reload" });
+      if (home && await validShell(url.pathname, res)) {
+        const cache = await current;
+        if (cache) {
+          write = Promise.all(["/", "/index.html"].map(key => cache.put(key, res.clone()))).catch(() => {});
+        }
+      }
+      return res;
+    })().catch(() => null);
+    event.waitUntil(network.then(() => write));
+    event.respondWith((async () => {
+      let timer;
+      try {
+        const slow = home && new Promise(resolve => {
+          timer = setTimeout(() => resolve(offline), HOME_TIMEOUT);
+        });
+        const response = home ? await Promise.race([network, slow]) : await network;
+        if (response && (!home || response.status < 500)) return response;
+        const fallback = (await offline) || (await network);
+        if (fallback) return fallback;
+        const cache = await current;
+        return (cache && await cache.match("/offline.html")) || Response.error();
+      } finally { clearTimeout(timer); }
     })());
     return;
   }

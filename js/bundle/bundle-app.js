@@ -1549,39 +1549,29 @@
   }
 
   function deferredPage(label) {
-    App._deferredRoute = true;
+    if (window.__extraReady) return page404(parseHash().path);
     setMain(`<div class="empty"><div class="em-ic">${U.icon("refresh")}</div><h3>${U.esc(label)}模块加载中</h3><p class="muted">功能模块正在后台下载，完成后会自动打开。</p></div>`);
+    const panel = main.querySelector(".empty");
+    App._deferredRoute = panel;
+    // 不阻塞首屏结束；离开当前路由后，迟到的结果不能重绘新页面。
+    Promise.resolve().then(() => window.__itiLoadExtra()).catch(() => false).then(ok => {
+      if (ok || !panel.isConnected || panel !== App._deferredRoute) return;
+      panel.querySelector("h3").textContent = label + "模块加载失败";
+      panel.querySelector("p").textContent = "请检查网络后重试。";
+      const button = document.createElement("button");
+      button.className = "btn btn-primary";
+      button.id = "module-retry";
+      button.innerHTML = U.icon("refresh") + " 重试";
+      button.onclick = () => deferredPage(label);
+      panel.appendChild(button);
+    });
   }
 
   App.deferredReady = function () {
-    if (App._deferredRoute) {
-      App._deferredRoute = false;
-      route();
-    }
+    if (App._deferredRoute?.isConnected) route();
     renderTopbar();
     renderSidebar(parseHash());
     try { if (window.Account) Account.autoSyncIfDue(); } catch (e) { console.warn("account autosync error", e); }
-  };
-  /* 点击「技术教程/使用指南」时 extra bundle 可能还没加载完（它被刻意延后）。
-     旧实现直接调用 window.pageDocs/pageHelp，会抛 ReferenceError，表现为点击没反应。
-     这里在路由 fallback 时主动催一次 extra；加载完成后 deferredReady 会自动重进当前路由。 */
-  App.ensureExtra = function (label) {
-    try {
-      if (typeof window.__itiLoadExtra === "function") {
-        if (!window.__extraLoading) {
-          window.__extraLoading = true;
-          window.__itiLoadExtra();
-        }
-        setTimeout(function () {
-          if (!window.pageHelp && !window.pageDocs) {
-            window.__extraLoading = false;
-            U.toast("「" + label + "」模块加载失败，请检查网络后刷新重试", "warn", 9000);
-          }
-        }, 12000);
-        return;
-      }
-    } catch (e) {}
-    U.toast("「" + label + "」模块加载失败，请刷新重试", "warn", 9000);
   };
 
   /* SPA 详情页与静态 SEO 页共用内容时，canonical 必须指向唯一的静态地址。
@@ -1598,6 +1588,7 @@
 
   let stopSessionTimer = null;
   async function route() {
+    App._deferredRoute = null;
     if (stopSessionTimer) { stopSessionTimer(); stopSessionTimer = null; }
     clearCharts();
     setPageKeys(null);
@@ -1664,7 +1655,7 @@
       /* 「学」版块：技术教程（方向 × 初级/中级/高级），
          #/docs | #/docs/<dir> | #/docs/<dir>/<level>/<chapter> */
       case "docs":
-        if (!window.pageDocs) { App.ensureExtra("技术教程"); return deferredPage("技术教程"); }
+        if (!window.pageDocs) return deferredPage("技术教程");
         if (!r.parts[1]) return window.pageDocs();
         if (r.parts[2] && r.parts[3]) return window.pageDocsChapter(r.parts[1], r.parts[2], r.parts[3]);
         return window.pageDocsDir(r.parts[1]);
@@ -1674,7 +1665,7 @@
       case "favorites": return pageFavorites();
       case "history": return pageHistory();
       case "help":
-        if (typeof pageHelp !== "function") { App.ensureExtra("使用指南"); return deferredPage("使用指南"); }
+        if (typeof pageHelp !== "function") return deferredPage("使用指南");
         return pageHelp();
       case "feedback":
         if (!window.Account) return deferredPage("我的反馈");
@@ -1683,10 +1674,10 @@
       /* 隐私政策 / 用户协议（20261101b）：正文在 js/legal.js（extra bundle），
          与静态页 privacy.html / terms.html 共用同一份数据，避免两处口径不一致。 */
       case "privacy":
-        if (typeof window.pagePrivacy !== "function") { App.ensureExtra("隐私政策"); return deferredPage("隐私政策"); }
+        if (typeof window.pagePrivacy !== "function") return deferredPage("隐私政策");
         return window.pagePrivacy();
       case "terms":
-        if (typeof window.pageTerms !== "function") { App.ensureExtra("用户协议"); return deferredPage("用户协议"); }
+        if (typeof window.pageTerms !== "function") return deferredPage("用户协议");
         return window.pageTerms();
       case "practice": return pagePractice(r.q);
       case "review": return pageReview();
@@ -4923,11 +4914,10 @@
           answerContent.querySelector("button").onclick = loadAnswer;
           return;
         }
-        const fields = { answer: full.answer, body: full.body || q.body || "", firstPrinciples: full.firstPrinciples };
+        const fields = { answer: full.answer, body: q.body || full.body || "", firstPrinciples: q.firstPrinciples || full.firstPrinciples };
         Object.assign(q, fields);
         bodyContent.innerHTML = U.md(q.body);
         U.highlightAll(bodyContent);
-        DB.db.questions.update(q.id, fields).catch(console.warn);
       }
       answerContent.innerHTML = answerQualityPanel(q) + answerSections(q.answer);
       if (ansBox.style.display !== "none") U.highlightAll(answerContent);
@@ -9115,16 +9105,25 @@
           } catch (e) { console.warn("background sync error", e); }
         }, 1200);
       }
-      /* 首访是「只拉了元数据」的：等首屏渲染完之后，再在后台把答案补齐。
-         必须放在 route() 之后 —— 放到前面就会和首屏抢带宽/主线程，反倒更慢。
-         用 requestIdleCallback 让它在真正空闲时才开始；不支持则退 2s。
-         全程静默（不弹 toast），失败的片由详情页懒加载兜底。 */
-      if (Cloud._needHydrate) {
-        const _hydrate = () => { try { Cloud.hydrateAnswers(); } catch (_) {} };
+      // 首访、回访和重新联网共用同一份进度，首屏渲染后再补缺片。
+      if (!Cloud.isEditor()) {
+        let retry;
+        const resume = async (again = true) => {
+          clearTimeout(retry);
+          if (navigator.onLine === false) return;
+          try {
+            const result = await Cloud.hydrateAnswers();
+            if (result.failed && again) {
+              clearTimeout(retry);
+              retry = setTimeout(() => resume(false), 10000);
+            }
+          } catch (e) { console.warn("answer sync error", e); }
+        };
+        window.addEventListener("online", () => resume());
         if ("requestIdleCallback" in window) {
-          window.requestIdleCallback(_hydrate, { timeout: 4000 });
+          window.requestIdleCallback(() => resume(), { timeout: 4000 });
         } else {
-          setTimeout(_hydrate, 2000);
+          setTimeout(() => resume(), 2000);
         }
       }
       if (cloudPending) U.toast("检测到云端共享题库（" + cloudPending.count + " 题）。本机已有数据未自动覆盖，如需使用共享题库请到「系统设置 → 云端共享题库」手动同步", "info");
