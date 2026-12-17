@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="840" viewBox="0 0 800 840" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+<title>Java 高 CPU：把线程号和栈对上</title>
+<defs><marker id="tip" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker></defs>
+<rect x="0" y="0" width="800" height="840" rx="0" fill="white" stroke="none" stroke-width="2"/>
+<rect x="32" y="35" width="7" height="37" rx="2" fill="#2563eb" stroke="none" stroke-width="2"/>
+<text x="58" y="65" font-size="34" font-weight="700" fill="#0f172a" text-anchor="start">Java 高 CPU：把线程号和栈对上</text>
+<text x="32" y="113" font-size="25" font-weight="500" fill="#475569" text-anchor="start">示例：Linux HotSpot 平台线程，同一命名空间。</text>
+<rect x="32" y="148" width="736" height="112" rx="10" fill="#f8fafc" stroke="#dbe3ee" stroke-width="2"/><text x="400" y="191" font-size="30" font-weight="700" fill="#334155" text-anchor="middle">①  进程 PID = 24680</text><text x="400" y="234" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">top 按 CPU 排序，核对进程身份</text><path d="M400 265v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="32" y="302" width="736" height="112" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/><text x="400" y="345" font-size="30" font-weight="700" fill="#1d4ed8" text-anchor="middle">②  热点线程 TID = 12345</text><text x="400" y="388" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">top -H -p 24680 观察多个采样周期</text><path d="M400 419v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="32" y="456" width="736" height="112" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/><text x="400" y="499" font-size="30" font-weight="700" fill="#1d4ed8" text-anchor="middle">③  十进制转换为十六进制</text><text x="400" y="542" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">printf '0x%x' 12345   →   0x3039</text><path d="M400 573v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="32" y="610" width="736" height="112" rx="10" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="2"/><text x="400" y="653" font-size="30" font-weight="700" fill="#047857" text-anchor="middle">④  在完整线程栈中查 nid=0x3039</text><text x="400" y="696" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">比对多次采样的栈顶方法与行号</text><text x="400" y="796" font-size="25" font-weight="700" fill="#92400e" text-anchor="middle">抓栈传进程 PID，查找时用线程 TID 转出的 nid。</text>
+</svg>

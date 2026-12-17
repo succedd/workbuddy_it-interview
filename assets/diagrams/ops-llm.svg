@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="836" viewBox="0 0 800 836" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+<title>语言模型如何逐步生成回答</title>
+<defs><marker id="tip" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker></defs>
+<rect x="0" y="0" width="800" height="836" rx="0" fill="white" stroke="none" stroke-width="2"/>
+<rect x="32" y="35" width="7" height="37" rx="2" fill="#2563eb" stroke="none" stroke-width="2"/>
+<text x="58" y="65" font-size="34" font-weight="700" fill="#0f172a" text-anchor="start">语言模型如何逐步生成回答</text>
+<text x="32" y="113" font-size="25" font-weight="500" fill="#475569" text-anchor="start">训练更新参数；普通推理用已有参数计算。</text>
+<rect x="100" y="148" width="600" height="112" rx="10" fill="#f8fafc" stroke="#dbe3ee" stroke-width="2"/><text x="400" y="191" font-size="30" font-weight="700" fill="#334155" text-anchor="middle">输入文本 → Token ID</text><text x="400" y="234" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">把问题拆成模型认识的单位</text><path d="M400 265v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="100" y="302" width="600" height="112" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/><text x="400" y="345" font-size="30" font-weight="700" fill="#1d4ed8" text-anchor="middle">嵌入与位置 → Transformer</text><text x="400" y="388" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">结合已知上下文计算表示</text><path d="M400 419v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="100" y="456" width="600" height="112" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/><text x="400" y="499" font-size="30" font-weight="700" fill="#1d4ed8" text-anchor="middle">候选打分 → 选择下一个 Token</text><text x="400" y="542" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">按解码策略选取候选</text><path d="M400 573v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="100" y="610" width="600" height="112" rx="10" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="2"/><text x="400" y="653" font-size="30" font-weight="700" fill="#047857" text-anchor="middle">追加到上下文</text><text x="400" y="696" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">未结束则继续预测</text><path d="M703 664H752V358H705" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/><text x="400" y="793" font-size="25" font-weight="700" fill="#0f766e" text-anchor="middle">遇到停止标记或长度限制，结束本轮生成。</text>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="841" viewBox="0 0 800 841" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+<title>重大活动保障：从准备到验收</title>
+<defs><marker id="tip" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker></defs>
+<rect x="0" y="0" width="800" height="841" rx="0" fill="white" stroke="none" stroke-width="2"/>
+<rect x="32" y="35" width="7" height="37" rx="2" fill="#2563eb" stroke="none" stroke-width="2"/>
+<text x="58" y="65" font-size="34" font-weight="700" fill="#0f172a" text-anchor="start">重大活动保障：从准备到验收</text>
+<text x="32" y="113" font-size="25" font-weight="500" fill="#475569" text-anchor="start">指挥、执行、记录和业务验收各有明确负责人。</text>
+<rect x="32" y="148" width="736" height="112" rx="10" fill="#f8fafc" stroke="#dbe3ee" stroke-width="2"/><text x="400" y="191" font-size="30" font-weight="700" fill="#334155" text-anchor="middle">保障前  /  明确目标并演练</text><text x="400" y="234" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">核心链路、容量、冻结窗口、主备值班</text><path d="M400 265v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="32" y="302" width="736" height="112" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/><text x="400" y="345" font-size="30" font-weight="700" fill="#1d4ed8" text-anchor="middle">保障中  /  监控与判断</text><text x="400" y="388" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">业务成功率、延迟、积压和多点探测</text><path d="M400 419v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="32" y="456" width="736" height="112" rx="10" fill="#fffbeb" stroke="#fcd991" stroke-width="2"/><text x="400" y="499" font-size="30" font-weight="700" fill="#a34c08" text-anchor="middle">触发预案  /  定级与止损</text><text x="400" y="542" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">统一指挥、分批操作、验证和滚动通报</text><path d="M400 573v32" stroke="#64748b" fill="none" stroke-width="3" marker-end="url(#tip)"/>
+<rect x="32" y="610" width="736" height="112" rx="10" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="2"/><text x="400" y="653" font-size="30" font-weight="700" fill="#047857" text-anchor="middle">保障后  /  验收与复盘</text><text x="400" y="696" font-size="25" font-weight="500" fill="#334155" text-anchor="middle">业务确认、分批恢复、回收权限、跟踪整改</text><text x="400" y="797" font-size="26" font-weight="700" fill="#92400e" text-anchor="middle">若放量后指标恶化，停止扩大并退回稳定状态。</text>
+</svg>
