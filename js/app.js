@@ -2206,8 +2206,7 @@
     const startLabel = plan.all.length < qn ? `练精选 ${plan.all.length} 题` : `顺序练习 ${qn} 题`;
     const dist = { "初级": 0, "中级": 0, "高级": 0, "专家": 0 };
     posQs.forEach(q => { if (dist[q.difficulty] != null) dist[q.difficulty]++; });
-    /* 未整理技术栈的岗位（目前占多数）此前会摆一座「技术栈数量 0」+ 两行「暂无配置」，
-       看着像页面坏了。这里改用题目真实分布兜底：按分类统计，不编造技术栈。 */
+    /* 新岗位尚未配置技能时，用该岗位的题目分类分布兜底。 */
     const catTally = new Map();
     posQs.forEach(q => {
       if (q.categoryId == null) return;
@@ -2225,12 +2224,7 @@
     };
     const skillCard = (s) => {
       const onClick = s.categoryId != null ? `onclick="App.go('/category?cat=${s.categoryId}')"` : `onclick="App.go('/questions?q=${encodeURIComponent(s.techName)}')"`;
-      /* 原先只比对 tags / catName，子分类下的题统计不到，几乎恒为 0；
-         改成整个分类子树一起计，与点进去看到的题目列表数量一致。 */
-      const catIds = s.categoryId != null ? new Set([s.categoryId].concat(Services.descendantIds(s.categoryId))) : null;
-      const relatedCount = Services.questions.filter(q => catIds
-        ? catIds.has(q.categoryId)
-        : (q.tags || []).indexOf(s.techName) >= 0 || q.catName === s.techName).length;
+      const relatedCount = Services.published().filter(Services.skillMatcher(s, true)).length;
       /* 旧数据里的 stars 多数统一写成 5，直接展示会把「了解」也显示成五星。
          岗位页这里的星级改为表达掌握深度；后台技术栈的重要度字段保持不动。 */
       const depthStars = { "了解": 3, "熟悉": 4, "精通": 5 };
@@ -3375,9 +3369,23 @@
   }
 
   async function pageQuestionDetail(id, params = {}) {
+    const originalUrl = location.href;
     await Cloud.reviewReady;
-    if (parseHash().parts[1] !== String(id)) return;
-    const q = await Services.getQuestion(parseInt(id));
+    if (location.href !== originalUrl) return;
+    const validId = /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
+    const q = validId ? await Services.getQuestion(Number(id)) : null;
+    if (!q && validId) {
+      const target = Number((await Cloud.getRemovedMap())[id]);
+      // 只认已发布的最终目标题，避免错误映射造成循环或占用浏览器后退历史。
+      if (Number.isSafeInteger(target) && target > 0 && target !== Number(id) &&
+          (await Services.getQuestion(target))?.status === "published") {
+        if (location.href !== originalUrl) return;
+        const search = location.hash.startsWith("#/") ? new URL(location.hash.slice(1), location.origin).search : location.search;
+        history.replaceState(null, "", `/question/${target}${search}`);
+        return route();
+      }
+    }
+    if (location.href !== originalUrl) return;
     if (!q) { setMain(`<div class="empty">未找到该题目</div>`); return; }
     const daily = params.daily === dateKey() && App.dailyDay === params.daily && App.dailyList.includes(q.id);
     const sourcePos = Services.getPosition(Number(daily ? getProfile().posid : params.roadmap));
@@ -5417,14 +5425,15 @@
 
   async function startMock(posId, years, num) {
     const pos = Services.getPosition(posId);
-    const skills = Services.skillsOf(posId);
+    const skills = Services.skillsOf(posId).map(s => ({
+      matches: Services.skillMatcher(s), weight: (Number(s.stars) || 1) * (s.required ? 2 : 1)
+    }));
     const matched = Services.positionPool(pos);
     if (!matched.length) { U.toast("该岗位暂无已发布题目，请更换岗位", "warn"); return; }
     const preferred = planPool({ posid: posId, years: years === "校招/实习" ? "0-1年" : years });
     // 加权无放回抽样，题量不足时仅用本岗位其他难度补齐。
     const draw = questions => questions.map(q => {
-      const weight = skills.reduce((sum, s) => sum + ((s.techName === q.catName || (q.tags || []).includes(s.techName))
-        ? (Number(s.stars) || 1) * (s.required ? 2 : 1) : 0), 1);
+      const weight = skills.reduce((sum, s) => sum + (s.matches(q) ? s.weight : 0), 1);
       return { q, key: -Math.log(1 - Math.random()) / weight };
     }).sort((a, b) => a.key - b.key).map(item => item.q);
     const pool = draw(preferred).slice(0, num);
@@ -5558,11 +5567,8 @@
     });
     const topCats = [...weakCat.values()].sort((a, b) => b.count - a.count).slice(0, 3);
     /* 覆盖缺口只代表“本次没抽到”，不代表不会；避免误导用户 */
-    const covered = new Set(covKeys);
-    const gaps = (pos ? Services.skillsOf(pos.id) : []).filter(s => {
-      const name = s.techName || "";
-      return s.required && name && !covered.has(name) && !pool.some(q => q.catName === name || (q.tags || []).indexOf(name) >= 0);
-    }).slice(0, 4);
+    const gaps = (pos ? Services.skillsOf(pos.id) : []).filter(s =>
+      s.required && s.techName && !pool.some(Services.skillMatcher(s))).slice(0, 4);
     const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : "未作答";
     const statusCls = m => m === "master" ? "tag-success" : m === "familiar" ? "tag-warning" : m === "unknown" ? "tag-danger" : "tag-outline";
     const weakLink = "/review";
@@ -6538,10 +6544,18 @@
       refresh();
       $("#sk-add").onclick = () => { const tb = $("#sk-tb"); const tmp = document.createElement("tbody"); tmp.innerHTML = row({ required: true, stars: 3, depth: "了解" }); tb.appendChild(tmp.firstChild); refresh(); };
       ok.onclick = async () => {
-        const existing = Services.skillsOf(posId); await Promise.all(existing.map(s => DB.db.positionSkills.delete(s.id)));
+        const rows = [];
         $$("#sk-tb tr").forEach(tr => {
           const tech = tr.querySelector(".sk-tech").value.trim(); if (!tech) return;
-          DB.db.positionSkills.add({ positionId: posId, categoryId: null, techName: tech, required: tr.querySelector(".sk-req").value === "1", stars: parseInt(tr.querySelector(".sk-stars").value), depth: tr.querySelector(".sk-depth").value });
+          const old = skills.find(s => s.id === Number(tr.dataset.id));
+          const categoryId = old?.techName === tech && old.categoryId != null ? old.categoryId : Services.getCategoryByName(tech)?.id ?? null;
+          rows.push({ ...(old || {}), positionId: posId, categoryId, techName: tech, required: tr.querySelector(".sk-req").value === "1", stars: parseInt(tr.querySelector(".sk-stars").value), depth: tr.querySelector(".sk-depth").value });
+        });
+        if (new Set(rows.map(s => s.techName)).size !== rows.length) return U.toast("技术名称不能重复", "warn");
+        const table = DB.db.positionSkills;
+        await DB.db.transaction("rw", table, async () => {
+          await table.where("positionId").equals(posId).delete();
+          if (rows.length) await table.bulkAdd(rows);
         });
         await Services.reload(); m.close(); U.toast("已保存技术栈", "success"); pageAdminPositions();
       };
@@ -7784,12 +7798,13 @@
             const a = await Cloud.absorbRemote();
             /* 自动同步结果：补新题 + 自动修复降质答案分别告知，
                两个都有值时合并成一条提示，避免弹两下 */
-            if (a && (a.added > 0 || a.restored > 0 || a.posFixed > 0)) {
+            if (a && (a.added > 0 || a.restored > 0 || a.posFixed > 0 || a.skillsAdded > 0)) {
               changed = true;
               const parts = [];
               if (a.added > 0) parts.push("补入 " + a.added + " 道新题");
               if (a.restored > 0) parts.push("恢复 " + a.restored + " 道被降质/截断的答案");
               if (a.posFixed > 0) parts.push("补齐 " + a.posFixed + " 道题的岗位关联");
+              if (a.skillsAdded > 0) parts.push("补齐 " + a.skillsAdded + " 条岗位技能");
               U.toast("已自动同步云端最新题库：" + parts.join("、") + "（本地已有内容不会被覆盖）", "success", 8000);
               console.log("absorbRemote: +" + a.added + " new, " + a.restored + " restored, " + a.posFixed + " positions from cloud snapshot");
             }

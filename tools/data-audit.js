@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { questionRedirects, redirectPage } = require("./question-redirects");
 
 const ROOT = path.join(__dirname, "..");
 const SRC = process.argv[2] || path.join(ROOT, "data", "published.json");
@@ -126,6 +127,12 @@ qs.forEach(q => (q.positionIds || []).forEach(id => posWithQuestions.add(id)));
 const posWithSkills = new Set(skills.map(s => s.positionId));
 const missingSkills = [...posWithQuestions].filter(id => !posWithSkills.has(id));
 if (missingSkills.length) add(`有题目但未整理技术栈的岗位 ${missingSkills.length} 个：${missingSkills.slice(0, 20).map(id => (posMap.get(id) || {}).name || "#" + id).join("，")}${missingSkills.length > 20 ? "…" : ""}`);
+const invalidSkills = skills.filter(s => !posMap.has(s.positionId) || !s.techName ||
+  (s.categoryId != null && !catMap.has(s.categoryId)));
+if (invalidSkills.length) add(`岗位或分类无效的技能：${ids(invalidSkills.slice(0, 20))}`);
+if (new Set(skills.map(s => s.id)).size !== skills.length ||
+    new Set(skills.map(s => `${s.positionId}:${s.techName}`)).size !== skills.length) add("技能 ID 或同岗位技能名重复");
+info(`技术栈覆盖 ${posWithSkills.size}/${positions.length} 个岗位，共 ${skills.length} 条技能`);
 
 /* 3c) 已确认的技术名词 / 招聘文案拼写（新出现的同类错误在这里加规则） */
 const typoRules = [/Kubemetes/i, /EVA\/AS\/Azure/, /昙备/];
@@ -171,10 +178,22 @@ qs.forEach(q => {
 });
 if (imgChecked) info(`本地图片引用 ${imgChecked} 处，缺失 ${imgBroken} 处（外链未校验）`);
 
-/* 8) 孤儿分享页 */
+/* 8) 区分合并题跳转、真实孤儿和缺失页。兼容尚未重新构建的旧 hash 模板。 */
 const qDir = path.join(ROOT, "q");
+let redirects = [];
+try { redirects = questionRedirects(data); } catch (err) { add(err.message); }
+let good = 0;
+for (const [from, to] of redirects) {
+  const file = path.join(qDir, `${from}.html`);
+  if (!fs.existsSync(file)) { add(`缺少合并题跳转页：${from} → ${to}`); continue; }
+  const html = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").trim();
+  if (html === redirectPage(to).trim() || html === redirectPage(to, true).trim()) good++;
+  else add(`合并题跳转页内容或目标异常：${from} → ${to}`);
+}
+if (redirects.length) info(`合并题跳转页正常 ${good}/${redirects.length} 个`);
 if (fs.existsSync(qDir)) {
   const valid = new Set(qs.map(q => String(q.id)));
+  for (const [from] of redirects) valid.add(from);
   const orphans = fs.readdirSync(qDir).filter(f => f.endsWith(".html") && !valid.has(f.replace(".html", "")));
   if (orphans.length) add(`孤儿分享页（题目已不存在）${orphans.length} 个：${orphans.slice(0, 8).join("，")}${orphans.length > 8 ? "…" : ""}`);
   const stale = qs.filter(q => {

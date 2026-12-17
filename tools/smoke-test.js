@@ -157,6 +157,28 @@ assert("sort 不改原数组", (FIX.map(x => x.id).join() === "1,2,3"));
   assert("highlight 先转义再标记", !html.includes("<b>") && html.includes("&lt;b&gt;"), html);
 }
 
+{
+  const svc = loadInSandbox("js/services.js", { DB: { db: {} } }).Services;
+  svc.categories = [{ id: 61 }, { id: 64, parentId: 61 }, { id: 65, parentId: 64 }];
+  const skill = { categoryId: 61, techName: "前端框架" };
+  const matches = svc.skillMatcher(skill);
+  assert("岗位技能覆盖分类及多级子分类", [61, 64, 65].every(categoryId => matches({ categoryId })));
+  assert("模拟面试精确匹配标签，不按子串匹配", matches({ tags: ["前端框架"] }) && !matches({ tags: ["前端框架设计"] }));
+  assert("分类卡片只统计分类范围", !svc.skillMatcher(skill, true)({ categoryId: 12, tags: ["前端框架"] }));
+  assert("独立标签技能", svc.skillMatcher({ categoryId: null, techName: "FPGA" }, true)({ tags: ["FPGA"] }));
+}
+{
+  const { questionRedirects, redirectPage } = require("./question-redirects");
+  const questions = [{ id: 404, status: "published" }, { id: 9, status: "draft" }];
+  const pairs = removedQuestions => questionRedirects({ questions, removedQuestions });
+  assert("真实题号 404 可作为跳转目标", pairs({ 4: 404 }).length === 1 && redirectPage(404).includes("/q/404"));
+  for (const map of [{ 404: 9 }, { 4: 9 }, { 4: 8 }, { 4: 8, 8: 4 }, { 4: 8, 8: 404 }, { 9: 404 }, { "4a": 404 }]) {
+    let rejected = false;
+    try { pairs(map); } catch (_) { rejected = true; }
+    assert("拒绝错误跳转 " + JSON.stringify(map), rejected);
+  }
+}
+
 /* ---------- 汇总 ---------- */
 console.log(`\n结果：${passed} 通过，${failed} 失败`);
 process.exit(failed ? 1 : 0);

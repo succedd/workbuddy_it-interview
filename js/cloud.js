@@ -716,9 +716,8 @@
    */
   C.absorbRemote = async function (force) {
     const db = DB.db;
-    /* NORM_VER：norm 规则变更（v2 改 Unicode 感知）后对老本地库强制重放一次吸收，
-       修复旧版把中文标题剥空导致漏吸收的题 */
-    const NORM_VER = 2;
+    /* 规则升级时重放一次吸收：v2 修复中文标题，v3 补已存在岗位的技能。 */
+    const NORM_VER = 3;
     let run = !!force;
     try { if ((await DB.getSetting("absorbNormVer")) !== NORM_VER) run = true; } catch (_) {}
     const last = await DB.getSetting("absorbedRemoteAt") || 0;
@@ -742,6 +741,7 @@
 
     const norm = s => String(s || "").toLowerCase().replace(/[\s\p{P}\p{S}_]+/gu, "");   /* 保留 CJK 等文字与数字，仅剥空白/标点/符号 */
     let addedQ = 0;
+    let skillsAdded = 0;
     let restoredQ = 0;   /* 降质答案已自动恢复的题数 */
     /* 吸收期间抑制自动发布：吸收的内容本就来自云端，不能又整包推回去覆盖流水线数据 */
     C._suppress++;
@@ -870,14 +870,27 @@
         // 岗位：按 id 追加缺失的
         const localPosIds = new Set((await db.positions.toArray()).map(p => p.id));
         const newPositions = (remote.positions || []).filter(p => p && !localPosIds.has(p.id));
-        if (newPositions.length) {
-          await db.positions.bulkAdd(newPositions);
-          // 同步补岗位技能表（该岗位下无技能才补）
-          const skills = remote.positionSkills || [];
-          const localSkillKeys = new Set((await db.positionSkills.toArray()).map(s => s.positionId + ":" + s.categoryId));
-          const newSkills = skills.filter(s => s && !localSkillKeys.has(s.positionId + ":" + s.categoryId));
-          if (newSkills.length) await db.positionSkills.bulkAdd(newSkills);
+        if (newPositions.length) await db.positions.bulkAdd(newPositions);
+        // 已有岗位也可能首次发布技术栈。保留本地编辑，标签技能不能按空分类去重。
+        const localSkills = await db.positionSkills.toArray();
+        const skillKey = s => s.positionId + ":" + s.techName;
+        const keys = new Set(localSkills.map(skillKey));
+        const usedIds = new Set(localSkills.map(s => s.id));
+        const newSkills = [], conflicts = [];
+        for (const skill of remote.positionSkills || []) {
+          if (!skill?.techName || keys.has(skillKey(skill))) continue;
+          keys.add(skillKey(skill));
+          if (usedIds.has(skill.id) || skill.id == null) {
+            const { id, ...row } = skill;
+            conflicts.push(row);
+          } else {
+            usedIds.add(skill.id);
+            newSkills.push(skill);
+          }
         }
+        // 先写带云端 ID 的行，再让自增键分配剩余 ID，避免与本地新增记录冲突。
+        skillsAdded = newSkills.length + conflicts.length;
+        if (skillsAdded) await db.positionSkills.bulkAdd(newSkills.concat(conflicts));
       });
       /* 重复题清理：云端已合并的重复题，本机同样删掉并把用户本地数据重定向（在抑制发布期间执行，
          避免清理动作触发一次携带旧数据的自动发布） */
@@ -887,7 +900,7 @@
       await DB.setSetting("removedApplied", remoteRmCount);
       C._lastRemoved = rmRes;
     } finally { C._suppress--; }
-    return { added: addedQ, restored: restoredQ, posFixed: C._lastPosFixed || 0, catMerged: C._lastCatMerged || 0,
+    return { added: addedQ, skillsAdded, restored: restoredQ, posFixed: C._lastPosFixed || 0, catMerged: C._lastCatMerged || 0,
              removed: (C._lastRemoved && C._lastRemoved.removed) || 0,
              remapped: (C._lastRemoved && C._lastRemoved.remapped) || 0 };
   };

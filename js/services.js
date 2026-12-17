@@ -83,6 +83,14 @@
   /* 去重 key：名字 + 细分方向，同名异方向视为不同岗位 */
   S.posKey = function (p) { return (p.name || "") + "|" + (p.direction || ""); };
   S.skillsOf = function (positionId) { return S.positionSkills.filter(s => s.positionId === positionId); };
+  // 一次展开技能分类，供整轮抽题和复盘复用。分类入口只统计点进去能看到的题。
+  S.skillMatcher = function (skill, categoryOnly = false) {
+    const ids = skill.categoryId != null
+      ? new Set([skill.categoryId, ...S.descendantIds(skill.categoryId)]) : null;
+    if (ids && categoryOnly) return q => ids.has(q.categoryId);
+    return q => !!(ids?.has(q.categoryId) || (skill.techName &&
+      (q.catName === skill.techName || (q.tags || []).includes(skill.techName))));
+  };
   S.matchPosition = function (q, pos) {
     if (!pos) return false;
     // 优先按 id 精确匹配（方向岗位各自独立题库）

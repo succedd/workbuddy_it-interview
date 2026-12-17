@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 const https = require("https");
 const http = require("http");
+const { questionRedirects, redirectPage } = require("./question-redirects");
 
 const OUT_DIR = path.join(__dirname, "..", "q");
 const SITE = "https://itinterview.com.cn";
@@ -462,6 +463,7 @@ async function main() {
   }
   const questions = Array.isArray(data.questions) ? data.questions : [];
   if (!questions.length) throw new Error("published.json 中没有 questions 字段或为空");
+  const redirects = questionRedirects(data);
 
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
   /* 内链上下文（20261005a）：分类路径链 + 每分类按浏览量排序的题目表 */
@@ -490,7 +492,10 @@ async function main() {
     fs.writeFileSync(path.join(OUT_DIR, `${q.id}.html`), page(q, ctx), "utf8");
     written++;
   }
-  console.log(`已生成 ${written} 个分享页：${path.relative(process.cwd(), OUT_DIR)}/<id>.html`);
+  for (const [from, to] of redirects) {
+    fs.writeFileSync(path.join(OUT_DIR, `${from}.html`), redirectPage(to), "utf8");
+  }
+  console.log(`已生成 ${written} 个分享页和 ${redirects.length} 个合并题跳转页：${path.relative(process.cwd(), OUT_DIR)}/<id>.html`);
 
   const cOut = path.join(__dirname, "..", "c");
   const pOut = path.join(__dirname, "..", "p");

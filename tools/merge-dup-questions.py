@@ -332,7 +332,7 @@ def write_redirects(data, drop2keep):
     out_dir = os.path.join(ROOT, "q")
     n = 0
     for old, keep in sorted(drop2keep.items()):
-        target = "%s/#/question/%s" % (SITE, keep)
+        target = "%s/q/%s" % (SITE, keep)
         p = os.path.join(out_dir, "%s.html" % old)
         with open(p, "w", encoding="utf-8", newline="") as f:
             f.write(REDIRECT_TPL % {"target": target})
