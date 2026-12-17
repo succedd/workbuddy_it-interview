@@ -269,7 +269,7 @@
       case "terms":
         if (typeof window.pageTerms !== "function") return deferredPage("用户协议");
         return window.pageTerms();
-      case "practice": return pagePractice(r.q);
+      case "practice": return r.parts[1] === "interviews" ? pageInterviews() : pagePractice(r.q);
       case "review": return pageReview();
       case "random": {
         const pool = Services.questions.filter(x => x.status === "published");
@@ -521,6 +521,7 @@
     const navItem = (href, icon, label, active, badge, extraCls) =>
       `<a class="side-nav-item ${active ? "active" : ""}${badge ? " has-due" : ""}${extraCls ? " " + extraCls : ""}" href="${href}">${U.icon(icon)}<span>${label}</span>${badge ? `<span class="due-badge">${badge}</span>` : ""}</a>`;
     const p0 = r.parts[0] || "home";
+    const interviews = p0 === "practice" && (r.parts[1] === "interviews" || isInterview(r.q.scope, r.q.ids));
     /* 抽屉内搜索框（仅 ≤720px 显示，桌面端由 CSS 隐藏）：顶栏搜索在移动端被隐藏，
        这里补上唯一的搜索入口。`.drawer-search` 必须是 input 的**直接父元素**，
        否则 attachHistory 挂进去的 .search-dd 下拉会失去定位参照。 */
@@ -536,7 +537,8 @@
         ${navItem("/position", "briefcase", "岗位体系", p0 === "position")}
         ${navItem("/category", "layers", "技术体系", p0 === "category")}
         ${navItem("/docs", "bookOpen", "技术教程", p0 === "docs")}
-        ${navItem("/practice", "refresh", "刷题练习", p0 === "practice")}
+        ${navItem("/practice", "refresh", "刷题练习", p0 === "practice" && !interviews)}
+        ${navItem("/practice/interviews", "fileText", "面试实录", interviews)}
         ${navItem("/quiz", "clock", "限时小测", p0 === "quiz")}
         ${navItem("/mock", "play", "模拟面试", p0 === "mock")}
         ${navItem("/random", "dice", "随机一题", p0 === "random")}`)}
@@ -1508,7 +1510,7 @@
           <a class="btn btn-lg" href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")} 模拟面试</a>
           <button class="btn btn-lg" id="profile-btn">${U.icon("user")} ${target ? "修改计划" : "定制计划"}</button>
         </div>
-        <div class="hot-tags">${hotTags.map(t => `<a class="tag" href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`).join("")}</div>
+        <div class="hot-tags"><a class="tag tag-primary" href="/practice/interviews">面试实录</a>${hotTags.map(t => `<a class="tag" href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`).join("")}</div>
       </section>
       ${returning ? "" : exploreHtml}
       <section class="home-learning">
@@ -3381,9 +3383,11 @@
     const sourcePos = Services.getPosition(Number(daily ? getProfile().posid : params.roadmap));
     const routeId = sourcePos && Services.matchPosition(q, sourcePos) ? sourcePos.id : undefined;
     const dailyIndex = daily ? App.dailyList.indexOf(q.id) : -1;
+    const interview = !daily && !routeId && params.interview === "1" && interviewIds.includes(q.id);
     const isCurrent = () => {
       const route = parseHash();
-      return route.parts[0] === "question" && route.parts[1] === id && route.q.daily === params.daily && route.q.roadmap === params.roadmap;
+      return route.parts[0] === "question" && route.parts[1] === id && route.q.daily === params.daily &&
+        route.q.roadmap === params.roadmap && route.q.interview === params.interview;
     };
     if (!isCurrent()) return;
     document.title = q.title + " · IT面试题库";   // 详情页 title 用题目标题
@@ -3425,6 +3429,7 @@
     setMain(`
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span>${pathHtml}<span class="sep">/</span><span>#${q.id}</span></div>
       ${daily ? `<a class="tag tag-primary" id="daily-index" href="/">今日题单 · 第 ${dailyIndex + 1}/${App.dailyList.length} 题</a>` :
+        interview ? `<a class="tag tag-primary" href="${interviewPath}">返回面试实录 · 第 ${interviewIds.indexOf(q.id) + 1}/${interviewIds.length} 题</a>` :
         routeId ? `<a class="tag tag-primary" href="/roadmap/${routeId}">${U.esc(Services.posFullName(sourcePos))} · 返回学习路线</a>` : ""}
       <div class="qd-head">
         <h1>${U.esc(q.title)}</h1>
@@ -4008,10 +4013,12 @@
       };
       $("#opt-btn").onclick = () => openOptimizeModal(q);
     }
+    const publishedIds = interview && new Set(Services.published().map(item => item.id));
     const siblings = daily ? App.dailyList : routeId ? Roadmap.build(sourcePos).weeks.flatMap(w => w.ids) :
+      interview ? interviewIds.filter(id => publishedIds.has(id)) :
       Services.questions.filter(x => x.categoryId === q.categoryId).map(x => x.id).sort((a, b) => a - b);
     const sibIdx = siblings.indexOf(q.id);
-    if (sibIdx >= 0 && (daily || siblings.length > 1)) {
+    if (sibIdx >= 0 && (daily || interview || siblings.length > 1)) {
       /* 消费方是**两组**翻页（答案区下方 + 页面最底），所以按类遍历绑定，
          不能再用 $("#next-btn").onclick —— 那样只有第一组生效。 */
       const saveQdScroll = () => { try { sessionStorage.setItem("qd_scroll_" + q.id, String(window.scrollY)); } catch (e) {} };
@@ -4019,21 +4026,23 @@
         saveQdScroll();
         const i = sibIdx + delta;
         if (daily) App.go(siblings[i] && dateKey() === params.daily ? dailyLink(siblings[i]) : "/");
+        else if (interview) App.go(siblings[i] ? `/question/${siblings[i]}?interview=1` : interviewPath);
         else if (routeId) App.go(siblings[i] ? `/question/${siblings[i]}?roadmap=${routeId}` : `/roadmap/${routeId}`);
         else App.go("/question/" + siblings[(i + siblings.length) % siblings.length]);
       };
       $$(".qd-pager .js-next").forEach(b => {
         if (daily && sibIdx === siblings.length - 1) b.textContent = "返回今日题单";
+        else if (interview && sibIdx === siblings.length - 1) b.textContent = "返回面试实录";
         else if (routeId && sibIdx === siblings.length - 1) b.textContent = "返回学习路线";
         b.onclick = () => go(1);
       });
       $$(".qd-pager .js-prev").forEach(b => {
-        b.disabled = (daily || !!routeId) && !sibIdx;
+        b.disabled = (daily || interview || !!routeId) && !sibIdx;
         b.onclick = () => go(-1);
       });
       /* 空闲时预取下一题的答案分片：点「下一题」时少等一次网络（20261020） */
       try {
-        const nextId = daily || routeId ? siblings[sibIdx + 1] : siblings[(sibIdx + 1) % siblings.length];
+        const nextId = daily || interview || routeId ? siblings[sibIdx + 1] : siblings[(sibIdx + 1) % siblings.length];
         if (nextId && nextId !== q.id && window.Cloud && Cloud.ensureQuestionBody) {
           const prefetch = () => Cloud.ensureQuestionBody(nextId).catch(() => {});
           if ("requestIdleCallback" in window) window.requestIdleCallback(prefetch, { timeout: 3000 });
@@ -4532,8 +4541,120 @@
     renderGrid();
   }
 
-  /* ============================ 使用指南 ============================ */
-  /* 使用指南已拆分至 js/guide.js（window.pageHelp 全局可用），模块化第一刀 */
+  /* ============================ 面试实录 ============================ */
+  const interviewGroups = [
+    { title: "大模型与知识库", ids: [2294, 2295, 86, 87, 471] },
+    { title: "Linux 与 Java 诊断", ids: [2296, 2297, 940, 2298] },
+    { title: "Kubernetes 调度", ids: [226] },
+    { title: "前端与网关", ids: [2299, 2300, 2301] },
+    { title: "重大活动保障", ids: [2302, 2303] }
+  ];
+  const interviewIds = interviewGroups.flatMap(g => g.ids);
+  const interviewPath = "/practice/interviews";
+  function isInterview(scope, ids) {
+    // 首次分享使用了小测重练链接，仅兼容这一套题的完整原序。
+    return scope === "interview" || (scope === "quiz" && ids === interviewIds.join(","));
+  }
+  function interviewUrl(ids) {
+    return "/practice?" + new URLSearchParams({ scope: "interview", ids: ids.join(",") });
+  }
+  function interviewLabel(ids) {
+    const group = interviewGroups.find(g => g.ids.join(",") === ids.join(","));
+    const suffix = group?.title || (ids.join(",") === interviewIds.join(",") ? "" : "专项补练");
+    return "云运维面试实录" + (suffix ? " · " + suffix : "");
+  }
+  async function pageInterviews() {
+    document.title = "云运维面试实录 · IT面试题库";
+    setCanonical(interviewPath);
+    const [status, favorites] = await Promise.all([studyStatus(), Services.getFavorites()]);
+    if (parseHash().parts.join("/") !== "practice/interviews") return;
+    const byId = new Map(Services.published().map(q => [q.id, q]));
+    const fav = new Set(favorites.map(q => q.id));
+    const ids = interviewIds.filter(id => byId.has(id));
+    const sessions = unfinishedSessions(byId).filter(s => s.kind === "interview-set" &&
+      new URL(s.url, location.origin).searchParams.get("ids") === s.ids.join(","));
+    const subset = state => ids.filter(id => status(id) === state);
+    const weak = subset("weak"), fresh = subset("new"), done = subset("done");
+    const start = (list, label, primary = false) => {
+      if (!list.length) return "";
+      const saved = sessions.find(s => s.ids.join(",") === list.join(","));
+      const text = saved ? `继续${label} · ${saved.i + 1}/${list.length}` : `${label} · ${list.length} 题`;
+      return `<a class="btn ${primary ? "btn-primary" : "btn-sm"}" href="${U.esc(saved?.url || interviewUrl(list))}">${U.icon("play")} ${text}</a>`;
+    };
+    const favorite = id => {
+      const label = fav.has(id) ? "取消收藏" : "收藏";
+      return `<button class="icon-btn" data-fav="${id}" title="${label}" aria-label="${label}：${U.esc(byId.get(id).title)}" aria-pressed="${fav.has(id)}">${U.icon(fav.has(id) ? "bookmarkFill" : "bookmark")}</button>`;
+    };
+    const groups = interviewGroups.map(group => {
+      const list = group.ids.filter(id => byId.has(id));
+      if (!list.length) return "";
+      return `<section class="card" style="margin-top:16px">
+        <div class="pf-card-head" style="flex-wrap:wrap"><h2>${group.title}</h2>${start(list, "分组练习")}</div>
+        ${list.map(id => `<div class="resume-row">
+          <div><a class="q-card" href="/question/${id}?interview=1"><span class="q-title">${interviewIds.indexOf(id) + 1}. ${U.esc(byId.get(id).title)}</span></a>
+            <div class="muted">${studyTag(status(id))} ${U.esc(byId.get(id).difficulty)}</div></div>
+          ${favorite(id)}</div>`).join("")}
+      </section>`;
+    }).join("");
+    const recent = sessions[0];
+    setMain(`<div class="breadcrumb"><a href="/practice">刷题练习</a><span class="sep">/</span><span>面试实录</span></div>
+      <h1>云运维面试实录</h1>
+      ${ids.length < interviewIds.length ? `<p class="secondary">部分题目暂不可用，当前题库有 ${ids.length}/${interviewIds.length} 题。<button class="btn btn-sm" id="interview-retry">${U.icon("refresh")} 重新加载</button></p>` : ""}
+      ${ids.length ? `<p class="secondary">共 ${ids.length} 题 · 已掌握 ${subset("mastered").length} · 待加强 ${weak.length} · 未作答 ${fresh.length}${done.length ? " · 已练习 " + done.length : ""}</p>
+        <div class="pill-row" style="align-items:center">
+          ${start(ids, ids.length === interviewIds.length ? "整套练习" : "练习可用题目", true)}
+          ${weak.length && weak.length < ids.length ? start(weak, "练薄弱题") : ""}
+          ${fresh.length && fresh.length < ids.length ? start(fresh, "补练未答题") : ""}
+          ${ids.length === interviewIds.length ? `<button class="btn btn-sm" id="interview-fav"></button>` : ""}
+          <button class="btn btn-sm" id="interview-share">${U.icon("copy")} 分享题单</button>
+        </div>
+        ${recent && recent.ids.length < ids.length ? `<p class="secondary"><a href="${U.esc(recent.url)}">继续上次：${U.esc(recent.label)} · 第 ${recent.i + 1}/${recent.ids.length} 题</a></p>` : ""}
+        ${groups}` : ""}`);
+    if ($("#interview-retry")) $("#interview-retry").onclick = () => location.reload();
+    if (!ids.length) return;
+    $("#interview-share").onclick = async () => {
+      const ok = await U.copyText(location.origin + interviewPath);
+      U.toast(ok ? "题单链接已复制" : "复制失败，请复制地址栏链接", ok ? "success" : "warn");
+    };
+    const all = $("#interview-fav"), buttons = $$("#main [data-fav]");
+    const refreshAll = () => {
+      if (!all) return;
+      all.disabled = ids.every(id => fav.has(id));
+      all.innerHTML = all.disabled ? U.icon("bookmarkFill") + " 已全部收藏" : U.icon("bookmark") + " 收藏整套";
+    };
+    refreshAll();
+    const save = async id => {
+      buttons.forEach(button => button.disabled = true);
+      if (all) all.disabled = true;
+      try {
+        if (!id) {
+          const count = await Services.addFavorites(ids);
+          ids.forEach(item => fav.add(item));
+          U.toast(`新增收藏 ${count} 题`, "success");
+        } else {
+          const added = await Services.toggleFavorite(id);
+          if (added) fav.add(id); else fav.delete(id);
+          U.toast(added ? "已收藏" : "已取消收藏", "success");
+        }
+        for (const button of buttons) {
+          const qid = Number(button.dataset.fav);
+          const added = fav.has(qid);
+          button.title = added ? "取消收藏" : "收藏";
+          button.setAttribute("aria-label", button.title + "：" + byId.get(qid).title);
+          button.setAttribute("aria-pressed", String(added));
+          button.innerHTML = U.icon(added ? "bookmarkFill" : "bookmark");
+        }
+      } catch (_) { U.toast("收藏未保存，请重试", "warn"); }
+      finally {
+        buttons.forEach(button => button.disabled = false);
+        refreshAll();
+      }
+    };
+    if (all) all.onclick = () => save();
+    buttons.forEach(button => button.onclick = () => save(Number(button.dataset.fav)));
+  }
+
+  /* ============================ 练习进度 ============================ */
   const practiceKey = "iti_practice_v1";
   const mockKey = "iti_mock_v1";
   const pendingWrites = new Map();
@@ -4598,6 +4719,10 @@
       if (s.complete) continue;
       const params = new URL(s.url, location.origin).searchParams;
       const scope = params.get("scope");
+      if (isInterview(scope, params.get("ids"))) {
+        rows.push({ ...s, label: interviewLabel(s.ids), kind: "interview-set", remove: () => savePractice(s.url, null) });
+        continue;
+      }
       const pos = Services.getPosition(Number(params.get("pos")));
       const name = Services.posFullName(pos);
       const labels = {
@@ -4613,7 +4738,7 @@
       const mode = params.get("mode");
       const label = [name, labels[scope], params.get("diff"), group,
         mode && scope !== "roadmap" ? (mode === "seq" ? "顺序" : "随机") : ""].filter(Boolean).join(" · ");
-      rows.push({ ...item, at: s.at, label, kind: scope, remove: () => savePractice(s.url, null) });
+      rows.push({ ...item, at: s.at, label, kind: scope === "quiz" ? "quiz-review" : scope, remove: () => savePractice(s.url, null) });
     }
     for (const s of savedMocks()) {
       const pos = Services.getPosition(s.posId);
@@ -4642,7 +4767,7 @@
     if (!rows.length) return "";
     const item = (s, i) => `<div class="resume-row" data-kind="${s.kind}">
       <div><b>${U.esc(s.label)}</b>
-        ${s.sheet || s.kind === "quiz" ? `<div class="muted resume-title">${U.esc(byId.get(s.ids[s.i])?.title || "")}</div>` : ""}
+        ${s.sheet || s.kind === "quiz" || s.kind === "interview-set" ? `<div class="muted resume-title">${U.esc(byId.get(s.ids[s.i])?.title || "")}</div>` : ""}
         <div class="muted">${completed ? "已练完" : `第 ${s.i + 1}/${s.ids.length} 题`}${s.kind === "quiz" ? " · 剩余 " + mockTime(s.left * 1000) : ""}${s.at ? " · " + U.fmtDate(s.at) : ""}</div>
       </div>
       <a class="btn btn-sm" href="${U.esc(s.url)}">${completed ? "重练" : "继续"}</a>
@@ -4663,6 +4788,24 @@
   }
   async function pagePractice(q) {
     document.title = "刷题练习 · IT面试题库";
+    if (isInterview(q.scope, q.ids)) {
+      const ids = String(q.ids ?? interviewIds.join(",")).split(",").map(Number);
+      if (ids.length > interviewIds.length || new Set(ids).size !== ids.length || ids.some(id => !interviewIds.includes(id))) {
+        return setMain(`<div class="empty">题单无效，<a href="${interviewPath}">返回面试实录</a></div>`);
+      }
+      const byId = new Map(Services.published().map(item => [item.id, item]));
+      const list = ids.map(id => byId.get(id)).filter(Boolean);
+      if (list.length !== ids.length) {
+        return setMain(`<div class="empty">题单尚未载入完整，进度已保留。<a href="${interviewPath}">查看可用题目</a></div>`);
+      }
+      // 继续使用已有记录的同步键，避免老链接和新入口产生两个断点。
+      const saved = savedPractices().find(s => {
+        const params = new URL(s.url, location.origin).searchParams;
+        return isInterview(params.get("scope"), params.get("ids")) && params.get("ids") === ids.join(",");
+      });
+      document.title = interviewLabel(ids) + " · IT面试题库";
+      return runPractice(list, saved?.url || interviewUrl(ids), saved);
+    }
     const diffs = ["初级", "中级", "高级", "专家"];
     const scope = q.scope || (q.cat ? "cat" : q.pos ? "pos" : "all");
     const mode = q.mode || (["weak", "roadmap"].includes(scope) ? "seq" : "random");
@@ -4862,6 +5005,7 @@
         <div class="card">
           <div class="pf-card-head"><h2>换个方式练</h2></div>
           <div class="pf-card-actions">
+            <a class="btn btn-sm" href="/practice/interviews">${U.icon("fileText")} 面试实录</a>
             <a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
             <a class="btn btn-sm" href="/mock">${U.icon("play")} 模拟面试</a>
             <a class="btn btn-sm" href="/quiz">${U.icon("clock")} 限时小测</a>
@@ -4969,7 +5113,9 @@
   function runPractice(list, url, saved, position, week, sheet = saved?.sheet) {
     if (!list.length) { U.toast("没有可用题目", "warn"); return; }
     const original = list;
-    const isJob = new URL(url, location.origin).searchParams.get("scope") === "jd";
+    const params = new URL(url, location.origin).searchParams;
+    const isJob = params.get("scope") === "jd";
+    const interview = isInterview(params.get("scope"), params.get("ids"));
     let i = 0, marks = {};
     if (saved) {
       const byId = new Map(list.map(q => [q.id, q]));
@@ -4985,7 +5131,8 @@
       const q = list[i];
       savePractice(url, { ids, i, marks, sheet });
       const weakTag = q._weakMarked ? `<div class="tag tag-warning" style="margin:0 0 10px">来自薄弱题本</div>` : "";
-      const source = isJob ? `<a href="/">首页</a><span class="sep">/</span><span>JD 专项练习</span>`
+      const source = interview ? `<a href="${interviewPath}">${interviewLabel(ids)}</a>`
+        : isJob ? `<a href="/">首页</a><span class="sep">/</span><span>JD 专项练习</span>`
         : week ? `<a href="/roadmap/${position.id}">${U.esc(Services.posFullName(position))} · 第 ${week} 周</a>`
         : position ? `<a href="/position/${position.id}">${U.esc(Services.posFullName(position))}</a>` : `<a href="/practice">刷题练习</a>`;
       setMain(`<div class="breadcrumb">${source}<span class="sep">/</span><span>第 ${i + 1}/${list.length} 题</span></div>
@@ -5030,12 +5177,28 @@
         if (i < list.length - 1) { i++; show(); return; }
         if (isJob) return finishJobPractice(ids, marks, sheet, url);
         savePractice(url, null);
+        if (interview) return finishInterview(ids, marks);
         const rated = ids.filter(id => marks[id]);
         const mastered = rated.filter(id => marks[id] === "master").length;
         finishPractice(list.length, mastered, rated.length - mastered, week && position);
       }
     };
     show();
+  }
+  function finishInterview(ids, marks) {
+    const weak = ids.filter(id => marks[id] && marks[id] !== "master");
+    const skipped = ids.filter(id => !marks[id]);
+    history.replaceState(null, "", interviewPath);
+    try { localStorage.removeItem("iti_answer_view_v1"); } catch (_) {}
+    setMain(`<div class="empty jd-summary" id="interview-summary"><div class="em-ic">${U.icon("check")}</div>
+      <h2>实录练习完成</h2><div class="muted">${interviewLabel(ids)}</div>
+      <p>本轮共 ${ids.length} 题 · 掌握 ${ids.length - weak.length - skipped.length} · 待加强 ${weak.length} · 未作答 ${skipped.length}</p>
+      <div class="empty-cta">
+        ${weak.length ? `<a class="btn btn-primary" id="interview-weak" href="${interviewUrl(weak)}">重练薄弱题 · ${weak.length}</a>` : ""}
+        ${skipped.length ? `<a class="btn" id="interview-skipped" href="${interviewUrl(skipped)}">补练未作答 · ${skipped.length}</a>` : ""}
+        <a class="btn" href="${interviewUrl(interviewIds)}">${U.icon("refresh")} ${ids.length === interviewIds.length ? "整套重练" : "整套练习"}</a>
+        <a class="btn" href="${interviewPath}">返回面试实录</a>
+      </div></div>`);
   }
   function finishJobPractice(ids, marks, sheet, url) {
     const skipped = ids.filter(id => !marks[id]);
@@ -7541,7 +7704,12 @@
          实测不限速下脚本 1.1s 就绪、CPU 仅占 0.8s，却有 6 秒空白 —— 靠猜改不对地方。
          这些 mark 几乎零成本（performance.mark 是纳秒级的），
          用 tools/mobile-perf.mjs 或 devtools 的 performance.getEntriesByType("mark") 即可读出。 */
-      const _pm = (n) => { try { performance.mark(n); } catch (_) {} };
+      const _pm = (n) => {
+        try {
+          performance.mark(n);
+          window.itiLoad?.log(n, 0, "成功");
+        } catch (_) {}
+      };
       _pm("boot:start");
       Boot.set(8, "检查本机题库…");
       let justSeeded = false;
@@ -7690,7 +7858,7 @@
             if (await syncLibrary()) {
               await Services.reload();
               App.dailyList = await buildDailyList();
-              if (document.querySelector("#hero-search") && !document.querySelector(".modal")) route();
+              if (document.querySelector("#hero-search, #interview-retry") && !document.querySelector(".modal")) route();
             }
           } catch (e) { console.warn("background sync error", e); }
         }, 1200);
@@ -7725,8 +7893,10 @@
       try { startReviewWatcher(); } catch (e) { console.warn("review watcher error", e); }   // 艾宾浩斯到期复习提醒
     } catch (e) {
       console.error("init error", e);
+      window.itiLoad?.log("boot:init", 0, "初始化失败");
       setMain(`<div class="empty" role="alert"><p>题库加载失败，请检查网络或浏览器存储设置。</p>
-        <button class="btn btn-primary" id="init-retry">重新加载</button></div>`);
+        <button class="btn btn-primary" id="init-retry">重新加载</button>${loadReport()}</div>`);
+      bindLoadReport();
       $("#init-retry").onclick = () => location.reload();
     } finally {
       Boot.finish();
@@ -7842,6 +8012,23 @@
     if (rf) rf.onclick = () => pageFeedback();
   }
 
+  function loadReport() {
+    return window.itiLoad ? `<details id="load-report" style="margin-top:12px">
+      <summary>加载诊断</summary>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-size:12px"></pre>
+      <button class="btn btn-sm" id="copy-load-report">${U.icon("copy")} 复制诊断信息</button>
+    </details>` : "";
+  }
+  function bindLoadReport() {
+    const panel = $("#load-report");
+    if (!panel) return;
+    const refresh = () => panel.querySelector("pre").textContent = window.itiLoad.report();
+    panel.ontoggle = refresh;
+    $("#copy-load-report").onclick = async () => {
+      const ok = await U.copyText(refresh());
+      U.toast(ok ? "诊断信息已复制" : "复制失败，请手动选择诊断信息", ok ? "success" : "warn");
+    };
+  }
   function pageAbout() {
     document.title = "关于本站 · IT面试题库";
     const qs = (Services.questions || []);
@@ -7906,6 +8093,7 @@
             你在本机的访问：今日 <b id="vis-today" class="vis-num">–</b> 次 · 累计 <b id="vis-total" class="vis-num">–</b> 次
             <span class="muted">（只记录这台设备上的打开次数，不跨设备，也不是全站访问量）</span>
           </p>
+          ${loadReport()}
         </section>
 
         <section class="about-card">
@@ -7959,6 +8147,7 @@
         <div class="about-slogan"><span>阅己，方能越己。</span></div>
       </div>`;
     setMain(html);
+    bindLoadReport();
     /* 本机访问统计的节点在本页（2026-09-24 评审 P2-11：从顶栏搬来），进页面时刷新一次；
        否则只在 init 时算过一次、这里会一直显示占位符「–」。 */
     refreshVisitorStats();
@@ -7992,7 +8181,7 @@
     const r = parseHash();
     renderSidebar(r);
     // 自动刷新列表，保留作答界面、输入焦点和弹窗。
-    if (redraw && !stopSessionTimer && !$("#sa") && !$("#exp") && !$(".modal-body") &&
+    if (redraw && !stopSessionTimer && !$("#sa") && !$("#exp") && !$(".modal-body") && !$("#interview-summary") &&
         !document.activeElement?.matches("input, textarea, select") &&
         ["","home","history","favorites","review","roadmap","practice","quiz","mock"].includes(r.parts[0] || "") &&
         !r.q.run && !r.q.resume && !r.q.result) await route();

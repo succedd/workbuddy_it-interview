@@ -18,9 +18,21 @@ const note = (level, msg) => issues.push({ level, msg });
 const add = (msg) => note("warn", msg);
 const info = (msg) => note("info", msg);
 
-/* ---- 分类 id → 名称映射：复现 db.js seedCat 的 DFS 顺序（Dexie ++id 从 1 起） ---- */
+/* 已发布分类的 id 可能不连续，只有旧数据才需要从种子树推算。 */
 function buildCatMap() {
   const map = new Map(); /* id -> {name, path} */
+  if (data.categories?.length) {
+    const categories = new Map(data.categories.map(c => [c.id, c]));
+    for (const c of categories.values()) {
+      const names = [], seen = new Set();
+      for (let node = c; node && !seen.has(node.id); node = categories.get(node.parentId)) {
+        seen.add(node.id);
+        names.unshift(node.name);
+      }
+      map.set(c.id, {name: c.name, path: names.join(" / ")});
+    }
+    return map;
+  }
   try {
     const code = fs.readFileSync(path.join(ROOT, "data", "seed.js"), "utf8");
     const sandbox = { window: {} };
@@ -75,8 +87,10 @@ const noCat = qs.filter(q => q.categoryId === null || q.categoryId === undefined
 const unknownCat = qs.filter(q => q.categoryId != null && !catMap.has(q.categoryId));
 const emptyCatName = qs.filter(q => !q.catName || q.catName === "-");
 if (noCat.length) add(`未分类（categoryId 为空）${noCat.length} 题：${ids(noCat)}`);
-if (unknownCat.length) add(`categoryId 无法映射到 seed 分类树 ${unknownCat.length} 题：${ids(unknownCat)}`);
-if (emptyCatName.length === qs.length) info(`catName 字段 100% 为空（${qs.length}/${qs.length}）——发布导出链路未写入分类名，SPA 端靠 seed.js 树兜底，但搜索索引的 catName 权重实际无效`);
+if (unknownCat.length) add(`categoryId 无法映射到分类树 ${unknownCat.length} 题：${ids(unknownCat)}`);
+if (emptyCatName.length === qs.length) info("分类名在 Services.reload 构建搜索索引前按 categoryId 补齐");
+const invalidDifficulty = qs.filter(q => !["初级","中级","高级","专家"].includes(q.difficulty));
+if (invalidDifficulty.length) add(`难度未标准化 ${invalidDifficulty.length} 题：${ids(invalidDifficulty)}`);
 
 /* 3b) 岗位关联：id 有效、显示名不重复，并拦截已确认的跨方向错配 */
 const positions = Array.isArray(data.positions) ? data.positions : [];

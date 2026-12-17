@@ -92,10 +92,44 @@ const FIX = [
   { id: 2, title: "React Hooks 原理", body: "fiber 架构", answer: "链表结构", tags: ["React"], positionNames: ["前端开发工程师"], catName: "前端", categoryId: 13, difficulty: "初级", type: "场景题", source: "manual", status: "published", views: 30, favorites: 5, aiScore: 70, updatedAt: 300 },
   { id: 3, title: "MySQL 索引失效", body: "最左前缀", answer: "隐式转换", tags: ["MySQL"], positionNames: ["Java后端工程师", "DBA"], catName: "数据库", categoryId: 14, difficulty: "高级", type: "编程题", source: "ai", status: "published", views: 20, favorites: 0, aiScore: 95, updatedAt: 200 },
 ];
-const searchSbx = loadInSandbox("js/utils.js", { Fuse: function () {} });
+const searchSbx = loadInSandbox("js/utils.js", { Fuse: require("../vendor/fuse.min.js") });
 runIn(searchSbx, "js/search.js");
 const S = searchSbx.Search;
 assert("Search 存在", !!S);
+{
+  const fuse = S.build([
+    { id: 1, title: "JavaScript CPU 高" },
+    { id: 2, title: "Java 服务 CPU 飙高" },
+    { id: 3, title: "Pod 长时间 Pending", tags: ["Kubernetes"] },
+    { id: 4, title: "交易 pending，怎么处理？" },
+    { id: 5, title: "网关 504 超时" },
+    { id: 6, title: "端口 15040" },
+    { id: 7, title: "JVM 堆转储" },
+    { id: 8, title: "访问 /test/ 返回 404" },
+    { id: 9, title: "后端服务监控", body: "CPU 使用率高" }
+  ]);
+  const hits = term => Array.from(S.run(fuse, term).keys()).join();
+  assert("Java 不命中 JavaScript 或泛后端别名", hits("java") === "2");
+  assert("组合查询兼容高CPU和CPU高", hits("Java 高CPU") === "2" && hits("java CPU高") === "2");
+  assert("多词同义词、拼写纠正与字段交集", hits("k8s pendding") === "3" && hits("Kubernetes pending") === "3");
+  assert("完整同义词优先于分词", hits("Java 虚拟机") === "7" && hits("JVM") === "7");
+  assert("状态码与路径精确匹配", hits("504") === "5" && hits("/test/") === "8");
+  assert("多词高亮", S.highlight("Java 服务 CPU 飙高", S.run(fuse, "java cpu").get(2), "title") ===
+    "<mark>Java</mark> 服务 <mark>CPU</mark> 飙高");
+}
+{
+  const data = loadInSandbox("js/learning-data.js", { DB: { db: {} }, URL, location: { origin: "https://example.org" } }).LearningData;
+  const clean = url => data.clean("practices", { url, ids: [86, 87], i: 1, marks: { 86: "familiar" } });
+  const row = clean("/practice?scope=interview&ids=86,87");
+  assert("实录题单同步键、进度及自评", data.identity("practices", row) === "/practice?scope=interview&ids=86%2C87" &&
+    row.i === 1 && row.marks[86] === "familiar");
+  assert("历史小测题单保留原同步键", clean("/practice?scope=quiz&ids=86,87").url === "/practice?scope=quiz&ids=86%2C87");
+  for (const suffix of ["", "&ids=86,86", "&ids=86,0", "&ids=87,86", "&ids=86,87&pos=1", "&ids=86,87&extra=1"]) {
+    let rejected = false;
+    try { clean("/practice?scope=interview" + suffix); } catch (_) { rejected = true; }
+    assert("拒绝非法实录题单 " + suffix, rejected);
+  }
+}
 
 assert("filter difficulty", S.filter(FIX, { difficulty: ["中级"] }).map(x => x.id).join() === "1");
 assert("filter type 多值", S.filter(FIX, { type: ["编程题", "场景题"] }).length === 2);

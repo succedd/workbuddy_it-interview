@@ -48,6 +48,47 @@
   ];
   const equivalents = new Map(groups.flatMap(group => group.map(word => [word, group])));
   const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const documents = new WeakMap();
+  const fields = [["title", 12], ["tags", 8], ["cat", 7], ["body", 4], ["positions", 2], ["answer", 1]];
+  function matcher(words) {
+    return new RegExp(words.map(word => {
+      const escaped = escapeRegex(word);
+      return /^[a-z0-9]+$/.test(word) ? "(?<![a-z0-9])" + escaped + "(?![a-z0-9])" : escaped;
+    }).join("|"), "gi");
+  }
+
+  // 组合查询逐词求交集。别名只在本词组内扩展，避免把 JavaScript 当作 Java。
+  function combined(docs, words, query) {
+    const patterns = words.map(word => matcher(equivalents.get(word) || [word]));
+    const hits = [];
+    for (const item of docs) {
+      let score = 0, matched = 0;
+      const matches = [];
+      for (const pattern of patterns) {
+        let best = 0;
+        for (const [key, weight] of fields) {
+          if (!item[key]) continue;
+          pattern.lastIndex = 0;
+          if (!pattern.test(item[key])) continue;
+          pattern.lastIndex = 0;
+          const indices = Array.from(item[key].matchAll(pattern), m => [m.index, m.index + m[0].length - 1]);
+          if (!best) best = weight;
+          else if (key === "tags") best++;
+          matches.push({ key, indices });
+        }
+        if (!best) break;
+        score += best;
+        matched++;
+      }
+      if (matched !== patterns.length) continue;
+      const title = item.title.toLowerCase();
+      if (title.includes(query)) score += 15;
+      if (title.startsWith(query)) score += 2;
+      if (item.tags.toLowerCase().split(" ", 1)[0] === query) score++;
+      hits.push({ id: item.ref, score, matches });
+    }
+    return new Map(hits.sort((a,b) => b.score - a.score).map(h => [h.id, h.matches]));
+  }
 
   S.aliases = function (q) {
     const hay = [q.title, q.body, q.answer, q.catName, (q.tags || []).join(" "), (q.positionNames || []).join(" ")].join(" ");
@@ -68,7 +109,7 @@
       cat: q.catName || "",
       alias: S.aliases(q)
     }));
-    return new Fuse(docs, {
+    const fuse = new Fuse(docs, {
       keys: [
         { name: "title", weight: 0.4 },
         { name: "tags", weight: 0.2 },
@@ -83,18 +124,24 @@
       ignoreLocation: true,
       minMatchCharLength: 1
     });
+    documents.set(fuse, docs);
+    return fuse;
   };
 
   S.run = function (fuse, term) {
     if (!term || !term.trim()) return null;
-    const query = term.trim().toLowerCase();
+    const query = term.trim().toLowerCase().replace(/\s+/g, " ").replace(/\bpendding\b/g, "pending");
+    if (query.length > 512) return new Map();
     const group = equivalents.get(query);
+    const words = group ? [query] : [...new Set(query.replace(/高cpu/g, "高 cpu").replace(/cpu高/g, "cpu 高").split(" "))];
+    const precise = group || /^(?:java|pending|cpu|\d{3}|\/\S+)$/.test(query) || query.endsWith("面试实录");
+    if (documents.has(fuse) && (precise || words.length > 1)) {
+      return combined(documents.get(fuse), words.length <= 10 ? words : [query], query);
+    }
     const terms = group ? [query, ...group.filter(word => word !== query)] : [query];
     const map = new Map();
-    const exact = new RegExp(terms.map(word => {
-      const escaped = escapeRegex(word);
-      return /^[a-z0-9]{1,3}$/.test(word) ? "(?<![a-z0-9])" + escaped + "(?![a-z0-9])" : escaped;
-    }).join("|"), "gi");
+    const exact = matcher(terms);
+    const strict = precise || query.length < 3;
     const hits = [];
     for (const word of terms) {
       for (const { item, matches } of fuse.search(word)) {
@@ -105,7 +152,7 @@
           const indices = Array.from(value.matchAll(exact), m => [m.index, m.index + m[0].length - 1]);
           if (indices.length) found.push({ key, indices });
         }
-        if (!found.length && (group || query.length < 3)) continue;
+        if (strict && !found.length) continue;
         const rank = !found.length ? 4 : found[0].key === "title" ?
           (item.title.toLowerCase().includes(query) ? 0 : 1) : found[0].key === "alias" ? 3 : 2;
         hits.push({ id: item.ref, rank, matches: found.length ? found : matches || [] });

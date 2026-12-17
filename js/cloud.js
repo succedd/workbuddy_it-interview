@@ -83,17 +83,30 @@
   };
 
   /* ---------- 工具 ---------- */
-  function fetchT(url, opts, ms, read) {
+  function fetchT(url, opts, ms, read, retry) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), ms || 10000);
+    const start = window.performance?.now();
+    const asset = /^\/data\/(version|manifest|published|shards\/s\d+)\.json\b/.exec(url)?.[1];
+    let result = "网络中断";
     return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }))
-      .then(r => read ? read(r) : r)
-      .finally(() => clearTimeout(t));
+      .then(async r => {
+        const value = read ? await read(r) : r;
+        result = r.ok ? "成功" : "HTTP " + r.status;
+        return value;
+      })
+      .catch(error => {
+        if (error.name === "SyntaxError") result = "数据格式错误";
+        throw error;
+      }).finally(() => {
+        clearTimeout(t);
+        if (asset) window.itiLoad?.log(asset, start, ctrl.signal.aborted ? "超时" : result, retry);
+      });
   }
 
   // JSON 下载到一半断流也要超时，不能收到响应头就撤掉计时器。
-  function fetchJson(url, opts, ms) {
-    return fetchT(url, opts, ms, async r => ({ status: r.status, ok: r.ok, data: r.ok ? await r.json() : null }));
+  function fetchJson(url, opts, ms, retry) {
+    return fetchT(url, opts, ms, async r => ({ status: r.status, ok: r.ok, data: r.ok ? await r.json() : null }), retry);
   }
 
   function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
@@ -160,7 +173,7 @@
     for (let i = 0; i < attempts; i++) {
       tries = i + 1;
       try {
-        const r = await fetchJson(url, init, timeout);
+        const r = await fetchJson(url, init, timeout, i);
         if (r.ok) {
           const j = r.data;
           /* version 兼容：历史快照恒为 1；2026-08-27 起扩充流水线每次合并会递增，
@@ -494,9 +507,7 @@
     if (C._manifestById && Object.keys(C._manifestById).length) return C._manifestById;
     const o = opt || {};
     try {
-      const r = await fetchT(MANIFEST_PATH + "?v=" + Date.now(), { cache: "no-store" }, o.timeout || 6000);
-      if (!r.ok) return null;
-      const m = await r.json();
+      const { data: m } = await fetchJson(MANIFEST_PATH + "?v=" + Date.now(), { cache: "no-store" }, o.timeout || 6000);
       if (!m || !Array.isArray(m.questions)) return null;
       const idx = {};
       for (const q of m.questions) idx[Number(q.id)] = q;
@@ -752,9 +763,9 @@
            默认按①处理（可用设置项关闭），取云端的完整版并把本机更大的浏览计数带过去。
            没有这一步，编辑端只能靠「手动从云端拉取」才能修复答案，十分反直觉。 */
         restoredQ = 0;
+        const restoredById = new Map();
         if (C.autoRestoreEnabled()) {
           const localById = new Map(locals.map(q => [q.id, q]));
-          const fixes = [];
           for (const rq of remote.questions) {
             const lq = localById.get(rq.id);
             if (!lq) continue;
@@ -763,12 +774,12 @@
             if (ra > Math.max(la * 1.3, la + 120)) {
               const merged = Object.assign({}, rq);
               merged.views = Math.max(Number(rq.views) || 0, Number(lq.views) || 0);
-              fixes.push(merged);
+              restoredById.set(rq.id, merged);
             }
           }
-          if (fixes.length) {
-            await db.questions.bulkPut(fixes);
-            restoredQ = fixes.length;
+          if (restoredById.size) {
+            await db.questions.bulkPut([...restoredById.values()]);
+            restoredQ = restoredById.size;
           }
         }
         /* 岗位关联自动补齐（2026-09-09）：云端某题配的岗位比本机全时，按「并集」合并。
@@ -777,7 +788,7 @@
         let posFixed = 0;
         if (C.autoRestoreEnabled()) {
           const rposName = {};
-          (remote.positions || []).forEach(p => { if (p && p.id != null) rposName[p.id] = p.name; });
+          (remote.positions || []).forEach(p => { if (p && p.id != null) rposName[p.id] = Services.posFullName(p); });
           const localById2 = new Map(locals.map(q => [q.id, q]));
           const posFixes = [];
           for (const rq of remote.questions) {
@@ -791,14 +802,14 @@
             (rq.positionNames || []).forEach((n, idx) => { if (rIds[idx] != null) nameOf[rIds[idx]] = n; });
             (lq.positionNames || []).forEach((n, idx) => { if (lIds[idx] != null && !nameOf[lIds[idx]]) nameOf[lIds[idx]] = n; });
             const missing = rIds.filter(i => lIds.indexOf(i) < 0);
-            const merged = lIds.concat(missing).filter(i => rposName[i] || nameOf[i]);
+            const merged = [...new Set(lIds.concat(missing))].filter(i => rposName[i] || nameOf[i]);
             const mergedNames = merged.map(i => rposName[i] || nameOf[i]);
             /* ids 与 names 都没变化才跳过（本机 names 为空的历史数据也要顺带补齐） */
             if (merged.join(",") === lIds.join(",") &&
                 mergedNames.join(",") === (lq.positionNames || []).join(",")) continue;
-            posFixes.push(Object.assign({}, lq, {
+            posFixes.push(Object.assign({}, restoredById.get(lq.id) || lq, {
               positionIds: merged,
-              positionNames: merged.map(i => rposName[i] || nameOf[i])
+              positionNames: mergedNames
             }));
           }
           if (posFixes.length) {

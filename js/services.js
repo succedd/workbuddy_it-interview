@@ -230,6 +230,20 @@
 
   /* 收藏 / 历史 */
   S.isFavorite = async function (qid) { const r = await db.favorites.where("questionId").equals(qid).first(); return !!r; };
+  S.addFavorites = async function (ids) {
+    const count = await db.transaction("rw", db.questions, db.favorites, async () => {
+      const existing = await db.favorites.where("questionId").anyOf(ids).keys();
+      const missing = [...new Set(ids)].filter(id => !existing.includes(id));
+      if (!missing.length) return 0;
+      const questions = (await db.questions.bulkGet(missing)).filter(Boolean);
+      const createdAt = Date.now();
+      await db.favorites.bulkAdd(questions.map(q => ({ questionId: q.id, createdAt })));
+      await db.questions.bulkPut(questions.map(q => ({ ...q, favorites: (q.favorites || 0) + 1 })));
+      return questions.length;
+    });
+    if (count) await S.reload();
+    return count;
+  };
   S.toggleFavorite = async function (qid) {
     const r = await db.favorites.where("questionId").equals(qid).first();
     const q = await db.questions.get(qid);

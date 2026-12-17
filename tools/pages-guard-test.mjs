@@ -223,7 +223,7 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
         : new Response("nf", { status: 404 })
     }
   };
-  for (const [p, want] of [["/feedback", 200], ["/random", 200], ["/practice", 200], ["/no-such-page", 404]]) {
+  for (const [p, want] of [["/feedback", 200], ["/random", 200], ["/practice", 200], ["/practice/interviews", 200], ["/no-such-page", 404]]) {
     const res = await worker.fetch(makeRequest(p, { ua: CHROME }), envSpa);
     if (res.status === want) {
       pass += 1;
@@ -254,7 +254,7 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
 }
 
 console.log("");
-console.log(`PAGES_GUARD_TEST: ${pass}/${CASES.length + 8} 通过`);
+console.log(`PAGES_GUARD_TEST: ${pass}/${pass + fails.length} 通过`);
 if (fails.length) {
   console.log("失败明细：");
   for (const f of fails) console.log("  - " + f);

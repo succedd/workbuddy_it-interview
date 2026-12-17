@@ -35,7 +35,10 @@
     check(typeof value === "string" && value.startsWith("/practice?"));
     const url = new URL(value, location.origin);
     const p = url.searchParams;
-    check(!url.hash && ["all","pos","cat","weak","hist","featured","roadmap","jd","mock","quiz"].includes(p.get("scope")));
+    check(!url.hash && ["all","pos","cat","weak","hist","featured","roadmap","jd","mock","quiz","interview"].includes(p.get("scope")));
+    if (p.get("scope") === "interview") {
+      check([...p].length === 2 && p.has("ids") && ids(p.get("ids").split(",").map(Number), 50));
+    }
     for (const [key, v] of p) {
       check(p.getAll(key).length === 1);
       if (["pos", "cat", "week"].includes(key)) check(/^\d+$/.test(v));
@@ -85,10 +88,12 @@
       return { ...row, ...pick(r, "id posId years elapsed") };
     }
     row.url = practiceUrl(r.url);
+    const params = new URL(row.url, location.origin).searchParams;
+    if (params.get("scope") === "interview") check(params.get("ids") === row.ids.join(",") && !r.sheet);
     if (r.sheet) {
       const s = r.sheet;
       check(session(s.id) && ids(s.all) && natural(s.offset) && s.offset < s.all.length &&
-        new URL(row.url, location.origin).searchParams.get("sheet") === s.id);
+        params.get("sheet") === s.id);
       row.sheet = { id: s.id, all: s.all, offset: s.offset, keep: !!s.keep };
       row.complete = !!r.complete;
     }
