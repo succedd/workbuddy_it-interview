@@ -2641,9 +2641,9 @@
       if (pos) base = base.filter(x => Services.matchPosition(x, pos));
     }
     if (q.pos) {
-      const posName = decodeURIComponent(q.pos);
-      const pos = Services.positions.find(x => x.name === posName) || { name: posName };
-      base = base.filter(x => Services.matchPosition(x, pos));
+      const matching = Services.positions.filter(p => Services.posFullName(p) === q.pos || p.name === q.pos);
+      if (!matching.length) matching.push({ name: q.pos });
+      base = base.filter(x => matching.some(pos => Services.matchPosition(x, pos)));
     }
     const stateMode = q.state || "";
     const status = await studyStatus();
@@ -2908,7 +2908,7 @@
       }).join("");
     })();
     setMain(`
-      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(decodeURIComponent(q.pos))}</span>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
       <h1 style="margin-bottom:10px">题目列表 <span class="muted" id="q-count" style="font-size:16px"></span></h1>
       <!-- 排序段控从 .toolbar 里提出来，与「筛选」按钮合成一行（2026-09-24 评审 P1-6）：
            原先桌面端筛选区纵向堆 4 行、移动端占掉近半屏，题目要到 470px 之后才出现。
@@ -3409,10 +3409,10 @@
     await Roadmap.load();
     const related = (q.relatedIds || []).map(rid => Services.questions.find(x => x.id === rid)).filter(Boolean);
     if (!related.length) related.push(...Services.questions.filter(x => x.id !== q.id && x.categoryId === q.categoryId).slice(0, 4));
-    const posByName = new Map(); Services.positions.forEach(p => { posByName.set(p.name, p); if (p.direction) posByName.set(Services.posFullName(p), p); });
-    const posTags = (q.positionNames || []).map(n => {
-      const pos = posByName.get(n);
-      return pos ? `<a class="tag tag-outline" href="/position/${pos.id}">${U.esc(n)}</a>` : `<a class="tag tag-outline" href="/questions?pos=${encodeURIComponent(n)}">${U.esc(n)}</a>`;
+    const posByName = new Map(Services.positions.map(p => [Services.posFullName(p), p]));
+    const posTags = (q.positionNames || []).map((n, i) => {
+      const pos = Services.getPosition(q.positionIds?.[i]) || posByName.get(n);
+      return pos ? `<a class="tag tag-outline" href="/position/${pos.id}">${U.esc(Services.posFullName(pos))}</a>` : `<a class="tag tag-outline" href="/questions?pos=${encodeURIComponent(n)}">${U.esc(n)}</a>`;
     }).join("");
     const techTags = (q.tags || []).filter(t => t != null && String(t).trim()).map(t => `<span class="tag">${U.esc(t)}</span>`).join("");
     const path = (q.catPath && q.catPath.length) ? q.catPath : (q.categoryId != null ? Services.categoryPath(q.categoryId) : []);
@@ -6077,9 +6077,9 @@
     const types = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
     const allPos = Services.positions;
     const tagInput = (arr) => `<div class="tag-input" id="tag-box">${arr.map(t => `<span class="chip">${U.esc(t)}<span class="x" data-t="${U.esc(t)}">${U.icon("x")}</span></span>`).join("")}<input id="tag-add" placeholder="输入标签回车添加" /></div>`;
-    const posByName = new Map(); allPos.forEach(p => { posByName.set(p.name, p); if (p.direction) posByName.set(Services.posFullName(p), p); });
+    const posByName = new Map(allPos.map(p => [Services.posFullName(p), p]));
     const posSelIds = (q.positionIds || []).slice();
-    (q.positionNames || []).forEach(n => { const pos = posByName.get(n); if (pos && posSelIds.indexOf(pos.id) < 0) posSelIds.push(pos.id); });
+    if (!posSelIds.length) (q.positionNames || []).forEach(n => { const pos = posByName.get(n); if (pos && posSelIds.indexOf(pos.id) < 0) posSelIds.push(pos.id); });
     const posInput = () => {
       const byStage = Services.positionsByStage();
       return byStage.map(s => {
@@ -6796,8 +6796,10 @@
           for (const r of rows) {
             if (!r.selected) continue;
             const q = r.q;
-            const posNames = spec.positionName ? [spec.positionName] : (res.positionName ? [res.positionName] : (q.tags || []).slice(0, 3));
-            const posIds = spec.positionId ? [spec.positionId] : [];
+            const name = spec.positionName || res.positionName;
+            const pos = Services.getPosition(Number(spec.positionId)) || Services.positions.find(p => Services.posFullName(p) === name);
+            const posNames = pos ? [Services.posFullName(pos)] : (name ? [name] : []);
+            const posIds = pos ? [pos.id] : [];
             await Services.addQuestion({
               categoryId: r.chosen, title: q.title, body: q.body, answer: q.answer,
               difficulty: ["初级", "中级", "高级", "专家"].indexOf(q.difficulty) >= 0 ? q.difficulty : "中级",
@@ -7802,10 +7804,10 @@
               changed = true;
               const parts = [];
               if (a.added > 0) parts.push("补入 " + a.added + " 道新题");
-              if (a.restored > 0) parts.push("恢复 " + a.restored + " 道被降质/截断的答案");
-              if (a.posFixed > 0) parts.push("补齐 " + a.posFixed + " 道题的岗位关联");
+              if (a.restored > 0) parts.push("同步 " + a.restored + " 道修订题目");
+              if (a.posFixed > 0) parts.push("更新 " + a.posFixed + " 道题的岗位关联");
               if (a.skillsAdded > 0) parts.push("补齐 " + a.skillsAdded + " 条岗位技能");
-              U.toast("已自动同步云端最新题库：" + parts.join("、") + "（本地已有内容不会被覆盖）", "success", 8000);
+              U.toast("已自动同步云端最新题库：" + parts.join("、"), "success", 8000);
               console.log("absorbRemote: +" + a.added + " new, " + a.restored + " restored, " + a.posFixed + " positions from cloud snapshot");
             }
             /* 编辑端落后提示（2026-09-09）：本机比云端少的题「吸收」补不回来时

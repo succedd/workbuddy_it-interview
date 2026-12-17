@@ -1950,11 +1950,28 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     if (!pos) return false;
     // 优先按 id 精确匹配（方向岗位各自独立题库）
     const ids = q.positionIds || [];
-    if (pos.id != null && ids.indexOf(pos.id) >= 0) return true;
-    // 名字匹配仅在岗位无细分方向时生效，避免同名异方向岗位互相串题
-    const names = q.positionNames || [];
-    if (!pos.direction && pos.name != null && names.indexOf(pos.name) >= 0) return true;
-    return false;
+    if (pos.id != null && ids.length) return ids.includes(pos.id);
+    // 旧导入数据可能只有名字；细分岗位须匹配完整方向名。
+    return !!pos.name && (q.positionNames || []).includes(S.posFullName(pos));
+  };
+  // 旧题库的并集同步会重新引入已摘除的岗位。只剔除双方明确记录的旧关联。
+  S.mergeQuestionPositions = function (local, remote, names) {
+    const ids = local.positionIds || [], incoming = remote.positionIds || [];
+    const removed = new Set(remote.removedPositionIds || []);
+    const locallyRemoved = new Set(local.removedPositionIds || []);
+    const merged = [...new Set([...ids.filter(id => !removed.has(id) || local.updatedAt > remote.updatedAt),
+      ...incoming.filter(id => !locallyRemoved.has(id) || remote.updatedAt > local.updatedAt)])];
+    const labels = new Map();
+    for (const q of [local, remote]) {
+      (q.positionIds || []).forEach((id, i) => {
+        if (q.positionNames?.[i]) labels.set(id, q.positionNames[i]);
+      });
+    }
+    const positionIds = merged.filter(id => names.get(id) || labels.get(id));
+    const positionNames = positionIds.map(id => names.get(id) || labels.get(id));
+    const removedPositionIds = [...new Set([...locallyRemoved, ...removed])]
+      .filter(id => !positionIds.includes(id));
+    return { positionIds, positionNames, removedPositionIds };
   };
   S.questionCountForPosition = function (pos) {
     if (!pos) return 0;
@@ -2280,6 +2297,11 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     if (old) {
       const v = (await db.questionVersions.where("questionId").equals(id).count()) + 1;
       await db.questionVersions.add({ questionId: id, version: v, snapshot: old, createdAt: Date.now() });
+      if (data.positionIds) {
+        const removedPositionIds = [...new Set([...(old.removedPositionIds || []), ...(old.positionIds || [])])]
+          .filter(pid => !data.positionIds.includes(pid));
+        data = { ...data, removedPositionIds };
+      }
     }
     await db.questions.update(id, Object.assign({}, data, { updatedAt: Date.now() }));
   };
@@ -3349,8 +3371,8 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
    */
   C.absorbRemote = async function (force) {
     const db = DB.db;
-    /* 规则升级时重放一次吸收：v2 修复中文标题，v3 补已存在岗位的技能。 */
-    const NORM_VER = 3;
+    /* 规则升级时重放一次吸收：v2 修复中文标题，v3 补已存在岗位的技能，v4 摘除已纠正的岗位。 */
+    const NORM_VER = 4;
     let run = !!force;
     try { if ((await DB.getSetting("absorbNormVer")) !== NORM_VER) run = true; } catch (_) {}
     const last = await DB.getSetting("absorbedRemoteAt") || 0;
@@ -3404,10 +3426,21 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
             if (!lq) continue;
             const la = String(lq.answer || "").length;
             const ra = String(rq.answer || "").length;
-            if (ra > Math.max(la * 1.3, la + 120)) {
-              const merged = Object.assign({}, rq);
+            // 上次同步后没有改过的旧题也要吸收正文、标签等修订；不覆盖本机后续编辑。
+            const unchanged = lq.updatedAt <= last && lq.createdAt === rq.createdAt;
+            const newer = rq.updatedAt > lq.updatedAt;
+            const truncated = ra > Math.max(la * 1.3, la + 120);
+            if ((newer && unchanged) || (truncated && !(lq.updatedAt > rq.updatedAt) && (!last || unchanged))) {
+              const merged = { ...rq };
               merged.views = Math.max(Number(rq.views) || 0, Number(lq.views) || 0);
+              merged.favorites = Math.max(Number(rq.favorites) || 0, Number(lq.favorites) || 0);
               restoredById.set(rq.id, merged);
+            } else if (unchanged && rq.updatedAt === lq.updatedAt) {
+              const patch = {};
+              if (lq.difficulty + "级" === rq.difficulty) patch.difficulty = rq.difficulty;
+              if (!lq.tags?.some(t => String(t || "").trim()) && rq.tags?.some(Boolean)) patch.tags = rq.tags;
+              if (rq.remark && rq.remark !== lq.remark) patch.remark = rq.remark;
+              if (Object.keys(patch).length) restoredById.set(rq.id, { ...lq, ...patch });
             }
           }
           if (restoredById.size) {
@@ -3415,35 +3448,20 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
             restoredQ = restoredById.size;
           }
         }
-        /* 岗位关联自动补齐（2026-09-09）：云端某题配的岗位比本机全时，按「并集」合并。
-           没有这一步，流水线回填的岗位会在编辑端下次自动发布时被整包冲掉——
-           题数没变少，发布守卫不会拦截。并集合并可保住本机人工配的岗位不被删。 */
+        /* 保留本机额外的岗位，只撤销云端逐题标记过的错配。 */
         let posFixed = 0;
         if (C.autoRestoreEnabled()) {
-          const rposName = {};
-          (remote.positions || []).forEach(p => { if (p && p.id != null) rposName[p.id] = Services.posFullName(p); });
+          const rposName = new Map((remote.positions || []).map(p => [p.id, Services.posFullName(p)]));
           const localById2 = new Map(locals.map(q => [q.id, q]));
           const posFixes = [];
           for (const rq of remote.questions) {
             const lq = localById2.get(rq.id);
             if (!lq) continue;
-            const rIds = Array.isArray(rq.positionIds) ? rq.positionIds : [];
-            if (!rIds.length) continue;
-            const lIds = Array.isArray(lq.positionIds) ? lq.positionIds : [];
-            /* 名称优先取云端岗位表，其次云端/本机题目上带的 positionNames */
-            const nameOf = {};
-            (rq.positionNames || []).forEach((n, idx) => { if (rIds[idx] != null) nameOf[rIds[idx]] = n; });
-            (lq.positionNames || []).forEach((n, idx) => { if (lIds[idx] != null && !nameOf[lIds[idx]]) nameOf[lIds[idx]] = n; });
-            const missing = rIds.filter(i => lIds.indexOf(i) < 0);
-            const merged = [...new Set(lIds.concat(missing))].filter(i => rposName[i] || nameOf[i]);
-            const mergedNames = merged.map(i => rposName[i] || nameOf[i]);
-            /* ids 与 names 都没变化才跳过（本机 names 为空的历史数据也要顺带补齐） */
-            if (merged.join(",") === lIds.join(",") &&
-                mergedNames.join(",") === (lq.positionNames || []).join(",")) continue;
-            posFixes.push(Object.assign({}, restoredById.get(lq.id) || lq, {
-              positionIds: merged,
-              positionNames: mergedNames
-            }));
+            if (!rq.positionIds?.length && !rq.removedPositionIds?.length) continue;
+            const base = restoredById.get(lq.id) || lq;
+            const links = Services.mergeQuestionPositions(lq, rq, rposName);
+            if (Object.keys(links).every(k => JSON.stringify(links[k]) === JSON.stringify(base[k] || []))) continue;
+            posFixes.push({ ...base, ...links });
           }
           if (posFixes.length) {
             await db.questions.bulkPut(posFixes);
@@ -3484,7 +3502,7 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
               for (let i = 1; i < sorted.length; i++) drop2keep.set(sorted[i].id, sorted[0].id);
             }
             if (drop2keep.size) {
-              const movedQ = locals.filter(q => q.categoryId != null && drop2keep.has(q.categoryId))
+              const movedQ = (await db.questions.toArray()).filter(q => q.categoryId != null && drop2keep.has(q.categoryId))
                 .map(q => Object.assign({}, q, { categoryId: drop2keep.get(q.categoryId) }));
               if (movedQ.length) await db.questions.bulkPut(movedQ);
               const movedS = skills.filter(s => s.categoryId != null && drop2keep.has(s.categoryId))
@@ -3551,42 +3569,36 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     };
   };
 
-  /* ---------- 发布保护：禁止用更少的旧数据反向覆盖云端（2026-09-09） ----------
-     事故复盘：本机题库停留在旧快照（834 题，且答案是降质短版）时，编辑端的
-     自动/手动发布会把云端已恢复的 874 题整体砍回去，全程零提示。
-     因此每次发布前先与云端快照比对题量：
-       - 本地 < 云端 → 抛错拒绝发布，提示先「从云端拉取到本机」
-       - 确实是删题场景 → 先拉取、在本地删，再发布（拉到本地再删不会触发本保护）
-       - 例外：C.forceOnce() 可放行一次（保留给明确的强行覆盖场景） */
+  /* 发布前复用导出所需的完整快照。同题量也可能缺题、丢失技术栈或带回旧岗位。 */
   C._forceOnce = false;
   C.forceOnce = function () { C._forceOnce = true; };
-  C.guardAgainstShrink = async function (localCount) {
+  C.guardAgainstShrink = function (data, remote) {
     if (C._forceOnce) { C._forceOnce = false; return null; }
-    /* 数据瘦身（20261005a）：优先用指纹里的 count 比对，省一次 2.8MB 全量拉取；
-       指纹不可用时回退全量快照（旧版行为） */
-    const meta = await C.fetchMeta();
-    if (meta && Number.isInteger(meta.count)) {
-      if (meta.count > localCount) {
-        return "本机 " + localCount + " 题 < 云端 " + meta.count + " 题（少 " + (meta.count - localCount) +
-          " 题），已拒绝发布——直接用本机覆盖会把云端这些题删掉。" +
-          "请先点「从云端拉取到本机」；确属删题场景，请先拉取，再在本机删除后发布。";
-      }
-      return null;
+    if (!remote?.questions?.length) throw new Error("无法核对云端题库，暂缓发布");
+    const byId = new Map(data.questions.map(q => [q.id, q]));
+    const missing = remote.questions.filter(q => !byId.has(q.id) &&
+      byId.get(Number(data.removedQuestions?.[q.id]))?.status !== "published");
+    if (missing.length) return `本机缺少云端 ${missing.length} 道题，已拒绝发布。请先同步题库。`;
+    const covered = new Set(data.positionSkills.map(s => s.positionId));
+    if ((remote.positionSkills || []).some(s => !covered.has(s.positionId))) {
+      return "本机缺少云端已有的岗位技术栈，已拒绝发布。请先同步题库。";
     }
-    let remote = null;
-    try { remote = await C.fetchRemote(true, { attempts: FETCH_TRIES_QUICK, timeout: FETCH_MS }); } catch (e) {}
-    if (!remote || !Array.isArray(remote.questions)) return null;   // 云端不可达时不阻断本地发布
-    const rc = remote.questions.length;
-    if (rc > localCount) {
-      return "本机 " + localCount + " 题 < 云端 " + rc + " 题（少 " + (rc - localCount) +
-        " 题），已拒绝发布——直接用本机覆盖会把云端这些题删掉。" +
-        "请先点「从云端拉取到本机」；确属删题场景，请先拉取，再在本机删除后发布。";
+    for (const q of remote.questions) {
+      const local = byId.get(q.id);
+      if (!local) continue;
+      const ahead = (local.updatedAt || 0) > (q.updatedAt || 0);
+      const lostCorrection = (q.removedPositionIds || []).some(id =>
+        local.positionIds?.includes(id) || !local.removedPositionIds?.includes(id));
+      const lostPosition = (q.positionIds || []).some(id => !local.positionIds?.includes(id));
+      if ((q.updatedAt || 0) > (local.updatedAt || 0) || (!ahead && (lostCorrection || lostPosition))) {
+        return `本机第 ${q.id} 题的内容或岗位关联已过期，已拒绝发布。请先同步题库。`;
+      }
     }
     return null;
   };
 
   /* ---------- 导出本地全量题库 ---------- */
-  C.exportAll = async function () {
+  C.exportAll = async function (snapshot) {
     const db = DB.db;
     const [categories, positions, positionSkills, questions] = await Promise.all([
       db.categories.toArray(), db.positions.toArray(), db.positionSkills.toArray(), db.questions.toArray()
@@ -3601,7 +3613,8 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     let merged = {};
     let haveSource = false;
     try {
-      const remote = await C.fetchRemote(true, { attempts: FETCH_TRIES_QUICK, timeout: FETCH_MS });
+      const remote = snapshot === undefined
+        ? await C.fetchRemote(true, { attempts: FETCH_TRIES_QUICK, timeout: FETCH_MS }) : snapshot;
       if (remote && remote.removedQuestions && typeof remote.removedQuestions === "object") {
         merged = Object.assign(merged, remote.removedQuestions);
         haveSource = true;   /* 云端可达即以其为权威基线（含「确实为空」的情形） */
@@ -3617,11 +3630,12 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     /* 版本号必须单调递增（20261019）：原先硬编码 version:1，编辑端每发布一次
        就把线上 version.json / manifest / shards 从 8 打回 1，三套数据版本互相打架。
        优先读云端指纹，其次本机上次发布版本，取最大值 +1。 */
-    let nextVersion = 1;
-    try {
-      const meta = await C.fetchMeta();
-      if (meta && Number.isInteger(meta.version) && meta.version > 0) nextVersion = Math.max(nextVersion, meta.version + 1);
-    } catch (_) {}
+    let nextVersion = (snapshot?.version || 0) + 1;
+    const meta = await C.fetchMeta();
+    if (snapshot && meta && meta.publishedAt > snapshot.publishedAt) {
+      throw new Error("云端题库正在更新，暂缓发布");
+    }
+    if (meta && Number.isInteger(meta.version) && meta.version > 0) nextVersion = Math.max(nextVersion, meta.version + 1);
     try {
       const last = parseInt(await DB.getSetting("lastPublishVersion") || "0", 10);
       if (last > 0) nextVersion = Math.max(nextVersion, last + 1);
@@ -3643,9 +3657,9 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
   /* 同标签页串行化：手动发布与自动发布可能同时触发，排队避免并发 PUT 同一文件 */
   C._publishChain = Promise.resolve();
   C._publishInner = async function () {
-    const data = await C.exportAll();
-    /* 发布前保护：本机题量少于云端时直接拒绝，避免又一次「874 → 834」式砍库 */
-    const guard = await C.guardAgainstShrink(data.questions.length);
+    const remote = await C.fetchRemote(true, { attempts: FETCH_TRIES_QUICK, timeout: FETCH_MS_FULL });
+    const data = await C.exportAll(remote);
+    const guard = C.guardAgainstShrink(data, remote);
     if (guard) { const ge = new Error(guard); ge.guardBlocked = true; throw ge; }
     const msg = "发布题库 " + new Date(data.publishedAt).toLocaleString("zh-CN") +
       "（" + data.questions.length + " 题 / " + data.positions.length + " 岗位）";
@@ -3748,7 +3762,13 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
       t.__autopub = true;
       try {
         t.hook("creating", () => C.markDirty("create"));
-        t.hook("updating", () => C.markDirty("update"));
+        t.hook("updating", (changes, key, old) => {
+          // Dexie 也会上报内容没变的数组副本；仅浏览或收藏不能触发整库发布。
+          if (t === db.questions && Object.keys(changes).every(k =>
+            k === "views" || k === "favorites" ||
+            (Array.isArray(changes[k]) && JSON.stringify(changes[k]) === JSON.stringify(old[k])))) return;
+          C.markDirty("update");
+        });
         t.hook("deleting", () => C.markDirty("delete"));
       } catch (e) { console.warn("hook fail", e); }
     };

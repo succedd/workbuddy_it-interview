@@ -100,6 +100,15 @@ const posMap = new Map(positions.map(p => [p.id, p]));
 const badPositionIds = qs.filter(q => (q.positionIds || []).some(id => !posMap.has(id)));
 const dupPositionNames = qs.filter(q => new Set(q.positionNames || []).size !== (q.positionNames || []).length);
 const noPositions = qs.filter(q => !(q.positionIds || []).length);
+const inconsistentRoles = qs.filter(q => {
+  const names = (q.positionIds || []).map(id => {
+    const p = posMap.get(id);
+    return p?.direction ? `${p.name}·${p.direction}` : p?.name;
+  });
+  return (names.length && JSON.stringify(names) !== JSON.stringify(q.positionNames))
+    || (q.removedPositionIds || []).some(id => q.positionIds?.includes(id));
+});
+if (inconsistentRoles.length) add(`岗位方向名不一致或错配复现 ${inconsistentRoles.length} 题：${ids(inconsistentRoles.slice(0, 20))}`);
 if (badPositionIds.length) add(`岗位 id 无效 ${badPositionIds.length} 题：${ids(badPositionIds.slice(0, 20))}`);
 if (dupPositionNames.length) add(`岗位显示名重复 ${dupPositionNames.length} 题：${ids(dupPositionNames.slice(0, 20))}`);
 if (noPositions.length) add(`未关联岗位 ${noPositions.length} 题：${ids(noPositions.slice(0, 20))}${noPositions.length > 20 ? "…" : ""}`);

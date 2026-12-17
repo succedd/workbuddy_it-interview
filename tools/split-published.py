@@ -63,7 +63,7 @@ SHARD_TARGET_BYTES = 300_000
 # 这样以后给题目加新字段不会「不小心把大字段混进首屏」。
 META_FIELDS = (
     "id", "categoryId", "title", "difficulty", "type", "positionIds",
-    "positionNames", "years", "tags", "source", "aiScore", "status",
+    "positionNames", "removedPositionIds", "years", "tags", "source", "aiScore", "status",
     "views", "favorites", "relatedIds", "createdAt", "updatedAt",
     "reviewedAt", "reviewedBy",
 )

@@ -166,6 +166,55 @@ assert("sort 不改原数组", (FIX.map(x => x.id).join() === "1,2,3"));
   assert("模拟面试精确匹配标签，不按子串匹配", matches({ tags: ["前端框架"] }) && !matches({ tags: ["前端框架设计"] }));
   assert("分类卡片只统计分类范围", !svc.skillMatcher(skill, true)({ categoryId: 12, tags: ["前端框架"] }));
   assert("独立标签技能", svc.skillMatcher({ categoryId: null, techName: "FPGA" }, true)({ tags: ["FPGA"] }));
+  const ops = { id: 97, name: "公有云售后技术支持", direction: "监控运维" };
+  const sales = { ...ops, id: 98, direction: "售前技术咨询" };
+  const imported = { positionNames: [svc.posFullName(ops)] };
+  const withId = { ...imported, positionIds: [98] };
+  assert("岗位编号优先于旧名称", svc.matchPosition(withId, sales) && !svc.matchPosition(withId, ops));
+  assert("无编号题按完整方向匹配", svc.matchPosition(imported, ops) && !svc.matchPosition(imported, sales)
+    && !svc.matchPosition({ positionNames: [ops.name] }, ops));
+  const names = new Map([[2, "数字电路"], [37, "前端"], [49, "本地岗位"]]);
+  const remote = { positionIds: [37], removedPositionIds: [2], updatedAt: 10 };
+  const local = { positionIds: [2, 49], updatedAt: 9 };
+  const merged = svc.mergeQuestionPositions(local, remote, names);
+  assert("撤销错配并保留本地岗位", merged.positionIds.join() === "49,37" &&
+    merged.removedPositionIds.join() === "2" && merged.positionNames.join() === "本地岗位,前端");
+  assert("重复同步不回填", JSON.stringify(merged) === JSON.stringify(svc.mergeQuestionPositions(merged, remote, names)));
+  assert("保留较新的本地重新关联", svc.mergeQuestionPositions({ ...local, updatedAt: 11 }, remote, names).positionIds.includes(2));
+  assert("最后一个错配也能撤销", !svc.mergeQuestionPositions({ positionIds: [2] },
+    { removedPositionIds: [2] }, names).positionIds.length);
+}
+{
+  const cloud = loadInSandbox("js/cloud.js").Cloud;
+  const question = { id: 11, status: "published", updatedAt: 10, positionIds: [37], removedPositionIds: [2] };
+  const other = { id: 22, status: "published" };
+  const remote = { questions: [question, other], positionSkills: [{ positionId: 37 }] };
+  const guard = changes => cloud.guardAgainstShrink({ ...remote, ...changes }, remote);
+  assert("可发布完整快照", guard({}) === null);
+  assert("拒绝同题量缺题号", !!guard({ questions: [question, { id: 23 }] }));
+  assert("允许明确合并到已发布题", guard({ questions: [question], removedQuestions: { 22: 11 } }) === null);
+  assert("拒绝技术栈丢失", !!guard({ positionSkills: [] }));
+  for (const changes of [{ positionIds: [37, 2] }, { positionIds: [] }, { removedPositionIds: [] }, { updatedAt: 9 }]) {
+    assert("拒绝旧快照 " + JSON.stringify(changes), !!guard({ questions: [{ ...question, ...changes }, other] }));
+  }
+  let blocked = false;
+  try { cloud.guardAgainstShrink(remote, null); } catch (_) { blocked = true; }
+  assert("云端不可用时暂缓发布", blocked);
+}
+{
+  const callbacks = {};
+  const questions = { hook(name, fn) { callbacks[name] = fn; } };
+  const cloud = loadInSandbox("js/cloud.js", { Dexie: {}, DB: { db: { questions } } }).Cloud;
+  const events = [];
+  cloud.markDirty = event => events.push(event);
+  cloud.installHooks();
+  const old = { tags: ["a"], positionIds: [1, 2] };
+  callbacks.updating({ views: 2, tags: ["a"], positionIds: [1, 2] }, 11, old);
+  callbacks.updating({ favorites: 3, tags: ["a"] }, 11, old);
+  assert("浏览收藏附带相同数组副本时不发布", events.length === 0);
+  callbacks.updating({ views: 3, tags: ["b"] }, 11, old);
+  callbacks.updating({ title: "标题" }, 11, old);
+  assert("标题和标签改动仍触发发布", events.join() === "update,update");
 }
 {
   const { questionRedirects, redirectPage } = require("./question-redirects");

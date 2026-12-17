@@ -545,7 +545,9 @@ async function main() {
   for (const p of data.positions || []) {
     const pos = p;
     const fullName = pos.direction ? `${pos.name}·${pos.direction}` : pos.name;
-    const qs = questions.filter(q => (q.positionIds || []).includes(pos.id) || (q.positionNames || []).includes(pos.name)).sort((a, b) => (b.views || 0) - (a.views || 0));
+    const qs = questions.filter(q => q.status === "published" && (q.positionIds?.length
+      ? q.positionIds.includes(pos.id) : q.positionNames?.includes(fullName)))
+      .sort((a, b) => (b.views || 0) - (a.views || 0));
     if (!qs.length) continue;
     positionsWithQuestions.add(p.id);
     keepPosPages.add(`${p.id}.html`);

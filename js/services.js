@@ -95,11 +95,28 @@
     if (!pos) return false;
     // 优先按 id 精确匹配（方向岗位各自独立题库）
     const ids = q.positionIds || [];
-    if (pos.id != null && ids.indexOf(pos.id) >= 0) return true;
-    // 名字匹配仅在岗位无细分方向时生效，避免同名异方向岗位互相串题
-    const names = q.positionNames || [];
-    if (!pos.direction && pos.name != null && names.indexOf(pos.name) >= 0) return true;
-    return false;
+    if (pos.id != null && ids.length) return ids.includes(pos.id);
+    // 旧导入数据可能只有名字；细分岗位须匹配完整方向名。
+    return !!pos.name && (q.positionNames || []).includes(S.posFullName(pos));
+  };
+  // 旧题库的并集同步会重新引入已摘除的岗位。只剔除双方明确记录的旧关联。
+  S.mergeQuestionPositions = function (local, remote, names) {
+    const ids = local.positionIds || [], incoming = remote.positionIds || [];
+    const removed = new Set(remote.removedPositionIds || []);
+    const locallyRemoved = new Set(local.removedPositionIds || []);
+    const merged = [...new Set([...ids.filter(id => !removed.has(id) || local.updatedAt > remote.updatedAt),
+      ...incoming.filter(id => !locallyRemoved.has(id) || remote.updatedAt > local.updatedAt)])];
+    const labels = new Map();
+    for (const q of [local, remote]) {
+      (q.positionIds || []).forEach((id, i) => {
+        if (q.positionNames?.[i]) labels.set(id, q.positionNames[i]);
+      });
+    }
+    const positionIds = merged.filter(id => names.get(id) || labels.get(id));
+    const positionNames = positionIds.map(id => names.get(id) || labels.get(id));
+    const removedPositionIds = [...new Set([...locallyRemoved, ...removed])]
+      .filter(id => !positionIds.includes(id));
+    return { positionIds, positionNames, removedPositionIds };
   };
   S.questionCountForPosition = function (pos) {
     if (!pos) return 0;
@@ -425,6 +442,11 @@
     if (old) {
       const v = (await db.questionVersions.where("questionId").equals(id).count()) + 1;
       await db.questionVersions.add({ questionId: id, version: v, snapshot: old, createdAt: Date.now() });
+      if (data.positionIds) {
+        const removedPositionIds = [...new Set([...(old.removedPositionIds || []), ...(old.positionIds || [])])]
+          .filter(pid => !data.positionIds.includes(pid));
+        data = { ...data, removedPositionIds };
+      }
     }
     await db.questions.update(id, Object.assign({}, data, { updatedAt: Date.now() }));
   };

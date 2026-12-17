@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { questionRedirects } from "./question-redirects.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data", "published.json");
@@ -24,9 +25,26 @@ if (!fs.existsSync(DATA)) {
 
 const data = JSON.parse(fs.readFileSync(DATA, "utf8"));
 const categories = new Set((data.categories || []).map(c => Number(c.id)).filter(Number.isFinite));
+const roleNames = new Map((data.positions || []).map(p =>
+  [p.id, p.direction ? `${p.name}·${p.direction}` : p.name]));
 const questions = Array.isArray(data.questions) ? data.questions : [];
 
 if (!questions.length) errors.push("questions is empty");
+
+// v127 covers every historical question URL through #2317 and skills for roles 1..142.
+// An old editor can still replace published.json and version.json together.
+const questionIds = new Set(questions.map(q => Number(q?.id)));
+if (questionIds.size !== questions.length) errors.push("duplicate question IDs");
+try {
+  const redirects = new Map(questionRedirects(data));
+  for (let id = 1; id <= 2317; id++) {
+    if (!questionIds.has(id) && !redirects.has(String(id))) errors.push(`missing question or redirect #${id}`);
+  }
+} catch (e) { errors.push(e.message); }
+const coveredRoles = new Set((data.positionSkills || []).map(s => s.positionId));
+for (let id = 1; id <= 142; id++) {
+  if (!roleNames.has(id) || !coveredRoles.has(id)) errors.push(`missing role or skill coverage #${id}`);
+}
 
 const byTitle = new Map();
 questions.forEach((q, index) => {
@@ -47,6 +65,16 @@ questions.forEach((q, index) => {
   const categoryId = q && Number(q.categoryId);
   if (!Number.isFinite(categoryId) || !categories.has(categoryId)) {
     errors.push(`${where}: categoryId ${q && q.categoryId} is not in categories`);
+  }
+  // Older spreadsheet imports may only contain position names.
+  const ids = q?.positionIds ?? [], names = q?.positionNames ?? [];
+  if (!Array.isArray(ids) || !Array.isArray(names) || new Set(ids).size !== ids.length ||
+      (ids.length && names.length !== ids.length) ||
+      ids.some((id, i) => !roleNames.has(id) || roleNames.get(id) !== names[i])) {
+    errors.push(`${where}: missing, duplicate or mismatched position IDs and direction names`);
+  } else if (q?.removedPositionIds != null && (!Array.isArray(q.removedPositionIds) ||
+             q.removedPositionIds.some(id => !Number.isInteger(id) || ids.includes(id)))) {
+    errors.push(`${where}: invalid or reintroduced removed position`);
   }
 
   if (q && q.status && q.status !== "published") warnings.push(`${where}: status is ${q.status}`);
