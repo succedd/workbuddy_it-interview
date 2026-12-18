@@ -182,7 +182,8 @@
           row = clean(kind, raw);
           if (row.questionId) check(valid.has(row.questionId));
           if (kind === "profile" || kind === "routes" || kind === "mocks") check(Services.getPosition(row.posId || row.posid));
-          if (kind === "quizzes" || kind === "plan") check(row.ids.every(id => valid.has(id)));
+          if (kind === "plan") check(row.ids.every(id => valid.has(id)));
+          if (kind === "quizzes") check(Services.resumeQuiz(row, valid));
           if (kind === "practices" || kind === "mocks") check(row.ids.some(id => valid.has(id)));
         } catch (_) { counts.skipped++; continue; }
         const key = identity(kind, row);

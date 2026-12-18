@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { questionRedirects } from "./question-redirects.js";
+import { skillCoverage } from "./skill-coverage.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data", "published.json");
@@ -31,19 +32,18 @@ const questions = Array.isArray(data.questions) ? data.questions : [];
 
 if (!questions.length) errors.push("questions is empty");
 
-// v127 covers every historical question URL through #2317 and skills for roles 1..142.
+// v128 covers every historical question URL through #2321 and skills for roles 1..142.
 // An old editor can still replace published.json and version.json together.
 const questionIds = new Set(questions.map(q => Number(q?.id)));
 if (questionIds.size !== questions.length) errors.push("duplicate question IDs");
 try {
   const redirects = new Map(questionRedirects(data));
-  for (let id = 1; id <= 2317; id++) {
+  for (let id = 1; id <= 2321; id++) {
     if (!questionIds.has(id) && !redirects.has(String(id))) errors.push(`missing question or redirect #${id}`);
   }
 } catch (e) { errors.push(e.message); }
-const coveredRoles = new Set((data.positionSkills || []).map(s => s.positionId));
 for (let id = 1; id <= 142; id++) {
-  if (!roleNames.has(id) || !coveredRoles.has(id)) errors.push(`missing role or skill coverage #${id}`);
+  if (!roleNames.has(id)) errors.push(`missing role #${id}`);
 }
 
 const byTitle = new Map();
@@ -101,6 +101,10 @@ for (const group of byTitle.values()) {
     errors.push(`duplicate title (ids ${ids}): ${group[0].title}`);
   }
 }
+
+const coverage = skillCoverage(data);
+errors.push(...coverage.errors, ...coverage.gaps.map(label => `必考技能没有本岗位已发布题目：${label}`));
+console.log(`技能覆盖：必考 ${coverage.required - coverage.gaps.length}/${coverage.required}，待补加分项 ${coverage.optional.length}`);
 
 if (warnings.length) {
   console.warn("[WARN] " + warnings.length + " non-blocking data findings");

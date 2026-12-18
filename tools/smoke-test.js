@@ -183,6 +183,46 @@ assert("sort 不改原数组", (FIX.map(x => x.id).join() === "1,2,3"));
   assert("保留较新的本地重新关联", svc.mergeQuestionPositions({ ...local, updatedAt: 11 }, remote, names).positionIds.includes(2));
   assert("最后一个错配也能撤销", !svc.mergeQuestionPositions({ positionIds: [2] },
     { removedPositionIds: [2] }, names).positionIds.length);
+  for (const [size, options] of [[0,""],[3,"3"],[5,"5"],[8,"5,8"],[10,"5,10"],[19,"5,10,15,19"],[42,"5,10,15,20"]]) {
+    assert(`模拟面试不超过 ${size} 题且选项不重复`, svc.mockCounts(size).join() === options);
+  }
+  svc.removedQuestions = { 100: 929 };
+  const ids = new Set([929, 2, 3, 4]);
+  const draft = { key: "quiz|2|||5", attempt: "a-1", ids: [100, 99, 2, 3, 4], i: 1, left: 66,
+    answers: { 100: "原回答", 99: "下架题", 2: "草稿" }, marks: {100:"master"} };
+  const view = svc.resumeQuiz(draft, ids);
+  assert("旧小测映射合并题，跳过缺题并保留剩余时间", view.ids.join() === "929,2,3,4" &&
+    view.i === 1 && view.left === 66 && view.answers[929] === "原回答" && view.marks[929] === "master");
+  view.answers[2] = "续答";
+  const persisted = svc.quizDraft(view, { ...view, left: 65, at: 42 });
+  assert("云端草稿保留原试卷、缺题回答和位置", persisted.ids.join() === draft.ids.join() &&
+    persisted.key === draft.key && persisted.i === 2 && persisted.left === 65 &&
+    persisted.answers[99] === "下架题" && persisted.answers[2] === "续答" && draft.answers[2] === "草稿");
+  const overlap = svc.resumeQuiz({ ...draft, ids: [100,929,2,3,4], answers: {100:"甲",929:"乙"} }, ids);
+  const roundTrip = svc.resumeQuiz(svc.quizDraft(overlap, overlap), ids);
+  assert("同卷两题合并时不重复计分或累加回答", roundTrip.ids.length === 4 &&
+    roundTrip.i === 0 && roundTrip.answers[929] === "甲\n\n乙");
+  assert("整卷不可用时不分配随机题", svc.resumeQuiz(draft, new Set()) === null);
+  assert("末题移除后回到最后一个有效位置", svc.resumeQuiz({ ...draft, i: 4 }, new Set([2,3])).i === 1);
+}
+{
+  const { skillCoverage } = require("./skill-coverage");
+  const data = {
+    categories: [{id:1,name:"系统"},{id:2,name:"内核",parentId:1}],
+    positions: [{id:1,name:"云",direction:"运维"}],
+    positionSkills: [{id:1,positionId:1,techName:"系统",categoryId:1,required:true},
+      {id:2,positionId:1,techName:"Shell",required:true}, {id:3,positionId:1,techName:"监控",required:false}],
+    questions: [{id:1,categoryId:2,status:"published",positionIds:[1]},
+      {id:2,tags:["Shell"],status:"draft",positionIds:[1]},
+      {id:3,tags:["Shell"],status:"published",positionIds:[2],positionNames:["云·运维"]}]
+  };
+  const stats = skillCoverage(data);
+  assert("必考覆盖拒绝草稿和其他岗位，按子分类计入", stats.gaps.join() === "云·运维 / Shell" && !stats.errors.length);
+  assert("加分项单独报告", stats.optional.join() === "云·运维 / 监控");
+  data.questions[1].status = "published";
+  assert("标签题可补足必考技能", skillCoverage(data).gaps.length === 0);
+  data.positionSkills.push(data.positionSkills[0], {id:8,positionId:1,techName:"缺失",categoryId:3,required:true});
+  assert("校验重复技能与失效分类", skillCoverage(data).errors.length === 2);
 }
 {
   const cloud = loadInSandbox("js/cloud.js").Cloud;

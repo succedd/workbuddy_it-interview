@@ -2191,6 +2191,9 @@
   }
 
   /* ============================ 岗位详情页 ============================ */
+  function skillUrl(skill, scoped = true) {
+    return `/questions?skill=${encodeURIComponent(skill.techName)}&${scoped ? "posid" : "role"}=${skill.positionId}`;
+  }
   async function pagePositionDetail(id) {
     const p = Services.getPosition(parseInt(id));
     if (!p) { setMain(`<div class="empty">未找到该岗位</div>`); return; }
@@ -2222,19 +2225,21 @@
         <div class="muted" style="font-size:12px;margin-top:4px">本岗位 ${n} 题</div>
       </div>`;
     };
+    const published = Services.published();
     const skillCard = (s) => {
-      const onClick = s.categoryId != null ? `onclick="App.go('/category?cat=${s.categoryId}')"` : `onclick="App.go('/questions?q=${encodeURIComponent(s.techName)}')"`;
-      const relatedCount = Services.published().filter(Services.skillMatcher(s, true)).length;
+      const relatedCount = Services.skillPool(s, published).length;
+      const localCount = Services.skillPool(s, posQs).length;
+      const link = relatedCount ? `href="${U.esc(skillUrl(s, !!localCount))}"` : 'aria-disabled="true"';
       /* 旧数据里的 stars 多数统一写成 5，直接展示会把「了解」也显示成五星。
          岗位页这里的星级改为表达掌握深度；后台技术栈的重要度字段保持不动。 */
       const depthStars = { "了解": 3, "熟悉": 4, "精通": 5 };
       const starCount = depthStars[s.depth] || Math.min(5, Math.max(1, parseInt(s.stars, 10) || 3));
-      return `<div class="skill-card ${s.required ? "" : "bonus"}" style="cursor:pointer" ${onClick}>
+      return `<a class="skill-card ${s.required ? "" : "bonus"}" style="color:inherit;text-decoration:none;cursor:${relatedCount ? "pointer" : "default"}" ${link}>
         <div class="sk-name">${U.esc(s.techName)} ${s.required ? "" : '<span class="tag tag-ai" style="font-size:10px">加分</span>'}</div>
         <div class="sk-depth">掌握深度：${U.esc(s.depth)}</div>
         <div title="掌握深度 ${starCount}/5" aria-label="掌握深度 ${starCount}/5">${U.stars(starCount)}</div>
-        <div class="muted" style="font-size:12px;margin-top:4px">题库相关题：${relatedCount}</div>
-      </div>`;
+        <div class="muted" style="font-size:12px;margin-top:4px">本岗位 ${localCount} 题 · 全站 ${relatedCount} 题</div>
+      </a>`;
     };
     const hot = posQs.slice().sort((a, b) => (b.views || 0) + (b.favorites || 0) - (a.views || 0) - (a.favorites || 0)).slice(0, 6);
     setMain(`
@@ -2636,10 +2641,10 @@
     const types = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
     let base = Services.questions.slice();
     if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
-    if (q.posid) {
-      const pos = Services.getPosition(parseInt(q.posid));
-      if (pos) base = base.filter(x => Services.matchPosition(x, pos));
-    }
+    const role = Services.getPosition(Number(q.posid || q.role));
+    const skill = q.skill && role && Services.skillsOf(role.id).find(s => s.techName === q.skill);
+    if (q.posid) base = base.filter(x => x.status === "published" && Services.matchPosition(x, role));
+    if (q.skill) base = skill ? Services.skillPool(skill, base.filter(x => x.status === "published")) : [];
     if (q.pos) {
       const matching = Services.positions.filter(p => Services.posFullName(p) === q.pos || p.name === q.pos);
       if (!matching.length) matching.push({ name: q.pos });
@@ -2709,7 +2714,7 @@
       } catch (e) { return []; }
     };
     const hasAnyFilter = () => !!(filters.q || filters.difficulty.length || filters.type.length || filters.source.length
-      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos);
+      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill);
     const currentFilterQuery = () => {
       const sp = new URLSearchParams();
       const put = (k, v) => { if (v !== null && v !== undefined && v !== "") sp.set(k, String(v)); };
@@ -2720,6 +2725,7 @@
       if (filters.status.length === 1) put("status", filters.status[0]);
       put("state", stateMode);
       put("cat", q.cat); put("posid", q.posid); put("pos", q.pos);
+      put("role", q.role); put("skill", q.skill);
       put("fcat", filters.catFilter); put("fpos", filters.posFilter);
       if (sortBy) put("sort", sortBy);
       return sp.toString().replace(/\+/g, "%20");
@@ -2908,7 +2914,7 @@
       }).join("");
     })();
     setMain(`
-      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}${role ? `<span class="sep">/</span><a href="/position/${role.id}">${U.esc(Services.posFullName(role))}</a>` : ""}${skill ? `<span class="sep">/</span><span>${U.esc(skill.techName)} · ${q.posid ? "本岗位" : "全站"}</span><a id="skill-scope" href="${U.esc(skillUrl(skill, !q.posid))}">${q.posid ? "查看全站" : "仅看本岗位"}</a>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
       <h1 style="margin-bottom:10px">题目列表 <span class="muted" id="q-count" style="font-size:16px"></span></h1>
       <!-- 排序段控从 .toolbar 里提出来，与「筛选」按钮合成一行（2026-09-24 评审 P1-6）：
            原先桌面端筛选区纵向堆 4 行、移动端占掉近半屏，题目要到 470px 之后才出现。
@@ -3141,8 +3147,7 @@
       total = Math.min(requested, pool.length);
       minutes = Math.max(1, Math.round(total * 1.5));
       stateKey = ["quiz", q.posid || "", q.cat || "", q.diff || "", total].join("|");
-      saved = pending.find(s => s.key === stateKey && s.ids.length === total &&
-        s.ids.every(id => pool.some(x => x.id === id)) && (!q.resume || String(s.attempt) === q.resume));
+      saved = pending.find(s => q.resume ? String(s.attempt) === q.resume : s.key === stateKey);
     };
     configure();
 
@@ -3217,9 +3222,16 @@
       });
 
     const start = (resume) => {
-      const list = (resume && resume.ids && resume.ids.length)
-        ? resume.ids.map(id => pool.find(x => x.id === id)).filter(Boolean)
+      const list = resume
+        ? resume.ids.map(id => byId.get(id))
         : pool.slice().sort(() => Math.random() - .5).slice(0, total);
+      const [, originalPos, originalCat] = (resume?.key || stateKey).split("|");
+      const originalScope = Services.catName(Number(originalCat)) ||
+        Services.posFullName(Services.getPosition(Number(originalPos))) || (originalPos || originalCat ? "原题单" : "全库");
+      const durationLimit = resume ? Math.round(resume.original.ids.length * 1.5) * 60 : minutes * 60;
+      if (resume && resume.original.ids.length !== list.length) {
+        U.toast(`题库已更新，合并或跳过 ${resume.original.ids.length - list.length} 题，保留原剩余时间`, "info");
+      }
       let i = (resume && resume.i) || 0, timer = null, finishing = false;
       let left = resume ? resume.left : minutes * 60;
       const deadline = Date.now() + left * 1000;
@@ -3233,7 +3245,8 @@
       let editedAt = Date.now();
       const persist = (tick = false) => {
         if (!tick) editedAt = Date.now();
-        return saveQuiz(attempt, { key: stateKey, ids, i, left, answers, marks, at: editedAt }, tick);
+        const progress = { key: stateKey, ids, i, left, answers, marks, at: editedAt };
+        return saveQuiz(attempt, resume ? Services.quizDraft(resume, progress) : progress, tick);
       };
       const keywordHint = (it, val) => {
         const words = (it.tags || []).concat(String(it.title || "").split(/[，。,.\s、：:？?！!]+/)).filter(x => x && x.length > 1);
@@ -3293,11 +3306,11 @@
         persist();
         const submit = $("#qnext");
         submit.disabled = $("#qans-input").disabled = true;
-        const report = { attempt, ids, marks, answers, scope: scopeName, at: Date.now(),
-          duration: Math.max(1, minutes * 60 - left) };
+        const report = { attempt, ids, marks, answers, scope: originalScope, at: Date.now(),
+          duration: Math.max(1, durationLimit - left) };
         let duplicate;
         try {
-          duplicate = await recordAssessments(marks, Number(q.posid), report);
+          duplicate = await recordAssessments(marks, Number(originalPos), report);
         } catch (err) {
           if (submit.isConnected) {
             submit.disabled = false;
@@ -3314,7 +3327,8 @@
         history.replaceState(null, "", "/quiz?result=" + encodeURIComponent(attempt));
         showQuizReport(duplicate || report, () => {
           history.replaceState(null, "", base);
-          start();
+          if (pool.length >= 5) start();
+          else pageQuiz(q);
         });
       };
       show();
@@ -4753,8 +4767,9 @@
       rows.push({ ...s, kind: "interview", label: `模拟面试 · ${Services.posFullName(pos)} · ${s.years}`,
         url: mockUrl(s), remove: () => forgetMock(s.id) });
     }
-    for (const quiz of savedQuizzes()) {
-      if (!quiz.ids.every(id => byId.has(id))) continue;
+    for (const draft of savedQuizzes()) {
+      const quiz = Services.resumeQuiz(draft, byId);
+      if (!quiz) continue;
       const [, posid, cat, diff, n] = quiz.key.split("|");
       const params = new URLSearchParams({ n, resume: quiz.attempt || 1 });
       if (posid) params.set("posid", posid);
@@ -5321,7 +5336,7 @@
           <div id="m-pos-hint" class="muted" aria-live="polite" style="font-size:12px;margin-top:4px"></div>
         </label>
         <label class="field"><span>工作年限</span><select id="m-year" class="full">${years.map(y => `<option>${y}</option>`).join("")}</select></label>
-        <label class="field"><span>题目数量</span><select id="m-num" class="full"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
+        <label class="field"><span>题目数量</span><select id="m-num" class="full" disabled><option>请选择岗位</option></select></label>
         <button class="btn btn-primary btn-lg full" id="m-start">${U.icon("play")} ${recent ? "开始新面试" : "开始模拟面试"}</button>
       </div>
       </div>
@@ -5329,7 +5344,7 @@
         <div class="card">
           <div class="pf-card-head"><h2>这场面试怎么进行</h2></div>
           <ol class="pf-steps">
-            <li>按目标岗位的技术栈权重抽题，题量可选 5 / 10 / 15 / 20。</li>
+            <li>按目标岗位的技术栈权重抽题，每轮最多 20 题。</li>
             <li>逐题作答并计时，界面不直接显示答案，需要时再展开对照。</li>
             <li>每题标记「掌握 / 不熟悉 / 不会」，结束后生成面试报告：用时、掌握度、技术覆盖、需加强的题目。登录后可存到云端并和历次对比。</li>
           </ol>
@@ -5347,6 +5362,19 @@
     const posInput = $("#m-pos-input");
     const posHidden = $("#m-pos");
     const posHint = $("#m-pos-hint");
+    const countSelect = $("#m-num");
+    let preferredCount = 10;
+    countSelect.onchange = () => { preferredCount = Number(countSelect.value); };
+    const updateCounts = pos => {
+      const size = Services.positionPool(pos).length;
+      const counts = Services.mockCounts(size);
+      countSelect.disabled = !counts.length;
+      countSelect.innerHTML = counts.length
+        ? counts.map(n => `<option value="${n}">${n}</option>`).join("")
+        : `<option value="">${pos ? "暂无可用题目" : "请选择岗位"}</option>`;
+      if (counts.length) countSelect.value = String(counts.find(n => n >= preferredCount) || counts.at(-1));
+      if (pos) posHint.textContent = `本岗位 ${size} 题可用`;
+    };
     const clean = s => s.toLowerCase().replace(/\s+/g, "");
     const resolve = () => allPos.find(p => clean(Services.posFullName(p)) === clean(posInput.value));
     let active = -1;
@@ -5360,7 +5388,7 @@
     const select = p => {
       posHidden.value = p.id;
       posInput.value = Services.posFullName(p);
-      posHint.textContent = "";
+      updateCounts(p);
       close();
     };
     const search = () => {
@@ -5370,6 +5398,7 @@
       posHidden.value = exact ? exact.id : "";
       const matches = allPos.filter(p => clean(Services.posFullName(p)).includes(val));
       posHint.textContent = !val || exact ? "" : matches.length ? `找到 ${matches.length} 个岗位` : "未找到匹配岗位";
+      updateCounts(exact);
       if (matches.length) renderDropdown(matches);
     };
     posInput.oninput = search;
@@ -5567,8 +5596,10 @@
     });
     const topCats = [...weakCat.values()].sort((a, b) => b.count - a.count).slice(0, 3);
     /* 覆盖缺口只代表“本次没抽到”，不代表不会；避免误导用户 */
-    const gaps = (pos ? Services.skillsOf(pos.id) : []).filter(s =>
-      s.required && s.techName && !pool.some(Services.skillMatcher(s))).slice(0, 4);
+    const rolePool = Services.positionPool(pos);
+    const gaps = Services.skillsOf(pos.id).filter(s => s.required && !pool.some(Services.skillMatcher(s)));
+    const missed = gaps.filter(s => rolePool.some(Services.skillMatcher(s)));
+    const unavailable = gaps.filter(s => !missed.includes(s));
     const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : "未作答";
     const statusCls = m => m === "master" ? "tag-success" : m === "familiar" ? "tag-warning" : m === "unknown" ? "tag-danger" : "tag-outline";
     const weakLink = "/review";
@@ -5601,7 +5632,8 @@
       recItems.push(`<li><b>薄弱分类 · ${U.esc(c.name)}</b>（${c.count} 题）：<a href="${href}">按该分类顺序刷 →</a></li>`);
     });
     recItems.push(`<li><a href="/position/${pos.id}">${U.esc(name)}岗位题单 →</a></li>`);
-    if (gaps.length) recItems.push(`<li><b>本次未抽到的必考技术栈</b>：${gaps.map(s => s.categoryId != null ? `<a href="/category?cat=${s.categoryId}">${U.esc(s.techName)}</a>` : `<a href="/questions?q=${encodeURIComponent(s.techName)}">${U.esc(s.techName)}</a>`).join("、")}（只是没抽到，不代表不会；建议下一轮覆盖）</li>`);
+    if (missed.length) recItems.push(`<li><b>本次未抽到的必考技术栈</b>：${missed.map(s => `<a href="${U.esc(skillUrl(s))}">${U.esc(s.techName)}</a>`).join("、")}</li>`);
+    if (unavailable.length) recItems.push(`<li><b>本岗位暂无对应题目</b>：${unavailable.map(s => U.esc(s.techName)).join("、")}</li>`);
     const resultHtml = `<details class="card" style="max-width:640px;margin:12px auto 0;text-align:left"><summary style="cursor:pointer;font-weight:700">逐题结果（${results.length} 题）</summary><div style="margin-top:8px;font-size:13px;line-height:1.9">${results.map(r => `<div><span class="tag ${statusCls(r.mark)}">${statusText(r.mark)}</span> <a href="/question/${r.q.id}">${U.esc(r.q.title)}</a></div>`).join("")}</div></details>`;
     const md = `# 模拟面试报告\n\n- 岗位：${name}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown} 未作答：${skipped.length}\n- 抽题范围：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
     /* 云端保存：登录后写入，失败静默，绝不打断面试结果展示 */

@@ -8,6 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { questionRedirects, redirectPage } = require("./question-redirects");
+const { skillCoverage } = require("./skill-coverage");
 
 const ROOT = path.join(__dirname, "..");
 const SRC = process.argv[2] || path.join(ROOT, "data", "published.json");
@@ -136,11 +137,10 @@ qs.forEach(q => (q.positionIds || []).forEach(id => posWithQuestions.add(id)));
 const posWithSkills = new Set(skills.map(s => s.positionId));
 const missingSkills = [...posWithQuestions].filter(id => !posWithSkills.has(id));
 if (missingSkills.length) add(`有题目但未整理技术栈的岗位 ${missingSkills.length} 个：${missingSkills.slice(0, 20).map(id => (posMap.get(id) || {}).name || "#" + id).join("，")}${missingSkills.length > 20 ? "…" : ""}`);
-const invalidSkills = skills.filter(s => !posMap.has(s.positionId) || !s.techName ||
-  (s.categoryId != null && !catMap.has(s.categoryId)));
-if (invalidSkills.length) add(`岗位或分类无效的技能：${ids(invalidSkills.slice(0, 20))}`);
-if (new Set(skills.map(s => s.id)).size !== skills.length ||
-    new Set(skills.map(s => `${s.positionId}:${s.techName}`)).size !== skills.length) add("技能 ID 或同岗位技能名重复");
+const coverage = skillCoverage(data);
+coverage.errors.forEach(add);
+coverage.gaps.forEach(label => add(`必考技能无对应题目：${label}`));
+info(`必考技能有题 ${coverage.required - coverage.gaps.length}/${coverage.required}；加分技能暂未覆盖 ${coverage.optional.length} 项`);
 info(`技术栈覆盖 ${posWithSkills.size}/${positions.length} 个岗位，共 ${skills.length} 条技能`);
 
 /* 3c) 已确认的技术名词 / 招聘文案拼写（新出现的同类错误在这里加规则） */

@@ -11,6 +11,7 @@
   S.positions = [];
   S.positionSkills = [];
   S.questions = [];
+  S.removedQuestions = {};
   S.catMap = new Map();
   S.posMap = new Map();
   S.catCounts = {};      // categoryId -> 含子孙的题目数
@@ -22,6 +23,7 @@
     S.positions = await db.positions.toArray();
     S.positionSkills = await db.positionSkills.toArray();
     S.questions = await db.questions.toArray();
+    S.removedQuestions = await DB.getSetting("removedMap") || {};
     if (window.Roadmap) Roadmap.invalidate();
     S.catMap = new Map(S.categories.map(c => [c.id, c]));
     S.posMap = new Map(S.positions.map(p => [p.id, p]));
@@ -56,7 +58,13 @@
   S.childrenOf = function (parentId) { return S.categories.filter(c => c.parentId === (parentId || 0)).sort((a, b) => a.sort - b.sort); };
   S.descendantIds = function (id) {
     const out = []; const stack = [id];
-    while (stack.length) { const cur = stack.pop(); S.categories.forEach(c => { if (c.parentId === cur) { out.push(c.id); stack.push(c.id); } }); }
+    const seen = new Set([id]);
+    while (stack.length) {
+      const cur = stack.pop();
+      for (const c of S.categories) if (c.parentId === cur && !seen.has(c.id)) {
+        seen.add(c.id); out.push(c.id); stack.push(c.id);
+      }
+    }
     return out;
   };
 
@@ -160,6 +168,51 @@
   S.allQuestions = () => S.questions;
   S.published = () => S.questions.filter(q => q.status === "published");
   S.positionPool = pos => pos ? S.questions.filter(q => q.status === "published" && S.matchPosition(q, pos)) : [];
+  S.skillPool = (skill, pool = S.published()) => pool.filter(S.skillMatcher(skill));
+  S.mockCounts = function (size) {
+    if (!size) return [];
+    const limit = Math.min(20, size);
+    return [5, 10, 15, 20].filter(n => n < limit).concat(limit);
+  };
+  // 续练跟随开卷时的题号，不受后续岗位、分类和难度调整影响。
+  S.resumeQuiz = function (quiz, byId) {
+    const ids = [], indices = [], answers = {}, marks = {};
+    let focus = -1;
+    for (const [index, source] of quiz.ids.entries()) {
+      const id = byId.has(source) ? source : Number(S.removedQuestions[source]);
+      if (!byId.has(id)) continue;
+      let slot = ids.indexOf(id);
+      if (slot < 0) {
+        slot = ids.push(id) - 1;
+        indices.push(index);
+      }
+      if (index >= quiz.i && focus < 0) focus = slot;
+      const answer = quiz.answers?.[source];
+      if (answer && answer !== answers[id]) answers[id] = [answers[id], answer].filter(Boolean).join("\n\n");
+      if (quiz.marks?.[source] && (!marks[id] || source === id)) marks[id] = quiz.marks[source];
+    }
+    if (!ids.length) return null;
+    return { ...quiz, ids, i: focus < 0 ? ids.length - 1 : focus, answers, marks, indices, original: quiz };
+  };
+  // 双端合并按原试卷的题号序列识别同一场小测。只在交卷时换成实际计分题号。
+  S.quizDraft = function (view, progress) {
+    const original = view.original;
+    const row = { ...original, i: view.indices[progress.i], at: progress.at, left: progress.left,
+      answers: { ...original.answers }, marks: { ...original.marks } };
+    for (const [index, id] of view.ids.entries()) {
+      const key = original.ids[view.indices[index]];
+      if (progress.answers[id] != null) row.answers[key] = progress.answers[id];
+      if (progress.marks[id]) row.marks[key] = progress.marks[id];
+    }
+    for (const [index, key] of original.ids.entries()) {
+      // 同卷中两个旧题合并为一题时，答案已合并到首个位置。
+      if (!view.indices.includes(index) && (view.ids.includes(key) || view.ids.includes(Number(S.removedQuestions[key])))) {
+        delete row.answers[key];
+        delete row.marks[key];
+      }
+    }
+    return row;
+  };
   const jobAliases = {
     Java: ["Java后端", "JDK"], Python: ["Python后端"], Go: ["Golang"],
     JavaScript: ["Java Script", "JS", "JavaScript基础"], TypeScript: ["Type Script", "TS", "TypeScript前端"],
