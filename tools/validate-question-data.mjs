@@ -3,6 +3,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { questionRedirects } from "./question-redirects.js";
 import { skillCoverage } from "./skill-coverage.js";
@@ -29,16 +30,19 @@ const categories = new Set((data.categories || []).map(c => Number(c.id)).filter
 const roleNames = new Map((data.positions || []).map(p =>
   [p.id, p.direction ? `${p.name}·${p.direction}` : p.name]));
 const questions = Array.isArray(data.questions) ? data.questions : [];
+const browser = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(ROOT, "js/search.js"), "utf8"), browser);
+const questionTypes = new Set(browser.window.Search.questionTypes);
 
 if (!questions.length) errors.push("questions is empty");
 
-// v128 covers every historical question URL through #2321 and skills for roles 1..142.
+// v129 covers every historical question URL through #2332 and skills for roles 1..142.
 // An old editor can still replace published.json and version.json together.
 const questionIds = new Set(questions.map(q => Number(q?.id)));
 if (questionIds.size !== questions.length) errors.push("duplicate question IDs");
 try {
   const redirects = new Map(questionRedirects(data));
-  for (let id = 1; id <= 2321; id++) {
+  for (let id = 1; id <= 2332; id++) {
     if (!questionIds.has(id) && !redirects.has(String(id))) errors.push(`missing question or redirect #${id}`);
   }
 } catch (e) { errors.push(e.message); }
@@ -61,6 +65,7 @@ questions.forEach((q, index) => {
 
   if (!answer) errors.push(`${where}: missing answer`);
   else if (answer.length < 30) errors.push(`${where}: answer is shorter than 30 characters`);
+  if (!questionTypes.has(q?.type)) errors.push(`${where}: unknown question type: ${q?.type}`);
 
   const categoryId = q && Number(q.categoryId);
   if (!Number.isFinite(categoryId) || !categories.has(categoryId)) {
@@ -104,7 +109,9 @@ for (const group of byTitle.values()) {
 
 const coverage = skillCoverage(data);
 errors.push(...coverage.errors, ...coverage.gaps.map(label => `必考技能没有本岗位已发布题目：${label}`));
-console.log(`技能覆盖：必考 ${coverage.required - coverage.gaps.length}/${coverage.required}，待补加分项 ${coverage.optional.length}`);
+warnings.push(...coverage.shortRoles.map(label => `岗位不足 10 题：${label}`),
+  ...coverage.optional.map(label => `加分技能没有本岗位已发布题目：${label}`));
+console.log(`技能覆盖：必考 ${coverage.required - coverage.gaps.length}/${coverage.required}，待补加分项 ${coverage.optional.length}，不足 10 题的岗位 ${coverage.shortRoles.length}`);
 
 if (warnings.length) {
   console.warn("[WARN] " + warnings.length + " non-blocking data findings");

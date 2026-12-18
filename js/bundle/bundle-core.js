@@ -186,20 +186,21 @@
   /* ---------- 图片灯箱（点击 Markdown 内容图片全屏预览） ---------- */
   U.initLightbox = function () {
     if (document.getElementById("lightbox")) return;
-    const mask = document.createElement("div");
+    const mask = document.createElement("dialog");
     mask.id = "lightbox";
     mask.className = "lightbox-mask";
-    mask.innerHTML = '<img alt="图片预览" />';
-    mask.addEventListener("click", () => { mask.classList.remove("open"); });
-    document.addEventListener("keydown", e => { if (e.key === "Escape") mask.classList.remove("open"); });
+    mask.setAttribute("aria-label", "图片预览");
+    mask.innerHTML = '<button type="button" class="icon-btn" title="关闭预览" aria-label="关闭预览">' + U.icon("x") + '</button><img alt="图片预览" />';
+    mask.addEventListener("click", () => mask.close());
     document.body.appendChild(mask);
   };
   U.openLightbox = function (src, alt) {
+    U.initLightbox();
     const mask = document.getElementById("lightbox");
     if (!mask || !src) return;
     const img = mask.querySelector("img");
     img.src = src; img.alt = alt || "图片预览";
-    mask.classList.add("open");
+    mask.showModal();
   };
 
   /* ---------- Toast ----------
@@ -1146,6 +1147,12 @@
 (function () {
   "use strict";
   const S = {};
+  S.questionTypes = Object.freeze(["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题",
+    "故障排查题", "系统设计题", "开放讨论题", "计算题", "配置题", "方案设计题", "性能优化题"]);
+  const typeAliases = new Map([["开放讨论", "开放讨论题"], ["开放题", "开放讨论题"], ["场景排查题", "故障排查题"]]);
+  S.questionType = value => typeAliases.get(value) || value;
+  const sources = new Set(["manual", "ai", "import", "submission", "seed", "principles"]);
+  S.sourceGroup = value => sources.has(value) ? value : /^https?:\/\//i.test(value || "") ? "url" : "other";
 
   S.SYNONYMS = {
     "缓存一致性": "Redis MySQL 分布式缓存 cache",
@@ -1186,7 +1193,9 @@
     ["llm", "大语言模型", "大模型"], ["rag", "检索增强生成", "检索增强"],
     ["ci/cd", "持续集成", "持续交付"], ["ioc", "控制反转"], ["aop", "面向切面"],
     ["cas", "比较并交换"], ["jwt", "json web token"], ["rpc", "远程过程调用"],
-    ["mvcc", "多版本并发控制"], ["cache", "缓存"]
+    ["mvcc", "多版本并发控制"], ["cache", "缓存"],
+    ["i2c", "i²c"], ["golang", "go"], ["heap dump", "heapdump", "堆转储", "堆快照"],
+    ["提示词", "prompt"], ["幻觉", "hallucination"], ["尾斜杠", "末尾斜杠", "trailing slash"]
   ];
   const equivalents = new Map(groups.flatMap(group => group.map(word => [word, group])));
   const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1272,10 +1281,16 @@
 
   S.run = function (fuse, term) {
     if (!term || !term.trim()) return null;
-    const query = term.trim().toLowerCase().replace(/\s+/g, " ").replace(/\bpendding\b/g, "pending");
+    const query = term.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ").replace(/\bpendding\b/g, "pending");
     if (query.length > 512) return new Map();
+    const number = /^(?:#|题号\s*:?)\s*(\d+)$/.exec(query);
+    if (number && documents.has(fuse)) {
+      const id = Number(number[1]);
+      return documents.get(fuse).some(item => item.ref === id) ? new Map([[id, []]]) : new Map();
+    }
     const group = equivalents.get(query);
-    const words = group ? [query] : [...new Set(query.replace(/高cpu/g, "高 cpu").replace(/cpu高/g, "cpu 高").split(" "))];
+    const words = group ? [query] : [...new Set(query.replace(/\bheap dump\b/g, "heapdump")
+      .replace(/高cpu/g, "高 cpu").replace(/cpu高/g, "cpu 高").split(" "))];
     const precise = group || /^(?:java|pending|cpu|\d{3}|\/\S+)$/.test(query) || query.endsWith("面试实录");
     if (documents.has(fuse) && (precise || words.length > 1)) {
       return combined(documents.get(fuse), words.length <= 10 ? words : [query], query);
@@ -1330,14 +1345,15 @@
   /* 筛选 */
   S.filter = function (questions, f) {
     f = f || {};
+    const types = f.type?.length ? f.type.map(S.questionType) : null;
     return questions.filter(q => {
       if (f.categoryId != null) {
         // 含子分类：调用方已展开，这里直接比较
         if (q.categoryId !== f.categoryId) return false;
       }
       if (f.difficulty && f.difficulty.length && f.difficulty.indexOf(q.difficulty) < 0) return false;
-      if (f.type && f.type.length && f.type.indexOf(q.type) < 0) return false;
-      if (f.source && f.source.length && f.source.indexOf(q.source) < 0) return false;
+      if (types && !types.includes(S.questionType(q.type))) return false;
+      if (f.source?.length && !f.source.includes(q.source) && !f.source.includes(S.sourceGroup(q.source))) return false;
       if (f.status && f.status.length && f.status.indexOf(q.status) < 0) return false;
       if (f.positions && f.positions.length) {
         const inter = (q.positionNames || []).filter(n => f.positions.indexOf(n) >= 0);
@@ -1434,7 +1450,7 @@ ${spec.followup ? "为每道题生成2-3个面试追问问题。" : ""}
       "answer": "参考答案（Markdown，含代码示例）",
       "categoryPath": ["建议技术分类路径"],
       "difficulty": "初级|中级|高级|专家",
-      "type": "单选题|多选题|判断题|填空题|简答题|编程题|场景题|故障排查题|系统设计题|开放讨论题",
+      "type": "${Search.questionTypes.join("|")}",
       "tags": ["技术标签"],
       "years": "工作年限要求",
       "followups": ["追问问题"]
@@ -1883,7 +1899,11 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     S.catMap = new Map(S.categories.map(c => [c.id, c]));
     S.posMap = new Map(S.positions.map(p => [p.id, p]));
     S._computeCounts();
-    S.questions.forEach(q => { q.catName = S.catName(q.categoryId); q.catPath = S.categoryPath(q.categoryId); });
+    S.questions.forEach(q => {
+      q.catName = S.catName(q.categoryId);
+      q.catPath = S.categoryPath(q.categoryId);
+      q.type = Search.questionType(q.type);
+    });
     S.fuse = Search.build(S.questions);
     S.weakCount = await db.weakBank.count();
   };
@@ -2330,7 +2350,7 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
       body: data.body || "",
       answer: data.answer || "",
       difficulty: data.difficulty || "中级",
-      type: data.type || "简答题",
+      type: Search.questionType(data.type) || "简答题",
       positionIds: data.positionIds || [],
       positionNames: data.positionNames || [],
       years: data.years || "",
@@ -2346,6 +2366,7 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     return id;
   };
   S.updateQuestion = async function (id, data) {
+    if (data.type) data = { ...data, type: Search.questionType(data.type) };
     const old = await db.questions.get(id);
     if (old) {
       const v = (await db.questionVersions.where("questionId").equals(id).count()) + 1;

@@ -178,6 +178,7 @@
 
   let stopSessionTimer = null;
   async function route() {
+    document.querySelector("#lightbox[open]")?.close();
     App._deferredRoute = null;
     if (stopSessionTimer) { stopSessionTimer(); stopSessionTimer = null; }
     clearCharts();
@@ -2638,7 +2639,11 @@
   async function pageQuestions(q) {
     document.title = "题目列表 · IT面试题库";
     const diffs = ["初级", "中级", "高级", "专家"];
-    const types = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
+    const types = Search.questionTypes;
+    const sourceOptions = { manual: "手动", ai: "AI", import: "导入", submission: "用户投稿",
+      seed: "题库内置", principles: "第一性原理", url: "外部链接", other: "其他来源" };
+    const source = q.source || "";
+    if (source && !Object.hasOwn(sourceOptions, source)) sourceOptions[source] = source === "web" ? "网络整理" : source;
     let base = Services.questions.slice();
     if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
     const role = Services.getPosition(Number(q.posid || q.role));
@@ -2660,24 +2665,11 @@
       statePredicates.push(x => status(x.id) === stateMode);
     }
 
-    const filters = { difficulty: q.diff ? [q.diff] : [], type: q.type ? [q.type] : [], source: [], status: q.status ? [q.status] : [], tags: [], aiMin: null, aiMax: null, q: q.q || "", predicates: statePredicates,
+    const filters = { difficulty: q.diff ? [q.diff] : [], type: q.type ? [Search.questionType(q.type)] : [], source: source ? [source] : [], status: q.status ? [q.status] : [], tags: [], aiMin: null, aiMax: null, q: q.q || "", predicates: statePredicates,
       catFilter: q.fcat ? parseInt(q.fcat, 10) : null, posFilter: q.fpos ? parseInt(q.fpos, 10) : null };
     let sortBy = q.sort || "";
     const activeSort = () => sortBy || (filters.q.trim() ? "relevance" : "updated");
     if (q.nocat) base = base.filter(x => x.categoryId == null);   /* 全景图「未归类」节点跳转过来 */
-    /* 来源预筛选（题库全景图来源构成条跳转过来）：?source=ai|manual|import|submission|seed|principles|url|other */
-    if (q.source) {
-      const sv = String(q.source);
-      if (sv === "ai" || sv === "manual" || sv === "import" || sv === "submission") {
-        filters.source = [sv];                                    // 与来源下拉框口径一致
-      } else if (sv === "url") {
-        base = base.filter(x => /^https?:\/\//i.test(x.source || ""));
-      } else if (sv === "other") {
-        base = base.filter(x => { const s = x.source || ""; return !/^https?:\/\//i.test(s) && ["ai", "manual", "import", "submission", "seed", "principles"].indexOf(s) < 0; });
-      } else {
-        base = base.filter(x => (x.source || "") === sv);         // seed / principles 等
-      }
-    }
 
     /* 分页：每页 20 条。page 支持 ?page= 深链，刷新 / 前进后退不丢页 */
     const PAGE_SIZE = 20;
@@ -2714,7 +2706,7 @@
       } catch (e) { return []; }
     };
     const hasAnyFilter = () => !!(filters.q || filters.difficulty.length || filters.type.length || filters.source.length
-      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill);
+      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill || q.nocat);
     const currentFilterQuery = () => {
       const sp = new URLSearchParams();
       const put = (k, v) => { if (v !== null && v !== undefined && v !== "") sp.set(k, String(v)); };
@@ -2725,7 +2717,7 @@
       if (filters.status.length === 1) put("status", filters.status[0]);
       put("state", stateMode);
       put("cat", q.cat); put("posid", q.posid); put("pos", q.pos);
-      put("role", q.role); put("skill", q.skill);
+      put("role", q.role); put("skill", q.skill); put("nocat", q.nocat);
       put("fcat", filters.catFilter); put("fpos", filters.posFilter);
       if (sortBy) put("sort", sortBy);
       return sp.toString().replace(/\+/g, "%20");
@@ -2872,7 +2864,14 @@
       const pg = $("#q-pager"); if (!pg) return;
       if (page < 1) page = 1;                       /* 自身兜底夹取，不依赖调用方 */
       if (page > totalPages) page = totalPages;
-      syncRouteParams({ q: filters.q.trim(), sort: sortBy, diff: filters.difficulty[0], type: filters.type[0], page: totalPages > 1 && page > 1 ? page : null });
+      syncRouteParams({ q: filters.q.trim(), sort: sortBy, diff: filters.difficulty[0], type: filters.type[0],
+        source: filters.source[0], status: filters.status[0], page: totalPages > 1 && page > 1 ? page : null });
+      if (skill) {
+        const next = new URLSearchParams(currentFilterQuery());
+        next.delete(q.posid ? "posid" : "role");
+        next.set(q.posid ? "role" : "posid", role.id);
+        $("#skill-scope").href = "/questions?" + next.toString().replace(/\+/g, "%20");
+      }
       if (totalPages <= 1) { pg.innerHTML = ""; return; }
       const btn = (label, p, cls, dis) => `<button type="button" class="${cls || ""}" data-p="${p}"${dis ? " disabled" : ""}>${label}</button>`;
       let h = btn("‹ 上一页", page - 1, "pg-nav", page <= 1);
@@ -2938,7 +2937,7 @@
         <input id="q-search" class="full" style="max-width:280px" placeholder="关键词筛选…" value="${U.esc(q.q || "")}" />
         <select id="f-diff" class="select-mini"><option value="">难度</option>${diffs.map(d => `<option ${q.diff === d ? "selected" : ""}>${d}</option>`).join("")}</select>
         <select id="f-type" class="select-mini"><option value="">题型</option>${types.map(t => `<option>${t}</option>`).join("")}</select>
-        <select id="f-source" class="select-mini"><option value="">来源</option><option value="manual">手动</option><option value="ai">AI</option><option value="import">导入</option><option value="submission">用户投稿</option></select>
+        <select id="f-source" class="select-mini"><option value="">来源</option>${Object.entries(sourceOptions).map(([key, label]) => `<option value="${U.esc(key)}">${U.esc(label)}</option>`).join("")}</select>
         ${Auth.isAdmin() ? `<select id="f-status" class="select-mini"><option value="">状态</option><option value="published">已发布</option><option value="draft">草稿</option><option value="offline">下线</option></select>` : ""}
         <select id="f-cat" class="select-mini" title="按分类二次筛选"><option value="">全部分类</option>${catOpts}</select>
         <select id="f-pos" class="select-mini" title="按岗位二次筛选"><option value="">全部岗位</option>${posOpts}</select>
@@ -2987,6 +2986,7 @@
         const [path, query] = raw.split("?");
         const p = new URLSearchParams(query || "");
         if (next) p.set("state", next); else p.delete("state");
+        p.delete("page");
         App.go(path + (p.toString() ? "?" + p.toString().replace(/\+/g, "%20") : ""));
       };
     });
@@ -3008,7 +3008,10 @@
       syncRouteParams({ fpos: v || null });
       apply();
     };
-    if (Auth.isAdmin()) $("#f-status").onchange = e => { filters.status = e.target.value ? [e.target.value] : []; apply(); };
+    if (Auth.isAdmin()) {
+      $("#f-status").value = filters.status[0] || "";
+      $("#f-status").onchange = e => { filters.status = e.target.value ? [e.target.value] : []; apply(); };
+    }
     $$("#sort-seg button").forEach(b => b.onclick = () => {
       sortBy = b.dataset.s;
       apply();
@@ -3537,6 +3540,17 @@
         U.highlightAll(bodyContent);
       }
       answerContent.innerHTML = answerQualityPanel(q) + answerSections(q.answer);
+      for (const image of answerContent.querySelectorAll('img[src^="/assets/diagrams/"]')) {
+        if (image.closest("a, button")) continue;
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "diagram-preview";
+        preview.title = "放大查看";
+        preview.setAttribute("aria-label", "放大查看：" + (image.alt || "题目图解"));
+        preview.onclick = () => U.openLightbox(image.src, image.alt);
+        image.replaceWith(preview);
+        preview.appendChild(image);
+      }
       if (ansBox.style.display !== "none") U.highlightAll(answerContent);
     };
     $("#show-answer").onclick = () => {
@@ -4108,7 +4122,7 @@
     }
     setPageKeys(e => {
       if (typingInField(e)) return;
-      if (document.querySelector("#modal-root .modal-mask") || document.querySelector("#modal-root .modal")) return;
+      if (document.querySelector("#modal-root .modal-mask, #modal-root .modal, #lightbox[open]") || e.target.closest(".diagram-preview")) return;
       if (e.key === "ArrowLeft" && $("#prev-btn").style.display !== "none") { $("#prev-btn").click(); }
       else if (e.key === "ArrowRight" && $("#next-btn").style.display !== "none") { $("#next-btn").click(); }
       else if (e.key === " " || e.code === "Space") { e.preventDefault(); $("#show-answer").click(); }
@@ -6106,7 +6120,7 @@
     const catOpts = (sel) => { const build = (pid, depth) => Services.childrenOf(pid).map(c => `<option value="${c.id}" ${sel === c.id ? "selected" : ""}>${"　".repeat(depth)}${U.esc(c.name)}</option>` + build(c.id, depth + 1)).join(""); return `<option value="">未分类</option>` + build(0, 0); };
     const flatCats = []; (function walk(nodes, prefix) { nodes.forEach(n => { const path = prefix ? prefix + " / " + n.name : n.name; flatCats.push({ id: n.id, name: n.name, path: path }); if (n.children && n.children.length) walk(n.children, path); }); })(Services.categoryTree(), "");
     const diffs = ["初级", "中级", "高级", "专家"];
-    const types = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
+    const types = Search.questionTypes;
     const allPos = Services.positions;
     const tagInput = (arr) => `<div class="tag-input" id="tag-box">${arr.map(t => `<span class="chip">${U.esc(t)}<span class="x" data-t="${U.esc(t)}">${U.icon("x")}</span></span>`).join("")}<input id="tag-add" placeholder="输入标签回车添加" /></div>`;
     const posByName = new Map(allPos.map(p => [Services.posFullName(p), p]));
@@ -6141,7 +6155,7 @@
             <div class="combo-list" id="cat-list" style="display:none"></div>
           </div></label>
         <label class="field"><span>难度</span><select id="f-diff" class="full">${diffs.map(d => `<option ${q.difficulty === d ? "selected" : ""}>${d}</option>`).join("")}</select></label>
-        <label class="field"><span>题型</span><select id="f-type" class="full">${types.map(t => `<option ${q.type === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="field"><span>题型</span><select id="f-type" class="full">${types.map(t => `<option ${Search.questionType(q.type) === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>工作年限</span><input id="f-years" value="${U.esc(q.years || "")}" placeholder="如 1-3年" /></label>
         <label class="field"><span>状态</span><select id="f-status" class="full"><option value="draft" ${q.status === "draft" ? "selected" : ""}>草稿</option><option value="published" ${q.status === "published" ? "selected" : ""}>已发布</option><option value="offline" ${q.status === "offline" ? "selected" : ""}>下线</option></select></label>
         <label class="field"><span>技术标签</span>${tagInput(q.tags || [])}</label>
@@ -6835,7 +6849,7 @@
             await Services.addQuestion({
               categoryId: r.chosen, title: q.title, body: q.body, answer: q.answer,
               difficulty: ["初级", "中级", "高级", "专家"].indexOf(q.difficulty) >= 0 ? q.difficulty : "中级",
-              type: q.type || "简答题", positionNames: posNames, positionIds: posIds,
+              type: Search.questionType(q.type) || "简答题", positionNames: posNames, positionIds: posIds,
               years: q.years || (spec && spec.years) || "", tags: q.tags || [], source: "ai", aiScore: 85, status: "published"
             });
             okN++;

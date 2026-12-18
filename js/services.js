@@ -28,7 +28,11 @@
     S.catMap = new Map(S.categories.map(c => [c.id, c]));
     S.posMap = new Map(S.positions.map(p => [p.id, p]));
     S._computeCounts();
-    S.questions.forEach(q => { q.catName = S.catName(q.categoryId); q.catPath = S.categoryPath(q.categoryId); });
+    S.questions.forEach(q => {
+      q.catName = S.catName(q.categoryId);
+      q.catPath = S.categoryPath(q.categoryId);
+      q.type = Search.questionType(q.type);
+    });
     S.fuse = Search.build(S.questions);
     S.weakCount = await db.weakBank.count();
   };
@@ -475,7 +479,7 @@
       body: data.body || "",
       answer: data.answer || "",
       difficulty: data.difficulty || "中级",
-      type: data.type || "简答题",
+      type: Search.questionType(data.type) || "简答题",
       positionIds: data.positionIds || [],
       positionNames: data.positionNames || [],
       years: data.years || "",
@@ -491,6 +495,7 @@
     return id;
   };
   S.updateQuestion = async function (id, data) {
+    if (data.type) data = { ...data, type: Search.questionType(data.type) };
     const old = await db.questions.get(id);
     if (old) {
       const v = (await db.questionVersions.where("questionId").equals(id).count()) + 1;

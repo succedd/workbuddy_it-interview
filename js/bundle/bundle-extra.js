@@ -2538,7 +2538,7 @@ function aiReportHtml(ai, row) {
     if (!requireLogin()) return;
     const A = acc();
     const diffs = ["初级", "中级", "高级", "专家"];
-    const types = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
+    const types = Search.questionTypes;
 
     setMain(crumb("投稿题目") + `
       <div class="section-head"><h2>投稿面试题</h2></div>
@@ -2967,7 +2967,7 @@ function aiReportHtml(ai, row) {
       const self = row.user_id === myId;
       const selfBlocked = self && !A.isServerAdmin();   /* 管理员可自审；专家禁自审 */
       const diffs = ["初级", "中级", "高级", "专家"];
-      const types = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
+      const types = Search.questionTypes;
       const curCat = pick("categoryId", row.category_id);
 
       $("#rv-panel").innerHTML = `
@@ -2992,7 +2992,7 @@ function aiReportHtml(ai, row) {
               <input type="hidden" id="rv-cat-id" value="${esc(curCat)}" />
               ${catDatalist("rv-cat-opts")}</label>
             <label class="field"><span>难度</span><select id="rv-diff" class="full">${diffs.map(function (d) { const v = pick("difficulty", row.difficulty) || "中级"; return "<option" + (v === d ? " selected" : "") + ">" + d + "</option>"; }).join("")}</select></label>
-            <label class="field"><span>题型</span><select id="rv-type" class="full">${types.map(function (t) { const v = pick("type", row.type) || "简答题"; return "<option" + (v === t ? " selected" : "") + ">" + t + "</option>"; }).join("")}</select></label>
+            <label class="field"><span>题型</span><select id="rv-type" class="full">${types.map(function (t) { const v = Search.questionType(pick("type", row.type)) || "简答题"; return "<option" + (v === t ? " selected" : "") + ">" + t + "</option>"; }).join("")}</select></label>
           </div>
           <label class="field"><span>题目正文（Markdown，可直接改）</span>
             <textarea id="rv-body" style="min-height:150px">${esc(pick("body", row.body))}</textarea></label>
@@ -3420,9 +3420,9 @@ function aiReportHtml(ai, row) {
       if (!Array.isArray(tagList)) tagList = String(tagList || "").split(/[,，]/);
       tagList = tagList.map(function (t) { return String(t || "").trim(); }).filter(Boolean);
       const diffs = ["初级", "中级", "高级", "专家"];
-      const types = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
+      const types = Search.questionTypes;
       const curDiff = pick("difficulty", row.difficulty) || "中级";
-      const curType = pick("type", row.type) || "简答题";
+      const curType = Search.questionType(pick("type", row.type)) || "简答题";
 
       $("#ib-panel").innerHTML = `
         <div class="card" style="margin-top:16px;border-left:4px solid ${ACCENT[row.ai_verdict] || "#64748B"}">
@@ -5787,7 +5787,7 @@ async function pageHelp() {
   const IE = {};
   const db = DB.db;
   const DIFFS = ["初级", "中级", "高级", "专家"];
-  const TYPES = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
+  const TYPES = Search.questionTypes;
 
   const ALIAS = {
     title: ["题目标题", "标题", "title", "name"],
@@ -5880,7 +5880,7 @@ async function pageHelp() {
   IE.buildRecord = function (row, map) {
     const get = k => (map[k] ? (row[map[k]] || "") : "");
     const diff = get("difficulty").trim();
-    const type = get("type").trim();
+    const type = Search.questionType(get("type").trim());
     const status = get("status").trim() || "published";
     const c1 = get("c1"), c2 = get("c2"), c3 = get("c3");
     const categoryId = resolveCat(c1, c2, c3);

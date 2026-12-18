@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 814" width="800" height="814" font-family="'Microsoft YaHei','PingFang SC',sans-serif" text-anchor="middle" fill="#334155" font-size="26">
+  <title>任务可重复，积分只入账一次</title>
+  <defs><marker id="t" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker></defs>
+  <rect width="800" height="814" fill="white"/>
+  <rect x="32" y="35" width="7" height="37" fill="#2563eb"/>
+  <text x="58" y="65" font-size="34" text-anchor="start" fill="#0f172a" font-weight="700">任务可重复，积分只入账一次</text>
+  <text x="32" y="114" text-anchor="start">例：同一订单的同一批奖励，业务键均为 K。</text>
+  <g stroke-width="2">
+    <rect x="32" y="154" width="346" height="94" rx="10" fill="#f8fafc" stroke="#dbe3ee"/>
+    <rect x="422" y="154" width="346" height="94" rx="10" fill="#f8fafc" stroke="#dbe3ee"/>
+    <rect x="83" y="316" width="634" height="119" rx="10" fill="#eff6ff" stroke="#bfdbfe"/>
+    <rect x="32" y="536" width="346" height="141" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <rect x="422" y="536" width="346" height="141" rx="10" fill="#fffbeb" stroke="#fcd991"/>
+  </g>
+  <text x="205" y="210">第一次执行</text>
+  <text x="595" y="210">超时重试或重复投递</text>
+  <g stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#t)">
+    <path d="M205 253V308"/><path d="M595 253V308"/>
+    <path d="M400 440V480H205V529"/><path d="M400 480H595V529"/>
+  </g>
+  <text x="400" y="365" fill="#1d4ed8" font-weight="700" font-size="30">在事务内尝试插入流水</text>
+  <text x="400" y="410">数据库对业务键 K 做唯一性校验</text>
+  <text x="205" y="590" fill="#047857" font-size="30" font-weight="700">插入成功</text>
+  <text x="205" y="640">更新余额，一起提交</text>
+  <text x="595" y="590" fill="#a34c08" font-size="30" font-weight="700">已有流水</text>
+  <text x="595" y="640">核对结果，不再加分</text>
+  <text x="400" y="751" fill="#475569">更新失败则整体回滚，下一次仍可重试。</text>
+</svg>

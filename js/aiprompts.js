@@ -54,7 +54,7 @@ ${spec.followup ? "为每道题生成2-3个面试追问问题。" : ""}
       "answer": "参考答案（Markdown，含代码示例）",
       "categoryPath": ["建议技术分类路径"],
       "difficulty": "初级|中级|高级|专家",
-      "type": "单选题|多选题|判断题|填空题|简答题|编程题|场景题|故障排查题|系统设计题|开放讨论题",
+      "type": "${Search.questionTypes.join("|")}",
       "tags": ["技术标签"],
       "years": "工作年限要求",
       "followups": ["追问问题"]

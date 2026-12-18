@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 700" width="800" height="700" font-family="'Microsoft YaHei','PingFang SC',sans-serif" fill="#334155" font-size="26">
+  <title>单个 Pod 的 CPU 申请要在同一个节点满足</title>
+  <defs>
+    <g id="node">
+      <rect width="460" height="80" rx="8" fill="#dbeafe"/>
+      <rect x="460" width="276" height="80" rx="8" fill="#d1fae5"/>
+      <path d="M92 0V80M184 0V80M276 0V80M368 0V80M460 0V80M552 0V80M644 0V80" stroke="white" stroke-width="5"/>
+    </g>
+  </defs>
+  <rect width="800" height="700" fill="white"/>
+  <rect x="32" y="35" width="7" height="37" fill="#2563eb"/>
+  <text x="58" y="65" font-size="34" fill="#0f172a" font-weight="700">还有 6 核，为什么放不下 4 核？</text>
+  <text x="32" y="115">每格代表 1 核可分配额度，按申请量计算。</text>
+  <g font-weight="700">
+    <text x="32" y="194" fill="#1d4ed8">节点 A · 已申请 5 核</text>
+    <text x="630" y="194" text-anchor="middle" fill="#047857">剩 3 核</text>
+    <text x="32" y="350" fill="#1d4ed8">节点 B · 已申请 5 核</text>
+    <text x="630" y="350" text-anchor="middle" fill="#047857">剩 3 核</text>
+  </g>
+  <use href="#node" x="32" y="213"/>
+  <use href="#node" x="32" y="369"/>
+  <rect x="32" y="505" width="368" height="80" rx="8" fill="#fef3c7"/>
+  <path d="M124 505V585M216 505V585M308 505V585" stroke="white" stroke-width="5"/>
+  <text x="425" y="555" fill="#a34c08" font-weight="700">新 Pod · 申请 4 核</text>
+  <text x="400" y="656" text-anchor="middle">每台各差 1 核，一个 Pod 不能跨两台拼凑。</text>
+</svg>

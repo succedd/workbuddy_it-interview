@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 882" width="800" height="882" font-family="'Microsoft YaHei','PingFang SC',sans-serif" fill="#334155" font-size="26" text-anchor="middle">
+  <title>RAG 排查：找到环境和阈值第一次脱离的位置</title>
+  <defs><marker id="t" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker></defs>
+  <rect width="800" height="882" fill="white"/>
+  <rect x="32" y="35" width="7" height="37" fill="#2563eb"/>
+  <text x="58" y="65" text-anchor="start" font-size="34" fill="#0f172a" font-weight="700">RAG 排查：哪一步丢了列名？</text>
+  <text x="32" y="115" text-anchor="start">提问：生产环境的支付查询超时是多少？</text>
+  <g stroke-width="2">
+    <rect x="32" y="158" width="736" height="132" rx="10" fill="#f8fafc" stroke="#dbe3ee"/>
+    <path d="M32 224H768M310 158V290M539 158V290" stroke="#dbe3ee"/>
+    <rect x="32" y="369" width="346" height="144" rx="10" fill="#fffbeb" stroke="#fcd991"/>
+    <rect x="422" y="369" width="346" height="144" rx="10" fill="#eff6ff" stroke="#bfdbfe"/>
+    <rect x="32" y="588" width="346" height="157" rx="10" fill="#fffbeb" stroke="#fcd991"/>
+    <rect x="422" y="588" width="346" height="157" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+  </g>
+  <g font-weight="700">
+    <text x="171" y="201">手册原表</text><text x="425" y="201">生产</text><text x="654" y="201">测试</text>
+  </g>
+  <text x="171" y="268">支付查询</text><text x="425" y="268">15 秒</text><text x="654" y="268">30 秒</text>
+  <g stroke="#64748b" stroke-width="3" fill="none" marker-end="url(#t)">
+    <path d="M205 296V362"/><path d="M595 296V362"/><path d="M205 519V581"/><path d="M595 519V581"/>
+  </g>
+  <text x="205" y="424" fill="#a34c08" font-weight="700">解析丢了列名</text>
+  <text x="205" y="474">支付查询：15 秒、30 秒</text>
+  <text x="595" y="424" fill="#1d4ed8" font-weight="700">切片保留表头</text>
+  <text x="595" y="474">支付查询 · 生产：15 秒</text>
+  <text x="205" y="643" fill="#a34c08" font-weight="700">证据不足</text>
+  <text x="205" y="699">不能直接选 30 秒</text>
+  <text x="595" y="643" fill="#047857" font-weight="700">核对最终上下文</text>
+  <text x="595" y="699">生产：15 秒，有据可查</text>
+  <text x="400" y="820" fill="#475569">检索命中同一份文件，证据质量仍可能不同。</text>
+</svg>

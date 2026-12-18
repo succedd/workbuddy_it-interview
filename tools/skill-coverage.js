@@ -39,6 +39,8 @@ function skillCoverage(data) {
   for (const pos of positions.values()) {
     if (!requiredRoles.has(pos.id)) errors.push(`${s.posFullName(pos)} 未配置必考技能`);
   }
-  return { errors, gaps, optional, required };
+  const shortRoles = [...pools].filter(([, rows]) => rows.length < 10)
+    .map(([id, rows]) => `${s.posFullName(positions.get(id))} (${rows.length})`);
+  return { errors, gaps, optional, required, shortRoles };
 }
 module.exports = { skillCoverage };

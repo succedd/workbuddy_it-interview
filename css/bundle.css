@@ -166,7 +166,14 @@ pre:hover .code-copy, .code-copy:focus-visible { opacity: 1; }
   display: none; align-items: center; justify-content: center;
   padding: 24px; cursor: zoom-out;
 }
-.lightbox-mask.open { display: flex; }
+.lightbox-mask[open] {
+  display: flex; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; border: 0; padding: 8px; overscroll-behavior: contain;
+}
+.lightbox-mask .icon-btn { position: absolute; top: 8px; right: 8px; background: var(--bg-elevated); }
+.diagram-preview { display: block; max-width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.diagram-preview img { display: block; }
+body:has(#lightbox[open]) { overflow: hidden; }
 .lightbox-mask img {
   max-width: min(1200px, 94vw); max-height: 92vh;
   border-radius: var(--radius); box-shadow: var(--shadow-lg); background: #fff;
@@ -497,6 +504,7 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--c
    100% 宽度，而 .toolbar 是 flex 容器 —— 于是「难度/题型/来源」三个下拉各自独占一整行，
    筛选区在 1440px 下被撑到 4 行、占满首屏（2026-09-24 实测）。这里按内容宽度收起。 */
 .select-mini { width: auto; height: 34px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); font-size: 13px; }
+.toolbar.collapsible > .select-mini { min-width: 0; max-width: 100%; }
 
 /* ============ Breadcrumb ============ */
 .breadcrumb { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

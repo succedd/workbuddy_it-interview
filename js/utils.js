@@ -162,20 +162,21 @@
   /* ---------- 图片灯箱（点击 Markdown 内容图片全屏预览） ---------- */
   U.initLightbox = function () {
     if (document.getElementById("lightbox")) return;
-    const mask = document.createElement("div");
+    const mask = document.createElement("dialog");
     mask.id = "lightbox";
     mask.className = "lightbox-mask";
-    mask.innerHTML = '<img alt="图片预览" />';
-    mask.addEventListener("click", () => { mask.classList.remove("open"); });
-    document.addEventListener("keydown", e => { if (e.key === "Escape") mask.classList.remove("open"); });
+    mask.setAttribute("aria-label", "图片预览");
+    mask.innerHTML = '<button type="button" class="icon-btn" title="关闭预览" aria-label="关闭预览">' + U.icon("x") + '</button><img alt="图片预览" />';
+    mask.addEventListener("click", () => mask.close());
     document.body.appendChild(mask);
   };
   U.openLightbox = function (src, alt) {
+    U.initLightbox();
     const mask = document.getElementById("lightbox");
     if (!mask || !src) return;
     const img = mask.querySelector("img");
     img.src = src; img.alt = alt || "图片预览";
-    mask.classList.add("open");
+    mask.showModal();
   };
 
   /* ---------- Toast ----------

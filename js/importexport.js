@@ -6,7 +6,7 @@
   const IE = {};
   const db = DB.db;
   const DIFFS = ["初级", "中级", "高级", "专家"];
-  const TYPES = ["单选题", "多选题", "判断题", "填空题", "简答题", "编程题", "场景题", "故障排查题", "系统设计题", "开放讨论题"];
+  const TYPES = Search.questionTypes;
 
   const ALIAS = {
     title: ["题目标题", "标题", "title", "name"],
@@ -99,7 +99,7 @@
   IE.buildRecord = function (row, map) {
     const get = k => (map[k] ? (row[map[k]] || "") : "");
     const diff = get("difficulty").trim();
-    const type = get("type").trim();
+    const type = Search.questionType(get("type").trim());
     const status = get("status").trim() || "published";
     const c1 = get("c1"), c2 = get("c2"), c3 = get("c3");
     const categoryId = resolveCat(c1, c2, c3);

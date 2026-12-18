@@ -118,6 +118,30 @@ assert("Search 存在", !!S);
     "<mark>Java</mark> 服务 <mark>CPU</mark> 飙高");
 }
 {
+  const rows = [
+    { id: 504, title: "Java 堆转储", type: "开放题", source: "https://example.org" },
+    { id: 2, title: "504 与尾斜杠", type: "故障排查题", source: "web" },
+    { id: 3, title: "I²C 上拉", type: "计算题", source: "seed" },
+    { id: 4, title: "Go 通道", type: "配置题", source: "manual" },
+    { id: 5, title: "MongoDB", type: "开放讨论题", source: "ai" }
+  ];
+  const fuse = S.build(rows);
+  const hits = term => Array.from(S.run(fuse, term).keys()).join();
+  assert("题号和 HTTP 状态码互不混淆", hits("#504") === "504" && hits("504") === "2" && hits("题号：５０４") === "504");
+  assert("不存在的题号不回退模糊搜索", !hits("#1000"));
+  assert("技术别名支持组合搜索和边界", hits("Java heap dump") === "504" && hits("Golang") === "4" && hits("i2c") === "3");
+  assert("同义题型兼容旧数据及旧链接", S.filter(rows, {type:["开放讨论"]}).length === 2 &&
+    S.filter(rows, {type:["场景排查题"]})[0].id === 2);
+  assert("区分外链、其他来源与内置题", ["url","other","seed"].every((s,i) => {
+    const found = S.filter(rows, {source:[s]});
+    return found.length === 1 && found[0] === rows[i];
+  }));
+  const {IE} = loadInSandbox("js/importexport.js", {Search:S,DB:{db:{}},Services:{categories:[]}});
+  const record = type => IE.buildRecord({title:"导入测试",type}, {title:"title",type:"type"});
+  assert("所有题型均可原样导入", S.questionTypes.every(t => record(t).ok && record(t).data.type === t));
+  assert("导入别名归一，未知类型报错", record("开放题").data.type === "开放讨论题" && !record("无效").ok);
+}
+{
   const data = loadInSandbox("js/learning-data.js", { DB: { db: {} }, URL, location: { origin: "https://example.org" } }).LearningData;
   const clean = url => data.clean("practices", { url, ids: [86, 87], i: 1, marks: { 86: "familiar" } });
   const row = clean("/practice?scope=interview&ids=86,87");
@@ -217,6 +241,7 @@ assert("sort 不改原数组", (FIX.map(x => x.id).join() === "1,2,3"));
       {id:3,tags:["Shell"],status:"published",positionIds:[2],positionNames:["云·运维"]}]
   };
   const stats = skillCoverage(data);
+  assert("岗位题量只统计本岗发布题", stats.shortRoles.join() === "云·运维 (1)");
   assert("必考覆盖拒绝草稿和其他岗位，按子分类计入", stats.gaps.join() === "云·运维 / Shell" && !stats.errors.length);
   assert("加分项单独报告", stats.optional.join() === "云·运维 / 监控");
   data.questions[1].status = "published";
