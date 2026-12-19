@@ -486,9 +486,12 @@ function applyStaticCache(res, path, url) {
 
 // 在站点入口取地区，避免统计 API 的中转机房被计作访客所在地。
 const REGION_PREFIX = "site-region:v1:";
+const REGION_ROLLUP = "site-region:rollup:v1";
+const REGION_SINCE = "2026-12-19";
 const DAY = 86400000;
 const UTC8 = 8 * 3600000;
 const visitDay = now => Math.floor((now + UTC8) / DAY);
+const firstVisitDay = visitDay(Date.parse(REGION_SINCE + "T00:00:00+08:00"));
 
 function visitRegion(cf) {
   const country = String(cf?.country || "").toUpperCase();
@@ -499,10 +502,63 @@ function visitRegion(cf) {
 }
 
 async function countRegion(kv, cf) {
-  const day = visitDay(Date.now());
+  const now = Date.now(), day = visitDay(now);
   // 独立的计数单位避免并发读改写丢失访问。随机后缀不复用，同一天统一过期。
   const key = `${REGION_PREFIX}${day}:${visitRegion(cf)}:${crypto.randomUUID()}`;
   await kv.put(key, "1", { expiration: ((day + 7) * DAY - UTC8) / 1000 });
+  // 即使访客只看分享页，也触发归档，不依赖首页地图是否打开。
+  await regionRollup(kv, now, false);
+}
+
+function addRegions(target, counts) {
+  for (const [region, n] of Object.entries(counts)) {
+    target[region] = (target[region] || 0) + n;
+  }
+}
+
+async function readVisitDay(kv, day) {
+  const prefix = `${REGION_PREFIX}${day}:`, counts = {};
+  let cursor;
+  do {
+    const page = await kv.list({ prefix, cursor });
+    for (const { name } of page.keys) {
+      const region = name.slice(prefix.length).split(":")[0];
+      if (/^[A-Z]{2}(-[A-Z0-9]{2})?$/.test(region)) counts[region] = (counts[region] || 0) + 1;
+    }
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  return counts;
+}
+
+// 只持久化 30 个自然日的地区合计和更早的累计值。整日重算而非累加增量，
+// 避免多个边缘节点并发归档时重复计数；零点后留出 5 分钟等迟到的写入。
+async function regionRollup(kv, now, live) {
+  const snapshot = await kv.get(REGION_ROLLUP, "json") || { savedAt: 0, days: {}, prior: {} };
+  const day = visitDay(now), openDay = t => visitDay(t - 5 * 60000);
+  const firstOpen = openDay(snapshot.savedAt);
+  const due = firstOpen < openDay(now) || now - snapshot.savedAt >= 3600000;
+  if (!live && !due) return;
+
+  const { days, prior } = snapshot;
+  for (const stamp of Object.keys(days)) {
+    if (Number(stamp) <= day - 30) {
+      addRegions(prior, days[stamp]);
+      delete days[stamp];
+    }
+  }
+  for (let stamp = Math.max(firstOpen, firstVisitDay, day - 6); stamp <= day; stamp++) {
+    const counts = await readVisitDay(kv, stamp);
+    // 同一日的原始计数只增不减，跨节点读到旧副本时保留已确认的较大值。
+    for (const [region, n] of Object.entries(days[stamp] || {})) {
+      counts[region] = Math.max(n, counts[region] || 0);
+    }
+    days[stamp] = counts;
+  }
+  if (due) {
+    // 归档失败仍可返回本次读取结果；下次页面访问或统计查询会重试。
+    await kv.put(REGION_ROLLUP, JSON.stringify({ savedAt: now, days, prior })).catch(() => {});
+  }
+  return { days, prior };
 }
 
 async function regionSummary(request, kv, ctx) {
@@ -512,30 +568,30 @@ async function regionSummary(request, kv, ctx) {
   if (!kv) return unavailable();
   const now = Date.now(), day = visitDay(now);
   const cache = globalThis.caches?.default;
-  const key = new URL("/api/visit-regions?day=" + day, request.url).href;
+  const key = new URL("/api/visit-regions?v=2&day=" + day, request.url).href;
   try {
     const hit = await cache?.match(key);
     if (hit) return hit;
   } catch (_) {}
-  const today = Object.create(null), week = Object.create(null);
+  const week = {}, month = {}, all = {};
+  let today;
   try {
-    let cursor;
-    do {
-      const page = await kv.list({ prefix: REGION_PREFIX, cursor });
-      for (const { name } of page.keys) {
-        const [stamp, region] = name.slice(REGION_PREFIX.length).split(":");
-        const age = day - Number(stamp);
-        if (!Number.isInteger(age) || age < 0 || age >= 7 || !/^[A-Z]{2}(-[A-Z0-9]{2})?$/.test(region)) continue;
-        week[region] = (week[region] || 0) + 1;
-        if (!age) today[region] = (today[region] || 0) + 1;
-      }
-      cursor = page.list_complete ? null : page.cursor;
-    } while (cursor);
+    const { days, prior } = await regionRollup(kv, now, true);
+    today = days[day] || {};
+    addRegions(all, prior);
+    for (const [stamp, counts] of Object.entries(days)) {
+      const age = day - Number(stamp);
+      if (age < 0) continue;
+      if (age < 7) addRegions(week, counts);
+      if (age < 30) addRegions(month, counts);
+      addRegions(all, counts);
+    }
   } catch (_) { return unavailable(); }
-  const response = Response.json({ today, week, updatedAt: now }, {
-    headers: { "Cache-Control": "public, max-age=120", "X-Robots-Tag": "noindex" }
+  const ttl = Math.min(120, Math.floor(((day + 1) * DAY - UTC8 - now) / 1000));
+  const response = Response.json({ today, week, month, all, since: REGION_SINCE, updatedAt: now }, {
+    headers: { "Cache-Control": "public, max-age=" + ttl, "X-Robots-Tag": "noindex" }
   });
-  if (cache && Object.keys(week).length) ctx.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+  if (cache && ttl && Object.keys(week).length) ctx.waitUntil(cache.put(key, response.clone()).catch(() => {}));
   return response;
 }
 

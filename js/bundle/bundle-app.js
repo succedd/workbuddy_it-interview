@@ -2622,7 +2622,7 @@
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeout);
       try {
-        const response = await fetch("/api/visit-regions", {
+        const response = await fetch("/api/visit-regions?v=2", {
           credentials: "omit", signal: ctrl.signal, cache: refresh ? "no-store" : "default"
         });
         if (response.ok) return await response.json();
@@ -2641,6 +2641,7 @@
     const tabs = box.querySelectorAll("[data-period], [data-scope]");
     const map = box.querySelector(".region-map"), tiles = box.querySelector(".region-tiles");
     const tip = box.querySelector(".region-tip"), update = box.querySelector(".region-updated");
+    const since = box.querySelector(".region-since");
     let period = "week", scope = "china", expanded = false, data, rows, total;
     let visible = !window.IntersectionObserver, active;
     const format = n => n.toLocaleString("zh-CN");
@@ -2704,7 +2705,7 @@
     function draw() {
       highlight(null);
       ({ rows, total } = visitSummary(data[period], scope));
-      const time = new Date(data.updatedAt + 8 * 3600000).toISOString().slice(11, 16);
+      const local = new Date(data.updatedAt + 8 * 3600000).toISOString();
       tabs.forEach(btn => {
         const selected = btn.dataset.period === period || btn.dataset.scope === scope;
         btn.classList.toggle("active", selected);
@@ -2713,7 +2714,11 @@
       const known = rows.filter(r => r.key !== (scope === "china" ? "CN" : "XX")).length;
       info.textContent = total ? `共 ${format(total)} 次访问 · ${known} 个地区` : "暂无访问记录";
       if (known < rows.length) info.textContent += "（另有未知地区）";
-      update.textContent = `北京时间 ${time} 更新`;
+      const span = { today: 1, week: 7, month: 30, all: Infinity }[period];
+      const elapsed = (Date.parse(local.slice(0, 10)) - Date.parse(data.since)) / 86400000;
+      since.hidden = !Number.isFinite(elapsed) || elapsed + 1 >= span;
+      since.textContent = since.hidden ? "" : `自 ${data.since} 起统计`;
+      update.textContent = `北京时间 ${local.slice(11, 16)} 更新`;
       box.dataset.view = scope;
       map.hidden = !total;
       drawList();
@@ -2732,7 +2737,7 @@
         }
         const result = await regionRequest;
         if (!box.isConnected) return;
-        if (!result?.today || !result.week || !Number.isFinite(result.updatedAt)) throw new Error("regions");
+        if (!result?.today || !result.week || !result[period] || !Number.isFinite(result.updatedAt)) throw new Error("regions");
         data = result;
         draw();
       } catch (_) {
@@ -2742,7 +2747,7 @@
       } finally {
         clearTimeout(slow);
         refresh.disabled = false;
-        tabs.forEach(btn => { btn.disabled = !data; });
+        tabs.forEach(btn => { btn.disabled = !data || !!btn.dataset.period && !data[btn.dataset.period]; });
         box.setAttribute("aria-busy", "false");
       }
     }
@@ -3185,6 +3190,8 @@
           <div class="seg" role="group" aria-label="统计时段">
             <button type="button" data-period="today" aria-pressed="false" disabled>今天</button>
             <button type="button" data-period="week" aria-pressed="true" class="active" disabled>近 7 天</button>
+            <button type="button" data-period="month" aria-pressed="false" disabled>近 30 天</button>
+            <button type="button" data-period="all" aria-pressed="false" disabled>累计</button>
           </div>
         </div>
         <div class="region-content">
@@ -3206,6 +3213,7 @@
           </div>
         </div>
         <div class="region-foot">
+          <span class="region-since" hidden></span>
           <span>按网络出口估算，非独立访客数</span>
           <span class="region-updated"></span>
         </div>

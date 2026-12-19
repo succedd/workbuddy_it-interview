@@ -116,7 +116,9 @@ try {
       if (++regionCalls === 1) return route.abort("failed");
       return route.fulfill({ json: {
         today: { "CN-GD": 2 }, week: { "CN-GD": 2, "CN-44": 1, "CN-SH": 1, HK: 1, "CN-81": 1, JP: 2 },
-        updatedAt: Date.now()
+        month: { "CN-GD": 7, "CN-SH": 1, HK: 2, JP: 5 },
+        all: { "CN-GD": 10, "CN-SH": 2, HK: 2, JP: 6 },
+        since: "2026-12-19", updatedAt: Date.parse("2027-01-19T10:00:00+08:00")
       } });
     }
     if (url.origin === BASE) return route.continue();
@@ -157,6 +159,18 @@ try {
   await regions.locator('[data-period="today"]').click();
   if (regionCalls !== 2 || await regions.locator("li").count() !== 1 ||
       !/共 2 次访问/.test(await regions.innerText())) throw new Error("incorrect daily regional counts");
+  await regions.locator('[data-period="month"]').click();
+  if (!/共 10 次访问/.test(await regions.innerText()) || await regions.locator(".region-since").isVisible() ||
+      !/广东 · 7 次 · 70%/.test(await tile.getAttribute("aria-label"))) throw new Error("incorrect monthly counts");
+  await regions.locator('[data-period="all"]').click();
+  if (!/共 14 次访问/.test(await regions.innerText()) || !/自 2026-12-19 起统计/.test(await regions.innerText()))
+    throw new Error("incorrect cumulative counts");
+  await regions.locator('[data-scope="world"]').click();
+  if (regionCalls !== 2 || !/共 20 次访问/.test(await regions.innerText()) ||
+      !/中国\s*14 次/.test(await regions.innerText())) throw new Error("incorrect global cumulative counts");
+  await regions.locator('[data-period="month"]').click();
+  if (!/共 15 次访问/.test(await regions.innerText())) throw new Error("incorrect global monthly counts");
+  await expectNoHorizontalOverflow(page, "four regional time periods");
   passed++;
   // 切换后整张题单会重绘，校验重绘后的控件。
   const oldToggle = await page.waitForSelector("#stale-toggle");

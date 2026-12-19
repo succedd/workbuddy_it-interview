@@ -2522,7 +2522,7 @@ body[data-page="home"] .layout { min-height: calc(100dvh - var(--topbar-h) - 70p
 .home-search .hero-search .btn { flex: none; }
 .visit-regions .section-head { flex-wrap: wrap; gap: 8px 28px; margin-bottom: 12px; }
 .visit-regions .seg { margin-left: auto; }
-.visit-regions .seg button { min-height: 32px; min-width: 58px; }
+.visit-regions .seg button { min-height: 32px; min-width: 58px; white-space: nowrap; }
 .visit-regions .seg button:focus-visible { outline-offset: -3px; }
 .region-scopes { display: flex; gap: 20px; }
 .region-scopes button {
@@ -2617,11 +2617,13 @@ html[data-theme="dark"] .region-tile:is(.heat-4, .heat-5) { color: var(--bg); }
 @media (max-width: 720px) {
   .visit-regions .section-head { margin-top: 20px; margin-bottom: 8px; }
   .visit-regions h2 { font-size: 18px; }
-  .region-scopes { order: 1; width: 100%; }
+  .region-scopes { margin-left: auto; }
+  .visit-regions .seg { width: 100%; }
   .region-content { grid-template-columns: minmax(0, 1fr); }
   .region-foot { margin-top: 0; }
   .region-scale i { width: 15px; }
-  .visit-regions .seg button { min-height: 36px; }
+  .visit-regions .seg button { flex: 1; min-height: 36px; min-width: 0; padding-inline: 2px; }
+  .region-since { flex-basis: 100%; }
 }
 .home-browse {
   display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px 22px;

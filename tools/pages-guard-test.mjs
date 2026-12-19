@@ -258,14 +258,26 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
 // 模拟 KV 分页和跨天延迟删除，测试不连接线上统计。
 {
   const savedNow = Date.now;
-  let now = Date.parse("2026-12-12T15:59:59Z");
+  let now = Date.parse("2026-12-19T15:59:59Z");
   Date.now = () => now;
   const writes = [], entries = new Map();
+  let archive, failArchive = false;
   const ctx = { waitUntil: p => writes.push(p) };
   const regions = {
     ...env,
     REGION_STATS: {
-      async put(key, value, { expiration }) { entries.set(key, { value, expiration }); },
+      async get(key, type) {
+        assert.equal(key, "site-region:rollup:v1");
+        assert.equal(type, "json");
+        return archive ? JSON.parse(archive) : null;
+      },
+      async put(key, value, options) {
+        if (key === "site-region:rollup:v1") {
+          assert.equal(options, undefined);
+          if (failArchive) throw new Error("busy");
+          archive = value;
+        } else entries.set(key, { value, expiration: options.expiration });
+      },
       async list({ prefix, cursor }) {
         const offset = Number(cursor || 0);
         const keys = [...entries.keys()].filter(k => k.startsWith(prefix));
@@ -285,7 +297,7 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
   try {
     await visit("/");
     await Promise.all(writes);
-    check("第七天结束时统一过期", [...entries.values()][0].expiration, Date.parse("2026-12-18T16:00:00Z") / 1000);
+    check("第七天结束时统一过期", [...entries.values()][0].expiration, Date.parse("2026-12-25T16:00:00Z") / 1000);
     await visit("/admin/dashboard");
     await visit("/", { headers: { ...nav.headers, "sec-purpose": "prefetch" } });
     await visit("/", { ua: GOOGLEBOT_UA, cf: GOOGLE_CF });
@@ -293,21 +305,56 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
     await visit("/", { method: "HEAD" });
     await Promise.all(writes);
     check("跳过后台、预取、爬虫、资源和 HEAD", entries.size, 1);
+    check("缓存不过北京时间零点", (await visit("/api/visit-regions")).headers.get("cache-control"), "public, max-age=1");
+    // 模拟旧版留下的访问记录，尚无任何汇总。
+    archive = undefined;
     now += 1000;
     await Promise.all([visit("/"), visit("/"), visit("/q/1", { cf: { country: "JP" } }), visit("/", { cf: {} })]);
     await Promise.all(writes);
     check("同时访问互不覆盖", entries.size, 5);
     check("键不包含城市或路径", [...entries.keys()].every(k => /^site-region:v1:\d+:(CN-GD|JP|XX):[a-f0-9-]+$/.test(k)), true);
     const response = await visit("/api/visit-regions");
-    check("北京时间零点、分页、仅返回合计", await response.json(), {
-      today: { "CN-GD": 2, JP: 1, XX: 1 }, week: { "CN-GD": 3, JP: 1, XX: 1 }, updatedAt: now
+    const today = { "CN-GD": 2, JP: 1, XX: 1 }, total = { "CN-GD": 3, JP: 1, XX: 1 };
+    const since = "2026-12-19", summary = async () => (await visit("/api/visit-regions")).json();
+    check("旧版记录、北京时间零点、分页、仅返回合计", await response.json(), {
+      today, week: total, month: total, all: total, since, updatedAt: now
     });
-    now += 6 * 86400000;
-    check("忽略过期计数", await (await visit("/api/visit-regions")).json(), {
-      today: {}, week: { "CN-GD": 2, JP: 1, XX: 1 }, updatedAt: now
+    const dayMs = 86400000;
+    now += 5 * 60000;
+    const prev = archive;
+    failArchive = true;
+    check("归档失败仍能查看", (await summary()).all, total);
+    check("归档失败保留上次结果", archive, prev);
+    failArchive = false;
+    await Promise.all([summary(), summary()]);
+    check("并发归档不重复计次", (await summary()).all, total);
+    check("归档仅含逐日合计与历史合计", JSON.parse(archive), {
+      savedAt: now, days: { [Math.floor(now / dayMs)]: { "CN-GD": 1 }, [Math.floor(now / dayMs) + 1]: today }, prior: {}
+    });
+    now += 6 * dayMs;
+    check("第 8 天不计入周，仍计入月和累计", await summary(), {
+      today: {}, week: today, month: total, all: total, since, updatedAt: now
     });
     check("只读接口", (await visit("/api/visit-regions", { method: "POST" })).status, 405);
     check("读取不计次", entries.size, 5);
+    entries.clear();
+    now += 22 * dayMs;
+    check("原始记录过期后近 30 天仍含首日", await summary(), {
+      today: {}, week: {}, month: total, all: total, since, updatedAt: now
+    });
+    now += dayMs;
+    await visit("/q/1", { cf: { country: "JP" } });
+    await Promise.all(writes);
+    check("仅访问分享页也能归档", JSON.parse(archive).prior, { "CN-GD": 1 });
+    check("第 31 天的四个时段", await summary(), {
+      today: { JP: 1 }, week: { JP: 1 }, month: { ...today, JP: 2 }, all: { ...total, JP: 2 }, since, updatedAt: now
+    });
+    now += 33 * dayMs;
+    entries.clear();
+    check("跨月重复读取不重算往期累计", await summary(), {
+      today: {}, week: {}, month: {}, all: { ...total, JP: 2 }, since, updatedAt: now
+    });
+    check("不长期保留逐日明细", Object.keys(JSON.parse(archive).days).length <= 30, true);
     regions.REGION_STATS.list = async () => { throw new Error("unavailable"); };
     regions.REGION_STATS.put = regions.REGION_STATS.list;
     check("统计失败不伪造零访问", (await visit("/api/visit-regions")).status, 503);
