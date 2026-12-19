@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Playwright regression for the five user-critical paths. */
+/* Playwright regression for the main learner and navigation paths. */
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -28,7 +28,7 @@ function startServer() {
     console.error("[FAIL] dist/index.html is missing; run node tools/build-pages.mjs first");
     process.exit(1);
   }
-  const child = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "--directory", DIST], {
+  const child = spawn(process.env.PYTHON || "python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "--directory", DIST], {
     stdio: ["ignore", "pipe", "pipe"]
   });
   return new Promise((resolve, reject) => {
@@ -98,15 +98,34 @@ try {
   } catch (e) {}
   passed++;
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expectVisible(page, ".learn-nav", "learner navigation");
+  if (await page.isVisible("#sidebar") || await page.isVisible("#week-report")) throw new Error("home contains sidebar or report");
+  await page.click('.learn-nav [data-nav="study"]');
+  await expectVisible(page, '.learn-nav a[href="/favorites"]', "learning menu");
+  await page.keyboard.press("Escape");
+  if (await page.isVisible('.learn-nav a[href="/favorites"]')) throw new Error("learning menu stayed open");
+  await page.evaluate(() => App.go("/?to=week-report"));
+  await expectVisible(page, "#week-report", "legacy weekly report link");
+  if (new URL(page.url()).searchParams.get("view") !== "study") throw new Error("refresh would lose learning view");
+  await page.evaluate(() => App.go("/admin/dashboard"));
+  await expectVisible(page, "#to-login", "management sign-in");
+  if (await page.isVisible(".learn-nav")) throw new Error("management contains learner navigation");
+  await page.click('#topbar a[href="/"]');
+  await expectVisible(page, "#hero-search", "return from management");
+  await page.setViewportSize({ width: 375, height: 812 });
+  passed++;
+
   await page.goto(BASE + "/#/questions");
   await expectVisible(page, "#filter-toggle", "question filter toggle");
+  if (await page.isVisible("#f-type")) throw new Error("advanced filters should start collapsed");
   try {
     await page.click("#filter-toggle", { timeout: 5000 });
   } catch (e) {
     await page.keyboard.press("Escape");
     await page.click("#filter-toggle");
   }
-  await expectVisible(page, "#q-search", "question filters");
+  await expectVisible(page, "#f-type", "question filters");
   const cards = await page.locator("#q-grid > *").count();
   if (!cards) throw new Error("question list has no cards");
   console.log("  ok   question list (" + cards + " cards)");
@@ -148,6 +167,10 @@ try {
 
   await page.goto(BASE + "/#/question/1");
   await expectVisible(page, "#show-answer", "question deep link");
+  if (await page.isVisible("#report-btn")) throw new Error("secondary actions should start collapsed");
+  await page.click("#q-more-btn");
+  await expectVisible(page, "#report-btn", "secondary actions");
+  await page.click("#q-more-btn");
   const canonical = await page.$eval('link[rel="canonical"]', el => el.href);
   if (canonical !== "https://itinterview.com.cn/q/1") throw new Error("question canonical mismatch: " + canonical);
   console.log("  ok   question canonical");
@@ -156,7 +179,9 @@ try {
   await page.click("#show-answer");
   await expectVisible(page, ".aq-panel", "answer quality panel");
   const aqText = await page.textContent(".aq-panel");
-  if (!aqText.includes("内容深度") || !aqText.includes("人工复核")) throw new Error("answer quality panel missing dimensions: " + aqText);
+  if (!/答案篇幅约 [1-9]\d* 字符/.test(aqText) || !aqText.includes("来源：") || !aqText.includes("人工复核")) {
+    throw new Error("answer quality panel missing dimensions: " + aqText);
+  }
   console.log("  ok   answer quality dimensions");
 
   await page.goto(BASE + "/#/position/42");
@@ -182,7 +207,7 @@ try {
   console.log("  ok   modal focus and Escape");
   passed++;
 
-  console.log("UI_REGRESSION_OK: " + passed + "/7 passed");
+  console.log("UI_REGRESSION_OK: " + passed + "/8 passed");
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.kill("SIGTERM");

@@ -509,12 +509,14 @@ body.modal-open { overflow: hidden; scrollbar-gutter: stable; }
 .aq-panel .aq-bad { color: var(--c-danger, #dc2626); }
 .aq-panel .aq-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; }
 .aq-panel .aq-tip { flex-basis: 100%; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); font-size: 11px; color: var(--text-secondary); }
-/* 题目详情底部低频操作：桌面直接展开，手机默认收进「更多」 */
-#q-more-btn { display: none; }
-.q-actions-more { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* 题目和答案共用阅读宽度；次要操作只在手动展开后显示。 */
+body[data-page="question"] .main .container { max-width: 900px; }
+body[data-page="question"] .qd-body, body[data-page="question"] .qd-answer { max-width: none; }
+.q-actions-more { display: none; flex-wrap: wrap; gap: 10px; align-items: center; flex-basis: 100%; }
+.q-actions-more.open { display: flex; }
 @media (max-width: 720px) {
   .qd-head h1 { font-size: 22px; }
-  #q-more-btn { display: inline-flex; grid-column: 1 / -1; justify-content: center; }
+  #q-more-btn { display: inline-flex; justify-content: center; }
   .q-actions-more { display: none; grid-column: 1 / -1; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .q-actions-more.open { display: grid; }
   .q-actions-more .btn { justify-content: center; }
@@ -1649,7 +1651,7 @@ body.pan-fs-lock { overflow: hidden; }
 .list-tools .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
 .list-tools .seg button { border: none; background: transparent; padding: 7px 12px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
 .list-tools .seg button.active { background: var(--c-primary); color: #fff; }
-.filter-toggle { display: none; align-items: center; gap: 6px; }
+.filter-toggle { display: inline-flex; align-items: center; gap: 6px; }
 .filter-toggle .ft-badge {
   min-width: 18px; padding: 0 5px; border-radius: 9px;
   background: var(--c-primary); color: #fff; font-size: 11px; font-weight: 700;

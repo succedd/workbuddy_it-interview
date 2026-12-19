@@ -135,7 +135,7 @@
   }
   function typingInField(e) {
     const t = e.target;
-    return !!(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable));
+    return !!(t && (t.closest?.("#topbar, #sidebar, summary") || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable));
   }
 
   function deferredPage(label) {
@@ -185,11 +185,15 @@
     setPageKeys(null);
     const r = parseHash();
     setCanonical("/");
+    closeDrawer();
+    closeNavMenus();
+    if (topbar.dataset.workspace !== String(r.parts[0] === "admin")) renderTopbar();
     renderSidebar(r);
     bindSwipeNav();          // 手势监听挂在 #main 上，幂等绑定（路由切换只需确保已挂）
     /* 动态 document.title：浏览器标签/历史/收藏可区分页面（404 与详情页会再覆盖） */
-    document.title = "IT面试题库管理系统";
+    document.title = "IT面试题库";
     if (r.parts[0] === "admin") {
+      document.title = "管理后台 · IT面试题库";
       const sub = r.parts[1] || "dashboard";
       /* 帐号管理（20260913f）：唯一走服务端角色鉴权的管理页，先于本地密码门禁处理 */
       if (sub === "users") {
@@ -238,7 +242,9 @@
       return pageAdminDashboard();
     }
     switch (r.parts[0]) {
-      case undefined: case "": case "home": document.title = "首页 · IT面试题库"; return pageHome();
+      case undefined: case "": case "home":
+        document.title = (isStudyView(r) ? "我的学习" : "首页") + " · IT面试题库";
+        return pageHome();
       case "category": return pageCategory(r.q);
       case "position": return r.parts[1] ? pagePositionDetail(r.parts[1]) : pagePositions();
       /* 岗位刷题计划 */
@@ -319,83 +325,81 @@
     syncDrawerA11y();
   }
 
+  function isStudyView(r) {
+    return (!r.parts[0] || r.parts[0] === "home") && (r.q.view === "study" || r.q.to === "week-report");
+  }
+  function closeNavMenus(except) {
+    topbar.querySelectorAll(".learn-nav details[open]").forEach(menu => {
+      if (menu !== except) menu.open = false;
+    });
+  }
+  function learningNav() {
+    const link = (id, label, href) => `<a data-nav="${id}" href="${href}">${label}</a>`;
+    const group = (id, label, links) => `<details class="dropdown-wrap">
+      <summary data-nav="${id}">${label}${U.icon("chevronDown")}</summary>
+      <div class="dropdown">${links.map(([href, icon, text]) => `<a href="${href}">${U.icon(icon)}${text}</a>`).join("")}</div>
+    </details>`;
+    return `<nav class="learn-nav" aria-label="主导航">
+      ${link("home", "首页", "/")}
+      ${link("questions", "题库", "/questions")}
+      ${link("position", "岗位题单", "/position")}
+      ${group("tech", "技术学习", [["/category", "layers", "技术体系"], ["/docs", "bookOpen", "技术教程"], ["/panorama?view=all", "grid", "题库全景"]])}
+      ${group("practice", "刷题练习", [["/practice", "refresh", "自由练习"], ["/practice/interviews", "fileText", "面试实录"], ["/quiz", "clock", "限时小测"], ["/random", "dice", "随机一题"]])}
+      ${link("mock", "模拟面试", "/mock")}
+      ${group("study", "我的学习", [["/?view=study", "barChart", "学习进度"], ["/roadmap", "map", "刷题计划"], ["/review", "alert", "错题重练"], ["/favorites", "bookmark", "收藏夹"], ["/history", "history", "浏览历史"], ["/submit", "plus", "投稿题目"], ...(window.Account?.isLoggedIn() ? [["/me/submissions", "fileText", "我的投稿"]] : [])])}
+    </nav>`;
+  }
   function renderTopbar() {
     const theme = App.getTheme();
     const themeIcon = theme === "dark" ? "sun" : theme === "system" ? "monitor" : "moon";
     const themeLabel = theme === "dark" ? "暗色" : theme === "system" ? "跟随系统" : "亮色";
-    /* 管理入口在 ≤720px 也隐藏（顶栏放不下），改由抽屉里的「管理后台 / 管理员登录」承载，
-       见 renderSidebar —— 功能不丢，只是换了个承载容器。 */
-    const adminHtml = Auth.isAdmin()
-      ? `<div class="dropdown-wrap desktop-only"><button class="btn btn-ghost btn-sm" id="admin-btn">${U.icon("shield")} 管理</button>
-         <div class="dropdown" id="admin-menu" style="display:none">
-           <a href="/admin/dashboard">${U.icon("barChart")} 仪表盘</a>
-           <a href="/admin/questions">${U.icon("fileText")} 题目管理</a>
-           <a href="/admin/categories">${U.icon("layers")} 分类管理</a>
-           <a href="/admin/positions">${U.icon("briefcase")} 岗位管理</a>
-           <a href="/admin/ai">${U.icon("sparkles")} AI 出题</a>
-           <a href="/admin/import">${U.icon("upload")} 批量导入</a>
-           <a href="/admin/backup">${U.icon("database")} 备份恢复</a>
-           ${(window.Account && Account.isServerAdmin()) ? `<a href="/admin/users">${U.icon("users")||U.icon("user")} 帐号管理</a>` : ""}
-           <a href="/admin/settings">${U.icon("settings")||U.icon("user")} 系统设置</a>
-           <div class="sep"></div>
-           <a href="#" id="admin-logout">${U.icon("x")} 退出管理</a>
-         </div></div>`
-      : `<button class="btn btn-ghost btn-icon desktop-only" id="admin-login-btn" title="管理员登录" aria-label="管理员登录">${U.icon("shield")}</button>`;
+    const workspace = parseHash().parts[0] === "admin";
+    topbar.dataset.workspace = String(workspace);
+    const staff = Auth.isAdmin() || window.Account?.isReviewer();
+    const staffUrl = Auth.isAdmin() ? "/admin/dashboard" : "/admin/submissions";
     topbar.innerHTML = `
-      <button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单">${U.icon("menu")}</button>
+      <button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar">${U.icon("menu")}</button>
       <a class="brand" href="/"><span class="logo">I</span> IT面试题库</a>
-      <div class="topbar-search">
-        <span class="icon">${U.icon("search")}</span>
-        <input id="global-search" type="text" placeholder="搜索题目、技术、岗位、标签…" />
-      </div>
+      ${workspace ? `<b class="workspace-label">管理后台</b>` : learningNav()}
       <div class="topbar-actions">
-        <!-- 文字入口（原为纯图标，用户反馈「图标都不知道干嘛的」—— 20260923f 改为文字）。
-             这 5 个入口在 ≤720px 由 .desktop-only 隐藏：它们与底部 tab 栏 / 抽屉里的同名入口
-             完全重复，而顶栏在手机上根本放不下（实测 390px 溢出 172px，导致主题键被裁、
-             「登录」「管理员」被挤出屏外）。保留主题键与帐号入口。 -->
-        <a class="top-link desktop-only" href="/category" title="按技术方向分层的知识体系">技术体系</a>
-        <a class="top-link desktop-only" href="/position" title="按求职岗位组织的题库">岗位体系</a>
-        <a class="top-link desktop-only" href="/mock" title="限时模拟真实面试流程">模拟面试</a>
-        <a class="top-link desktop-only" href="/favorites" title="你收藏的题目">收藏夹</a>
-        <a class="top-link desktop-only" href="/submit" title="投稿你的面试题，审核通过后收录">投稿</a>
-        ${(window.Account && Account.isReviewer())
-          ? `<a class="top-link desktop-only" href="/admin/submissions" title="审核用户投稿的题目（待审 ${App.reviewPending || 0} 条）">审核${App.reviewPending ? `<span class="badge-dot">${App.reviewPending}</span>` : ""}</a>`
-          : ""}
-        ${(window.Account && Account.isServerAdmin())
-          ? `<a class="top-link desktop-only" href="/admin/inbox" title="审核通过、待收录入库的题目（${App.inboxPending || 0} 条）">待入库${App.inboxPending ? `<span class="badge-dot">${App.inboxPending}</span>` : ""}</a>`
-          : ""}
-        <!-- 移动端常驻搜索入口（2026-09-24 评审 P1-4）：顶栏搜索框在 ≤720px 被隐藏、
-            抽屉里的搜索要点开汉堡才够得着 —— 在题库页或详情页想换一道题，只能先回首页。
-            这个放大镜是移动端唯一的「一步即搜」入口，点击弹出搜索浮层。 -->
-        <button class="icon-btn mobile-only" id="top-search-btn" aria-label="搜索题目" title="搜索题目">${U.icon("search")}</button>
+        ${workspace ? `<a href="/" class="btn btn-sm desktop-only">返回前台</a>
+          ${Auth.isAdmin() ? `<button class="btn btn-sm desktop-only" id="admin-logout">退出管理</button>` : ""}`
+          : `${staff ? `<a class="icon-btn desktop-only" href="${staffUrl}" title="管理后台" aria-label="管理后台">${U.icon("shield")}</a>` : ""}
+            <button class="icon-btn" id="top-search-btn" aria-label="搜索题目" title="搜索题目">${U.icon("search")}</button>`}
         <button class="icon-btn" id="theme-btn" title="${themeLabel}" aria-label="切换主题（当前${themeLabel}）">${U.icon(themeIcon)}</button>
-        ${Cloud.isEditor() ? `<span id="autopub-chip" class="vis-chip autopub" style="display:none"></span>` : ""}
+        ${workspace && Cloud.isEditor() ? `<span id="autopub-chip" class="vis-chip autopub" style="display:none"></span>` : ""}
         <span id="net-chip" class="vis-chip net-off" style="display:none" title="当前无网络连接，展示的是本地缓存的数据">⚡ 离线 · 本地缓存</span>
         ${(window.Account && Account.isLoggedIn()) ? (() => { const u = Account.getUser(); return `<a class="btn btn-ghost btn-sm" href="/account" title="我的帐号（${Account.roleLabel(u.role)}）" style="gap:6px">${U.icon("user")} <span class="acct-name">${U.esc((u.nick || u.email).split("@")[0].slice(0, 10))}</span>${u.role === "admin" ? '<span class="tag tag-primary" style="transform:scale(.85)">管</span>' : u.role === "expert" ? '<span class="tag tag-ai" style="transform:scale(.85)">专</span>' : ""}</a>`; })() : `<a class="btn btn-ghost btn-sm" href="/account" title="登录 / 注册帐号">${U.icon("user")} 登录</a>`}
-        ${adminHtml}
-        <!-- 顶栏的「本机访问 N | 累计 N」已移除（2026-09-24 评审 P2-11）：
-             它是内部埋点口径的自家数字（非全站 PV），挂在每一次页面浏览的右上角既占位又要解释，
-             且移动端本来就是隐藏的 —— 说明它对判断「这个站值不值得用」没有帮助。
-             同数据移到「关于本站」页，需要时再看（refreshVisitorStats 仍会更新那里的两个节点）。 -->
       </div>`;
-    const gs = $("#global-search");
-    gs.addEventListener("keydown", e => { if (e.key === "Enter" && gs.value.trim()) { shPush(gs.value.trim()); App.go("/questions?q=" + encodeURIComponent(gs.value.trim())); } });
-    attachHistory(gs, t => { shPush(t); App.go("/questions?q=" + encodeURIComponent(t)); });
+    topbar.querySelectorAll("details").forEach(menu => {
+      menu.ontoggle = () => { if (menu.open) closeNavMenus(menu); };
+    });
+    syncNav(parseHash());
     $("#theme-btn").onclick = cycleTheme;
     $("#menu-toggle").onclick = () => toggleDrawer();
     const tsb = $("#top-search-btn");
     if (tsb) tsb.onclick = openSearchSheet;
     syncDrawerA11y();
     updateNetChip();
-    if (Auth.isAdmin()) {
-      const ab = $("#admin-btn"); const menu = $("#admin-menu");
-      ab.onclick = (e) => { e.stopPropagation(); menu.style.display = menu.style.display === "none" ? "block" : "none"; };
-      document.addEventListener("click", () => { menu.style.display = "none"; });
-      $("#admin-logout").onclick = (e) => { e.preventDefault(); Auth.logout(); U.toast("已退出管理员模式", "info"); renderTopbar(); renderSidebar(parseHash()); };
-    } else {
-      $("#admin-login-btn").onclick = openAdminLogin;
-    }
+    if ($("#admin-logout")) $("#admin-logout").onclick = exitAdmin;
     refreshVisitorStats();
+  }
+  function exitAdmin() {
+    Auth.logout();
+    U.toast("已退出管理员模式", "info");
+    App.go("/");
+  }
+  function syncNav(r) {
+    const page = r.parts[0] || "home";
+    const study = isStudyView(r) || ["review","favorites","history","roadmap","submit","me","feedback"].includes(page);
+    const section = study ? "study" : ["category","docs","panorama"].includes(page) ? "tech"
+      : ["quiz","random"].includes(page) ? "practice" : page === "question" ? "questions" : page;
+    document.body.classList.toggle("workspace", page === "admin");
+    document.body.dataset.page = isStudyView(r) ? "study" : page;
+    topbar.querySelectorAll("[data-nav]").forEach(item => {
+      if (item.dataset.nav === section) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    });
   }
 
   /* ============================ 移动端搜索浮层（2026-09-24 评审 P1-4） ============================
@@ -449,13 +453,14 @@
      ⚠️ 键名一律用英文 slug，**不要用中文标签当键** —— 以后改文案就会把用户的折叠状态丢掉。 */
   const LS_NAVCOLLAPSE = "iti_nav_collapsed_v1";
   const NAV_SECS = {
-    nav:    { label: "导航", def: false },
+    nav:    { label: "面试题库", def: false },
+    practice: { label: "刷题练习", def: false },
     study:  { label: "我的学习", def: false },
     submit: { label: "投稿", def: false },
     more:   { label: "更多", def: true },
-    admin:  { label: "管理", def: true },
-    review: { label: "审核", def: true },
-    site:   { label: "站点", def: true },
+    admin:  { label: "题库管理", def: false },
+    review: { label: "审核", def: false },
+    site:   { label: "站点", def: false },
   };
   let _navCollapsed = null;      // { slug: bool }，惰性装载
   const _navAutoOpen = {};       // 因「路由切进该分区」而临时展开
@@ -477,13 +482,14 @@
     const p0 = r.parts[0] || "home", p1 = r.parts[1] || "";
     if (p0 === "submit") return "submit";
     if (p0 === "me" && p1 === "submissions") return "submit";
-    if (["roadmap", "review", "favorites", "history"].includes(p0)) return "study";
+    if (isStudyView(r) || ["roadmap", "review", "favorites", "history"].includes(p0)) return "study";
+    if (["practice", "quiz", "mock", "random"].includes(p0)) return "practice";
     if (p0 === "help" || p0 === "about") return "more";
     /* 「技术体系」项现位于「导航」区（2026-09-23 晚起，原 cats 分区已整体移除），
        故 category 路由归 nav 分区，进入该页时导航区会保持展开。 */
     if (p0 === "admin") {
       if (p1 === "submissions") return "review";
-      if (p1 === "inbox" || p1 === "users" || p1 === "groups") return "site";
+      if (["inbox", "users", "groups", "reports"].includes(p1)) return "site";
       return "admin";
     }
     return "nav";
@@ -519,86 +525,75 @@
   let _navSecCtx = { parts: [] };   // navSec 渲染时用的「当前路由」，由 renderSidebar 赋值
 
   function renderSidebar(r) {
+    syncNav(r);
     const navItem = (href, icon, label, active, badge, extraCls) =>
       `<a class="side-nav-item ${active ? "active" : ""}${badge ? " has-due" : ""}${extraCls ? " " + extraCls : ""}" href="${href}">${U.icon(icon)}<span>${label}</span>${badge ? `<span class="due-badge">${badge}</span>` : ""}</a>`;
     const p0 = r.parts[0] || "home";
     const interviews = p0 === "practice" && (r.parts[1] === "interviews" || isInterview(r.q.scope, r.q.ids));
-    /* 抽屉内搜索框（仅 ≤720px 显示，桌面端由 CSS 隐藏）：顶栏搜索在移动端被隐藏，
-       这里补上唯一的搜索入口。`.drawer-search` 必须是 input 的**直接父元素**，
-       否则 attachHistory 挂进去的 .search-dd 下拉会失去定位参照。 */
+    const workspace = p0 === "admin";
     _navSecCtx = r;
     navSyncAutoOpen(r);
-    let html = `
-      <div class="drawer-search">
-        <span class="icon">${U.icon("search")}</span>
-        <input id="drawer-search" type="text" placeholder="搜索题目、技术、岗位、标签…" autocomplete="off" enterkeyhint="search" aria-label="搜索" />
-      </div>
+    let html = workspace ? navItem("/", "home", "返回前台", false, 0, "mobile-only") : `
       ${navSec("nav", "", `
-        ${navItem("/", "home", "首页", p0 === "home")}
-        ${navItem("/position", "briefcase", "岗位体系", p0 === "position")}
+        ${navItem("/", "home", "首页", p0 === "home" && !isStudyView(r))}
+        ${navItem("/questions", "fileText", "全部题目", p0 === "questions" || p0 === "question")}
+        ${navItem("/position", "briefcase", "岗位题单", p0 === "position")}
         ${navItem("/category", "layers", "技术体系", p0 === "category")}
         ${navItem("/docs", "bookOpen", "技术教程", p0 === "docs")}
-        ${navItem("/practice", "refresh", "刷题练习", p0 === "practice" && !interviews)}
+        ${navItem("/panorama?view=all", "grid", "题库全景", p0 === "panorama")}`)}
+      ${navSec("practice", "", `
+        ${navItem("/practice", "refresh", "自由练习", p0 === "practice" && !interviews)}
         ${navItem("/practice/interviews", "fileText", "面试实录", interviews)}
         ${navItem("/quiz", "clock", "限时小测", p0 === "quiz")}
         ${navItem("/mock", "play", "模拟面试", p0 === "mock")}
         ${navItem("/random", "dice", "随机一题", p0 === "random")}`)}
       ${navSec("study", "", `
+        ${navItem("/?view=study", "barChart", "学习进度", isStudyView(r))}
         ${navItem("/review", "alert", "错题重练", p0 === "review", App.reviewDue || 0)}
         ${navItem("/roadmap", "map", "刷题计划", p0 === "roadmap")}
         ${navItem("/favorites", "bookmark", "收藏夹", p0 === "favorites")}
         ${navItem("/history", "history", "浏览历史", p0 === "history")}`)}
-      ${navSec("submit", "nav-cta-title", `
-        ${navItem("/submit", "plus", "投稿题目", p0 === "submit", 0, "nav-cta")}
+      ${navSec("submit", "", `
+        ${navItem("/submit", "plus", "投稿题目", p0 === "submit")}
         ${(window.Account && Account.isLoggedIn()) ? navItem("/me/submissions", "fileText", "我的投稿", p0 === "me" && r.parts[1] === "submissions") : ""}`)}
       ${navSec("more", "", `
         ${navItem("/help", "fileText", "使用指南", p0 === "help")}
         ${navItem("/about", "info", "关于本站", p0 === "about")}`)}`;
 
-    /* 移动端专属：「管理员登录」入口。原先的理由是「必须插在技术分类之前」（分类树很长，
-       放最后会被埋到抽屉底部）；2026-09-23 晚侧栏分类树已整体移除，这个约束随之消失，
-       位置保持现状（紧跟导航区之后），手机上仍是一眼可见的落点。
-       顶栏那个「管理员」按钮在 ≤720px 被隐藏（顶栏放不下），这里是它的替代路径。
-       只在**未登录管理员**时渲染：已登录时下方本来就有完整的「管理」分区，
-       再放一个会出现两个同名「管理」标题。
-       ⚠️ 这一块**故意不做折叠**（只有一个链接，折起来反而把人挡在门外），保持普通标题。 */
-    if (!Auth.isAdmin()) {
-      html += `<div class="nav-section-title mobile-only">管理</div>
-        <a class="side-nav-item mobile-only" id="side-admin-login" href="#">${U.icon("shield")}<span>管理员登录</span></a>`;
+    if (!workspace && (Auth.isAdmin() || window.Account?.isReviewer())) {
+      html += navItem(Auth.isAdmin() ? "/admin/dashboard" : "/admin/submissions", "shield", "管理后台");
     }
-
-    /* 「技术分类」分区（侧栏那棵大树）已于 2026-09-23 晚按用户要求**整体移除**：
-       用户反馈「技术分类与技术体系重复」，且明确「岗位体系下来就是技术体系，
-       按之前的还原，只是把技术分类删掉」。
-       ⇒ 导航区保留「技术体系」项（指向 #/category，含完整分类页与右侧题目列表），
-       侧栏不再单独渲染分类树，避免同一批数据两个入口。
-       连带清理：NAV_SECS.cats、category 的 navSectionOf 映射、侧栏 renderTree()、
-       curCatOpen 状态、「查看全部技术分类」入口 —— 均已一并删除，不留死代码。 */
-    if (Auth.isAdmin()) {
+    if (workspace && Auth.isAdmin()) {
       html += navSec("admin", "", `
         ${navItem("/admin/dashboard", "barChart", "仪表盘", p0 === "admin" && r.parts[1] === "dashboard")}
+        ${navItem("/admin/questions", "fileText", "题目管理", ["questions","question"].includes(r.parts[1]))}
+        ${navItem("/admin/categories", "layers", "分类管理", r.parts[1] === "categories")}
+        ${navItem("/admin/positions", "briefcase", "岗位管理", r.parts[1] === "positions")}
         ${navItem("/admin/quality", "alert", "内容质量", p0 === "admin" && r.parts[1] === "quality")}
         ${navItem("/admin/audit", "fileText", "审计日志", p0 === "admin" && r.parts[1] === "audit")}
         ${navItem("/admin/ai", "sparkles", "AI 出题", p0 === "admin" && r.parts[1] === "ai")}
         ${navItem("/admin/import", "upload", "批量导入", p0 === "admin" && r.parts[1] === "import")}
-        ${navItem("/admin/backup", "database", "备份恢复", p0 === "admin" && r.parts[1] === "backup")}`);
+        ${navItem("/admin/backup", "database", "备份恢复", r.parts[1] === "backup")}
+        ${navItem("/admin/settings", "user", "系统设置", r.parts[1] === "settings")}`);
     }
     /* 审核队列（20260919f）：admin + expert 都能进（服务端按 role 裁剪可见范围）。
        角标 = 待审条数，由 Submit.refreshPending() 异步拉取后回写 App.reviewPending。 */
-    if (window.Account && Account.isReviewer()) {
+    if (workspace && window.Account && Account.isReviewer()) {
       html += navSec("review", "", `
         ${navItem("/admin/submissions", "check", "投稿审核", p0 === "admin" && r.parts[1] === "submissions", App.reviewPending || 0)}`);
     }
     /* 服务端管理员（20260913f）：帐号管理入口不依赖本地密码门禁；
        待入库（20260919h）同理 —— 它是「审核 → 入库」的收尾步骤，只给管理员。 */
-    if (window.Account && Account.isServerAdmin()) {
+    if (workspace && window.Account && Account.isServerAdmin()) {
       html += navSec("site", "", `
         ${navItem("/admin/inbox", "download", "待入库", p0 === "admin" && r.parts[1] === "inbox", App.inboxPending || 0)}
         ${navItem("/admin/reports", "alert", "报错反馈", p0 === "admin" && r.parts[1] === "reports", App.reportPending || 0)}
         ${navItem("/admin/users", "users", "帐号管理", p0 === "admin" && r.parts[1] === "users")}
         ${navItem("/admin/groups", "layers", "专家群组", p0 === "admin" && r.parts[1] === "groups")}`);
     }
+    if (workspace && Auth.isAdmin()) html += `<button class="btn mobile-only" id="drawer-logout">退出管理</button>`;
     sidebar.innerHTML = html;
+    if ($("#drawer-logout")) $("#drawer-logout").onclick = exitAdmin;
     renderTabbar(r);         // 底部 tab 栏与侧栏同源更新（含待复习角标）
     /* 分区折叠：点击分区标题收起/展开。**按 aria-expanded 推断当前状态**（它才是真实渲染结果），
        不重新算一遍 —— 免得「自动展开」与「用户偏好」两套逻辑在这里打架。
@@ -617,21 +612,6 @@
         renderSidebar(parseHash());
       };
     });
-    /* 抽屉内搜索：与顶栏搜索共用同一份「最近搜索」历史（SH_KEY），行为一致；
-       显式 closeDrawer()，因为搜同一个词时 hash 不变、不会触发 hashchange 兜底。 */
-    const ds = $("#drawer-search");
-    if (ds) {
-      const goSearch = (t) => { if (!t) return; shPush(t); closeDrawer(); App.go("/questions?q=" + encodeURIComponent(t)); };
-      ds.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); goSearch(ds.value.trim()); } });
-      attachHistory(ds, goSearch);
-    }
-    /* 抽屉里的「管理员登录」（仅移动端可见）：与顶栏按钮同一个出口 openAdminLogin，
-       先关抽屉再弹登录框，避免登录框叠在抽屉上。 */
-    const sal = $("#side-admin-login");
-    if (sal) sal.onclick = (e) => { e.preventDefault(); closeDrawer(); openAdminLogin(); };
-    /* 注：侧栏分类树（#side-tree）已于 2026-09-23 晚整体移除，原先在此绑定 tree-row 点击/展开的
-       代码一并删除。分类浏览统一走「技术体系」页（#/category），该页内部有自己的分类树
-       （#page-tree，交互逻辑在同文件下方，未受影响）。 */
   }
 
   /* ============================ 底部 tab 栏（移动端） ============================
@@ -647,16 +627,11 @@
       `${U.icon(icon)}<span>${label}</span>` +
       `${badge ? `<i class="tab-badge">${badge > 99 ? "99+" : badge}</i>` : ""}</a>`;
     el.innerHTML =
-      item("/", "home", "首页", p0 === "home") +
-      item("/questions", "layers", "题库", p0 === "questions") +
-      item("/practice", "refresh", "刷题", p0 === "practice") +
+      item("/", "home", "首页", p0 === "home" && !isStudyView(r)) +
+      item("/questions", "layers", "题库", ["questions","question","position","category","docs","panorama"].includes(p0)) +
+      item("/practice", "refresh", "刷题", ["practice","quiz","mock"].includes(p0)) +
       item("/review", "alert", "错题", p0 === "review", due) +
-      item("/favorites", "bookmark", "收藏", p0 === "favorites");
-    /* 2026-09-24 去掉第 6 项「投稿」及其 .tab-cta 实心圆底：
-       ① 6 项在 375px 屏上每项只剩 63px，首尾相接没有呼吸感（实测 x=0/63/125/188/250/313）；
-       ② 「投稿」是低频动作（写完一道题才用一次），做成带脉冲的蓝色圆钮后视觉重心远超
-          5 个正文 tab，还盖住了右下角内容 —— 拇指区最贵的位置给了最低频的操作。
-       投稿入口保留在抽屉的「投稿」分区和桌面顶栏。 */
+      item("/?view=study", "user", "我的", isStudyView(r) || ["favorites","history","roadmap","account","me","submit"].includes(p0));
   }
 
   /* ============================ 移动端手势：左右滑动切题 ============================
@@ -773,7 +748,7 @@
     if (days !== null && days > 30 && !hasReview) {
       tip = `<div class="aq-tip">该答案已 ${days} 天未更新且未人工复核，技术内容可能随版本变化，建议结合官方文档理解。</div>`;
     } else if (!hasReview) {
-      tip = `<div class="aq-tip">本答案尚未人工复核，仅供参考；如发现错误请点下方「报错」。</div>`;
+      tip = `<div class="aq-tip">本答案尚未人工复核，仅供参考。发现错误可通过「更多」中的「报错」反馈。</div>`;
     }
 
     return `<div class="aq-panel"><span class="aq-title">答案质量参考</span>${items.join("")}${tip}</div>`;
@@ -790,6 +765,15 @@
   function qCard(q, matches, state) {
     const hl = (t, k) => matches ? Search.highlight(t, matches, k) : U.esc(t);
     const diffCls = "diff-" + q.difficulty;
+    const ansHit = (matches || []).some(m => m.key === "answer") && (q.answer || "").trim();
+    if (state) {
+      return `<a class="q-card bank-row" href="/question/${q.id}">
+        <div class="q-title">${hl(q.title, "title")}</div>
+        ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
+        <div class="q-meta">${studyTag(state)}<span class="tag ${diffCls}">${U.esc(q.difficulty)}</span>
+          ${q.catName ? `<span>${U.esc(q.catName)}</span>` : ""}<span>${U.esc(q.type)}</span>
+        </div></a>`;
+    }
     /* 卡片 chip 精简（2026-09-23）：只保留「难度 + 主分类 + 1 个主标签」，岗位折叠成「+N 岗位」。
        原因：原先每卡最多 3 岗位 + 4 标签，一屏十几张卡全是彩色小胶囊，视觉噪音大、扫读困难。
        完整标签与岗位在题目详情页展示。
@@ -804,13 +788,11 @@
       : (posList.length > 1
         ? `<span class="tag tag-outline tag-fold" title="${U.esc(posList.join(" / "))}">+${posList.length} 岗位</span>`
         : "");
-    const ansHit = (matches || []).some(m => m.key === "answer") && (q.answer || "").trim();
     return `<a class="card card-hover q-card" href="/question/${q.id}">
       <div class="q-title">${hl(q.title, "title")}</div>
       <div class="q-excerpt">${hl((q.body || "").replace(/[#*`>]/g, "").slice(0, 100), "body")}</div>
       ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
       <div class="q-meta">
-        ${state ? studyTag(state) : ""}
         <span class="tag ${diffCls}">${q.difficulty}</span>
         <span class="tag">${U.esc(q.type)}</span>
         ${catName ? `<span class="tag tag-primary">${U.esc(catName)}</span>` : ""}
@@ -1145,52 +1127,40 @@
   }
 
   async function pageHome() {
+    const study = isStudyView(parseHash());
     const { byId, five, doneSet, fiveLeft, completed } = await dailyProgress();
     const published = Services.published();
-    const tree = Services.categoryTree();
-    const hotTags = ["Java", "MySQL", "Redis", "Spring Boot", "Vue3", "React", "Docker", "Kubernetes", "TCP", "算法", "Python", "AI大模型"];
-    const recent = published.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 4);
+    const hotTags = ["Java", "MySQL", "Redis", "Vue3", "Kubernetes", "AI大模型"];
     const profile = getProfile();
     const target = Services.getPosition(Number(profile.posid));
     const remaining = daysTo(profile.interview);
-    const roleShortcuts = homeRoles().map(({icon, label, pos, count}) => `
+    const roleShortcuts = study ? "" : homeRoles().map(({icon, label, pos, count}) => `
       <article class="home-role">
         <span class="home-role-icon">${U.icon(icon)}</span>
         <a class="role-link" href="/position/${pos.id}" aria-label="${U.esc(label)}题单"><b>${U.esc(label)}</b></a>
-        <span>${count} 题 · <a class="role-quiz" href="/quiz?posid=${pos.id}&n=20" aria-label="${U.esc(label)}一键小测">一键小测</a></span>
+        <span>${count} 题 · <a class="role-quiz" href="/quiz?posid=${pos.id}&n=20" aria-label="${U.esc(label)}一键小测">小测</a></span>
       </article>`).join("");
-    const coreSystems = tree.filter(c => c.count).sort((a, b) => b.count - a.count).slice(0, 6);
-    const catTotal = (Services.categories || []).length;
-    const catCards = coreSystems.map(c => {
-      const empty = !c.count;
-      return `<a class="card card-hover${empty ? " cat-empty" : ""}" href="/category?cat=${c.id}" style="text-decoration:none">
-        ${empty ? `<span class="soon-chip">即将上线</span>` : ""}
-        <div style="font-size:24px">${U.esc(c.icon || "📁")}</div>
-        <div style="font-weight:600;margin-top:6px">${U.esc(c.name)}</div>
-        <div class="muted" style="font-size:12px">${empty ? "题目录入中" : c.count + " 题 · " + (c.era || "")}</div>
-      </a>`;
-    }).join("");
     /* 今日题单和继续上次只指向仍在发布的题。 */
     let fiveHtml = "";
     if (five.length) {
-      const rows = five.map(id => {
+      const rows = five.map((id, i) => {
         const q = byId.get(id);
         const ok = doneSet.has(id);
-        return `<a href="${dailyLink(id)}" style="text-decoration:none;display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--border)">
-          <span>${ok ? "✅" : "⬜"}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${U.esc(q.title)}</span></a>`;
+        return `<a href="${dailyLink(id)}" class="daily-row">
+          <span class="daily-index">${ok ? `<span aria-label="已完成">${U.icon("check")}</span>` : String(i + 1).padStart(2, "0")}</span>
+          <span class="daily-title">${U.esc(q.title)}</span>
+          <span class="tag diff-${U.esc(q.difficulty)}">${U.esc(q.difficulty)}</span></a>`;
       });
-      fiveHtml = `<div class="card" style="padding:16px 18px">
-        <div class="wk-head" style="margin-bottom:10px"><span style="font-size:20px">🎯</span><b>今日题单</b>
-          <span class="tag ${fiveLeft.length ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
-          <span class="spacer"></span>
-          ${fiveLeft.length ? `<a class="btn btn-primary btn-sm" href="${dailyLink(fiveLeft[0])}">${completed ? "继续练习" : "开始刷题"} →</a>`
-                            : `<a class="btn btn-sm" href="/practice">自由练习 →</a>`}</div>
+      fiveHtml = `<section class="today-set">
+        <div class="section-head"><h2>今日题单 <small>${completed}/${five.length}</small></h2>
+          ${fiveLeft.length ? `<a class="btn btn-primary" href="${dailyLink(fiveLeft[0])}">${completed ? "继续练习" : "开始刷题"} ${U.icon("chevronRight")}</a>`
+                            : `<a class="btn" href="/practice">自由练习 ${U.icon("chevronRight")}</a>`}</div>
         ${fiveLeft.length ? "" : `<div class="note">今日 ${five.length} 题已完成，明天见！</div>`}
         <div class="daily-list">${rows.slice(0, 5).join("")}
           ${rows.length > 5 ? `<details class="wk-sec"><summary>其余 ${rows.length - 5} 题</summary>${rows.slice(5).join("")}</details>` : ""}
         </div>
-        <label style="margin-top:10px;min-height:32px;font-size:12px;color:var(--text-muted);cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" id="stale-toggle" style="width:16px;height:16px;margin:0" ${localStorage.getItem("review_stale") === "1" ? "checked" : ""}> 加入 3 天前看过的题</label>
-      </div>`;
+        ${study ? `<label class="daily-pref"><input type="checkbox" id="stale-toggle" ${localStorage.getItem("review_stale") === "1" ? "checked" : ""}> 加入 3 天前看过的题</label>` : ""}
+      </section>`;
     }
     const dailyRows = await DB.db.dailyDone.toArray();
     const sk = streakInfo(dailyRows);
@@ -1210,10 +1180,9 @@
       if (lq) {
         const link = practice ? practice.url : last.daily === dateKey() && five.includes(lq.id) ? dailyLink(lq.id) :
           `/question/${lq.id}${last.roadmap ? "?roadmap=" + Number(last.roadmap) : ""}`;
-        resumeHtml = `<a class="card card-hover home-resume" href="${U.esc(link)}" style="text-decoration:none;display:flex;align-items:center;gap:12px;padding:14px 18px">
-          <span style="font-size:22px">📖</span>
-          <span style="flex:1;min-width:0"><b>继续上次${practice ? ` · ${practice.i + 1}/${practice.ids.length}` : ""}</b><span class="muted" style="display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${U.esc(lq.title)}</span></span>
-          <span class="tag tag-primary">继续 →</span></a>`;
+        resumeHtml = `<a class="home-resume" href="${U.esc(link)}">
+          ${U.icon("bookOpen")}<b>继续上次${practice ? ` · ${practice.i + 1}/${practice.ids.length}` : ""}</b>
+          <span>${U.esc(lq.title)}</span>${U.icon("chevronRight")}</a>`;
       }
     } catch (e) {}
     /* —— 学习周报：口径修正（真实可解释）+ 环比上周 + 一周柱状图 + 行动入口 ——
@@ -1475,7 +1444,8 @@
           <span class="rb-cta">立即复习 →</span></a>`;
       }
     } catch (e) {}
-    if (!["", "home", undefined].includes(parseHash().parts[0])) return;
+    const current = parseHash();
+    if (!["", "home", undefined].includes(current.parts[0]) || study !== isStudyView(current)) return;
     const returning = !!(target || resumeHtml || dueBannerHtml || completed || quizStats.count || sk.total);
     const progress = [
       target && U.esc(Services.posFullName(target)),
@@ -1483,67 +1453,70 @@
       five.length && (fiveLeft.length ? `今日还剩 ${fiveLeft.length} 题` : "今日题单已完成"),
       sk.streak && `连续打卡 ${sk.streak} 天`
     ].filter(Boolean).join(" · ");
-    const exploreHtml = `
-      ${roleShortcuts ? `<div class="section-head"><h2>按岗位练习</h2><a class="more" href="/position">全部岗位 →</a></div>
-        <section class="home-roles">${roleShortcuts}</section>` : ""}
-      <section class="stat-grid home-stats" style="margin-top:20px">
-        <a class="stat stat-tile" href="/panorama?view=cat" data-tooltip="点击查看技术分类树：${tree.length} 个技术域、${catTotal} 个分类">
-          <span class="stat-ico">${U.icon("grid")}</span>
-          <div class="stat-text"><div class="num" data-roll="${tree.length}">0</div><div class="label">技术域</div></div>
-        </a>
-        <a class="stat stat-tile" href="/panorama?view=all" data-tooltip="点击查看题库全景旭日图，按技术体系或岗位体系浏览全部 ${published.length} 道题">
-          <span class="stat-ico">${U.icon("layers")}</span>
-          <div class="stat-text"><div class="num" data-roll="${published.length}">0</div><div class="label">题目总数</div></div>
-        </a>
-        <a class="stat stat-tile" href="/panorama?view=pos" data-tooltip="点击查看岗位体系树，按时代阶段浏览全部 ${Services.positions.length} 个岗位">
-          <span class="stat-ico">${U.icon("briefcase")}</span>
-          <div class="stat-text"><div class="num" data-roll="${Services.positions.length}">0</div><div class="label">覆盖岗位</div></div>
-        </a>
-      </section>`;
-    setMain(`
-      <section class="hero">
-        <h1>${returning ? "今日学习" : "按岗位刷题，按难度进阶"}</h1>
-        <p>${returning ? progress : "从岗位题单开始，或按招聘要求练习面试题。"}</p>
-        <div class="hero-search">
-          <input id="hero-search" type="text" aria-label="搜索题库" placeholder="输入关键词，如 Redis 缓存穿透" />
-          <button class="btn btn-primary btn-lg" id="hero-go">${U.icon("search")} 搜索</button>
-          <button class="btn btn-lg" id="jd-start" aria-label="按招聘 JD 组题">${U.icon("fileText")} JD 组题</button>
-          <a class="btn btn-lg" href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")} 模拟面试</a>
-          <button class="btn btn-lg" id="profile-btn">${U.icon("user")} ${target ? "修改计划" : "定制计划"}</button>
-        </div>
-        <div class="hot-tags"><a class="tag tag-primary" href="/practice/interviews">面试实录</a>${hotTags.map(t => `<a class="tag" href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`).join("")}</div>
-      </section>
-      ${returning ? "" : exploreHtml}
+    const plan = `<button id="profile-btn" type="button">${U.icon("map")}${target ? "修改备考计划" : "定制备考计划"}</button>`;
+    const roles = roleShortcuts ? `<section class="role-section">
+      <div class="section-head"><h2>按岗位练习</h2><a class="more" href="/position">全部岗位 ${U.icon("chevronRight")}</a></div>
+      <div class="home-roles">${roleShortcuts}</div></section>` : "";
+    const practice = `<div class="home-practice">
+      ${fiveHtml}
+      <section class="prep-links">
+        <div class="section-head"><h2>专项练习</h2></div>
+        <a href="/practice/interviews">${U.icon("bookOpen")}面试实录</a>
+        <button id="jd-start" type="button">${U.icon("fileText")}按招聘 JD 组题</button>
+        <a href="/quiz${target ? "?posid=" + target.id : ""}">${U.icon("clock")}限时小测</a>
+        <a href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")}模拟面试</a>
+        ${plan}
+      </section></div>`;
+    setMain(study ? `
+      <div class="section-head study-head"><h1>我的学习</h1>${plan}</div>
+      <p class="study-progress">${progress}</p>
+      <nav class="study-links" aria-label="我的学习">
+        <a href="/favorites">${U.icon("bookmark")}收藏夹</a><a href="/history">${U.icon("history")}浏览历史</a>
+        <a href="/review">${U.icon("alert")}错题重练</a><a href="/roadmap">${U.icon("map")}刷题计划</a>
+        <a href="/account">${U.icon("user")}我的帐号</a>
+      </nav>
       <section class="home-learning">
-        ${dueBannerHtml}
         ${resumeHtml}
-        <div class="section-head" style="margin:0">
-          <h2>${target ? '<a href="/roadmap">我的备考计划 →</a>' : "学习进度"}</h2>
-          ${weekHtml ? `<a class="more" href="/?to=week-report">查看周报 →</a>` : ""}
-        </div>
+        ${dueBannerHtml}
         <div class="grid grid-cols-2">${fiveHtml}${streakHtml}</div>
         <div class="muted">学习进度 · <a href="/account" data-learning-status>${window.Account?.learningStatus() || "登录后自动同步"}</a></div>
       </section>
-      ${returning ? exploreHtml : ""}
-      <div class="section-head"><h2>技术体系</h2><a class="more" href="/category">查看全部 →</a></div>
-      <div class="grid grid-cols-auto home-cats">${catCards}</div>
-
-      <div class="section-head"><h2>最新题目</h2><a class="more" href="/questions?sort=updated">更多 →</a></div>
-      <div class="grid grid-cols-2">${recent.map(q => qCard(q)).join("")}</div>
-
       ${weekHtml}
       ${quizStatsHtml}
       <div id="daily-quote-mount"></div>
+    ` : `
+      <section class="home-search${returning ? " returning" : ""}">
+        <h1>${returning ? "今日学习" : "IT 面试题库"}</h1>
+        ${returning ? `<a class="study-progress" href="/?view=study">${progress || "我的学习"} ${U.icon("chevronRight")}</a>` : ""}
+        <div class="hero-search" role="search">
+          <input id="hero-search" type="search" autocomplete="off" aria-label="搜索题库" placeholder="搜索 ${published.length.toLocaleString("zh-CN")} 道面试题" />
+          <button class="btn btn-primary btn-lg" id="hero-go">${U.icon("search")} 搜索</button>
+        </div>
+        ${returning ? "" : `<div class="home-topics">${hotTags.map(t => `<a href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`).join("")}</div>`}
+      </section>
+      ${resumeHtml}${dueBannerHtml}
+      ${returning ? practice + roles : roles + practice}
+      <div class="home-browse"><a href="/questions?sort=updated">最新题目 ${U.icon("chevronRight")}</a><a href="/category">按技术浏览 ${U.icon("chevronRight")}</a></div>
     `, () => {
+      if (!study) return;
       if (weekHtml && App._wkInit) App._wkInit();
       if (window.DailyQuote) window.DailyQuote.mount(document.getElementById("daily-quote-mount"));
     });
     $("#profile-btn").onclick = editPlan;
-    $("#jd-start").onclick = openJobPractice;
-    const heroGo = t => { const v = (t || $("#hero-search").value).trim(); if (v) { shPush(v); Stats.recordAction("home_search", v); App.go("/questions?q=" + encodeURIComponent(v)); } };
-    $("#hero-search").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim()) heroGo(); });
-    $("#hero-go").onclick = () => heroGo();
-    attachHistory($("#hero-search"), heroGo);
+    if (!study) {
+      $("#jd-start").onclick = openJobPractice;
+      const input = $("#hero-search");
+      const heroGo = t => {
+        const v = (t || input.value).trim();
+        if (!v) return App.go("/questions");
+        shPush(v); Stats.recordAction("home_search", v); App.go("/questions?q=" + encodeURIComponent(v));
+      };
+      input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) heroGo(); });
+      $("#hero-go").onclick = () => heroGo();
+      attachHistory(input, heroGo);
+      $$(".home-role a").forEach(a => a.addEventListener("click", () => Stats.recordAction("role_entry", a.getAttribute("aria-label"))));
+      return;
+    }
     const staleToggle = $("#stale-toggle");
     if (staleToggle) staleToggle.onchange = async () => {
       try { localStorage.setItem("review_stale", staleToggle.checked ? "1" : "0"); } catch (e) {}
@@ -1551,8 +1524,6 @@
       U.toast(staleToggle.checked ? "已开启温故知新：3 天前看过的题会混入今日清单" : "已关闭温故知新", "info");
       pageHome();
     };
-    $$(".home-role a").forEach(a => a.addEventListener("click", () => Stats.recordAction("role_entry", a.getAttribute("aria-label"))));
-    $$("#main .num[data-roll]").forEach(el => U.rollNumber(el, parseInt(el.dataset.roll)));
     /* 深链滚到首页某区块（如页脚「学习周报」→ #/?to=week-report）。
        只认白名单内的 id，避免任意 id 被构造成跳转；滚完把 to 从 hash 里摘掉，
        免得用户手动返回时又被滚一次。 */
@@ -1831,6 +1802,7 @@
     const r = parseHash();
     const to = r.q && r.q.to;
     if (!to || whitelist.indexOf(to) < 0) return;
+    if (isStudyView(r)) r.q.view = "study";
     /* 摘掉 to：用 replace 避免产生额外历史记录 */
     const rest = Object.keys(r.q).filter(k => k !== "to" && r.q[k] !== undefined)
       .map(k => encodeURIComponent(k) + "=" + encodeURIComponent(r.q[k])).join("&");
@@ -2694,9 +2666,6 @@
       } catch (_) {}
     };
 
-    /* 已选条件计数：显示在移动端「筛选」按钮的角标上。
-       移动端筛选面板默认折叠，没有这个数字就看不出「当前是否带着筛选条件」，
-       容易让人以为题库少了内容（桌面端按钮本身隐藏，调用无副作用）。 */
     /* 保存常用筛选（20261021）：只存筛选条件，不存页码；同一 query 覆盖名称，最多 8 组 */
     const SAVED_FILTER_KEY = "iti_saved_filters_v1";
     const readSavedFilters = () => {
@@ -2744,13 +2713,14 @@
     };
 
     const updateFilterBadge = () => {
-      const n = (filters.q.trim() ? 1 : 0) + (filters.difficulty.length ? 1 : 0) + (filters.type.length ? 1 : 0)
+      const n = (filters.difficulty.length ? 1 : 0) + (filters.type.length ? 1 : 0)
         + (filters.source.length ? 1 : 0) + (filters.status.length ? 1 : 0) + (stateMode ? 1 : 0)
         + (filters.catFilter ? 1 : 0) + (filters.posFilter ? 1 : 0);
       const b = $("#filter-badge");
       if (!b) return;
       b.textContent = n;
       b.style.display = n ? "" : "none";
+      $("#clear-filters").hidden = !hasAnyFilter();
     };
     let results = [], fuseMap = null;
     const apply = (resetPage) => {
@@ -2914,16 +2884,13 @@
     })();
     setMain(`
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}${role ? `<span class="sep">/</span><a href="/position/${role.id}">${U.esc(Services.posFullName(role))}</a>` : ""}${skill ? `<span class="sep">/</span><span>${U.esc(skill.techName)} · ${q.posid ? "本岗位" : "全站"}</span><a id="skill-scope" href="${U.esc(skillUrl(skill, !q.posid))}">${q.posid ? "查看全站" : "仅看本岗位"}</a>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
-      <h1 style="margin-bottom:10px">题目列表 <span class="muted" id="q-count" style="font-size:16px"></span></h1>
-      <!-- 排序段控从 .toolbar 里提出来，与「筛选」按钮合成一行（2026-09-24 评审 P1-6）：
-           原先桌面端筛选区纵向堆 4 行、移动端占掉近半屏，题目要到 470px 之后才出现。
-           现在桌面端筛选收成一行（.select-mini 不再被全局 select{width:100%} 拉满），
-           移动端整个 .toolbar 默认折叠，由「筛选」按钮展开。 -->
-      <div class="list-tools">
+      <h1 class="bank-heading">面试题库 <span class="muted" id="q-count"></span></h1>
+      <div class="list-tools bank-tools">
+        <div class="bank-search"><input id="q-search" type="search" autocomplete="off" aria-label="搜索题目、技术或题号" placeholder="搜索题目" value="${U.esc(q.q || "")}" /></div>
         <button type="button" class="btn btn-sm filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="q-toolbar">
           ${U.icon("filter")} 筛选<span class="ft-badge" id="filter-badge" style="display:none"></span>
         </button>
-        <button type="button" class="btn btn-sm" id="save-filter" title="把当前筛选条件保存为快捷入口">${U.icon("bookmark")} 存筛选</button>
+        <button type="button" id="clear-filters" hidden>重置</button>
         <span class="spacer"></span>
         <div class="seg" id="sort-seg">
           <button data-s="relevance">相关度</button>
@@ -2934,29 +2901,24 @@
         </div>
       </div>
       <div class="toolbar collapsible" id="q-toolbar">
-        <input id="q-search" class="full" style="max-width:280px" placeholder="关键词筛选…" value="${U.esc(q.q || "")}" />
-        <select id="f-diff" class="select-mini"><option value="">难度</option>${diffs.map(d => `<option ${q.diff === d ? "selected" : ""}>${d}</option>`).join("")}</select>
-        <select id="f-type" class="select-mini"><option value="">题型</option>${types.map(t => `<option>${t}</option>`).join("")}</select>
-        <select id="f-source" class="select-mini"><option value="">来源</option>${Object.entries(sourceOptions).map(([key, label]) => `<option value="${U.esc(key)}">${U.esc(label)}</option>`).join("")}</select>
+        <select id="f-diff" aria-label="难度" class="select-mini"><option value="">全部难度</option>${diffs.map(d => `<option ${q.diff === d ? "selected" : ""}>${d}</option>`).join("")}</select>
+        <select id="f-type" aria-label="题型" class="select-mini"><option value="">全部题型</option>${types.map(t => `<option>${t}</option>`).join("")}</select>
+        <select id="f-source" aria-label="来源" class="select-mini"><option value="">全部来源</option>${Object.entries(sourceOptions).map(([key, label]) => `<option value="${U.esc(key)}">${U.esc(label)}</option>`).join("")}</select>
         ${Auth.isAdmin() ? `<select id="f-status" class="select-mini"><option value="">状态</option><option value="published">已发布</option><option value="draft">草稿</option><option value="offline">下线</option></select>` : ""}
         <select id="f-cat" class="select-mini" title="按分类二次筛选"><option value="">全部分类</option>${catOpts}</select>
         <select id="f-pos" class="select-mini" title="按岗位二次筛选"><option value="">全部岗位</option>${posOpts}</select>
-      </div>
-      <div class="diff-quick" id="diff-quick">
-        <button data-d="" class="${!filters.difficulty.length ? "active" : ""}">全部难度</button>
-        ${diffs.map(d => `<button data-d="${U.esc(d)}" class="${filters.difficulty.length === 1 && filters.difficulty[0] === d ? "active" : ""}">${U.esc(d)}</button>`).join("")}
-      </div>
-      <div class="state-quick" id="state-quick">
-        <button data-state="" class="${!stateMode ? "active" : ""}">全部状态</button>
-        ${Object.entries(studyStates).map(([key, [label]]) => `<button data-state="${key}" class="${stateMode === key ? "active" : ""}">${label}</button>`).join("")}
-        <button data-state="fav" class="${stateMode === "fav" ? "active" : ""}">已收藏</button>
+        <div class="state-quick" id="state-quick">
+          <button data-state="" class="${!stateMode ? "active" : ""}">全部状态</button>
+          ${Object.entries(studyStates).map(([key, [label]]) => `<button data-state="${key}" class="${stateMode === key ? "active" : ""}">${label}</button>`).join("")}
+          <button data-state="fav" class="${stateMode === "fav" ? "active" : ""}">已收藏</button>
+        </div>
+        <button type="button" class="btn btn-sm" id="save-filter" title="保存当前筛选条件">${U.icon("bookmark")} 保存筛选</button>
       </div>
       <div id="saved-filters" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px"></div>
-      <div class="grid grid-cols-2" id="q-grid"></div>
+      <div id="q-grid"></div>
       <div class="pager" id="q-pager"></div>
     `);
-    /* 移动端筛选面板开合（桌面端按钮由 CSS 隐藏、面板常开）。
-       刻意不在「选完即收」—— 用户常要连调两三个条件，自动收起反而更烦。 */
+    $("#clear-filters").onclick = () => App.go("/questions");
     const ftBtn = $("#filter-toggle");
     if (ftBtn) ftBtn.onclick = () => {
       const opened = ftBtn.getAttribute("aria-expanded") === "true";
@@ -2964,20 +2926,12 @@
       const bar = $("#q-toolbar");
       if (bar) bar.classList.toggle("open", !opened);
     };
-    $("#q-search").addEventListener("input", U.debounce(e => { filters.q = e.target.value.trim(); apply(); }, 300));
+    if (stateMode || q.diff || q.type || source || q.fcat || q.fpos || q.status) ftBtn.click();
+    $("#q-search").addEventListener("input", U.debounce(e => {
+      if (!e.target.isConnected) return;
+      filters.q = e.target.value.trim(); apply();
+    }, 300));
     attachHistory($("#q-search"), t => { $("#q-search").value = t; filters.q = t; apply(); });
-    /* 难度快捷条（2026-09-23）：刷题时按难度筛比排序更常用，给一排按钮一键切换；
-       与 #f-diff 下拉框双向同步（改一处两处都变，避免出现「显示难度=中等但下拉是困难」的矛盾态）。 */
-    const syncDiffQuick = () => {
-      const bar = $("#diff-quick"); if (!bar) return;
-      const cur = filters.difficulty.length === 1 ? filters.difficulty[0] : "";
-      bar.querySelectorAll("button").forEach(b => b.classList.toggle("active", (b.dataset.d || "") === cur));
-      const sel = $("#f-diff"); if (sel) sel.value = cur;
-    };
-    const dq = $("#diff-quick");
-    if (dq) dq.querySelectorAll("button").forEach(b => {
-      b.onclick = () => { filters.difficulty = b.dataset.d ? [b.dataset.d] : []; syncDiffQuick(); apply(); };
-    });
     const sq = $("#state-quick");
     if (sq) sq.querySelectorAll("button").forEach(b => {
       b.onclick = () => {
@@ -2990,7 +2944,7 @@
         App.go(path + (p.toString() ? "?" + p.toString().replace(/\+/g, "%20") : ""));
       };
     });
-    $("#f-diff").onchange = e => { filters.difficulty = e.target.value ? [e.target.value] : []; syncDiffQuick(); apply(); };
+    $("#f-diff").onchange = e => { filters.difficulty = e.target.value ? [e.target.value] : []; apply(); };
     $("#f-type").onchange = e => { filters.type = e.target.value ? [e.target.value] : []; apply(); };
     if (filters.type.length) $("#f-type").value = filters.type[0];
     if (filters.source.length) { const f = $("#f-source"); if (f) f.value = filters.source[0]; }   // 同步来源下拉框（?source= 跳转时）
@@ -3463,7 +3417,8 @@
           <span class="tag">${U.esc(q.type)}</span>
           ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
           ${q.years ? `<span class="tag tag-outline">${U.esc(q.years)}</span>` : ""}
-          ${posTags}${techTags}
+          ${posTags || techTags ? `<details class="topic-details"><summary>相关标签</summary>
+            <div class="q-meta">${posTags}${techTags}</div></details>` : ""}
         </div>
         <div class="answer-trust">
           <span>更新：${U.fmtDate(q.updatedAt)}</span>
@@ -3482,18 +3437,18 @@
           <button class="btn ${fav ? "btn-danger" : ""}" id="fav-btn">${fav ? U.icon("bookmarkFill") + " 取消收藏" : U.icon("bookmark") + " 收藏"}</button>
           <button class="btn ${Roadmap.isMastered(q.id, routeId) ? "btn-success" : ""}" id="master-btn" aria-pressed="${Roadmap.isMastered(q.id, routeId)}">${U.icon("check")} 已掌握</button>
           <button class="btn" id="weak-btn" title="加入错题重练，按记忆曲线安排复习">${U.icon("alert")} 不太会</button>
-          <button class="btn" id="share-btn" title="分享这道题（手机调起分享面板，电脑复制链接）">${U.icon("link")} 分享</button>
-          <button class="btn" id="hit-btn" title="这家公司/面试里真的问到了这道题？点一下帮后来的兄弟主攻高频"></button>
-          <button class="btn" id="q-more-btn" type="button" aria-expanded="false">更多</button>
+          <button class="btn" id="q-more-btn" type="button" aria-expanded="false" aria-controls="q-actions-more">更多</button>
           <div class="q-actions-more" id="q-actions-more">
+            <button class="btn" id="share-btn" title="分享这道题">${U.icon("link")} 分享</button>
+            <button class="btn" id="hit-btn" title="面试时遇到过这道题"></button>
             <button class="btn" id="variant-btn" title="AI 生成同考点变式题，检验你是否真正掌握（不是背答案）">${U.icon("sparkles")} AI 变式</button>
-            <button class="btn" id="grade-btn" title="写下你的回答，AI 面试官按评分表打分并给改进版">✍️ AI 改卷</button>
-            <button class="btn" id="report-btn" title="发现题目内容有误？点此提交纠错反馈">⚠ 报错</button>
-          </div>
-          ${weakInfo ? `<span class="tag tag-warning" id="weak-status" title="该题在错题重练中，按记忆曲线第 ${weakInfo.box + 1}/8 阶段循环">📅 复习中 · ${Services.reviewDelay(weakInfo.dueAt)}</span>` : ""}
-          ${Auth.isAdmin() ? `<a class="btn btn-sm" href="/admin/question/${q.id}">${U.icon("edit")} 编辑</a>
+            <button class="btn" id="grade-btn" title="写下你的回答，AI 面试官按评分表打分并给改进版">${U.icon("edit")} AI 改卷</button>
+            <button class="btn" id="report-btn" title="提交纠错反馈">${U.icon("alert")} 报错</button>
+            ${Auth.isAdmin() ? `<a class="btn btn-sm" href="/admin/question/${q.id}">${U.icon("edit")} 编辑</a>
             <button class="btn btn-sm" id="del-btn">${U.icon("trash")} 删除</button>
             <button class="btn btn-sm btn-ai" id="opt-btn">${U.icon("sparkles")} AI优化</button>` : ""}
+          </div>
+          ${weakInfo ? `<span class="tag tag-warning" id="weak-status" title="该题在错题重练中，按记忆曲线第 ${weakInfo.box + 1}/8 阶段循环">📅 复习中 · ${Services.reviewDelay(weakInfo.dueAt)}</span>` : ""}
         </div>
       </div>
       <div class="note-card${myNote && myNote.text ? "" : " is-empty"}" id="note-card">
@@ -3647,11 +3602,18 @@
         };
       }
     } catch (e) { console.warn("note init error", e); }
-    $("#fav-btn").onclick = async () => {
-      const nowFav = await Services.toggleFavorite(q.id);
-      $("#fav-btn").className = "btn " + (nowFav ? "btn-danger" : "");
-      $("#fav-btn").innerHTML = nowFav ? U.icon("bookmarkFill") + " 取消收藏" : U.icon("bookmark") + " 收藏";
-      U.toast(nowFav ? "已收藏" : "已取消收藏", "success");
+    const favBtn = $("#fav-btn");
+    favBtn.onclick = async () => {
+      favBtn.disabled = true;
+      try {
+        const nowFav = await Services.toggleFavorite(q.id);
+        if (!favBtn.isConnected) return;
+        favBtn.classList.toggle("btn-danger", nowFav);
+        favBtn.innerHTML = nowFav ? U.icon("bookmarkFill") + " 取消收藏" : U.icon("bookmark") + " 收藏";
+        U.toast(nowFav ? "已收藏" : "已取消收藏", "success");
+      } catch (err) {
+        if (favBtn.isConnected) U.toast("收藏状态未保存，请重试", "error");
+      } finally { favBtn.disabled = false; }
     };
     const masterBtn = $("#master-btn"), weakBtn = $("#weak-btn");
     let lastMark;
@@ -4099,27 +4061,6 @@
         setTimeout(() => { try { window.scrollTo(0, y); } catch (e) {} }, 30);
       }
     } catch (e) {}
-    /* 键盘快捷键：←/→ 切题 · 空格 翻答案 · S 收藏（输入框聚焦或弹窗打开时不响应）
-       ⚠️ 但**提示文案只在「有指针 + 能悬浮」的设备上给**（用户 2026-09-19 反馈「手机端出现
-       空格键/展开收起答案，移动端没必要出现」）：手机上没有实体键盘，字样纯属噪音；更要紧的是
-       触屏的 :hover 会「粘住」→ `[data-tooltip]:hover::after` 那行「空格键：展开/收起答案」
-       会一直挂在「查看答案」按钮上不消失。快捷键本身保留（外接蓝牙键盘的平板仍可用）。 */
-    if (U.canHover()) {
-      const kbHint = document.createElement("span");
-      kbHint.className = "muted kbd-hint";
-      kbHint.style.cssText = "font-size:11px;margin-left:8px";
-      kbHint.id = "kb-hint";
-      kbHint.textContent = "快捷键：Space 翻答案 · S 收藏";
-      /* 必须挂在「上一题 / 下一题」这一行：批注卡片内部也有 .pill-row，
-         泛选 $(".pill-row") 会命中批注卡片里的按钮行（文档顺序靠前） */
-      const kbRow = $("#prev-btn") ? $("#prev-btn").parentElement : $(".pill-row");
-      if (kbRow) kbRow.appendChild(kbHint);
-      const btn = $("#show-answer");
-      if (btn) {
-        btn.dataset.tooltip = "空格键：展开/收起答案";
-        btn.dataset.tooltipKbd = "1";
-      }
-    }
     setPageKeys(e => {
       if (typingInField(e)) return;
       if (document.querySelector("#modal-root .modal-mask, #modal-root .modal, #lightbox[open]") || e.target.closest(".diagram-preview")) return;
@@ -5743,7 +5684,7 @@
         const a = $("#pw1").value, b = $("#pw2").value;
         if (a.length < 6) { U.toast("密码至少 6 位", "warn"); return; }
         if (a !== b) { U.toast("两次输入不一致", "error"); return; }
-        await Auth.setup(a); Auth.login(); m.close(); U.toast("管理员已设置并登录", "success"); renderTopbar(); renderSidebar(parseHash());
+        await Auth.setup(a); Auth.login(); m.close(); U.toast("管理员已设置并登录", "success"); renderTopbar(); route();
       };
       ok.onclick = doSetup; cancel.onclick = m.close;
       return;
@@ -5757,7 +5698,7 @@
     const login = async () => {
       const okv = await Auth.verify($("#pw").value);
       if (!okv) { U.toast("密码错误", "error"); return; }
-      Auth.login(); m.close(); U.toast("登录成功", "success"); renderTopbar(); renderSidebar(parseHash());
+      Auth.login(); m.close(); U.toast("登录成功", "success"); renderTopbar(); route();
     };
     ok.onclick = login; $("#pw").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
   }
@@ -7724,32 +7665,30 @@
     sidebar.addEventListener("click", (e) => { if (e.target.closest('a[href^="/"]')) closeDrawer(); });
     const dmask = document.getElementById("drawer-mask");
     if (dmask) dmask.addEventListener("click", closeDrawer);
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+    document.addEventListener("click", e => closeNavMenus(e.target.closest(".learn-nav details")));
+    document.addEventListener("focusin", e => closeNavMenus(e.target.closest(".learn-nav details")));
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      topbar.querySelector(".learn-nav details[open] summary")?.focus();
+      closeNavMenus();
+      if (drawerOpen()) { closeDrawer(); $("#menu-toggle").focus(); }
+    });
+    window.matchMedia("(max-width: 1024px)").addEventListener?.("change", closeDrawer);
+    window.matchMedia("(max-width: 720px)").addEventListener?.("change", closeDrawer);
     window.addEventListener("hashchange", closeDrawer);
     renderTopbar();
-    /* 页脚：栏目链接矩阵 + 说明（首次填充，之后静态）。2026-09-23 扩版：原先只有一行小字，
-       对 SEO 与信任感都偏弱，补上主要栏目入口与站点说明。 */
     const footEl = document.getElementById("footer");
     if (footEl && !footEl.dataset.filled) {
       footEl.dataset.filled = "1";
-      const col = (title, links) => `<div class="f-col"><div class="f-col-title">${title}</div>${links.map(([t, h]) => `<a href="${h}">${t}</a>`).join("")}</div>`;
       footEl.innerHTML = `
-        <div class="f-grid">
-          ${col("刷题", [["题目列表", "/questions"], ["随机一题", "/random"], ["错题重练", "/review"], ["收藏夹", "/favorites"]])}
-          ${col("体系", [["技术体系", "/category"], ["岗位体系", "/position"], ["模拟面试", "/mock"], ["技术教程", "/docs"]])}
-          ${col("我的", [["学习周报", "/?to=week-report"], ["我的帐号", "/account"], ["投稿面试题", "/submit"], ["使用指南", "/help"]])}
-          ${col("关于", [["关于本站", "/about"], ["隐私政策", "/privacy"], ["用户协议", "/terms"], ["GitHub 仓库", "https://github.com/succedd/workbuddy_it-interview"]])}
-        </div>
         <div class="f-bottom">
-          <span>IT 面试题库 · 覆盖技术体系与岗位体系的高频面试题</span>
-          <span class="sep">·</span>
-          <span>数据存于本机浏览器，登录后云端同步</span>
-          <span class="sep">·</span>
+          <a href="/about">关于本站</a>
+          <a href="/help">使用指南</a>
+          <a href="/submit">投稿面试题</a>
           <a href="/privacy">隐私政策</a>
-          <span class="sep">·</span>
           <a href="/terms">用户协议</a>
-          <span class="sep">·</span>
           <a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a>
+          <a href="/admin/dashboard">管理后台</a>
         </div>`;
     }
     /* 待复习数预载（供侧边栏角标） */
