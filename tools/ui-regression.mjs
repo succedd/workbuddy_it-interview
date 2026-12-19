@@ -72,6 +72,32 @@ async function expectNoHorizontalOverflow(page, label) {
   console.log("  ok   " + label + " no horizontal overflow");
 }
 
+async function expectDailyCard(page, label) {
+  await expectVisible(page, ".today-set.card .daily-pref #stale-toggle", label + " review option");
+  const issue = await page.locator(".today-set").evaluate(card => {
+    const peer = card.nextElementSibling;
+    const css = getComputedStyle(card);
+    if (!peer?.matches(".card") || css.borderStyle !== "solid" || css.borderRadius === "0px") return "card frame";
+    const other = getComputedStyle(peer);
+    for (const key of ["backgroundColor", "borderRadius", "boxShadow", "padding"]) {
+      if (css[key] !== other[key]) return key;
+    }
+    const header = card.querySelector(".wk-head");
+    const rows = card.querySelectorAll(".daily-row");
+    if (!rows.length || header?.querySelector(".tag")?.textContent !== `0/${rows.length}`) return "progress";
+    const start = header.querySelector(".btn-primary.btn-sm");
+    if (start?.href !== rows[0].href || header.offsetHeight > start.offsetHeight + 6) return "start button";
+    const first = getComputedStyle(rows[0]);
+    const title = getComputedStyle(rows[0].querySelector(".daily-title"));
+    if (first.color !== getComputedStyle(header.querySelector(".tag")).color) return "link color";
+    if (rows.length > 1 && first.borderBottomStyle !== "dashed") return "row separator";
+    if (title.whiteSpace !== "nowrap" || title.textOverflow !== "ellipsis") return "long title";
+    if (card.scrollWidth > card.clientWidth) return "overflow";
+  });
+  if (issue) throw new Error(`${label} daily card: ${issue}`);
+  console.log("  ok   " + label + " daily card");
+}
+
 const playwright = await importPlaywright();
 if (!playwright) process.exit(0);
 const server = await startServer();
@@ -96,6 +122,10 @@ try {
     await page.waitForSelector(".modal-mask", { timeout: 3000 });
     await page.getByRole("button", { name: "暂不设置" }).click();
   } catch (e) {}
+  await expectDailyCard(page, "mobile home");
+  const oldToggle = await page.waitForSelector("#stale-toggle");
+  await oldToggle.check();
+  await oldToggle.waitForElementState("hidden");
   passed++;
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -108,6 +138,9 @@ try {
   await page.evaluate(() => App.go("/?to=week-report"));
   await expectVisible(page, "#week-report", "legacy weekly report link");
   if (new URL(page.url()).searchParams.get("view") !== "study") throw new Error("refresh would lose learning view");
+  await expectDailyCard(page, "desktop study");
+  if (!await page.isChecked("#stale-toggle")) throw new Error("review option lost on navigation");
+  await expectNoHorizontalOverflow(page, "study");
   await page.evaluate(() => App.go("/admin/dashboard"));
   await expectVisible(page, "#to-login", "management sign-in");
   if (await page.isVisible(".learn-nav")) throw new Error("management contains learner navigation");
@@ -126,7 +159,7 @@ try {
     await page.click("#filter-toggle");
   }
   await expectVisible(page, "#f-type", "question filters");
-  const cards = await page.locator("#q-grid > *").count();
+  const cards = await page.locator("#q-grid.grid-cols-2 > .card.q-card").count();
   if (!cards) throw new Error("question list has no cards");
   console.log("  ok   question list (" + cards + " cards)");
   passed++;
@@ -186,6 +219,15 @@ try {
 
   await page.goto(BASE + "/#/position/42");
   await expectVisible(page, ".skill-card", "position skill cards");
+  await expectVisible(page, "#pos-chart canvas", "position difficulty chart");
+  for (const width of [1440, 320, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.waitForFunction(() => {
+      const box = document.querySelector("#pos-chart");
+      return box.querySelector("canvas")?.clientWidth === box.clientWidth;
+    });
+    await expectNoHorizontalOverflow(page, `position ${width}`);
+  }
   const badDepthStars = await page.$$eval(".skill-card", cards => cards.filter(card => {
     const m = card.textContent.match(/掌握深度：(了解|熟悉|精通)/);
     if (!m) return false;

@@ -2183,11 +2183,12 @@
     const diffCls = "diff-" + q.difficulty;
     const ansHit = (matches || []).some(m => m.key === "answer") && (q.answer || "").trim();
     if (state) {
-      return `<a class="q-card bank-row" href="/question/${q.id}">
+      return `<a class="card card-hover q-card bank-row" href="/question/${q.id}">
         <div class="q-title">${hl(q.title, "title")}</div>
         ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
         <div class="q-meta">${studyTag(state)}<span class="tag ${diffCls}">${U.esc(q.difficulty)}</span>
-          ${q.catName ? `<span>${U.esc(q.catName)}</span>` : ""}<span>${U.esc(q.type)}</span>
+          <span class="tag">${U.esc(q.type)}</span>
+          ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
         </div></a>`;
     }
     /* 卡片 chip 精简（2026-09-23）：只保留「难度 + 主分类 + 1 个主标签」，岗位折叠成「+N 岗位」。
@@ -2554,28 +2555,30 @@
       <article class="home-role">
         <span class="home-role-icon">${U.icon(icon)}</span>
         <a class="role-link" href="/position/${pos.id}" aria-label="${U.esc(label)}题单"><b>${U.esc(label)}</b></a>
-        <span>${count} 题 · <a class="role-quiz" href="/quiz?posid=${pos.id}&n=20" aria-label="${U.esc(label)}一键小测">小测</a></span>
+        <span>${count} 题 · <a class="role-quiz" href="/quiz?posid=${pos.id}&n=20" aria-label="${U.esc(label)}一键小测">一键小测</a></span>
       </article>`).join("");
     /* 今日题单和继续上次只指向仍在发布的题。 */
     let fiveHtml = "";
     if (five.length) {
-      const rows = five.map((id, i) => {
+      const rows = five.map(id => {
         const q = byId.get(id);
         const ok = doneSet.has(id);
+        const title = U.esc(q.title);
         return `<a href="${dailyLink(id)}" class="daily-row">
-          <span class="daily-index">${ok ? `<span aria-label="已完成">${U.icon("check")}</span>` : String(i + 1).padStart(2, "0")}</span>
-          <span class="daily-title">${U.esc(q.title)}</span>
-          <span class="tag diff-${U.esc(q.difficulty)}">${U.esc(q.difficulty)}</span></a>`;
+          <span role="img" aria-label="${ok ? "已完成" : "未完成"}">${ok ? "&#x2705;" : "&#x2B1C;"}</span>
+          <span class="daily-title" title="${title}">${title}</span></a>`;
       });
-      fiveHtml = `<section class="today-set">
-        <div class="section-head"><h2>今日题单 <small>${completed}/${five.length}</small></h2>
-          ${fiveLeft.length ? `<a class="btn btn-primary" href="${dailyLink(fiveLeft[0])}">${completed ? "继续练习" : "开始刷题"} ${U.icon("chevronRight")}</a>`
-                            : `<a class="btn" href="/practice">自由练习 ${U.icon("chevronRight")}</a>`}</div>
+      fiveHtml = `<section class="card today-set">
+        <div class="wk-head">
+          <span class="daily-icon" aria-hidden="true">&#x1F3AF;</span><h2>今日题单</h2>
+          <span class="tag ${fiveLeft.length ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
+          ${fiveLeft.length ? `<a class="btn btn-primary btn-sm" href="${dailyLink(fiveLeft[0])}">${completed ? "继续练习" : "开始刷题"} →</a>`
+                            : `<a class="btn btn-sm" href="/practice">自由练习 →</a>`}</div>
         ${fiveLeft.length ? "" : `<div class="note">今日 ${five.length} 题已完成，明天见！</div>`}
         <div class="daily-list">${rows.slice(0, 5).join("")}
           ${rows.length > 5 ? `<details class="wk-sec"><summary>其余 ${rows.length - 5} 题</summary>${rows.slice(5).join("")}</details>` : ""}
         </div>
-        ${study ? `<label class="daily-pref"><input type="checkbox" id="stale-toggle" ${localStorage.getItem("review_stale") === "1" ? "checked" : ""}> 加入 3 天前看过的题</label>` : ""}
+        <label class="checkbox daily-pref"><input type="checkbox" id="stale-toggle" ${localStorage.getItem("review_stale") === "1" ? "checked" : ""}> 加入 3 天前看过的题</label>
       </section>`;
     }
     const dailyRows = await DB.db.dailyDone.toArray();
@@ -2596,9 +2599,11 @@
       if (lq) {
         const link = practice ? practice.url : last.daily === dateKey() && five.includes(lq.id) ? dailyLink(lq.id) :
           `/question/${lq.id}${last.roadmap ? "?roadmap=" + Number(last.roadmap) : ""}`;
-        resumeHtml = `<a class="home-resume" href="${U.esc(link)}">
-          ${U.icon("bookOpen")}<b>继续上次${practice ? ` · ${practice.i + 1}/${practice.ids.length}` : ""}</b>
-          <span>${U.esc(lq.title)}</span>${U.icon("chevronRight")}</a>`;
+        resumeHtml = `<a class="card card-hover home-resume" href="${U.esc(link)}">
+          <span class="resume-icon" aria-hidden="true">&#x1F4D6;</span>
+          <span class="resume-info"><b>继续上次${practice ? ` · ${practice.i + 1}/${practice.ids.length}` : ""}</b>
+            <span class="muted" title="${U.esc(lq.title)}">${U.esc(lq.title)}</span></span>
+          <span class="tag tag-primary">继续 →</span></a>`;
       }
     } catch (e) {}
     /* —— 学习周报：口径修正（真实可解释）+ 环比上周 + 一周柱状图 + 行动入口 ——
@@ -2869,27 +2874,26 @@
       five.length && (fiveLeft.length ? `今日还剩 ${fiveLeft.length} 题` : "今日题单已完成"),
       sk.streak && `连续打卡 ${sk.streak} 天`
     ].filter(Boolean).join(" · ");
-    const plan = `<button id="profile-btn" type="button">${U.icon("map")}${target ? "修改备考计划" : "定制备考计划"}</button>`;
+    const plan = `<button class="btn btn-sm" id="profile-btn" type="button">${U.icon("map")}${target ? "修改备考计划" : "定制备考计划"}</button>`;
     const roles = roleShortcuts ? `<section class="role-section">
       <div class="section-head"><h2>按岗位练习</h2><a class="more" href="/position">全部岗位 ${U.icon("chevronRight")}</a></div>
       <div class="home-roles">${roleShortcuts}</div></section>` : "";
-    const practice = `<div class="home-practice">
+    const practice = `<div class="grid home-practice">
       ${fiveHtml}
-      <section class="prep-links">
-        <div class="section-head"><h2>专项练习</h2></div>
-        <a href="/practice/interviews">${U.icon("bookOpen")}面试实录</a>
-        <button id="jd-start" type="button">${U.icon("fileText")}按招聘 JD 组题</button>
-        <a href="/quiz${target ? "?posid=" + target.id : ""}">${U.icon("clock")}限时小测</a>
-        <a href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")}模拟面试</a>
-        ${plan}
+      <section class="card prep-links">
+        <div class="wk-head">${U.icon("layers")}<h2>专项练习</h2>${plan}</div>
+        <a class="btn btn-ghost" href="/practice/interviews">${U.icon("bookOpen")}面试实录 ${U.icon("chevronRight")}</a>
+        <button class="btn btn-ghost" id="jd-start" type="button">${U.icon("fileText")}按招聘 JD 组题 ${U.icon("chevronRight")}</button>
+        <a class="btn btn-ghost" href="/quiz${target ? "?posid=" + target.id : ""}">${U.icon("clock")}限时小测 ${U.icon("chevronRight")}</a>
+        <a class="btn btn-ghost" href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")}模拟面试 ${U.icon("chevronRight")}</a>
       </section></div>`;
     setMain(study ? `
       <div class="section-head study-head"><h1>我的学习</h1>${plan}</div>
       <p class="study-progress">${progress}</p>
-      <nav class="study-links" aria-label="我的学习">
-        <a href="/favorites">${U.icon("bookmark")}收藏夹</a><a href="/history">${U.icon("history")}浏览历史</a>
-        <a href="/review">${U.icon("alert")}错题重练</a><a href="/roadmap">${U.icon("map")}刷题计划</a>
-        <a href="/account">${U.icon("user")}我的帐号</a>
+      <nav class="pill-row" aria-label="我的学习">
+        <a class="btn btn-sm" href="/favorites">${U.icon("bookmark")}收藏夹</a><a class="btn btn-sm" href="/history">${U.icon("history")}浏览历史</a>
+        <a class="btn btn-sm" href="/review">${U.icon("alert")}错题重练</a><a class="btn btn-sm" href="/roadmap">${U.icon("map")}刷题计划</a>
+        <a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a>
       </nav>
       <section class="home-learning">
         ${resumeHtml}
@@ -2901,14 +2905,14 @@
       ${quizStatsHtml}
       <div id="daily-quote-mount"></div>
     ` : `
-      <section class="home-search${returning ? " returning" : ""}">
+      <section class="hero home-search">
         <h1>${returning ? "今日学习" : "IT 面试题库"}</h1>
         ${returning ? `<a class="study-progress" href="/?view=study">${progress || "我的学习"} ${U.icon("chevronRight")}</a>` : ""}
         <div class="hero-search" role="search">
           <input id="hero-search" type="search" autocomplete="off" aria-label="搜索题库" placeholder="搜索 ${published.length.toLocaleString("zh-CN")} 道面试题" />
           <button class="btn btn-primary btn-lg" id="hero-go">${U.icon("search")} 搜索</button>
         </div>
-        ${returning ? "" : `<div class="home-topics">${hotTags.map(t => `<a href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`).join("")}</div>`}
+        ${returning ? "" : `<div class="hot-tags">${hotTags.map(t => `<a class="tag" href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`).join("")}</div>`}
       </section>
       ${resumeHtml}${dueBannerHtml}
       ${returning ? practice + roles : roles + practice}
@@ -2919,6 +2923,13 @@
       if (window.DailyQuote) window.DailyQuote.mount(document.getElementById("daily-quote-mount"));
     });
     $("#profile-btn").onclick = editPlan;
+    const staleToggle = $("#stale-toggle");
+    if (staleToggle) staleToggle.onchange = async () => {
+      try { localStorage.setItem("review_stale", staleToggle.checked ? "1" : "0"); } catch (e) {}
+      App.dailyList = await buildDailyList();
+      U.toast(staleToggle.checked ? "已开启温故知新：3 天前看过的题会混入今日清单" : "已关闭温故知新", "info");
+      pageHome();
+    };
     if (!study) {
       $("#jd-start").onclick = openJobPractice;
       const input = $("#hero-search");
@@ -2933,13 +2944,6 @@
       $$(".home-role a").forEach(a => a.addEventListener("click", () => Stats.recordAction("role_entry", a.getAttribute("aria-label"))));
       return;
     }
-    const staleToggle = $("#stale-toggle");
-    if (staleToggle) staleToggle.onchange = async () => {
-      try { localStorage.setItem("review_stale", staleToggle.checked ? "1" : "0"); } catch (e) {}
-      App.dailyList = await buildDailyList();
-      U.toast(staleToggle.checked ? "已开启温故知新：3 天前看过的题会混入今日清单" : "已关闭温故知新", "info");
-      pageHome();
-    };
     /* 深链滚到首页某区块（如页脚「学习周报」→ #/?to=week-report）。
        只认白名单内的 id，避免任意 id 被构造成跳转；滚完把 to 从 hash 里摘掉，
        免得用户手动返回时又被滚一次。 */
@@ -3635,9 +3639,9 @@
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><a href="/position">岗位体系</a><span class="sep">/</span><span>${U.esc(Services.posFullName(p))}</span></div>
       <h1>${U.esc(Services.posFullName(p))} <span class="tag tag-ai">${U.esc(p.stage)}</span></h1>
       <p class="secondary">${U.esc(p.description || (p.category ? "隶属「" + p.category + "」方向" : "该岗位共关联 " + qn + " 道题目"))}</p>
-      <div class="grid grid-cols-2" style="margin:16px 0">
-        <div class="card"><div class="stat"><div class="num">${qn}</div><div class="label">岗位题目数</div></div></div>
-        <div class="card"><div class="stat ai"><div class="num">${skills.length || topCats.length}</div><div class="label">${skills.length ? "技术栈数量" : "覆盖技术分类"}</div></div></div>
+      <div class="grid position-stats">
+        <div class="card stat"><div class="num">${qn}</div><div class="label">岗位题目数</div></div>
+        <div class="card stat ai"><div class="num">${skills.length || topCats.length}</div><div class="label">${skills.length ? "技术栈数量" : "覆盖技术分类"}</div></div>
       </div>
       ${skills.length ? `
       <div class="section-head"><h2>必考技术栈</h2></div>
@@ -3672,14 +3676,36 @@
       </div>
     `, () => {
       /* echarts 大库按需加载（加载失败静默，图表区留白不影响页面） */
+      const posBox = $("#pos-chart");
       U.loadScript("echarts", U.ECHARTS_URL).then(() => {
-        const posBox = $("#pos-chart");
+        if (!posBox.isConnected) return;
         posBox.classList.add("chart-fade");
         const chart = echarts.init(posBox);
-        charts.push(chart);
+        const resize = () => {
+          if (posBox.isConnected && !chart.isDisposed() && chart.getWidth() !== posBox.clientWidth) chart.resize();
+        };
+        const observer = window.ResizeObserver && new ResizeObserver(resize);
+        if (observer) observer.observe(posBox);
+        else window.addEventListener("resize", resize);
+        App.registerChart({ dispose() {
+          if (observer) observer.disconnect();
+          else window.removeEventListener("resize", resize);
+          chart.dispose();
+        } });
+        const colors = { "初级": "#10B981", "中级": "#3B82F6", "高级": "#F59E0B", "专家": "#EF4444" };
         chart.setOption({
-          tooltip: { trigger: "item" },
-          series: [{ type: "pie", radius: ["40%", "70%"], data: Object.keys(dist).map(k => ({ name: k, value: dist[k], itemStyle: { color: { "初级": "#10B981", "中级": "#3B82F6", "高级": "#F59E0B", "专家": "#EF4444" }[k] } })), label: { color: App.getTheme() === "dark" ? "#e2e8f0" : "#0f172a" } }]
+          baseOption: {
+            tooltip: { trigger: "item" },
+            series: [{
+              type: "pie",
+              data: Object.keys(dist).map(k => ({ name: k, value: dist[k], itemStyle: { color: colors[k] } })),
+              label: { color: App.getTheme() === "dark" ? "#e2e8f0" : "#0f172a" }
+            }]
+          },
+          media: [
+            { query: { maxWidth: 325 }, option: { series: [{ radius: ["31%", "54%"], labelLine: { length: 8, length2: 6 } }] } },
+            { option: { series: [{ radius: ["40%", "70%"], labelLine: { length: 15, length2: 15 } }] } }
+          ]
         });
       }).catch(() => {});
     });
@@ -4331,7 +4357,7 @@
         <button type="button" class="btn btn-sm" id="save-filter" title="保存当前筛选条件">${U.icon("bookmark")} 保存筛选</button>
       </div>
       <div id="saved-filters" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px"></div>
-      <div id="q-grid"></div>
+      <div class="grid grid-cols-2" id="q-grid"></div>
       <div class="pager" id="q-pager"></div>
     `);
     $("#clear-filters").onclick = () => App.go("/questions");
@@ -5809,8 +5835,8 @@
       if (mb) mb.onclick = () => { shown = Math.min(shown + PAGE, favs.length); renderGrid(); };
     };
     setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>收藏夹</span></div>
-      <div class="section-head"><h2>我的收藏（${favs.length}）</h2>
-        <div><button class="btn btn-sm" id="exp-md">${U.icon("download")} 导出MD</button>
+      <div class="section-head record-head"><h2>我的收藏（${favs.length}）</h2>
+        <div class="pill-row"><button class="btn btn-sm" id="exp-md">${U.icon("download")} 导出MD</button>
         <button class="btn btn-sm" id="print-fav">${U.icon("layers")} 打印</button>
         <button class="btn btn-sm btn-danger" id="clear-fav">${U.icon("trash")} 清空</button></div></div>
       <div class="grid grid-cols-2" id="fav-grid"></div>`);
@@ -5895,12 +5921,14 @@
       });
     };
     setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>浏览历史</span></div>
-      <div class="section-head"><h2>浏览历史（${all.length}）</h2>
-        <div style="display:flex;gap:8px">
+      <div class="section-head record-head"><h2>浏览历史（${all.length}）</h2>
+        <div class="pill-row">
           <a class="btn btn-sm btn-primary" href="/practice?scope=hist" title="把历史题目作为题池开始刷题">${U.icon("play")} 重刷历史</a>
           <button class="btn btn-sm btn-danger" id="clear-h">${U.icon("trash")} 清空</button></div></div>
-      <input id="his-q" class="full" style="max-width:280px;margin-bottom:12px" placeholder="在历史中搜索标题 / 标签…" />
-      <span class="muted" id="study-totals">浏览 ${all.length} 题 · 练习 ${practiced.size} 题 · 已掌握 ${mastered} 题</span>
+      <div class="history-tools">
+        <input id="his-q" class="full" placeholder="在历史中搜索标题 / 标签…" />
+        <span class="muted" id="study-totals">浏览 ${all.length} 题 · 练习 ${practiced.size} 题 · 已掌握 ${mastered} 题</span>
+      </div>
       <div class="grid grid-cols-2" id="his-grid"></div>`);
     $("#his-q").addEventListener("input", U.debounce(e => { term = e.target.value; shown = PAGE; renderGrid(); }, 250));
     $("#clear-h").onclick = async () => {
