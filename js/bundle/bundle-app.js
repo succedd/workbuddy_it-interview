@@ -2547,14 +2547,72 @@
     35:"FJ",36:"JX",37:"SD",41:"HA",42:"HB",43:"HN",44:"GD",45:"GX",46:"HI",50:"CQ",51:"SC",52:"GZ",
     53:"YN",54:"XZ",61:"SN",62:"GS",63:"QH",64:"NX",65:"XJ",71:"TW",81:"HK",82:"MO"
   };
+  let regionNames;
   function visitRegionName(code) {
-    if (code === "CN" || code.startsWith("CN-")) {
-      const part = code.slice(3);
-      return cnRegions[cnRegionCodes[part] || part] || "中国（省份未知）";
-    }
     if (COUNTRY_NAMES[code]) return countryName(code);
-    try { return new Intl.DisplayNames(["zh-CN"], { type: "region" }).of(code) || code; }
+    try {
+      if (!regionNames) regionNames = new Intl.DisplayNames(["zh-CN"], { type: "region" });
+      return regionNames.of(code) || code;
+    }
     catch (_) { return code; }
+  }
+
+  // 格网示意图：每行错开半格，点表示留白。多个格子可对应同一统计项，不重复计数。
+  const regionTiles = {
+    china: [
+      [8, "HL"],
+      [1, "XJ . . . . NM JL"],
+      [1, "QH GS NX SX BJ TJ LN"],
+      [1, "XZ SC SN HA HE SD"],
+      [3, "CQ HB AH JS SH"],
+      [2, "YN GZ HN JX ZJ"],
+      [3, "GX GD FJ TW"],
+      [3, "HI MO HK"]
+    ],
+    world: [
+      [8, "CA . CA . GL GL GL GL . . . . . . . . . . . SJ"],
+      [5, "CA CA . CA CA . GL GL GL . . . . . . . . NO . . . . . . RU RU"],
+      [1, "US US US CA CA CA CA . CA CA . GL GL . . . IS . . . . NO SE FI . RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU"],
+      [0, "US US CA CA CA CA CA CA CA CA CA CA . . . . . . . FO . NO SE AX FI RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU"],
+      [3, "CA CA CA CA CA CA CA CA CA PM . . . . . . IE GB IM DK SE EE LV RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU . RU"],
+      [3, "US US US US US US US US . . . . . . . GG JE NL DE PL LT BY RU RU RU RU RU RU RU RU RU RU RU RU RU RU RU"],
+      [4, "US US US US US US US . BM . . . . . . BE LU CZ SK UA MD RU KZ KZ KZ KZ RU MN MN MN CN CN KP . JP"],
+      [4, "US US US US US US . . . . . . . . . FR CH AT HU RO BG GE AZ UZ KG CN CN CN MN CN CN CN KR JP"],
+      [5, "MX MX MX . BS TC . . . . . . . . PT ES AD MC LI SI HR RS BA ME TR AM TM CN CN CN CN CN . . JP"],
+      [5, "MX GT BZ KY CU HT DO PR VI VG . . . GI ES IT SM VA AL XK GR MK CY SY IQ IR TJ AF CN CN CN CN CN"],
+      [6, "SV HN NI JM AI SX MF BL AG . . . . MA DZ TN MT . . . . . LB IL JO KW IR PK NP BT CN CN CN . . . . MP"],
+      [7, "CR PA AW CW BQ KN MS GP DM . . EH MA DZ DZ LY LY EG EG PS SA SA QA BH IN IN BD MM LA VN . PH . GU"],
+      [8, "CO VE TT GD VC LC MQ BB . . MR ML ML NE TD SD SD ER YE SA AE OM . IN IN . TH KH MY . BN PW . FM MH"],
+      [8, "EC CO BR GY SR GF . . CV SN GM GW BF NG CM CF SS ET DJ SO . . . MV LK . . SG ID ID ID . PG . . KI"],
+      [8, "PE PE BR BR BR BR BR . . GN SL LR CI GH TG BJ UG RW BI KE SO . . . . . . ID ID ID ID TL PG SB NR . . UM"],
+      [8, "PE BO BR BR BR BR BR . . . . . . ST GQ GA CG CD TZ KE . . SC . IO . CC CX . . . . . VU TV WS AS"],
+      [9, "CL BO PY BR BR BR . . . . . . . . AO CD ZM MW TZ . KM YT . . . . . . . AU AU AU . . FJ TO NU CK PF"],
+      [9, "CL AR PY BR BR . . . . . SH . . . AO NA BW ZW MZ . MG MU RE . . . . AU AU AU AU AU . NC . WF TK PN"],
+      [10, "CL AR UY . . . . . . . . . . . NA BW ZA SZ MZ . MG . . . . . . AU AU AU AU AU AU NF"],
+      [10, "CL AR . . . . . . . . . . . . ZA ZA LS . . . . . . . . . . AU . AU AU . . . NZ"],
+      [10, "CL AR . . . . . . . . . . . . ZA . . . . . . . . . . . . . . . AU . . NZ"],
+      [10, "CL FK . GS . . . . . . . . . . . . . . . . TF . . . . . . . . . . . NZ"],
+      [20, "BV . . . . . AQ . . . . . . . HM"]
+    ]
+  };
+
+  function visitSummary(values, scope) {
+    const counts = new Map();
+    let total = 0;
+    for (const [code, n] of Object.entries(values)) {
+      if (!/^[A-Z]{2}(-[A-Z0-9]{2})?$/.test(code) || !Number.isSafeInteger(n) || n <= 0) continue;
+      const domestic = code === "CN" || code.startsWith("CN-") || ["HK","MO","TW"].includes(code);
+      if (scope === "china" && !domestic) continue;
+      const part = code.startsWith("CN-") ? code.slice(3) : code;
+      const province = cnRegionCodes[part] || part;
+      const key = scope === "china" ? (cnRegions[province] ? province : "CN") : domestic ? "CN" : code;
+      counts.set(key, (counts.get(key) || 0) + n);
+      total += n;
+    }
+    const rows = [...counts].map(([key, n]) => ({
+      key, n, name: scope === "china" ? cnRegions[key] || "省份未知" : visitRegionName(key)
+    })).sort((a,b) => b.n - a.n || a.name.localeCompare(b.name, "zh-CN"));
+    return { rows, total };
   }
 
   let regionRequest;
@@ -2580,33 +2638,86 @@
   function mountVisitRegions(box) {
     const list = box.querySelector("ol"), info = box.querySelector(".region-info");
     const more = box.querySelector(".region-more"), refresh = box.querySelector(".region-refresh");
-    const tabs = box.querySelectorAll("[data-period]");
-    let period = "week", expanded = false, data;
+    const tabs = box.querySelectorAll("[data-period], [data-scope]");
+    const map = box.querySelector(".region-map"), tiles = box.querySelector(".region-tiles");
+    const tip = box.querySelector(".region-tip"), update = box.querySelector(".region-updated");
+    let period = "week", scope = "china", expanded = false, data, rows, total;
+    let visible = !window.IntersectionObserver, active;
     const format = n => n.toLocaleString("zh-CN");
-    function draw() {
-      const counts = new Map();
-      for (const [code, count] of Object.entries(data[period])) {
-        if (!/^[A-Z]{2}(-[A-Z0-9]{2})?$/.test(code) || !Number.isSafeInteger(count) || count <= 0) continue;
-        const name = visitRegionName(code);
-        counts.set(name, (counts.get(name) || 0) + count);
+    const share = n => n ? (100 * n / total < .1 ? "<0.1%" : +(100 * n / total).toFixed(1) + "%") : "0%";
+    function highlight(key) {
+      if (key === active) return;
+      active = key;
+      box.querySelectorAll(".is-linked").forEach(el => el.classList.remove("is-linked"));
+      tip.hidden = true;
+      if (!key) return;
+      const group = tiles.querySelectorAll(`[data-place="${key}"]`);
+      const tile = group[Math.floor(group.length / 2)];
+      const row = list.querySelector(`[data-place="${key}"]`);
+      if (row) row.classList.add("is-linked");
+      if (!tile) return;
+      group.forEach(el => el.classList.add("is-linked"));
+      tip.textContent = tile.getAttribute("aria-label");
+      tip.hidden = false;
+      const half = tip.offsetWidth / 2;
+      const center = tile.offsetLeft + tile.offsetWidth / 2;
+      tip.style.left = Math.max(half, Math.min(tiles.clientWidth - half, center)) + "px";
+      tip.style.top = (tile.offsetTop < tip.offsetHeight + 4
+        ? tile.offsetTop + tile.offsetHeight + 4 : tile.offsetTop - tip.offsetHeight - 4) + "px";
+    }
+    function drawMap() {
+      if (!visible || !total) return;
+      try {
+        const grid = regionTiles[scope];
+        const byKey = new Map(rows.map(row => [row.key, row]));
+        const cols = scope === "china" ? 9 : 48;
+        const height = (grid.length - 1) * .75 + 1;
+        tiles.style.aspectRatio = `${cols} / ${height * 1.155}`;
+        tiles.innerHTML = grid.map(([start, line], y) => line.split(" ").map((key, i) => {
+          if (key === ".") return "";
+          const n = byKey.get(key)?.n || 0;
+          const name = scope === "china" ? cnRegions[key] : visitRegionName(key);
+          const label = scope === "china" ? name.replace(/^中国/, "") : "";
+          const level = n ? Math.ceil(5 * Math.sqrt(n / rows[0].n)) : 0;
+          const x = start + i + (y % 2) / 2;
+          return `<button type="button" tabindex="-1" data-place="${key}" class="region-tile heat-${level}"
+            aria-label="${U.esc(`${name} · ${format(n)} 次 · ${share(n)}`)}"
+            style="left:${100*x/cols}%;top:${75*y/height}%;width:${100/cols}%;height:${100/height}%">
+            <span>${U.esc(label)}</span></button>`;
+        }).join("")).join("");
+        map.hidden = false;
+      } catch (_) {
+        map.hidden = true;
       }
-      const rows = [...counts].sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"));
-      const total = rows.reduce((sum, row) => sum + row[1], 0);
-      const time = new Date(data.updatedAt + 8 * 3600000).toISOString().slice(11, 16);
-      tabs.forEach(btn => {
-        const active = btn.dataset.period === period;
-        btn.classList.toggle("active", active);
-        btn.setAttribute("aria-pressed", String(active));
-      });
-      info.textContent = (total ? `共 ${format(total)} 次访问` : "暂无访问记录") + ` · 北京时间 ${time} 更新`;
-      list.innerHTML = rows.slice(0, expanded ? rows.length : 6).map(([name, n]) => `
-        <li><span>${U.esc(name)}</span>
-          <span class="region-track" aria-hidden="true"><span style="width:${100 * n / total}%"></span></span>
-          <span class="region-count">${format(n)} 次</span>
-        </li>`).join("");
+    }
+    function drawList() {
+      list.innerHTML = rows.slice(0, expanded ? rows.length : 6).map(({key, name, n}, i) => `
+        <li><button type="button" data-place="${key}" class="region-row">
+          <span class="region-index">${i+1}</span><span>${U.esc(name)}</span>
+          <span class="region-track" aria-hidden="true"><span style="width:${100*n/rows[0].n}%"></span></span>
+          <span class="region-count">${format(n)} 次</span><span class="region-share">${U.esc(share(n))}</span>
+        </button></li>`).join("");
       more.hidden = rows.length <= 6;
       more.setAttribute("aria-expanded", String(expanded));
-      more.innerHTML = (expanded ? "收起" : `查看全部（${rows.length}）`) + U.icon("chevronDown");
+      more.innerHTML = (expanded ? "收起" : "查看全部") + U.icon("chevronDown");
+    }
+    function draw() {
+      highlight(null);
+      ({ rows, total } = visitSummary(data[period], scope));
+      const time = new Date(data.updatedAt + 8 * 3600000).toISOString().slice(11, 16);
+      tabs.forEach(btn => {
+        const selected = btn.dataset.period === period || btn.dataset.scope === scope;
+        btn.classList.toggle("active", selected);
+        btn.setAttribute("aria-pressed", String(selected));
+      });
+      const known = rows.filter(r => r.key !== (scope === "china" ? "CN" : "XX")).length;
+      info.textContent = total ? `共 ${format(total)} 次访问 · ${known} 个地区` : "暂无访问记录";
+      if (known < rows.length) info.textContent += "（另有未知地区）";
+      update.textContent = `北京时间 ${time} 更新`;
+      box.dataset.view = scope;
+      map.hidden = !total;
+      drawList();
+      drawMap();
     }
     async function load(manual = false) {
       refresh.disabled = true;
@@ -2636,12 +2747,48 @@
       }
     }
     tabs.forEach(btn => btn.onclick = () => {
-      if (period === btn.dataset.period) return;
-      period = btn.dataset.period;
+      if (btn.getAttribute("aria-pressed") === "true") return;
+      period = btn.dataset.period || period;
+      scope = btn.dataset.scope || scope;
       expanded = false;
       draw();
     });
-    more.onclick = () => { expanded = !expanded; draw(); };
+    if (!visible) {
+      const observer = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        visible = true;
+        drawMap();
+      }, { rootMargin: "100px" });
+      observer.observe(box);
+      App.registerChart({ dispose: () => observer.disconnect() });
+    }
+    const place = e => e.target.closest("[data-place]")?.dataset.place;
+    box.onpointerover = e => { if (e.pointerType !== "touch") highlight(place(e)); };
+    box.onpointerleave = () => highlight(null);
+    box.addEventListener("focusin", e => highlight(place(e)));
+    box.addEventListener("focusout", () => highlight(null));
+    box.onkeydown = e => { if (e.key === "Escape") highlight(null); };
+    box.onclick = e => {
+      const key = place(e);
+      if (!key) return;
+      if (tiles.contains(e.target)) {
+        if (!expanded && rows.findIndex(r => r.key === key) >= 6) {
+          expanded = true;
+          drawList();
+        }
+        const row = list.querySelector(`[data-place="${key}"]`);
+        if (row) {
+          const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+          if (top < 0 || top + row.offsetHeight > list.clientHeight) {
+            list.scrollTop += top - (list.clientHeight - row.offsetHeight) / 2;
+          }
+        }
+      }
+      highlight(null);
+      highlight(key);
+    };
+    more.onclick = () => { expanded = !expanded; drawList(); };
     refresh.onclick = () => load(true);
     load();
   }
@@ -3030,20 +3177,37 @@
       ${returning ? practice + roles : roles + practice}
       <section class="visit-regions" aria-labelledby="region-heading">
         <div class="section-head">
-          <h2 id="region-heading">地区访问量</h2>
+          <h2 id="region-heading">访客分布</h2>
+          <div class="region-scopes" role="group" aria-label="地图范围">
+            <button type="button" data-scope="china" aria-pressed="true" class="active" disabled>中国地图</button>
+            <button type="button" data-scope="world" aria-pressed="false" disabled>世界地图</button>
+          </div>
           <div class="seg" role="group" aria-label="统计时段">
             <button type="button" data-period="today" aria-pressed="false" disabled>今天</button>
             <button type="button" data-period="week" aria-pressed="true" class="active" disabled>近 7 天</button>
           </div>
         </div>
-        <div class="region-meta">
-          <span class="region-info" role="status"></span>
-          <button class="icon-btn region-refresh" type="button" aria-label="刷新地区访问量" title="刷新地区访问量">${U.icon("refresh")}</button>
+        <div class="region-content">
+          <div class="region-map" hidden>
+            <div class="region-tiles" role="group" aria-label="访问量分布示意图"></div>
+            <span class="region-tip" role="tooltip" hidden></span>
+            <div class="region-scale" aria-hidden="true">
+              <i class="heat-0"></i>无访问<span>少</span>
+              <i class="heat-1"></i><i class="heat-2"></i><i class="heat-3"></i><i class="heat-4"></i><i class="heat-5"></i>多
+            </div>
+          </div>
+          <div class="region-ranking">
+            <div class="region-meta">
+              <span class="region-info" role="status"></span>
+              <button class="icon-btn region-refresh" type="button" aria-label="刷新地区访问量" title="刷新地区访问量">${U.icon("refresh")}</button>
+            </div>
+            <ol id="region-list" aria-label="按访问次数排序"></ol>
+            <button class="region-more" type="button" hidden aria-controls="region-list" aria-expanded="false"></button>
+          </div>
         </div>
-        <ol id="region-list" aria-label="按访问次数排序"></ol>
         <div class="region-foot">
           <span>按网络出口估算，非独立访客数</span>
-          <button class="region-more" type="button" hidden aria-controls="region-list" aria-expanded="false"></button>
+          <span class="region-updated"></span>
         </div>
       </section>
       <div class="home-browse"><a href="/questions?sort=updated">最新题目 ${U.icon("chevronRight")}</a><a href="/category">按技术浏览 ${U.icon("chevronRight")}</a></div>

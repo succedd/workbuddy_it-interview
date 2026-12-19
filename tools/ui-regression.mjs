@@ -115,7 +115,8 @@ try {
     if (url.origin === BASE && url.pathname === "/api/visit-regions") {
       if (++regionCalls === 1) return route.abort("failed");
       return route.fulfill({ json: {
-        today: { "CN-GD": 2 }, week: { "CN-GD": 2, "CN-44": 1, "CN-SH": 1 }, updatedAt: Date.now()
+        today: { "CN-GD": 2 }, week: { "CN-GD": 2, "CN-44": 1, "CN-SH": 1, HK: 1, "CN-81": 1, JP: 2 },
+        updatedAt: Date.now()
       } });
     }
     if (url.origin === BASE) return route.continue();
@@ -134,9 +135,25 @@ try {
   await expectDailyCard(page, "mobile home");
   const regions = page.locator(".visit-regions");
   await expectVisible(page, "#region-list li", "regions after a network error");
-  if (regionCalls !== 2 || await regions.locator("li").count() !== 2 ||
+  if (regionCalls !== 2 || await regions.locator("li").count() !== 3 ||
       !/广东\s*3 次/.test(await regions.locator("li").first().innerText()) ||
-      !/共 4 次访问/.test(await regions.innerText())) throw new Error("incorrect weekly regional counts");
+      !/中国香港\s*2 次/.test(await regions.innerText()) ||
+      !/共 6 次访问/.test(await regions.innerText())) throw new Error("incorrect weekly regional counts");
+  await regions.scrollIntoViewIfNeeded();
+  const tile = regions.locator('.region-tile[data-place="GD"]');
+  await tile.hover();
+  if (await regions.locator(".region-tile").count() !== 34 ||
+      !await regions.locator('.region-row.is-linked[data-place="GD"]').count() ||
+      !/广东 · 3 次 · 50%/.test(await regions.locator(".region-tip").innerText())) throw new Error("map hover");
+  await regions.locator('[data-scope="world"]').click();
+  const places = await regions.locator(".region-tile").evaluateAll(nodes => nodes.map(n => n.dataset.place));
+  if (new Set(places).size !== 247 || places.some(key => !/^[A-Z]{2}$/.test(key)) ||
+      !/中国\s*6 次/.test(await regions.innerText()) || !/共 8 次访问/.test(await regions.innerText())) {
+    throw new Error("incorrect global regional counts");
+  }
+  await regions.locator('.region-row[data-place="JP"]').focus();
+  if (!await regions.locator('.region-tile.is-linked[data-place="JP"]').count()) throw new Error("map focus");
+  await regions.locator('[data-scope="china"]').click();
   await regions.locator('[data-period="today"]').click();
   if (regionCalls !== 2 || await regions.locator("li").count() !== 1 ||
       !/共 2 次访问/.test(await regions.innerText())) throw new Error("incorrect daily regional counts");
