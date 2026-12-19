@@ -109,8 +109,15 @@ let passed = 0;
 try {
   browser = await playwright.chromium.launch({ channel: "chrome", headless: true });
   const context = await browser.newContext({ viewport: { width: 375, height: 812 }, serviceWorkers: "block" });
+  let regionCalls = 0;
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
+    if (url.origin === BASE && url.pathname === "/api/visit-regions") {
+      if (++regionCalls === 1) return route.abort("failed");
+      return route.fulfill({ json: {
+        today: { "CN-GD": 2 }, week: { "CN-GD": 2, "CN-44": 1, "CN-SH": 1 }, updatedAt: Date.now()
+      } });
+    }
     if (url.origin === BASE) return route.continue();
     return route.abort();
   });
@@ -125,6 +132,15 @@ try {
     await page.getByRole("button", { name: "暂不设置" }).click();
   } catch (e) {}
   await expectDailyCard(page, "mobile home");
+  const regions = page.locator(".visit-regions");
+  await expectVisible(page, "#region-list li", "regions after a network error");
+  if (regionCalls !== 2 || await regions.locator("li").count() !== 2 ||
+      !/广东\s*3 次/.test(await regions.locator("li").first().innerText()) ||
+      !/共 4 次访问/.test(await regions.innerText())) throw new Error("incorrect weekly regional counts");
+  await regions.locator('[data-period="today"]').click();
+  if (regionCalls !== 2 || await regions.locator("li").count() !== 1 ||
+      !/共 2 次访问/.test(await regions.innerText())) throw new Error("incorrect daily regional counts");
+  passed++;
   // 切换后整张题单会重绘，校验重绘后的控件。
   const oldToggle = await page.waitForSelector("#stale-toggle");
   await page.locator("#stale-toggle").click();
@@ -143,6 +159,7 @@ try {
   await expectVisible(page, "#week-report", "legacy weekly report link");
   if (new URL(page.url()).searchParams.get("view") !== "study") throw new Error("refresh would lose learning view");
   await expectDailyCard(page, "desktop study");
+  if (await regions.count()) throw new Error("study page contains public visit counts");
   if (!await page.isChecked("#stale-toggle")) throw new Error("review option lost on navigation");
   await expectNoHorizontalOverflow(page, "study");
   await page.evaluate(() => App.go("/admin/dashboard"));
@@ -287,7 +304,7 @@ try {
   console.log("  ok   modal focus and Escape");
   passed++;
 
-  console.log("UI_REGRESSION_OK: " + passed + "/9 passed");
+  console.log("UI_REGRESSION_OK: " + passed + "/10 passed");
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.kill("SIGTERM");

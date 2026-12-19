@@ -2558,6 +2558,25 @@
   }
 
   let regionRequest;
+  async function fetchVisitRegions(refresh) {
+    // 首次访问可能和题库下载共用慢连接。仅重试网络错误和服务端临时故障。
+    for (const timeout of [15000, 35000]) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeout);
+      try {
+        const response = await fetch("/api/visit-regions", {
+          credentials: "omit", signal: ctrl.signal, cache: refresh ? "no-store" : "default"
+        });
+        if (response.ok) return await response.json();
+        if (response.status < 500) return null;
+      } catch (err) {
+        if (err.name !== "AbortError" && err.name !== "TypeError") throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return null;
+  }
   function mountVisitRegions(box) {
     const list = box.querySelector("ol"), info = box.querySelector(".region-info");
     const more = box.querySelector(".region-more"), refresh = box.querySelector(".region-refresh");
@@ -2589,17 +2608,16 @@
       more.setAttribute("aria-expanded", String(expanded));
       more.innerHTML = (expanded ? "收起" : `查看全部（${rows.length}）`) + U.icon("chevronDown");
     }
-    async function load() {
+    async function load(manual = false) {
       refresh.disabled = true;
       box.setAttribute("aria-busy", "true");
       if (!data) info.textContent = "正在加载访问量…";
+      const slow = setTimeout(() => {
+        if (!data && box.isConnected) info.textContent = "网络较慢，正在加载访问量…";
+      }, 8000);
       try {
         if (!regionRequest) {
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 8000);
-          regionRequest = fetch("/api/visit-regions", { credentials: "omit", signal: ctrl.signal })
-            .then(r => r.ok ? r.json() : null)
-            .finally(() => { clearTimeout(timer); regionRequest = null; });
+          regionRequest = fetchVisitRegions(manual).finally(() => { regionRequest = null; });
         }
         const result = await regionRequest;
         if (!box.isConnected) return;
@@ -2607,9 +2625,11 @@
         data = result;
         draw();
       } catch (_) {
+        if (!box.isConnected) return;
         if (!data) info.textContent = "访问量暂时不可用";
         else U.toast("暂时无法更新访问量，已保留上次统计", "warn");
       } finally {
+        clearTimeout(slow);
         refresh.disabled = false;
         tabs.forEach(btn => { btn.disabled = !data; });
         box.setAttribute("aria-busy", "false");
@@ -2622,7 +2642,7 @@
       draw();
     });
     more.onclick = () => { expanded = !expanded; draw(); };
-    refresh.onclick = load;
+    refresh.onclick = () => load(true);
     load();
   }
 
