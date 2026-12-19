@@ -13,6 +13,7 @@
  */
 
 import fs from "node:fs";
+import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +37,7 @@ function makeRequest(p, opts = {}) {
     h.set(k.toLowerCase(), v);
   }
   return {
+    method: opts.method || "GET",
     // opts.origin 用于端口闸门用例（要构造带端口的 URL，如 https://host:8443）
     url: (opts.origin || ORIGIN) + p,
     headers: { get: (k) => (h.has(String(k).toLowerCase()) ? h.get(String(k).toLowerCase()) : null) },
@@ -251,6 +253,67 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
     fails.push("304 响应抛错：" + e.message);
     console.log("  FAIL 304 抛错：" + e.message);
   }
+}
+
+// 模拟 KV 分页和跨天延迟删除，测试不连接线上统计。
+{
+  const savedNow = Date.now;
+  let now = Date.parse("2026-12-12T15:59:59Z");
+  Date.now = () => now;
+  const writes = [], entries = new Map();
+  const ctx = { waitUntil: p => writes.push(p) };
+  const regions = {
+    ...env,
+    REGION_STATS: {
+      async put(key, value, { expiration }) { entries.set(key, { value, expiration }); },
+      async list({ prefix, cursor }) {
+        const offset = Number(cursor || 0);
+        const keys = [...entries.keys()].filter(k => k.startsWith(prefix));
+        return { keys: keys.slice(offset, offset + 2).map(name => ({ name })),
+          list_complete: offset + 2 >= keys.length, cursor: String(offset + 2) };
+      }
+    }
+  };
+  const nav = { ua: CHROME, headers: { "sec-fetch-dest": "document" },
+    cf: { country: "CN", regionCode: "GD", city: "Guangzhou" } };
+  const visit = (p, opts = {}) => worker.fetch(makeRequest(p, { ...nav, ...opts }), regions, ctx);
+  const check = (label, actual, expected) => {
+    assert.deepEqual(actual, expected, label);
+    pass++;
+    console.log("  ok   地区统计 · " + label);
+  };
+  try {
+    await visit("/");
+    await Promise.all(writes);
+    check("第七天结束时统一过期", [...entries.values()][0].expiration, Date.parse("2026-12-18T16:00:00Z") / 1000);
+    await visit("/admin/dashboard");
+    await visit("/", { headers: { ...nav.headers, "sec-purpose": "prefetch" } });
+    await visit("/", { ua: GOOGLEBOT_UA, cf: GOOGLE_CF });
+    await visit("/assets/a.png", { headers: { "sec-fetch-dest": "image" } });
+    await visit("/", { method: "HEAD" });
+    await Promise.all(writes);
+    check("跳过后台、预取、爬虫、资源和 HEAD", entries.size, 1);
+    now += 1000;
+    await Promise.all([visit("/"), visit("/"), visit("/q/1", { cf: { country: "JP" } }), visit("/", { cf: {} })]);
+    await Promise.all(writes);
+    check("同时访问互不覆盖", entries.size, 5);
+    check("键不包含城市或路径", [...entries.keys()].every(k => /^site-region:v1:\d+:(CN-GD|JP|XX):[a-f0-9-]+$/.test(k)), true);
+    const response = await visit("/api/visit-regions");
+    check("北京时间零点、分页、仅返回合计", await response.json(), {
+      today: { "CN-GD": 2, JP: 1, XX: 1 }, week: { "CN-GD": 3, JP: 1, XX: 1 }, updatedAt: now
+    });
+    now += 6 * 86400000;
+    check("忽略过期计数", await (await visit("/api/visit-regions")).json(), {
+      today: {}, week: { "CN-GD": 2, JP: 1, XX: 1 }, updatedAt: now
+    });
+    check("只读接口", (await visit("/api/visit-regions", { method: "POST" })).status, 405);
+    check("读取不计次", entries.size, 5);
+    regions.REGION_STATS.list = async () => { throw new Error("unavailable"); };
+    regions.REGION_STATS.put = regions.REGION_STATS.list;
+    check("统计失败不伪造零访问", (await visit("/api/visit-regions")).status, 503);
+    check("写入失败不影响首页", (await visit("/")).status, 200);
+    await Promise.all(writes);
+  } finally { Date.now = savedNow; }
 }
 
 console.log("");

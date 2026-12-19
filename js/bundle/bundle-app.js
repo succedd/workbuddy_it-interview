@@ -2534,6 +2534,98 @@
     }).filter(r => r.pos && r.count >= 5);
   }
 
+  // 兼容地区数据中的 ISO 省级代码和旧数字代码。
+  const cnRegions = {
+    BJ: "北京", TJ: "天津", HE: "河北", SX: "山西", NM: "内蒙古", LN: "辽宁", JL: "吉林", HL: "黑龙江",
+    SH: "上海", JS: "江苏", ZJ: "浙江", AH: "安徽", FJ: "福建", JX: "江西", SD: "山东", HA: "河南",
+    HB: "湖北", HN: "湖南", GD: "广东", GX: "广西", HI: "海南", CQ: "重庆", SC: "四川", GZ: "贵州",
+    YN: "云南", XZ: "西藏", SN: "陕西", GS: "甘肃", QH: "青海", NX: "宁夏", XJ: "新疆",
+    HK: "中国香港", MO: "中国澳门", TW: "中国台湾"
+  };
+  const cnRegionCodes = {
+    11:"BJ",12:"TJ",13:"HE",14:"SX",15:"NM",21:"LN",22:"JL",23:"HL",31:"SH",32:"JS",33:"ZJ",34:"AH",
+    35:"FJ",36:"JX",37:"SD",41:"HA",42:"HB",43:"HN",44:"GD",45:"GX",46:"HI",50:"CQ",51:"SC",52:"GZ",
+    53:"YN",54:"XZ",61:"SN",62:"GS",63:"QH",64:"NX",65:"XJ",71:"TW",81:"HK",82:"MO"
+  };
+  function visitRegionName(code) {
+    if (code === "CN" || code.startsWith("CN-")) {
+      const part = code.slice(3);
+      return cnRegions[cnRegionCodes[part] || part] || "中国（省份未知）";
+    }
+    if (COUNTRY_NAMES[code]) return countryName(code);
+    try { return new Intl.DisplayNames(["zh-CN"], { type: "region" }).of(code) || code; }
+    catch (_) { return code; }
+  }
+
+  let regionRequest;
+  function mountVisitRegions(box) {
+    const list = box.querySelector("ol"), info = box.querySelector(".region-info");
+    const more = box.querySelector(".region-more"), refresh = box.querySelector(".region-refresh");
+    const tabs = box.querySelectorAll("[data-period]");
+    let period = "week", expanded = false, data;
+    const format = n => n.toLocaleString("zh-CN");
+    function draw() {
+      const counts = new Map();
+      for (const [code, count] of Object.entries(data[period])) {
+        if (!/^[A-Z]{2}(-[A-Z0-9]{2})?$/.test(code) || !Number.isSafeInteger(count) || count <= 0) continue;
+        const name = visitRegionName(code);
+        counts.set(name, (counts.get(name) || 0) + count);
+      }
+      const rows = [...counts].sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"));
+      const total = rows.reduce((sum, row) => sum + row[1], 0);
+      const time = new Date(data.updatedAt + 8 * 3600000).toISOString().slice(11, 16);
+      tabs.forEach(btn => {
+        const active = btn.dataset.period === period;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+      info.textContent = (total ? `共 ${format(total)} 次访问` : "暂无访问记录") + ` · 北京时间 ${time} 更新`;
+      list.innerHTML = rows.slice(0, expanded ? rows.length : 6).map(([name, n]) => `
+        <li><span>${U.esc(name)}</span>
+          <span class="region-track" aria-hidden="true"><span style="width:${100 * n / total}%"></span></span>
+          <span class="region-count">${format(n)} 次</span>
+        </li>`).join("");
+      more.hidden = rows.length <= 6;
+      more.setAttribute("aria-expanded", String(expanded));
+      more.innerHTML = (expanded ? "收起" : `查看全部（${rows.length}）`) + U.icon("chevronDown");
+    }
+    async function load() {
+      refresh.disabled = true;
+      box.setAttribute("aria-busy", "true");
+      if (!data) info.textContent = "正在加载访问量…";
+      try {
+        if (!regionRequest) {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 8000);
+          regionRequest = fetch("/api/visit-regions", { credentials: "omit", signal: ctrl.signal })
+            .then(r => r.ok ? r.json() : null)
+            .finally(() => { clearTimeout(timer); regionRequest = null; });
+        }
+        const result = await regionRequest;
+        if (!box.isConnected) return;
+        if (!result?.today || !result.week || !Number.isFinite(result.updatedAt)) throw new Error("regions");
+        data = result;
+        draw();
+      } catch (_) {
+        if (!data) info.textContent = "访问量暂时不可用";
+        else U.toast("暂时无法更新访问量，已保留上次统计", "warn");
+      } finally {
+        refresh.disabled = false;
+        tabs.forEach(btn => { btn.disabled = !data; });
+        box.setAttribute("aria-busy", "false");
+      }
+    }
+    tabs.forEach(btn => btn.onclick = () => {
+      if (period === btn.dataset.period) return;
+      period = btn.dataset.period;
+      expanded = false;
+      draw();
+    });
+    more.onclick = () => { expanded = !expanded; draw(); };
+    refresh.onclick = load;
+    load();
+  }
+
   async function dailyProgress() {
     if (App.dailyDay !== dateKey()) App.dailyList = await buildDailyList();
     const byId = new Map(Services.published().map(q => [q.id, q]));
@@ -2916,6 +3008,24 @@
       </section>
       ${resumeHtml}${dueBannerHtml}
       ${returning ? practice + roles : roles + practice}
+      <section class="visit-regions" aria-labelledby="region-heading">
+        <div class="section-head">
+          <h2 id="region-heading">地区访问量</h2>
+          <div class="seg" role="group" aria-label="统计时段">
+            <button type="button" data-period="today" aria-pressed="false" disabled>今天</button>
+            <button type="button" data-period="week" aria-pressed="true" class="active" disabled>近 7 天</button>
+          </div>
+        </div>
+        <div class="region-meta">
+          <span class="region-info" role="status"></span>
+          <button class="icon-btn region-refresh" type="button" aria-label="刷新地区访问量" title="刷新地区访问量">${U.icon("refresh")}</button>
+        </div>
+        <ol id="region-list" aria-label="按访问次数排序"></ol>
+        <div class="region-foot">
+          <span>按网络出口估算，非独立访客数</span>
+          <button class="region-more" type="button" hidden aria-controls="region-list" aria-expanded="false"></button>
+        </div>
+      </section>
       <div class="home-browse"><a href="/questions?sort=updated">最新题目 ${U.icon("chevronRight")}</a><a href="/category">按技术浏览 ${U.icon("chevronRight")}</a></div>
     `, () => {
       if (!study) return;
@@ -2942,6 +3052,7 @@
       $("#hero-go").onclick = () => heroGo();
       attachHistory(input, heroGo);
       $$(".home-role a").forEach(a => a.addEventListener("click", () => Stats.recordAction("role_entry", a.getAttribute("aria-label"))));
+      mountVisitRegions($(".visit-regions"));
       return;
     }
     /* 深链滚到首页某区块（如页脚「学习周报」→ #/?to=week-report）。

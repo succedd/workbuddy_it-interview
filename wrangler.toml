@@ -1,0 +1,9 @@
+# Pages only. The standalone account Worker uses cloudflare/wrangler.toml.
+name = "it-interview"
+pages_build_output_dir = "./dist"
+compatibility_date = "2024-09-23"
+
+# Only production uses the existing statistics namespace. No account DB binding.
+[[env.production.kv_namespaces]]
+binding = "REGION_STATS"
+id = "ef5539a2537d417c83141dd771c98454"

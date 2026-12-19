@@ -418,9 +418,9 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--c
 
 /* ============ Filters bar ============ */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; padding: 12px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius); }
-.toolbar .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.toolbar .seg button { border: none; background: transparent; padding: 7px 12px; font-size: 13px; color: var(--text-secondary); }
-.toolbar .seg button.active { background: var(--c-primary); color: #fff; }
+:is(.toolbar, .visit-regions) .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+:is(.toolbar, .visit-regions) .seg button { border: none; background: transparent; padding: 7px 12px; font-size: 13px; color: var(--text-secondary); }
+:is(.toolbar, .visit-regions) .seg button.active { background: var(--c-primary); color: #fff; }
 /* 难度快捷筛选条（2026-09-23）：一排胶囊按钮，刷题时一键切难度 */
 .diff-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 14px; }
 .diff-quick button {

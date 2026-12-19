@@ -485,9 +485,9 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--c
 
 /* ============ Filters bar ============ */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; padding: 12px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius); }
-.toolbar .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.toolbar .seg button { border: none; background: transparent; padding: 7px 12px; font-size: 13px; color: var(--text-secondary); }
-.toolbar .seg button.active { background: var(--c-primary); color: #fff; }
+:is(.toolbar, .visit-regions) .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+:is(.toolbar, .visit-regions) .seg button { border: none; background: transparent; padding: 7px 12px; font-size: 13px; color: var(--text-secondary); }
+:is(.toolbar, .visit-regions) .seg button.active { background: var(--c-primary); color: #fff; }
 /* 难度快捷筛选条（2026-09-23）：一排胶囊按钮，刷题时一键切难度 */
 .diff-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 14px; }
 .diff-quick button {
@@ -2520,6 +2520,42 @@ body[data-page="home"] .layout { min-height: calc(100dvh - var(--topbar-h) - 70p
 .home-search .hero-search { max-width: 660px; flex-wrap: nowrap; }
 .home-search .hero-search input { flex: 1 1 0; }
 .home-search .hero-search .btn { flex: none; }
+.visit-regions .section-head { flex-wrap: wrap; gap: 8px; margin-bottom: 0; }
+.visit-regions .seg button { min-height: 32px; min-width: 58px; }
+.visit-regions .seg button:focus-visible { outline-offset: -3px; }
+.region-meta, .region-foot {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  color: var(--text-secondary); font-size: 12px;
+}
+.region-refresh { width: 32px; height: 32px; }
+.region-refresh .ic, .region-more .ic { width: 14px; height: 14px; }
+.region-refresh:disabled { opacity: .5; cursor: wait; }
+#region-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 48px; list-style: none; padding: 0; margin: 10px 0;
+}
+#region-list:empty { display: none; }
+#region-list li {
+  display: grid; grid-template-columns: minmax(5em, 23%) minmax(0, 1fr) minmax(5em, max-content);
+  align-items: center; gap: 12px; overflow-wrap: anywhere;
+}
+.region-track { height: 6px; border-radius: 3px; background: var(--border); }
+.region-track > span { display: block; min-width: 3px; height: 100%; border-radius: inherit; background: var(--c-primary); }
+.region-count { text-align: right; font-variant-numeric: tabular-nums; }
+.region-foot { justify-content: space-between; }
+.region-more {
+  min-height: 34px; background: none; border: none; padding: 0; font-size: 13px; color: var(--c-primary);
+}
+.region-more .ic { vertical-align: middle; }
+.region-more[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.region-more:hover { text-decoration: underline; }
+@media (max-width: 720px) {
+  .visit-regions .section-head { margin-top: 20px; }
+  .visit-regions h2 { font-size: 18px; }
+  #region-list { grid-template-columns: minmax(0, 1fr); }
+  #region-list li { gap: 8px; }
+  .visit-regions .seg button { min-height: 36px; }
+}
 .home-browse {
   display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px 22px;
   margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border);

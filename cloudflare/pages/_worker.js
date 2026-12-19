@@ -484,8 +484,63 @@ function applyStaticCache(res, path, url) {
   return out;
 }
 
+// 在站点入口取地区，避免统计 API 的中转机房被计作访客所在地。
+const REGION_PREFIX = "site-region:v1:";
+const DAY = 86400000;
+const UTC8 = 8 * 3600000;
+const visitDay = now => Math.floor((now + UTC8) / DAY);
+
+function visitRegion(cf) {
+  const country = String(cf?.country || "").toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country)) return "XX";
+  if (country !== "CN") return country;
+  const code = String(cf.regionCode || "").toUpperCase().replace(/^CN-/, "");
+  return /^[A-Z0-9]{2}$/.test(code) ? "CN-" + code : "CN";
+}
+
+async function countRegion(kv, cf) {
+  const day = visitDay(Date.now());
+  // 独立的计数单位避免并发读改写丢失访问。随机后缀不复用，同一天统一过期。
+  const key = `${REGION_PREFIX}${day}:${visitRegion(cf)}:${crypto.randomUUID()}`;
+  await kv.put(key, "1", { expiration: ((day + 7) * DAY - UTC8) / 1000 });
+}
+
+async function regionSummary(request, kv, ctx) {
+  const unavailable = () => Response.json({ error: "unavailable" }, {
+    status: 503, headers: { "Cache-Control": "no-store" }
+  });
+  if (!kv) return unavailable();
+  const now = Date.now(), day = visitDay(now);
+  const cache = globalThis.caches?.default;
+  const key = new URL("/api/visit-regions?day=" + day, request.url).href;
+  try {
+    const hit = await cache?.match(key);
+    if (hit) return hit;
+  } catch (_) {}
+  const today = Object.create(null), week = Object.create(null);
+  try {
+    let cursor;
+    do {
+      const page = await kv.list({ prefix: REGION_PREFIX, cursor });
+      for (const { name } of page.keys) {
+        const [stamp, region] = name.slice(REGION_PREFIX.length).split(":");
+        const age = day - Number(stamp);
+        if (!Number.isInteger(age) || age < 0 || age >= 7 || !/^[A-Z]{2}(-[A-Z0-9]{2})?$/.test(region)) continue;
+        week[region] = (week[region] || 0) + 1;
+        if (!age) today[region] = (today[region] || 0) + 1;
+      }
+      cursor = page.list_complete ? null : page.cursor;
+    } while (cursor);
+  } catch (_) { return unavailable(); }
+  const response = Response.json({ today, week, updatedAt: now }, {
+    headers: { "Cache-Control": "public, max-age=120", "X-Robots-Tag": "noindex" }
+  });
+  if (cache && Object.keys(week).length) ctx.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+  return response;
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     const ua = request.headers.get("user-agent") || "";
@@ -534,6 +589,10 @@ export default {
     if (cls.reason && !isAsset) {
       return harden(isData ? jsonDeny(cls.reason, path) : denyHtml(cls.reason), path);
     }
+    if (path === "/api/visit-regions") {
+      if (request.method !== "GET") return harden(new Response(null, { status: 405, headers: { Allow: "GET" } }), path);
+      return harden(await regionSummary(request, env.REGION_STATS, ctx), path);
+    }
 
     // ③ 题库数据：UA 过关还不算完，必须再带「浏览器信号」
     //    （App 自身的 fetch 会带 Sec-Fetch-Site: same-origin；老浏览器退化为同源 Referer）
@@ -576,6 +635,14 @@ export default {
 
     if (res.status === 404 && SPA_ROUTE_RE.test(path)) {
       res = await env.ASSETS.fetch(new Request(new URL("/", url), request));
+    }
+    // 只计正常页面导航；不计资源、预取、搜索引擎、管理页或 SPA 内部切换。
+    if (env.REGION_STATS && ctx && !cls.search && request.method === "GET" &&
+        request.headers.get("sec-fetch-dest") === "document" &&
+        !/prefetch|prerender/i.test(request.headers.get("sec-purpose") || request.headers.get("purpose") || "") &&
+        !/^\/admin(\/|$)/.test(path) && res.status === 200 &&
+        /^text\/html\b/i.test(res.headers.get("content-type") || "")) {
+      ctx.waitUntil(countRegion(env.REGION_STATS, request.cf).catch(() => {}));
     }
     res = applyStaticCache(res, path, url);
 
