@@ -15,7 +15,7 @@ async function pageHelp() {
     ["account", "👤 账号与数据"], ["share", "📤 分享"], ["submit", "📥 投稿与审核"], ["admin", "🛠️ 管理员"],
     ["faq", "❓ 常见问题"],
   ];
-  const sec = (id, title, body) => `<div class="card g-sec" id="help-${id}" style="margin-top:14px"><h2 style="font-size:16px;margin-bottom:10px">${title}</h2>${body}</div>`;
+  const sec = (id, title, body) => `<div class="card g-sec" id="help-${id}" style="margin-top:14px"><h2 style="font-size:18px;margin-bottom:10px">${title}</h2>${body}</div>`;
   const NB = `<span style="flex:none;margin-left:6px;font-size:10px;line-height:1;padding:2px 6px;border-radius:99px;background:#fee2e2;color:#dc2626;font-weight:700;letter-spacing:.03em" title="20261005a 新增功能">NEW</span>`;
   const li = (t, d, isNew) => `<div class="g-li" style="display:flex;gap:8px;padding:5px 0;line-height:1.65"><span style="flex:none">•</span><span><b>${t}</b>${isNew ? NB : ""}${d ? `<span class="muted"> —— ${d}</span>` : ""}</span></div>`;
   /* —— 动图演示（20261005b）：纯 CSS 逐步高亮动画，零图片资源、离线可用 —— */
@@ -47,6 +47,7 @@ async function pageHelp() {
   setMain(`
     <style>
       /* 指南内搜索：无匹配行隐藏，区块内全部无匹配时整块隐藏 */
+      .g-li > span > b { font-weight: 500; }
       .g-li.g-hide { display: none !important; }
       .g-sec.g-hide { display: none !important; }
       /* 动图演示：步骤胶囊按周期轮流点亮。注意 @keyframes 选择器不能用 var()，

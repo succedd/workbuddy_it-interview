@@ -360,7 +360,7 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--c
    改成 flex 列 + height:100%（吃满 grid 轨道的 stretch 高度），q-foot 用 margin-top:auto 压到底，
    同一行卡片的底部信息行就对齐了。 */
 .q-card { display: flex; flex-direction: column; height: 100%; text-decoration: none; color: inherit; cursor: pointer; }
-.q-card .q-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+.q-card .q-title { font-size: 15px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
 .q-card .q-excerpt { color: var(--text-secondary); font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .q-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 /* 折叠 chip（2026-09-23）：卡片上的「+2 岗位」「+3」等收纳态，悬停显示完整内容（title 属性） */
@@ -497,6 +497,8 @@ body.modal-open { overflow: hidden; scrollbar-gutter: stable; }
 .qd-head h1 { font-size: 30px; line-height: 1.36; }
 .qd-body, .qd-answer { max-width: 780px; margin-left: 0; margin-right: 0; }
 .qd-body { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; margin-top: 14px; }
+.qd-body .prompt-title { display: block; font-size: 18px; line-height: 1.5; margin-bottom: 8px; }
+.prompt-title + div > :first-child { margin-top: 0; }
 .qd-answer { background: var(--c-primary-50); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-top: 14px; }
 .answer-trust a { color: var(--c-primary); text-decoration: none; }
 .answer-trust a:hover { text-decoration: underline; }
@@ -547,6 +549,16 @@ body[data-page="question"] .qd-body, body[data-page="question"] .qd-answer { max
 .md h1,.md h2,.md h3 { margin: 1em 0 .4em; }
 .md h3 { font-size: 17px; margin: 1.3em 0 .5em; }
 .md h4 { font-size: 15px; margin: 1em 0 .4em; }
+/* 答案正文可调字号，小标题随之放大。 */
+.qd-answer.md :is(h1,h2) { font-size: calc(1em + 3px); }
+.qd-answer.md h3 { font-size: calc(1em + 2px); }
+.qd-answer.md h4 { font-size: calc(1em + 1px); }
+#detail-answer > .answer-title, #detail-answer > .wk-sec > summary {
+  font-size: calc(1em + 4px);
+  font-weight: 700;
+  line-height: 1.5;
+  margin: 0;
+}
 .md code { font-family: var(--font-mono); background: var(--bg-subtle); padding: 2px 5px; border-radius: 5px; font-size: .9em; }
 .md pre { background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 10px; overflow: auto; }
 /* 暗色下页面背景与 #0f172a 同色，代码块加深 + 描边避免糊成一片 */
@@ -673,6 +685,9 @@ table.data tr:hover td { background: var(--bg-hover); }
 .daily-list a:last-child { border-bottom: none !important; }
 /* heat-grid / heat-cell 规则已统一迁移至批次3区 */
 .rv-card { padding: 14px 16px; }
+.review-group-title { font-size: 17px; }
+.rv-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+.rv-title + .tag { flex: none; }
 .search-dd { position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; min-width: 230px; z-index: 70; box-shadow: var(--shadow-md); }
 .sd-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-muted); padding: 4px 8px 6px; }
 .sd-clear { border: 0; background: none; color: var(--c-primary); cursor: pointer; font-size: 11px; padding: 0; }
@@ -1417,6 +1432,7 @@ body.pan-fs-lock { overflow: hidden; }
 /* ============ 岗位学习路线图（roadmap） ============ */
 .rm-week { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elevated); margin-top: 14px; overflow: hidden; }
 .rm-week-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; }
+.rm-week-title { font-size: 16px; font-weight: 700; }
 .rm-week-head:hover { background: var(--bg-hover); }
 .rm-week-head:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
 .rm-week-n { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--c-primary-50); color: var(--c-primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; font-family: var(--font-mono); }
@@ -1681,6 +1697,7 @@ body.pan-fs-lock { overflow: hidden; }
    标题原本要与日期、两个按钮共处一行，窄屏放不下 →「学习周报」被折成竖排的两个字。
    改为允许换行：按钮组整体挪到下一行右对齐，标题保持一行。 */
 .wk-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.wk-head > h2 { font-size: 16px; margin: 0; white-space: nowrap; }
 .wk-head b { white-space: nowrap; }
 .wk-actions { display: flex; gap: 6px; }
 @media (max-width: 560px) { .wk-actions { flex: 1 1 100%; justify-content: flex-end; } }
@@ -1711,7 +1728,7 @@ body.pan-fs-lock { overflow: hidden; }
 
 /* ---------- P1-5 表单页右侧信息卡 ---------- */
 .pf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.pf-card-head h2 { font-size: 15px; font-weight: 700; margin: 0; }
+.pf-card-head h2 { font-size: 17px; font-weight: 700; margin: 0; }
 .pf-card-desc { font-size: 13px; line-height: 1.75; color: var(--text-secondary); margin: 0 0 12px; }
 .pf-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pf-card-actions .btn { text-decoration: none; }

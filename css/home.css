@@ -102,7 +102,6 @@ html[data-theme="dark"] :is(#hero-search, #q-search)::placeholder { color: var(-
 .home-practice > :only-child { grid-column: 1 / -1; }
 .today-set, .prep-links { min-width: 0; padding: 16px 18px; }
 :is(.today-set, .prep-links) .wk-head { margin-bottom: 10px; }
-:is(.today-set, .prep-links) h2 { margin: 0; font-size: 14px; white-space: nowrap; }
 :is(.today-set, .prep-links) .wk-head .btn { margin-left: auto; }
 .daily-icon { font-size: 20px; }
 .daily-row {
@@ -287,6 +286,18 @@ html[data-theme="dark"] #ob-date { color-scheme: dark; }
 .quiz-detail + .quiz-detail { border-top: 1px solid var(--border); }
 .quiz-detail summary { padding: 9px 0; cursor: pointer; line-height: 1.8; }
 .quiz-detail p { margin: 2px 0 8px; }
+.mock-suggestions > li > b { font-weight: 500; }
+.mock-results > summary { cursor: pointer; font-size: 17px; font-weight: 700; }
+.mock-result-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.mock-result-row > .tag { min-width: calc(3em + 20px); justify-content: center; }
 
 .state-quick {
   display: flex;
@@ -390,8 +401,26 @@ html[data-theme="dark"] #ob-date { color-scheme: dark; }
 }
 .resume-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .resume-row .muted { margin-top: 3px; font-size: 12px; }
+.resume-row .record-title { font-weight: 500; }
 .resume-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resume-row .icon-btn, .resume-row .btn { flex: none; }
+.interview-group .pf-card-head { flex-wrap: wrap; }
+.interview-group .pf-card-head h2 { font-size: 18px; }
+.interview-item {
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 1fr);
+  column-gap: 6px;
+}
+.interview-number {
+  grid-row: 1 / 3;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+}
+.interview-question { font-size: 15px; font-weight: 400; line-height: 1.6; color: var(--text); }
+.interview-question:is(:hover, :focus-visible) { color: var(--c-primary); }
+.interview-item .muted { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+.history-group.tag { margin: 0; font-size: 17px; font-weight: 700; padding: 3px 12px; }
 #unfinished summary, #saved-jobs summary { cursor: pointer; font-size: 14px; color: var(--text-secondary); }
 @media (max-width: 480px) {
   .jd-dialog .modal-body, .jd-dialog .modal-foot { padding: 14px 16px; }

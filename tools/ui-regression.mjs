@@ -89,6 +89,8 @@ async function expectDailyCard(page, label) {
     if (start?.href !== rows[0].href || header.offsetHeight > start.offsetHeight + 6) return "start button";
     const first = getComputedStyle(rows[0]);
     const title = getComputedStyle(rows[0].querySelector(".daily-title"));
+    const heading = getComputedStyle(header.querySelector("h2"));
+    if (parseFloat(heading.fontSize) <= parseFloat(title.fontSize) || +heading.fontWeight <= +title.fontWeight) return "heading hierarchy";
     if (first.color !== getComputedStyle(header.querySelector(".tag")).color) return "link color";
     if (rows.length > 1 && first.borderBottomStyle !== "dashed") return "row separator";
     if (title.whiteSpace !== "nowrap" || title.textOverflow !== "ellipsis") return "long title";
@@ -123,9 +125,11 @@ try {
     await page.getByRole("button", { name: "暂不设置" }).click();
   } catch (e) {}
   await expectDailyCard(page, "mobile home");
+  // 切换后整张题单会重绘，校验重绘后的控件。
   const oldToggle = await page.waitForSelector("#stale-toggle");
-  await oldToggle.check();
+  await page.locator("#stale-toggle").click();
   await oldToggle.waitForElementState("hidden");
+  await expectVisible(page, "#stale-toggle:checked", "review option after redraw");
   passed++;
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -146,7 +150,33 @@ try {
   if (await page.isVisible(".learn-nav")) throw new Error("management contains learner navigation");
   await page.click('#topbar a[href="/"]');
   await expectVisible(page, "#hero-search", "return from management");
-  await page.setViewportSize({ width: 375, height: 812 });
+  passed++;
+
+  await page.evaluate(() => App.go("/practice/interviews"));
+  await expectVisible(page, ".interview-group .interview-question", "interview questions");
+  for (const width of [1440, 320, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expectNoHorizontalOverflow(page, `interviews ${width}`);
+    const issue = await page.$$eval(".interview-group", groups => {
+      for (const group of groups) {
+        const heading = getComputedStyle(group.querySelector("h2"));
+        for (const row of group.querySelectorAll(".resume-row")) {
+          const link = row.querySelector(".interview-question");
+          const title = getComputedStyle(link);
+          if (parseFloat(heading.fontSize) < parseFloat(title.fontSize) + 3 ||
+              +heading.fontWeight < 650 || +title.fontWeight > 500) return "heading hierarchy";
+          const favorite = row.querySelector("[data-fav]");
+          if (row.scrollWidth > row.clientWidth || link.getBoundingClientRect().right > favorite.getBoundingClientRect().left) return "overlapping row";
+        }
+      }
+    });
+    if (issue) throw new Error(`interviews ${width}: ${issue}`);
+  }
+  await page.locator(".interview-group .pf-card-head a").first().click();
+  await expectVisible(page, "#practice-body", "interview group practice");
+  const promptGap = await page.$eval("#practice-body", body =>
+    parseFloat(getComputedStyle(body.previousElementSibling).fontSize) - parseFloat(getComputedStyle(body).fontSize));
+  if (promptGap < 2) throw new Error("practice title too close to body size");
   passed++;
 
   await page.goto(BASE + "/#/questions");
@@ -211,6 +241,14 @@ try {
   /* 20261101b：答案质量维度面板（展开答案后应显示） */
   await page.click("#show-answer");
   await expectVisible(page, ".aq-panel", "answer quality panel");
+  const scales = await page.$eval("#answer-box", box => {
+    const content = box.querySelector("#detail-answer");
+    const headings = content.querySelectorAll(".answer-title, .wk-sec > summary, h3, h4");
+    box.style.setProperty("--qd-fs", "20px");
+    const bodySize = parseFloat(getComputedStyle(content).fontSize);
+    return headings.length && bodySize === 20 && [...headings].every(h => parseFloat(getComputedStyle(h).fontSize) > bodySize);
+  });
+  if (!scales) throw new Error("answer headings should scale with reading size");
   const aqText = await page.textContent(".aq-panel");
   if (!/答案篇幅约 [1-9]\d* 字符/.test(aqText) || !aqText.includes("来源：") || !aqText.includes("人工复核")) {
     throw new Error("answer quality panel missing dimensions: " + aqText);
@@ -249,7 +287,7 @@ try {
   console.log("  ok   modal focus and Escape");
   passed++;
 
-  console.log("UI_REGRESSION_OK: " + passed + "/8 passed");
+  console.log("UI_REGRESSION_OK: " + passed + "/9 passed");
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.kill("SIGTERM");

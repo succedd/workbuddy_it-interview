@@ -1169,7 +1169,7 @@
     const sk = streakInfo(dailyRows);
     const heatHtml = sk.cells.map(c => `<span class="heat-cell h${c.n === 0 ? 0 : c.n <= 2 ? 1 : c.n <= 4 ? 2 : c.n <= 8 ? 3 : 4}" title="${c.k} · ${c.n} 题"></span>`).join("");
     const streakHtml = `<div class="card" style="padding:16px 18px">
-      <div style="display:flex;align-items:center;margin-bottom:10px"><span style="font-size:20px">🔥</span><b style="margin-left:8px">学习打卡</b>
+      <div class="wk-head" style="margin-bottom:10px"><span style="font-size:20px">🔥</span><h2>学习打卡</h2>
         <span class="muted" style="margin-left:auto;font-size:12px">累计 ${sk.total} 天</span></div>
       <div style="font-size:26px;font-weight:700;color:#f59e0b">连续 ${sk.streak} 天</div>
       <div class="heat-grid" style="margin-top:10px">${heatHtml}</div>
@@ -1308,7 +1308,7 @@
         slogan: wkSlogan
       };
       weekHtml = `<div class="card" id="week-report" style="padding:16px 18px;margin-top:20px">
-        <div class="wk-head" style="margin-bottom:12px"><span style="font-size:20px">📊</span><b style="margin-left:8px;white-space:nowrap">学习周报</b>
+        <div class="wk-head" style="margin-bottom:12px"><span style="font-size:20px">📊</span><h2>学习周报</h2>
           <span class="muted" style="font-size:12px;white-space:nowrap">${rangeLabel}</span><span class="spacer"></span>
           <span class="wk-actions"><button id="wk-history-btn" class="btn btn-sm">历史</button><button id="wk-share-btn" class="btn btn-sm">📸 分享周报</button></span></div>
         <div id="wk-history" style="display:none"></div>
@@ -1429,7 +1429,7 @@
     } catch (e) { weekHtml = ""; }
     const quizStats = (Stats.getLocalStats() || {}).quizWeek || {};
     const quizStatsHtml = quizStats.count ? `<div class="card" style="padding:16px 18px">
-      <div class="wk-head"><span style="font-size:20px">🎯</span><b style="margin-left:8px">小测看板</b></div>
+      <div class="wk-head"><span style="font-size:20px">🎯</span><h2>小测看板</h2></div>
       <div class="wk-stats">
         <div class="wk-stat"><div class="wk-num" style="color:var(--c-primary)">${quizStats.count}</div><div class="wk-label">本周小测</div></div>
         <div class="wk-stat"><div class="wk-num" style="color:var(--c-success,var(--c-primary))">${quizStats.score}%</div><div class="wk-label">自评掌握率</div></div>
@@ -2242,8 +2242,8 @@
         const thin = qn < 5;
         const { base, adv, sprint, all } = plan;
         const row = (q) => `<li style="margin:5px 0"><a href="/question/${q.id}">${U.esc(q.title)}</a> <span class="tag diff-${q.difficulty}" style="transform:scale(.85)">${U.esc(q.difficulty)}</span></li>`;
-        const stageCard = (title, desc, list) => list.length ? `<div class="card"><div class="section-head" style="margin:0 0 6px"><h2 style="font-size:15px">${title}</h2><span class="muted" style="font-size:12px">${list.length} 题</span></div><div class="muted" style="font-size:12px;margin-bottom:6px">${desc}</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">${list.map(row).join("")}</ol></div>` : "";
-        const allCard = thin ? `<div class="card"><div class="section-head" style="margin:0 0 6px"><h2 style="font-size:15px">该岗位全部题目</h2><span class="muted" style="font-size:12px">${posQs.length} 题</span></div><div class="muted" style="font-size:12px;margin-bottom:6px">当前题量较少，先按顺序把这些题过一遍；建议同时看相邻岗位。</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">${all.map(row).join("")}</ol></div>` : "";
+        const stageCard = (title, desc, list) => list.length ? `<div class="card"><div class="pf-card-head"><h2>${title}</h2><span class="muted" style="font-size:12px">${list.length} 题</span></div><div class="muted" style="font-size:12px;margin-bottom:6px">${desc}</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">${list.map(row).join("")}</ol></div>` : "";
+        const allCard = thin ? `<div class="card"><div class="pf-card-head"><h2>该岗位全部题目</h2><span class="muted" style="font-size:12px">${posQs.length} 题</span></div><div class="muted" style="font-size:12px;margin-bottom:6px">当前题量较少，先按顺序把这些题过一遍；建议同时看相邻岗位。</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">${all.map(row).join("")}</ol></div>` : "";
         const allPos = Services.positionsByStage().flatMap(x => x.list).filter(x => x.id !== p.id && !Services.isHiddenPosition(x) && (x.stage || "") === (p.stage || ""));
         const adj = allPos.filter(x => Services.questionCountForPosition(x) >= 8).slice(0, 3);
         const adjHtml = adj.length ? `<div class="note" style="margin-top:12px;font-size:13px">同阶段题量更足的岗位：${adj.map(x => `<a href="/position/${x.id}">${U.esc(Services.posFullName(x))}（${Services.questionCountForPosition(x)} 题）</a>`).join(" · ")}</div>` : "";
@@ -2378,7 +2378,7 @@
       <div class="pill-row"><span class="tag tag-primary">${days}</span><span class="tag">${U.esc(profile.years || "全部年限")}</span>
         <span class="tag">每天 ${Math.min(planIds.length, Number(profile.daily) || 5)} 题</span></div>
       <div class="card" style="padding:16px 18px">
-        <div class="wk-head"><b>今日题单</b><span id="goal-count" class="tag ${next ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
+        <div class="wk-head"><h2>今日题单</h2><span id="goal-count" class="tag ${next ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
           <span class="spacer"></span>
           ${next ? `<a id="goal-daily" class="btn btn-sm btn-primary" href="${dailyLink(next.id)}">${completed ? "继续练习" : "开始刷题"} →</a>` :
           `<a class="btn btn-sm" href="/mock?pos=${target.id}">模拟面试</a>`}</div>
@@ -2494,7 +2494,7 @@
         <div class="rm-week-head" role="button" tabindex="0" aria-expanded="false">
           <div class="rm-week-n">W${w.n}</div>
           <div style="flex:1;min-width:0">
-            <div style="font-weight:700">${U.esc(w.title)}</div>
+            <div class="rm-week-title">${U.esc(w.title)}</div>
             <div class="rm-week-meta">${w.count} 题 · ${rmHours(w.minutes)} · 每天约 ${w.daily} 题<b style="color:var(--c-primary)" class="rm-week-tip"></b></div>
             <div class="progress" style="margin-top:8px"><span style="width:${wpct}%"></span></div>
           </div>
@@ -3103,7 +3103,7 @@
     const historyItem = (r, i) => {
       const stats = quizSummary(r);
       return `<div class="resume-row">
-        <div><b>${U.esc(r.scope)} · ${stats.score}%</b>
+        <div><span class="record-title">${U.esc(r.scope)} · ${stats.score}%</span>
           <div class="muted">${U.fmtDate(r.at)} · 共 ${stats.total} 题 · 不会 ${stats.bad} 题</div></div>
         <a class="btn btn-sm" href="/quiz?result=${encodeURIComponent(r.attempt)}">复盘</a>
         <button class="icon-btn" data-drop-report="${i}" title="删除记录" aria-label="删除小测记录">${U.icon("trash")}</button>
@@ -3251,7 +3251,7 @@
             <span class="tag">待自评 ${list.length - ok - bad}</span>
             ${marks[it.id] ? `<span class="tag">本题已选${marks[it.id] === "master" ? "掌握" : "不会"}</span>` : ""}
           </div>
-          <div class="card qd-body md"><b>${U.esc(it.title)}</b><div id="quiz-body">${U.md(it.body || "")}</div></div>
+          <div class="card qd-body md"><b class="prompt-title" role="heading" aria-level="2">${U.esc(it.title)}</b><div id="quiz-body">${U.md(it.body || "")}</div></div>
           <label class="field quiz-answer"><span>你的回答</span><textarea id="qans-input" placeholder="先用自己的话说一遍，再看参考答案">${U.esc(answers[it.id] || "")}</textarea></label>
           <div style="margin:12px 0"><button class="btn btn-primary" id="qa">${U.icon("eye")} 显示答案</button><span id="kw-hint"></span></div>
           <div class="qd-answer md" id="qans" style="display:none"></div>
@@ -3357,11 +3357,11 @@
     if (!short) {
       const points = blocks.flatMap(b => Array.from(b.querySelectorAll("li > strong:first-child"), el => el.textContent));
       if (points.length >= 3 && points.length <= 10 && points.every(t => t.length < 32)) {
-        return `<b>面试要点</b><p>${U.esc(points.join(" · "))}</p>` + details("详细解析", blocks) + tail;
+        return `<h2 class="answer-title">面试要点</h2><p>${U.esc(points.join(" · "))}</p>` + details("详细解析", blocks) + tail;
       }
-      return `<b>详细解析</b>` + blocks.map(b => b.outerHTML).join("") + tail;
+      return `<h2 class="answer-title">详细解析</h2>` + blocks.map(b => b.outerHTML).join("") + tail;
     }
-    return `<b>面试简答</b>` + brief.map(b => b.outerHTML).join("") +
+    return `<h2 class="answer-title">面试简答</h2>` + brief.map(b => b.outerHTML).join("") +
       (blocks.length > lead ? details("详细解析", blocks.slice(lead)) : "") + tail;
   }
 
@@ -4280,7 +4280,7 @@
       const q = w._q;
       return `<div class="card rv-card" data-qid="${q.id}">
         <div style="display:flex;align-items:center;gap:10px">
-          <a href="/question/${q.id}" style="text-decoration:none;flex:1;min-width:0"><b>${U.esc(q.title)}</b></a>
+          <a class="rv-title" href="/question/${q.id}">${U.esc(q.title)}</a>
           <span class="tag ${isDue ? "tag-warning" : ""}">${isDue ? "第 " + ((w.box || 0) + 1) + " 次 · 待复习" : fmtTime(w.dueAt)}</span>
         </div>
         <div class="muted" style="font-size:12px;margin-top:4px">${Roadmap.isMastered(q.id) ? "已掌握 · 定期巩固" : Services.weakLabel(w)}${isDue ? " · 排期 " + fmtTime(w.dueAt) : ""}${w.lastOkAt ? " · 上次会了 " + fmtTime(w.lastOkAt) : ""}</div>
@@ -4304,7 +4304,7 @@
       ${rvHeader}
       ${scheduleHtml}
       ${due.length
-        ? `<h3 style="margin:14px 0 10px">📌 待复习（${due.length}）</h3><div style="display:grid;gap:10px">${due.map(w => cardOf(w, true)).join("")}</div>`
+        ? `<h3 class="review-group-title" style="margin:14px 0 10px">📌 待复习（${due.length}）</h3><div style="display:grid;gap:10px">${due.map(w => cardOf(w, true)).join("")}</div>`
         : `<div class="empty">
              <div class="em-ic" style="margin-inline:auto">${U.icon("check")}</div>
              <div class="em-title">当前没有到期的复习任务</div>
@@ -4314,7 +4314,7 @@
                <a class="btn" href="/questions">${U.icon("layers")} 去题库标记</a>
              </div>
            </div>`}
-      ${upcoming.length ? `<h3 style="margin:22px 0 10px">🕒 已排程（${upcoming.length}）</h3><div style="display:grid;gap:10px">${upcoming.map(w => cardOf(w, false)).join("")}</div>` : ""}
+      ${upcoming.length ? `<h3 class="review-group-title" style="margin:22px 0 10px">🕒 已排程（${upcoming.length}）</h3><div style="display:grid;gap:10px">${upcoming.map(w => cardOf(w, false)).join("")}</div>` : ""}
       ${due.length && U.canHover() ? `<div class="muted kbd-hint" style="font-size:12px;margin-top:14px">快捷键：回车 确认「会了」· Esc 关闭弹窗</div>` : ""}
     `);
     // 到期或跨天重排列表时保留正在作答的变式题、已揭示的答案和自评。
@@ -4484,7 +4484,7 @@
           const g = groupOf(item.at);
           if (g !== last) {
             html += `<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:10px">
-              <span class="tag tag-primary" style="font-weight:700;font-size:13px;padding:3px 12px">${g}</span>
+              <h2 class="tag tag-primary history-group">${g}</h2>
               <span style="flex:1;height:1px;background:var(--border)"></span>
               <span class="muted" style="font-size:11px;flex:none">${gCounts[g] || 0} 题</span>
             </div>`;
@@ -4593,11 +4593,14 @@
     const groups = interviewGroups.map(group => {
       const list = group.ids.filter(id => byId.has(id));
       if (!list.length) return "";
-      return `<section class="card" style="margin-top:16px">
-        <div class="pf-card-head" style="flex-wrap:wrap"><h2>${group.title}</h2>${start(list, "分组练习")}</div>
+      return `<section class="card interview-group" style="margin-top:16px">
+        <div class="pf-card-head"><h2>${group.title}</h2>${start(list, "分组练习")}</div>
         ${list.map(id => `<div class="resume-row">
-          <div><a class="q-card" href="/question/${id}?interview=1"><span class="q-title">${interviewIds.indexOf(id) + 1}. ${U.esc(byId.get(id).title)}</span></a>
-            <div class="muted">${studyTag(status(id))} ${U.esc(byId.get(id).difficulty)}</div></div>
+          <div class="interview-item">
+            <span class="interview-number">${interviewIds.indexOf(id) + 1}.</span>
+            <a class="interview-question" href="/question/${id}?interview=1">${U.esc(byId.get(id).title)}</a>
+            <div class="muted">${studyTag(status(id))} ${U.esc(byId.get(id).difficulty)}</div>
+          </div>
           ${favorite(id)}</div>`).join("")}
       </section>`;
     }).join("");
@@ -4772,7 +4775,7 @@
   function sessionList(rows, byId, completed = false, title = "未完成练习") {
     if (!rows.length) return "";
     const item = (s, i) => `<div class="resume-row" data-kind="${s.kind}">
-      <div><b>${U.esc(s.label)}</b>
+      <div><span class="record-title">${U.esc(s.label)}</span>
         ${s.sheet || s.kind === "quiz" || s.kind === "interview-set" ? `<div class="muted resume-title">${U.esc(byId.get(s.ids[s.i])?.title || "")}</div>` : ""}
         <div class="muted">${completed ? "已练完" : `第 ${s.i + 1}/${s.ids.length} 题`}${s.kind === "quiz" ? " · 剩余 " + mockTime(s.left * 1000) : ""}${s.at ? " · " + U.fmtDate(s.at) : ""}</div>
       </div>
@@ -5143,7 +5146,7 @@
         : position ? `<a href="/position/${position.id}">${U.esc(Services.posFullName(position))}</a>` : `<a href="/practice">刷题练习</a>`;
       setMain(`<div class="breadcrumb">${source}<span class="sep">/</span><span>第 ${i + 1}/${list.length} 题</span></div>
         ${marks[q.id] ? `<span class="tag ${marks[q.id] === "master" ? "tag-success" : "tag-warning"}" data-study="${marks[q.id] === "master" ? "mastered" : "weak"}">本轮自评 · ${marks[q.id] === "master" ? "已掌握" : marks[q.id] === "familiar" ? "不熟悉" : "不会"}</span>` : weakTag}
-        <div class="card qd-body md"><b>${U.esc(q.title)}</b><div id="practice-body">${U.md(q.body || "")}</div></div>
+        <div class="card qd-body md"><b class="prompt-title" role="heading" aria-level="2">${U.esc(q.title)}</b><div id="practice-body">${U.md(q.body || "")}</div></div>
         <div style="margin:12px 0"><button class="btn btn-primary" id="sa">${U.icon("eye")} 显示答案</button></div>
         <div class="qd-answer md" id="ab" style="display:none"></div>
         <div id="mark" style="display:none;margin-top:12px" class="pill-row">
@@ -5510,7 +5513,7 @@
         <div class="card"><div class="row" style="justify-content:space-between"><span class="tag diff-${q.difficulty}">${q.difficulty}</span>
           <span class="muted">${U.icon("clock")} <span id="timer">${mockTime(duration())}</span></span>
           <button class="btn btn-sm" id="m-pause">暂停面试</button></div>
-          <div class="qd-body md" data-q="${q.id}" style="margin-top:10px"><b>${U.esc(q.title)}</b><div id="mock-body">${U.md(q.body || "")}</div></div>
+          <div class="qd-body md" data-q="${q.id}" style="margin-top:10px"><b class="prompt-title" role="heading" aria-level="2">${U.esc(q.title)}</b><div id="mock-body">${U.md(q.body || "")}</div></div>
           <div style="margin-top:12px"><button class="btn btn-primary" id="sa">${U.icon("eye")} 查看答案</button></div>
           <div class="qd-answer md" id="ab" style="display:none"></div>
           <div id="mark" style="display:none;margin-top:12px" class="pill-row">
@@ -5617,7 +5620,13 @@
     recItems.push(`<li><a href="/position/${pos.id}">${U.esc(name)}岗位题单 →</a></li>`);
     if (missed.length) recItems.push(`<li><b>本次未抽到的必考技术栈</b>：${missed.map(s => `<a href="${U.esc(skillUrl(s))}">${U.esc(s.techName)}</a>`).join("、")}</li>`);
     if (unavailable.length) recItems.push(`<li><b>本岗位暂无对应题目</b>：${unavailable.map(s => U.esc(s.techName)).join("、")}</li>`);
-    const resultHtml = `<details class="card" style="max-width:640px;margin:12px auto 0;text-align:left"><summary style="cursor:pointer;font-weight:700">逐题结果（${results.length} 题）</summary><div style="margin-top:8px;font-size:13px;line-height:1.9">${results.map(r => `<div><span class="tag ${statusCls(r.mark)}">${statusText(r.mark)}</span> <a href="/question/${r.q.id}">${U.esc(r.q.title)}</a></div>`).join("")}</div></details>`;
+    const resultHtml = `<details class="card mock-results" style="max-width:640px;margin:12px auto 0;text-align:left">
+      <summary>逐题结果（${results.length} 题）</summary>
+      ${results.map(r => `<div class="mock-result-row">
+        <span class="tag ${statusCls(r.mark)}">${statusText(r.mark)}</span>
+        <a href="/question/${r.q.id}">${U.esc(r.q.title)}</a>
+      </div>`).join("")}
+    </details>`;
     const md = `# 模拟面试报告\n\n- 岗位：${name}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown} 未作答：${skipped.length}\n- 抽题范围：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
     /* 云端保存：登录后写入，失败静默，绝不打断面试结果展示 */
     let saved = false;
@@ -5647,7 +5656,7 @@
         const delta = pct(all[0]) - pct(all[all.length - 1]);
         histHtml = `<div style="max-width:520px;margin:20px auto 0;text-align:left">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-            <b style="font-size:15px">历次成绩趋势</b>
+            <b style="font-size:17px">历次成绩趋势</b>
             <span class="tag ${delta > 0 ? "tag-success" : delta < 0 ? "tag-danger" : "tag-warning"}">${delta > 0 ? "↑ 提升 " + delta + "%" : delta < 0 ? "↓ 下降 " + Math.abs(delta) + "%" : "持平"}</span>
           </div>
           ${rows}
@@ -5676,8 +5685,8 @@
       </div>
       <p class="secondary">${U.esc(years)} · 已自评 ${pool.length - skipped.length}/${pool.length} 题${skipped.length === pool.length ? "" : ` · 自评掌握率 ${Math.round(mastery.master / pool.length * 100)}%`}</p>
       <div class="card" style="max-width:640px;margin:12px auto;text-align:left">
-        <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">下一步建议</h2><span class="muted" style="font-size:12px">按优先级排序</span></div>
-        <ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.8">${recItems.join("")}</ol>
+        <div class="pf-card-head"><h2>下一步建议</h2><span class="muted" style="font-size:12px">按优先级排序</span></div>
+        <ol class="mock-suggestions" style="margin:0;padding-left:20px;font-size:14px;line-height:1.8">${recItems.join("")}</ol>
       </div>
       ${weak.length ? `<div class="note" style="max-width:640px;margin:0 auto 10px">已自动加入错题本 <b>${weak.length}</b> 题 · <a href="${weakLink}">去错题本复习 →</a></div>` : ""}
       ${resultHtml}

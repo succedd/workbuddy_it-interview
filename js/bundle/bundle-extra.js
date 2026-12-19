@@ -4718,7 +4718,7 @@ async function pageHelp() {
     ["account", "👤 账号与数据"], ["share", "📤 分享"], ["submit", "📥 投稿与审核"], ["admin", "🛠️ 管理员"],
     ["faq", "❓ 常见问题"],
   ];
-  const sec = (id, title, body) => `<div class="card g-sec" id="help-${id}" style="margin-top:14px"><h2 style="font-size:16px;margin-bottom:10px">${title}</h2>${body}</div>`;
+  const sec = (id, title, body) => `<div class="card g-sec" id="help-${id}" style="margin-top:14px"><h2 style="font-size:18px;margin-bottom:10px">${title}</h2>${body}</div>`;
   const NB = `<span style="flex:none;margin-left:6px;font-size:10px;line-height:1;padding:2px 6px;border-radius:99px;background:#fee2e2;color:#dc2626;font-weight:700;letter-spacing:.03em" title="20261005a 新增功能">NEW</span>`;
   const li = (t, d, isNew) => `<div class="g-li" style="display:flex;gap:8px;padding:5px 0;line-height:1.65"><span style="flex:none">•</span><span><b>${t}</b>${isNew ? NB : ""}${d ? `<span class="muted"> —— ${d}</span>` : ""}</span></div>`;
   /* —— 动图演示（20261005b）：纯 CSS 逐步高亮动画，零图片资源、离线可用 —— */
@@ -4750,6 +4750,7 @@ async function pageHelp() {
   setMain(`
     <style>
       /* 指南内搜索：无匹配行隐藏，区块内全部无匹配时整块隐藏 */
+      .g-li > span > b { font-weight: 500; }
       .g-li.g-hide { display: none !important; }
       .g-sec.g-hide { display: none !important; }
       /* 动图演示：步骤胶囊按周期轮流点亮。注意 @keyframes 选择器不能用 var()，
@@ -5240,12 +5241,12 @@ async function pageHelp() {
 .docs-toc{flex:none;width:248px;position:sticky;top:74px;max-height:calc(100vh - 110px);overflow:auto;
   background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:12px 10px}
 .docs-body{flex:1;min-width:0}
-.dt-dir{font-size:14px;font-weight:700;padding:2px 8px 8px;border-bottom:1px solid var(--border);margin-bottom:6px}
-.dt-level{font-size:12px;font-weight:700;color:var(--text-muted);padding:10px 8px 4px;display:flex;justify-content:space-between;align-items:center}
+.dt-dir{font-size:16px;font-weight:700;padding:2px 8px 8px;border-bottom:1px solid var(--border);margin-bottom:6px}
+.dt-level{font-size:14px;font-weight:700;color:var(--text-muted);padding:10px 8px 4px;display:flex;justify-content:space-between;align-items:center}
 .dt-level .dt-cnt{font-weight:600;color:var(--text-secondary)}
 .dt-item{display:block;font-size:13px;line-height:1.5;padding:6px 8px;border-radius:6px;color:var(--text-secondary);text-decoration:none;margin:1px 0}
 .dt-item:hover{background:var(--bg-hover);color:var(--text)}
-.dt-item.active{background:var(--c-primary-50);color:var(--c-primary);font-weight:600}
+.dt-item.active{background:var(--c-primary-50);color:var(--c-primary);font-weight:500}
 .dt-item.done{color:var(--c-success)}
 .dt-item .dt-ck{flex:none;margin-right:4px}
 .docs-dir-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:14px;margin-top:14px}
@@ -5273,8 +5274,8 @@ async function pageHelp() {
 .doc-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--text-muted);margin:8px 0 4px}
 .doc-meta .tag{cursor:default}
 .doc-body{font-size:15px;line-height:1.85;color:var(--text)}
-.doc-body h2{font-size:18px;margin:24px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
-.doc-body h3{font-size:15px;margin:18px 0 8px}
+.doc-body h2{font-size:19px;margin:24px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.doc-body h3{font-size:17px;margin:18px 0 8px}
 .doc-body p{margin:10px 0}
 .doc-body ul,.doc-body ol{padding-left:22px;margin:10px 0}
 .doc-body li{margin:5px 0}
@@ -5492,7 +5493,7 @@ async function pageHelp() {
         return `
         <div class="card lv-card">
           <div class="lv-head">
-            <h2 style="font-size:16px;margin:0">${U.esc(lv.name)}</h2>
+            <h2 style="font-size:17px;margin:0">${U.esc(lv.name)}</h2>
             <span class="tag">${done}/${lv.chapters.length}</span>
             <span class="muted" style="font-size:13px">${U.esc(lv.desc || "")}</span>
           </div>
@@ -5556,7 +5557,7 @@ async function pageHelp() {
         ${toc}
         <div class="docs-body">
           <div class="card">
-            <h1 style="font-size:20px;margin:0">${U.esc(ch.title)}</h1>
+            <h1 style="font-size:22px;margin:0">${U.esc(ch.title)}</h1>
             <div class="doc-meta">
               <span class="tag">${U.esc(lv.name)}</span>
               ${ch.minutes ? `<span class="tag">约 ${ch.minutes} 分钟</span>` : ""}
@@ -5585,7 +5586,7 @@ async function pageHelp() {
                    : `<a class="next" style="opacity:.5;pointer-events:none"><span class="dn-t">下一章 →</span>已经是最后一章</a>`}
           </div>
           <div class="card" id="doc-qs" style="margin-top:14px${ch.body ? "" : ";display:none"}">
-            <h3 style="font-size:15px;margin:0 0 8px">🎯 本章相关练习</h3>
+            <h3 style="font-size:17px;margin:0 0 8px">🎯 本章相关练习</h3>
             <div id="doc-qs-body"><div class="muted" style="font-size:13px">加载中…</div></div>
           </div>
         </div>
