@@ -158,6 +158,9 @@ const SEARCH_ORG_RE = new RegExp(
 const INTERNAL_RE =
   /^\/(tools|cloudflare|netlify|functions|\.git|\.github)(\/|$)|^\/(HANDOVER\.md|README\.md|netlify\.toml|package\.json|package-lock\.json|wrangler\.(toml|jsonc|json))$|^\/\./i;
 
+// 只把确切的公开页面映射到首页壳，绝不按 /tools 下的文件路径读取资源。
+const HUB_RE = /^\/(?:interview|tools(?:\/(?:qingjian|json|base64|url|timestamp|text))?)\/?$/;
+
 // SPA history 路由：这些路径没有对应静态文件，资源 404 时回退到首页壳。
 const SPA_ROUTE_RE =
   /^\/(home|category|position|roadmap|docs|questions|question|quiz|favorites|history|help|feedback|about|practice|review|random|mock|panorama|submit|me|account)(\/|$)/i;
@@ -629,7 +632,8 @@ export default {
     }
 
     // ① 仓库内部文件一律不出面
-    if (INTERNAL_RE.test(path)) return harden(notFound(), path);
+    const hub = HUB_RE.test(path);
+    if (!hub && INTERNAL_RE.test(path)) return harden(notFound(), path);
 
     const isData = path === "/data" || path.indexOf("/data/") === 0;
     /* 静态图片（含逐题 OG 封面）不参与 UA 过滤：微信/QQ 的图片抓取代理
@@ -672,7 +676,7 @@ export default {
 
     // ④ /q/* 分享页不需要单独判断：搜索引擎已在 ② 放行（SEO 不受影响），
     //    其余爬虫已在 ② 拦掉，人类访客用的普通浏览器 UA 本来就不在 BOT_RE 里。
-    let res = await env.ASSETS.fetch(request);
+    let res = await env.ASSETS.fetch(hub ? new Request(new URL("/", url), request) : request);
 
     /* ⚠️ 2026-12-04 修：/q/* 下不存在的题号会被 Pages 用「目录级 404.html」兜底，
        而 q/404.html 恰好是一道**真实题目**的分享页（题号 404 = 观察者模式）。

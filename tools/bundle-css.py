@@ -9,7 +9,7 @@
 import os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ["variables.css", "style.css", "animations.css", "responsive.css", "loader.css", "festival.css", "home.css"]
+FILES = ["variables.css", "style.css", "animations.css", "responsive.css", "loader.css", "festival.css", "home.css", "hub.css", "qingjian.css"]
 OUT = os.path.join(ROOT, "css", "bundle.css")
 
 def build():

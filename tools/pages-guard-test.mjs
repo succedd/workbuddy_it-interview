@@ -116,6 +116,8 @@ const CASES = [
 
   // ---- 仓库内部文件：永不出面 ----
   ["internal · tools/", { p: "/tools/build-pages.mjs", ua: CHROME }, 404],
+  ["internal · 工具下级路径", { p: "/tools/json/source.js", ua: CHROME }, 404],
+  ["internal · 未登记工具", { p: "/tools/unknown", ua: CHROME }, 404],
   ["internal · cloudflare/", { p: "/cloudflare/pages/_worker.js", ua: CHROME }, 404],
   ["internal · netlify/", { p: "/netlify/functions/proxy.js", ua: CHROME }, 404],
   ["internal · HANDOVER.md", { p: "/HANDOVER.md", ua: CHROME }, 404],
@@ -225,7 +227,11 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
         : new Response("nf", { status: 404 })
     }
   };
-  for (const [p, want] of [["/feedback", 200], ["/random", 200], ["/practice", 200], ["/practice/interviews", 200], ["/no-such-page", 404]]) {
+  for (const [p, want] of [
+    ["/interview", 200], ["/tools", 200], ["/tools/", 200], ["/tools/qingjian", 200],
+    ["/tools/json", 200], ["/tools/base64", 200], ["/tools/url", 200], ["/tools/timestamp", 200], ["/tools/text", 200],
+    ["/feedback", 200], ["/random", 200], ["/practice", 200], ["/practice/interviews", 200], ["/no-such-page", 404]
+  ]) {
     const res = await worker.fetch(makeRequest(p, { ua: CHROME }), envSpa);
     if (res.status === want) {
       pass += 1;

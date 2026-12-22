@@ -1,7 +1,7 @@
 {
-  "name": "IT面试题库",
-  "short_name": "IT题库",
-  "description": "覆盖完整技术体系与岗位体系的面试题库，支持刷题、收藏、模拟面试与云端同步。",
+  "name": "IT智汇",
+  "short_name": "IT智汇",
+  "description": "IT 面试题库、模拟面试、开发工具与电脑维护。",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",

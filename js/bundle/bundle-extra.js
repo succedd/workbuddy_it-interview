@@ -4788,7 +4788,8 @@ async function pageHelp() {
       <div id="g-search-hint" class="muted" style="font-size:12px;margin-top:6px;display:none"></div>
     </div>
     ${sec("quick", "🚀 快速上手", `
-      ${li("打开就能用", "无需注册登录，首次打开自动加载题库，直接刷题")}
+      ${li("IT智汇首页", `<a href="/">首页</a>可搜索面试题、岗位和工具。进入<a href="/interview">IT 面试</a>后可登录、查看「我的学习」、刷题或模拟面试。下文的刷题首页指面试首页。`)}
+      ${li("IT 工具", `<a href="/tools">工具箱</a>提供 JSON、Base64、URL、时间戳和字数工具，输入内容只在浏览器内处理。<a href="/tools/qingjian">清鉴图文手册</a>通过工具对比和匿名案例介绍 Windows 体检、清理与查杀复查，区分 1.0 现有功能和后续开发计划。提供 PDF，未开放程序下载。`)}
       ${li("三种开始方式", "顶部搜索框直接搜 · 「技术体系 / 岗位体系」分类浏览 · 「随机一题」随缘学习")}
       ${li("数据在哪", "计划、掌握标记、练习断点、批注、收藏、历史、错题和每日完成记录会在登录后自动同步。")}
       ${li("装到手机桌面", "浏览器菜单选「添加到主屏幕」，之后像 App 一样打开，断网也能刷题；页面右下角的「安装应用」胶囊点右侧 × 可关闭，关闭后不再提示")}
@@ -4928,7 +4929,7 @@ async function pageHelp() {
       ${li("「考到过」点错了能撤销吗？", "目前不能撤销；同一台设备对同一题只计一次，误点一次对整体参考价值影响极小，可以忽略")}
     `)}
     <div class="g-fb" id="g-feedback" style="margin-top:22px;text-align:center"></div>
-    <div class="muted" style="text-align:center;font-size:12px;margin-top:18px">文档最近更新于 2026-12-15 · 更详细的开发文档见 GitHub 仓库 README</div>
+    <div class="muted" style="text-align:center;font-size:12px;margin-top:18px">文档最近更新于 2026-12-22 · 更详细的开发文档见 GitHub 仓库 README</div>
   `);
   $$("#main .hot-tags .tag").forEach(t => t.onclick = () => {
     const el = document.getElementById(t.dataset.go);

@@ -61,8 +61,16 @@
     const q = {};
     if (qs) qs.split("&").forEach(p => { const [k, v] = p.split("="); q[decodeURIComponent(k)] = decodeURIComponent(v || ""); });
     const parts = path.split("/").filter(Boolean);
+    // 保留面试首页原有的内部 page 标识及学习周报深链。
+    if (!parts.length || path === "/index.html") {
+      parts[0] = q.view === "study" || q.to === "week-report" || hash === "#/" ? "home" : "portal";
+    }
+    if (parts.length === 1 && parts[0] === "interview") parts[0] = "home";
     return { path, parts, q };
   }
+
+  const isHubPage = r => ["portal", "tools"].includes(r.parts[0]);
+  const hubNav = r => isHubPage(r) || ["about", "terms", "privacy"].includes(r.parts[0]);
 
   App.go = function (hash) {
     const path = String(hash || "/").replace(/^#/, "");
@@ -187,7 +195,8 @@
     setCanonical("/");
     closeDrawer();
     closeNavMenus();
-    if (topbar.dataset.workspace !== String(r.parts[0] === "admin")) renderTopbar();
+    if (topbar.dataset.workspace !== String(r.parts[0] === "admin") ||
+        topbar.dataset.hub !== String(hubNav(r))) renderTopbar();
     renderSidebar(r);
     bindSwipeNav();          // 手势监听挂在 #main 上，幂等绑定（路由切换只需确保已挂）
     /* 动态 document.title：浏览器标签/历史/收藏可区分页面（404 与详情页会再覆盖） */
@@ -242,8 +251,16 @@
       return pageAdminDashboard();
     }
     switch (r.parts[0]) {
-      case undefined: case "": case "home":
-        document.title = (isStudyView(r) ? "我的学习" : "首页") + " · IT面试题库";
+      case "portal":
+        document.title = "IT智汇 · IT面试与实用工具";
+        return Hub.home(homeRoles);
+      case "tools":
+        if (r.parts.length > 2 || !Hub.tools(r.parts[1])) return page404(r.parts.join("/"));
+        setCanonical("/tools" + (r.parts[1] ? "/" + r.parts[1] : ""));
+        return;
+      case "home":
+        document.title = (isStudyView(r) ? "我的学习" : "IT面试题库") + " · IT智汇";
+        setCanonical("/interview");
         return pageHome();
       case "category": return pageCategory(r.q);
       case "position": return r.parts[1] ? pagePositionDetail(r.parts[1]) : pagePositions();
@@ -340,7 +357,7 @@
       <div class="dropdown">${links.map(([href, icon, text]) => `<a href="${href}">${U.icon(icon)}${text}</a>`).join("")}</div>
     </details>`;
     return `<nav class="learn-nav" aria-label="主导航">
-      ${link("home", "首页", "/")}
+      ${link("home", "面试首页", "/interview")}
       ${link("questions", "题库", "/questions")}
       ${link("position", "岗位题单", "/position")}
       ${group("tech", "技术学习", [["/category", "layers", "技术体系"], ["/docs", "bookOpen", "技术教程"], ["/panorama?view=all", "grid", "题库全景"]])}
@@ -349,27 +366,39 @@
       ${group("study", "我的学习", [["/?view=study", "barChart", "学习进度"], ["/roadmap", "map", "刷题计划"], ["/review", "alert", "错题重练"], ["/favorites", "bookmark", "收藏夹"], ["/history", "history", "浏览历史"], ["/submit", "plus", "投稿题目"], ...(window.Account?.isLoggedIn() ? [["/me/submissions", "fileText", "我的投稿"]] : [])])}
     </nav>`;
   }
+  function accountLink() {
+    if (!window.Account?.isLoggedIn()) {
+      return `<a class="btn btn-ghost btn-sm" href="/account" title="登录 / 注册帐号">${U.icon("user")} 登录</a>`;
+    }
+    const u = Account.getUser();
+    const badge = u.role === "admin" ? '<span class="tag tag-primary" style="transform:scale(.85)">管</span>'
+      : u.role === "expert" ? '<span class="tag tag-ai" style="transform:scale(.85)">专</span>' : "";
+    return `<a class="btn btn-ghost btn-sm" href="/account" title="我的帐号（${Account.roleLabel(u.role)}）" style="gap:6px">${U.icon("user")} <span class="acct-name">${U.esc((u.nick || u.email).split("@")[0].slice(0, 10))}</span>${badge}</a>`;
+  }
   function renderTopbar() {
     const theme = App.getTheme();
     const themeIcon = theme === "dark" ? "sun" : theme === "system" ? "monitor" : "moon";
     const themeLabel = theme === "dark" ? "暗色" : theme === "system" ? "跟随系统" : "亮色";
-    const workspace = parseHash().parts[0] === "admin";
+    const r = parseHash();
+    const workspace = r.parts[0] === "admin";
+    const hub = hubNav(r);
+    topbar.dataset.hub = String(hub);
     topbar.dataset.workspace = String(workspace);
     const staff = Auth.isAdmin() || window.Account?.isReviewer();
     const staffUrl = Auth.isAdmin() ? "/admin/dashboard" : "/admin/submissions";
     topbar.innerHTML = `
       <button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar">${U.icon("menu")}</button>
-      <a class="brand" href="/"><span class="logo">I</span> IT面试题库</a>
-      ${workspace ? `<b class="workspace-label">管理后台</b>` : learningNav()}
+      <a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>
+      ${workspace ? `<b class="workspace-label">管理后台</b>` : hub ? Hub.nav() : learningNav()}
       <div class="topbar-actions">
         ${workspace ? `<a href="/" class="btn btn-sm desktop-only">返回前台</a>
           ${Auth.isAdmin() ? `<button class="btn btn-sm desktop-only" id="admin-logout">退出管理</button>` : ""}`
-          : `${staff ? `<a class="icon-btn desktop-only" href="${staffUrl}" title="管理后台" aria-label="管理后台">${U.icon("shield")}</a>` : ""}
+          : hub ? "" : `${staff ? `<a class="icon-btn desktop-only" href="${staffUrl}" title="管理后台" aria-label="管理后台">${U.icon("shield")}</a>` : ""}
             <button class="icon-btn" id="top-search-btn" aria-label="搜索题目" title="搜索题目">${U.icon("search")}</button>`}
         <button class="icon-btn" id="theme-btn" title="${themeLabel}" aria-label="切换主题（当前${themeLabel}）">${U.icon(themeIcon)}</button>
         ${workspace && Cloud.isEditor() ? `<span id="autopub-chip" class="vis-chip autopub" style="display:none"></span>` : ""}
         <span id="net-chip" class="vis-chip net-off" style="display:none" title="当前无网络连接，展示的是本地缓存的数据">⚡ 离线 · 本地缓存</span>
-        ${(window.Account && Account.isLoggedIn()) ? (() => { const u = Account.getUser(); return `<a class="btn btn-ghost btn-sm" href="/account" title="我的帐号（${Account.roleLabel(u.role)}）" style="gap:6px">${U.icon("user")} <span class="acct-name">${U.esc((u.nick || u.email).split("@")[0].slice(0, 10))}</span>${u.role === "admin" ? '<span class="tag tag-primary" style="transform:scale(.85)">管</span>' : u.role === "expert" ? '<span class="tag tag-ai" style="transform:scale(.85)">专</span>' : ""}</a>`; })() : `<a class="btn btn-ghost btn-sm" href="/account" title="登录 / 注册帐号">${U.icon("user")} 登录</a>`}
+        ${hub ? "" : accountLink()}
       </div>`;
     topbar.querySelectorAll("details").forEach(menu => {
       menu.ontoggle = () => { if (menu.open) closeNavMenus(menu); };
@@ -391,10 +420,11 @@
   }
   function syncNav(r) {
     const page = r.parts[0] || "home";
-    const study = isStudyView(r) || ["review","favorites","history","roadmap","submit","me","feedback"].includes(page);
+    const study = isStudyView(r) || ["review","favorites","history","roadmap","submit","me","feedback","account"].includes(page);
     const section = study ? "study" : ["category","docs","panorama"].includes(page) ? "tech"
       : ["quiz","random"].includes(page) ? "practice" : page === "question" ? "questions" : page;
     document.body.classList.toggle("workspace", page === "admin");
+    document.body.classList.toggle("hub-site", hubNav(r));
     document.body.dataset.page = isStudyView(r) ? "study" : page;
     topbar.querySelectorAll("[data-nav]").forEach(item => {
       if (item.dataset.nav === section) item.setAttribute("aria-current", "page");
@@ -526,6 +556,11 @@
 
   function renderSidebar(r) {
     syncNav(r);
+    if (hubNav(r)) {
+      sidebar.replaceChildren();
+      document.getElementById("tabbar")?.replaceChildren();
+      return;
+    }
     const navItem = (href, icon, label, active, badge, extraCls) =>
       `<a class="side-nav-item ${active ? "active" : ""}${badge ? " has-due" : ""}${extraCls ? " " + extraCls : ""}" href="${href}">${U.icon(icon)}<span>${label}</span>${badge ? `<span class="due-badge">${badge}</span>` : ""}</a>`;
     const p0 = r.parts[0] || "home";
@@ -535,7 +570,9 @@
     navSyncAutoOpen(r);
     let html = workspace ? navItem("/", "home", "返回前台", false, 0, "mobile-only") : `
       ${navSec("nav", "", `
-        ${navItem("/", "home", "首页", p0 === "home" && !isStudyView(r))}
+        ${navItem("/", "grid", "IT智汇首页", false)}
+        ${navItem("/tools", "monitor", "IT工具", false)}
+        ${navItem("/interview", "home", "面试首页", p0 === "home" && !isStudyView(r))}
         ${navItem("/questions", "fileText", "全部题目", p0 === "questions" || p0 === "question")}
         ${navItem("/position", "briefcase", "岗位题单", p0 === "position")}
         ${navItem("/category", "layers", "技术体系", p0 === "category")}
@@ -627,7 +664,7 @@
       `${U.icon(icon)}<span>${label}</span>` +
       `${badge ? `<i class="tab-badge">${badge > 99 ? "99+" : badge}</i>` : ""}</a>`;
     el.innerHTML =
-      item("/", "home", "首页", p0 === "home" && !isStudyView(r)) +
+      item("/interview", "home", "面试", p0 === "home" && !isStudyView(r)) +
       item("/questions", "layers", "题库", ["questions","question","position","category","docs","panorama"].includes(p0)) +
       item("/practice", "refresh", "刷题", ["practice","quiz","mock"].includes(p0)) +
       item("/review", "alert", "错题", p0 === "review", due) +
@@ -7635,7 +7672,7 @@
         deepLink = (location.pathname && location.pathname !== "/") ||
           (!!location.hash && location.hash !== "#/" && location.hash !== "#");
       } catch (_) {}
-      if (seen || deepLink) {
+      if (seen || deepLink || isHubPage(parseHash())) {
         try { sessionStorage.setItem("iti_boot_seen", "1"); } catch (_) {}
         ov.style.display = "none";
         reveal();
@@ -7992,7 +8029,8 @@
   async function init() {
     applyTheme();
     bindMobileKeyboard();
-    if (!window.indexedDB) {
+    const first = parseHash();
+    if (!window.indexedDB && !isHubPage(first)) {
       document.body.innerHTML = `<div class="empty" style="padding:80px"><div class="em-ic">${U.icon("alert")}</div><h3>当前浏览器不支持 IndexedDB</h3><p>请使用 Chrome / Firefox / Edge 等现代浏览器。</p></div>`;
       return;
     }
@@ -8022,6 +8060,9 @@
       footEl.dataset.filled = "1";
       footEl.innerHTML = `
         <div class="f-bottom">
+          <a href="/">IT智汇</a>
+          <a href="/interview">IT面试</a>
+          <a href="/tools">IT工具</a>
           <a href="/about">关于本站</a>
           <a href="/help">使用指南</a>
           <a href="/submit">投稿面试题</a>
@@ -8039,6 +8080,11 @@
       if (tg && !e.target.closest(".hot-tags")) { e.preventDefault(); e.stopPropagation(); shPush(tg.dataset.tag); App.go("/questions?q=" + encodeURIComponent(tg.dataset.tag)); }
     });
     Boot.start();
+    // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
+    if (isHubPage(first)) {
+      await route();
+      if (!window.indexedDB) return;
+    }
     let cloudPending = null;
     try {
       /* 启动阶段打点（2026-10-06）：首屏「一直转圈」必须能定位到具体阶段。
@@ -8187,11 +8233,12 @@
         App.go(a.getAttribute("href"));
       });
       try {
-        if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash.slice(1));
+        if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash === "#/" ? "/interview" : location.hash.slice(1));
       } catch (e) {}
       _pm("boot:route-start");
       Stats.recordVisit();
-      await route();
+      if (isHubPage(first) && document.querySelector("#hub-content")) Hub.refresh(homeRoles);
+      else await route();
       _pm("boot:route-called");
       /* 本机快速路径：首屏已出，后台再检查/吸收云端更新；成功则静默重载数据并重绘当前页 */
       if (localFast) {
@@ -8200,6 +8247,7 @@
             if (await syncLibrary()) {
               await Services.reload();
               App.dailyList = await buildDailyList();
+              Hub.refresh(homeRoles);
               if (document.querySelector("#hero-search, #interview-retry") && !document.querySelector(".modal")) route();
             }
           } catch (e) { console.warn("background sync error", e); }
@@ -8236,6 +8284,7 @@
     } catch (e) {
       console.error("init error", e);
       window.itiLoad?.log("boot:init", 0, "初始化失败");
+      if (document.querySelector("#hub-content")) return;
       setMain(`<div class="empty" role="alert"><p>题库加载失败，请检查网络或浏览器存储设置。</p>
         <button class="btn btn-primary" id="init-retry">重新加载</button>${loadReport()}</div>`);
       bindLoadReport();
@@ -8372,7 +8421,7 @@
     };
   }
   function pageAbout() {
-    document.title = "关于本站 · IT面试题库";
+    document.title = "关于本站 · IT智汇";
     const qs = (Services.questions || []);
     const published = qs.filter(q => q.status === "published" || q.status == null);
     const qCount = published.length;
@@ -8398,8 +8447,8 @@
       <div class="about-page">
         <div class="about-hero">
           <span class="about-hero-chip">${U.icon("sparkles")} ABOUT · 关于本站</span>
-          <h1 class="about-hero-title">专注 IT 面试准备<br><span>持续更新的实战题库</span></h1>
-          <p class="about-hero-sub">运维 · 开发 · AI —— 题目整理自真实面试场景、公开资料与官方文档，持续抽检与修订，部分题目已人工复核。</p>
+          <h1 class="about-hero-title">IT智汇</h1>
+          <p class="about-hero-sub"><a href="/interview">IT 面试</a> 提供岗位题单、在线练习和模拟面试。<a href="/tools">IT 工具</a> 收录开发、文本处理和电脑维护工具。</p>
         </div>
 
         <div class="about-stats">
@@ -8413,8 +8462,8 @@
           <div class="about-card-head">
             <span class="about-card-ico" style="--accent:#2563EB">${U.icon("database")}</span>
             <div>
-              <div class="about-card-title">关于本站</div>
-              <div class="about-card-sub">一份会自己长大的面试题库</div>
+              <div class="about-card-title">IT 面试</div>
+              <div class="about-card-sub">持续更新的实战题库</div>
             </div>
           </div>
           <p class="about-prose">这里是一份持续更新的 IT 面试题库，覆盖 <b>运维、开发、AI</b> 等方向。题目整理自真实面试场景、公开资料与官方文档，持续抽检与修订，部分题目已人工复核。</p>
@@ -8465,7 +8514,7 @@
           <p class="about-prose muted">我同样关注 <b>远程办公 / 数字游民</b> 的生活方式，欢迎同路人一起交流。</p>
         </section>
 
-        <section class="about-card about-card-contact">
+        <section class="about-card about-card-contact" id="contact">
           <div class="about-card-head">
             <span class="about-card-ico" style="--accent:#0EA5A5">${U.icon("link")}</span>
             <div>
@@ -8490,6 +8539,7 @@
       </div>`;
     setMain(html);
     bindLoadReport();
+    scrollToSection(["contact"]);
     /* 本机访问统计的节点在本页（2026-09-24 评审 P2-11：从顶栏搬来），进页面时刷新一次；
        否则只在 init 时算过一次、这里会一直显示占位符「–」。 */
     refreshVisitorStats();

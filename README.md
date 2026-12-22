@@ -1,4 +1,4 @@
-# IT 面试题库管理系统
+# IT智汇 · IT 面试与工具
 
 [![Site](https://img.shields.io/badge/在线访问-itinterview.com.cn-2563EB)](https://itinterview.com.cn)
 [![GitHub](https://img.shields.io/badge/GitHub-succedd/workbuddy__it--interview-181717?logo=github)](https://github.com/succedd/workbuddy_it-interview)
@@ -345,6 +345,28 @@ node tools/gen-published.js
 - 只有当你想"编辑题库并发布到 GitHub"时，才需要配置 GitHub Token（这个 Token 也只存在当前浏览器 localStorage）。
 
 ## 更新日志
+
+### 2026-12-22 · 20261222e
+
+- IT智汇发布：总站 `/`、面试 `/interview` 和工具 `/tools` 分区，清鉴页面 `/tools/qingjian` 同步提供 11 页 PDF 手册。
+- 清鉴图文手册及 PDF 新增四项实际使用优势，并对照 1.0 现状列出六项尚未上线的开发计划；同步站内使用指南。
+
+- 清鉴页面按实际需求对比系统及第三方工具，提供匿名维护案例、清理报告样本与图文手册。`assets/hub/qingjian-sample.html` 由清鉴报告模板和模拟数据生成，不得替换为个人真实报告。
+
+### 2026-12-22 · 20261222c
+
+- 总站及工具区的导航仅保留首页、IT 面试、IT 工具和主题切换。登录与「我的学习」入口归入面试区；账号和周报直达地址保持不变。
+
+### 2026-12-22 · 20261222b
+
+- `/tools/qingjian` 增加六模块操作说明、三个匿名案例、系统工具对比、清理范围和复查方法。仅展示演示数据，PDF 为手册而非程序。
+- 正文在 `js/qingjian.js`，印刷样式在 `css/qingjian.css`。文案和演示图更新后须重新构建前端，并从本地页面以 A4、背景图形、无浏览器默认页眉导出 `assets/hub/qingjian-manual-1.0.pdf`。避免发布真实设备截图、维护报告和可执行文件。
+
+### 2026-12-22 · 20261222a
+
+- `/` 改为 IT智汇。原面试首页在 `/interview`，`/home`、`/?view=study`、`/?to=week-report` 及旧哈希地址继续可用。
+- `/tools` 提供本地开发与文本工具。`/tools/qingjian` 只展示演示截图，不分发可执行文件。
+- 新工具需同时登记在 `js/hub.js` 和 Pages Worker 的 `HUB_RE`，并在 `tools/pages-guard-test.mjs` 补充直达测试。内部 `tools/` 目录不得发布。
 
 ### 2026-12-15 · 20261215h（本地预览）
 
