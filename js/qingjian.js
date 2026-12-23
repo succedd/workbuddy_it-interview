@@ -142,7 +142,7 @@ window.QingJianGuide = (() => {
   const image = i => `${base}/demo${i}.png`;
   const alt = i => `清鉴 · ${modules[i].name}演示界面`;
   const sections = [
-    ["compare", "工具对比", "layers"], ["benefits", "更多优势", "shield"], ["roadmap", "新版功能", "map"],
+    ["why", "选择清鉴", "shield"], ["compare", "工具对比", "layers"], ["benefits", "更多优势", "shield"], ["roadmap", "新版功能", "map"],
     ["cases", "真实案例", "history"], ["start", "运行准备", "monitor"], ["guide", "操作手册", "bookOpen"],
     ["scope", "清理范围", "database"], ["faq", "常见问题", "info"], ["sources", "官方资料", "fileText"]
   ];
@@ -153,8 +153,8 @@ window.QingJianGuide = (() => {
     work.innerHTML = `<div class="qj">
       <div class="qj-intro">
         <h2 class="qj-print">Windows 电脑体检与维护 · 图文操作手册</h2>
-        <p class="qj-lead">电脑卡、C 盘总是满？先体检，再放心清理。</p>
-        <p class="qj-summary">清鉴是一款 Windows 电脑体检与维护工具。<b>先找出空间占用、缓存和启动问题，再按风险选择清理方式。</b> 普通用户无需懂技术，运维人员可切换专业模式。</p>
+        <p class="qj-lead">清鉴｜看清问题，安心维护。</p>
+        <p class="qj-summary">电脑慢、C 盘满、软件卸载后还有残留？<b>清鉴先帮你找到原因，再决定如何处理。</b> 一键只读体检，普通用户也能看懂；专业模式支持深度排查。</p>
         <div class="qj-web">
           <ul class="qj-trust">
             ${["测试版免费下载，解压即用", "不安装常驻服务", "清鉴不上传维护报告"].map(t => `<li>${icon("check")}${t}</li>`).join("")}
@@ -174,6 +174,27 @@ window.QingJianGuide = (() => {
             <code>Get-FileHash .\\QingJian.exe -Algorithm SHA256</code>
             <samp>0623913F0B4E1043C4CADDE0342412B3F6B63902A953BABCC87A2831FB0AE3FF</samp>
           </details>
+          <section class="qj-why" id="qj-why" tabindex="-1" aria-labelledby="qj-why-title">
+            <div class="qj-why-head">
+              <div>
+                <span class="qj-why-kicker"><i></i> WHY QINGJIAN · 专业维护理念</span>
+                <h2 id="qj-why-title">为什么选择清鉴？</h2>
+                <p>不以删除量衡量效果。让每一次体检、清理和复查，都有依据。</p>
+              </div>
+              <span class="qj-why-pill">只读检查 → 核对 → 清理 → 复查</span>
+            </div>
+            <div class="qj-why-grid">
+              ${[
+                ["database","01 · 空间追踪","发现 C 盘反复变满的原因","不只找大文件，还能定位小文件密集目录，对比两次体检，追踪空间增长来源。"],
+                ["layers","02 · 软件归因","卸了软件，残留从哪来？","结合安装登记、厂商目录、服务和计划任务，找出关联线索，不凭同名目录删除。"],
+                ["shield","03 · 安全关联","看懂查杀与启动记录","按完整路径关联 Defender 历史告警与启动来源，核对扫描是否结束。查杀仍由 Defender 执行。"],
+                ["fileText","04 · 透明清理","每次清理都有据可查","路径、大小、风险逐项核对；执行前再次验证，变化或占用中的文件跳过，结果写进报告。"],
+                ["history","05 · 保留与恢复","重要文件，先留住","长期保留目录；支持先核验副本再删除，恢复时不覆盖已有文件。不备份的删除不可撤销。"],
+                ["monitor","06 · 轻量本地","不打扰，也不上传报告","约 264 KiB 便携包，无需安装、不常驻、不主动上传维护报告；普通和专业两种模式。"]
+              ].map(([glyph,label,title,detail]) => `<article><div class="qj-why-meta"><span class="qj-why-icon">${icon(glyph)}</span><small>${label}</small></div><h3>${title}</h3><p>${detail}</p></article>`).join("")}
+            </div>
+            <div class="qj-why-foot"><span>清鉴从日常运维的实际问题出发：查清原因，再决定是否处理。不代替专业杀毒软件，也不承诺固定清理量。</span><button class="qj-link" data-jump="cases">查看真实排查案例${icon("chevronRight")}</button></div>
+          </section>
           <div class="qj-release-note">
             <strong>1.2 版本更新 · 2026-12-23</strong>
             <p>新增普通/专业模式、一键只读体检与风险建议、清理预览、备份校验和副本恢复。Windows 11 64 位本机自检 41 项通过；其他机型和 Windows 10 尚未实机验证，程序未签名。</p>
