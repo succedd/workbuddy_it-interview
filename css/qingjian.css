@@ -29,6 +29,13 @@ html[data-theme="dark"] .qj {
 .qj-invite { gap: 10px 16px; color: var(--sub); margin: 18px 0 12px; font-size: 13px; flex-wrap: wrap; }
 .qj-invite .btn { background: #007568; color: white; border: 0; min-height: 40px; font-size: 14px; }
 .qj-invite .btn:hover { background: #005e54; }
+.qj .qj-notice, .qj-hashes { font-size: 14px; }
+.qj .qj-notice b { color: var(--caution); }
+.qj-hashes { margin: 6px 0 18px; }
+.qj-hashes summary { cursor: pointer; width: fit-content; color: var(--ink); font-weight: 600; }
+.qj-hashes code, .qj-hashes samp { display: block; user-select: all; white-space: normal; overflow-wrap: anywhere; }
+.qj-hashes code { margin-top: 8px; }
+.qj-hashes samp { color: var(--ink); }
 .qj .qj-attribution { margin-top: 8px; font-size: 13px; color: var(--sub); }
 .qj-attribution .qj-link { display: inline-flex; vertical-align: middle; font-size: inherit; gap: 2px; }
 .qj-jump, .qj-jump button, .qj-link, .qj-heading, .qj-sources { display: flex; align-items: center; }
@@ -167,5 +174,8 @@ html[data-theme="dark"] .qj {
   #qj-compare { font-size: 10pt; }
   #qj-compare h2 { font-size: 14pt; }
   #qj-compare li { margin-bottom: 5px; }
+  #qj-scope { font-size: 10pt; }
+  #qj-scope th, #qj-scope td { padding: 6px 9px; }
+  #qj-scope h3 { margin-top: 12px; }
   #qj-faq h3 { margin-top: 25px; }
 }

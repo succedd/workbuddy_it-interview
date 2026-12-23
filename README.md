@@ -346,6 +346,10 @@ node tools/gen-published.js
 
 ## 更新日志
 
+### 2026-12-23 · 20261223a
+
+- `/tools/qingjian` 开放清鉴 1.1 Windows 便携包下载，同步 SHA-256、六项新功能指南、演示图和 PDF 手册。公开测试版未签名，确认清理后会永久删除文件。
+
 ### 2026-12-22 · 20261222e
 
 - IT智汇发布：总站 `/`、面试 `/interview` 和工具 `/tools` 分区，清鉴页面 `/tools/qingjian` 同步提供 11 页 PDF 手册。

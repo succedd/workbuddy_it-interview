@@ -16,7 +16,7 @@ window.QingJianGuide = (() => {
     {
       name: "空间清理", title: "只删除核对过的缓存",
       steps: [
-        ["检查分类", "先体检，再看各类的路径、数量和大小。第一次可只试一类可重建缓存。「应用运行中」时先保存工作，自行退出应用，再重新体检。"],
+        ["设置保留范围", "如有需要，先点「管理目录」添加要保留的目录，保存后重新体检。查看分类、路径和大小；应用运行中时先保存工作，自行退出再复查。"],
         ["缩小范围", "点「明细」，用「筛选路径」定位文件。「勾选筛选结果」和「取消筛选内勾选」只影响当前结果。清空筛选，再核对其余勾选。"],
         ["核准清单", "「应用选择」只是保存勾选。回到主界面再核对分类复选框、总数和预计大小。临时文件可能含未恢复的工作，不确定就取消勾选。"],
         ["执行并复查", "点「确认清理」。敏感类别还会弹出「重要数据确认」。最后读完「确认永久删除？」再决定；完成后到「维护报告」查看成功与跳过项。"]
@@ -27,7 +27,7 @@ window.QingJianGuide = (() => {
       name: "磁盘分析", title: "找出 C 盘空间去了哪里",
       steps: [
         ["先找系统盘", "Windows 不一定装在 C 盘。找到标有「系统盘」的分区，先看目录占用，再看大文件。小文件数量多时，目录比单个文件更有用。"],
-        ["需要时做深查", "启动「全盘深查」。它读取可访问的本地固定盘文件名、路径、大小等信息，不读文件内容、不解压。界面展示主要目录，更多结果见报告。"],
+        ["查小文件", "启动「全盘深查」，完成后看「小文件排行」，分别按数量和大小核对目录。深查只读可访问的本地固定盘文件元数据，不读文件内容、不解压。"],
         ["辨认大文件", "每盘最多列出 40 个至少 500 MiB 的文件。桌面、下载中的旧安装包也可能是离线备份。先查来源与用途，虚拟磁盘和数据库文件不要直接删。"],
         ["核对回收站", "「核对回收站」打开系统界面。先还原认得的重要文档；遇到陌生程序不要运行或恢复。隐藏索引可能造成数量差异，不要强删系统目录。"]
       ],
@@ -47,9 +47,9 @@ window.QingJianGuide = (() => {
       name: "启动与应用", title: "软件不用了，哪些东西还在运行？",
       steps: [
         ["逐个搜索", "完成体检后按品牌、英文名或进程名分别搜索，如「小米」「Xiaomi」「MiPhone」。查看已登记应用、登录启动项、可见服务、计划任务和驱动。"],
-        ["核对身份", "对照程序路径、发布者、所属功能和任务管理器中的进程。同名不一定有关联。界面每次搜索最多显示 120 项，更多可见记录查报告。"],
+        ["核对身份", "点「启动关联」，按完整路径比对启动来源和 Defender 历史检出。结合发布者与进程判断，同名或历史命中都不能证明当前有感染。"],
         ["按目标处理", "只想加快开机，用「启动设置」管理非必要自启。确定不用，备份后从「已安装应用」正规卸载。不要仅凭名字禁用驱动、服务或系统任务。"],
-        ["卸载后复查", "重新体检，按原关键词再查。必要时用全盘深查找已知名称的目录。先分清缓存、配置和个人数据；无法判断的交给厂商或管理员。"]
+        ["卸载后复查", "重新体检，打开「软件残留专项」。有符合规则的缓存时，点「仅复核此项缓存」逐项检查。无法确认归属时保留，切勿直接删除整个目录。"]
       ],
       caution: "清鉴提供线索和系统入口，不自动卸载、强行结束进程、停服务、删驱动或清注册表。未登记应用、非标准路径等可能遗漏。"
     },
@@ -59,9 +59,9 @@ window.QingJianGuide = (() => {
         ["找到本次记录", "点「刷新」，按时间和任务类型找到本次报告，点「打开」。列表最多显示最近 60 个文件；「打开报告目录」可查看本机保留的历史文件。"],
         ["看结果而非估算", "HTML 用于浏览摘要，清理另有 TXT 逐文件明细。区分已成功、因占用或变化而跳过、尚未执行。中断后没有结束行，不能认定任务完成。"],
         ["用数字对账", "示例：选中 100 个，成功 86 个、跳过 10 个、未执行 4 个，只能说删了 86 个。不要把候选总量、外部卸载或 Defender 处置计入清鉴清理量。"],
-        ["重新体检", "在相近负载下比较同一个盘的前后可用空间、CPU 和活动威胁。后台下载、系统写入和缓存重建会改变空间净增量，异常仍在时按原线索继续查。"]
+        ["重新体检", "用相同模式和权限再次体检，点「对比两次体检」选择前后记录，核对同一分区。后台下载、系统写入和缓存重建都会改变空间净增量。"]
       ],
-      caution: "报告可能含机器名、用户名、路径和安全记录。清鉴不自动上传或删除报告。向他人求助前，先遮住个人信息，只分享必要片段。"
+      caution: "原报告可能含机器名、路径和安全记录。求助时点「脱敏分享」，选择记录，核对预览后另存统计摘要。只分享必要的 TXT 摘要，不发原件。"
     }
   ];
   const cases = [
@@ -69,7 +69,7 @@ window.QingJianGuide = (() => {
       title: "小米投屏不用了，为什么还占着 5.47 GB？", module: 4,
       clue: "一次手工排查发现，小米投屏的 AppIcon 目录约有 144 万个小图标，合计约 5.47 GB，相关服务仍在运行。只按单个文件大小排序，很容易错过这种占用。",
       action: "机主确认不再使用投屏后，人工处理相关服务、驱动和缓存，再检查进程、服务和计划任务。这里的容量是当时目录的文件合计，不是清鉴自动释放的空间。",
-      path: "先在「启动与应用」分别查小米和 Xiaomi，再用「磁盘分析」看目录占用。清鉴能提示部分厂商目录，不能保证定位到 AppIcon，也不会整目录删除。正常软件残留不代表中毒。"
+      path: "在「磁盘分析」全盘深查后看「小文件排行」，再到「启动与应用」查看「软件残留专项」。AppIcon 只统计，不批量删除。正常软件残留不代表中毒。"
     },
     {
       title: "进程结束又出现，CPU 占用一度约 45%", module: 3,
@@ -88,7 +88,7 @@ window.QingJianGuide = (() => {
   const comparison = [
     ["日常腾空间", "Windows 存储感知能定期清临时文件；微软电脑管家提供深度清理和大文件管理。", "想自己把关时，可按路径核对、排除文件。清鉴只清符合规则的缓存等文件，临时文件和日志还要单独确认。"],
     ["C 盘反复变满", "WizTree 的树状图能直观展示大文件和成批小文件占了多少空间。", "找到大目录后，还想知道相关软件是否留有启动项？在同一次体检里查应用登记、可见服务和任务，再决定是否卸载。"],
-    ["卸载后有残留", "360 清理加速提供软件卸载、残留清理和启动项管理。", "担心把配置、数据库或虚拟机一起删掉？清鉴只列出相关线索，不按软件名整目录删除，也不自动卸载。"],
+    ["卸载后有残留", "360 清理加速提供软件卸载、残留清理和启动项管理。", "清鉴列出相关线索，只有指定软件的部分旧渲染缓存可单独复核，不按软件名整目录删除，也不自动卸载。"],
     ["反复出现告警", "Windows 安全中心可发起 Defender 扫描、查看威胁和保护历史。", "需要核实复扫是否中断时，清鉴按扫描编号配对事件，还能对照启动来源。查杀仍由 Defender 执行。"]
   ];
   const advantages = [
@@ -97,20 +97,21 @@ window.QingJianGuide = (() => {
     ["search", "回收站的数量对不上，也有线索", "全盘深查会对照系统显示的项目数和含隐藏索引的文件数，单独提示发现的程序或脚本。数量不同不代表中毒，也不用强删隐藏文件。"],
     ["monitor", "拔电就关机，先排查供电", "设备支持时，体检会列出电池设计容量、满充容量和供电状态，方便送修时说明情况。拔电即关机应停止使用并送检，清缓存解决不了供电故障。"]
   ];
-  const roadmap = [
-    ["海量小文件识别", "能看目录占用，未必直接列出小米投屏的 AppIcon 目录。", "按文件数量和总大小给目录排序，找出像 144 万个小图标这样容易漏看的占用。"],
-    ["清理前后对比", "有本次清理明细和空间净变化。多次体检要手工对照。", "选择两份本地体检记录，列出哪些目录又变大了、增加了多少，追查 C 盘为什么又满。"],
-    ["软件残留专项清理", "能按名称查应用、服务和任务，卸载后要自己辨认残留。", "按发布者和路径归拢疑似残留。可清缓存单独确认，配置、数据库和虚拟磁盘只提示。"],
-    ["异常自启动关联分析", "能查启动来源和 Defender 记录，需要自己对照。", "按程序路径串起启动项、服务、计划任务和告警，标明匹配依据，不把同名程序当成木马。"],
-    ["长期保留清单", "可取消本次勾选，下次体检仍需核对。", "把常用的离线缓存目录加入本机保留清单，以后默认跳过。仅影响清理，不改变杀毒防护。"],
-    ["报告脱敏分享", "报告留在本机，求助前要手工遮住隐私。", "在本机生成可预览的精简副本，默认隐去用户名、机器名和完整路径，再由你决定是否分享。"]
+  const features = [
+    ["小文件排行", "磁盘分析 → 全盘深查 → 小文件排行", "目录直接包含至少 1,000 个不超过 64 KiB 的文件才入榜。每盘按数量和总大小各取前 40，只统计不删除。"],
+    ["对比两次体检", "维护报告 → 对比两次体检", "两次模式和权限须相同，只比较卷标识和容量一致的分区。每盘记录前 2,000 个目录分组，缺失项不按零计算。"],
+    ["软件残留专项", "启动与应用 → 软件残留专项", "小米、ToDesk、AnyTXT 的部分旧缓存可单独复核。MySQL、VMware 等只列线索，不删除数据库或虚拟机。"],
+    ["启动关联", "启动与应用 → 启动关联", "按完整路径比对自启、服务、驱动、任务和可见的 Defender 历史检出。间接启动可能遗漏，匹配并不等于中毒。"],
+    ["长期保留清单", "空间清理 → 管理目录", "最多添加 256 个本地普通目录，保存后重新体检。保留目录及其子目录只约束清鉴的文件删除，不影响 Defender 或系统工具。"],
+    ["脱敏分享", "维护报告 → 脱敏分享", "核对预览后另存只含统计信息的 TXT。原始报告仍在本机，不会被替换或自动上传。"]
   ];
   const scope = [
     ["可重建缓存", "至少 3 天", "Chrome、Edge、Firefox、Brave、Vivaldi 默认位置的部分网络和渲染缓存。应用仍运行时先跳过。"],
     ["开发与图形缓存", "至少 7 天", "VS Code、DirectX、NVIDIA、AMD 的部分缓存。前两类可预选，仍须最终确认；重建期间首次打开可能较慢。"],
     ["开发包缓存", "至少 7 天", "npm、pip 默认位置的部分下载缓存。需主动勾选，离线开发、网络受限或需要旧依赖时保留。"],
     ["临时文件", "用户 14 天 / 系统 30 天", "仅针对相应 Temp 目录中的 .tmp 和 .temp 文件。需主动勾选；有未保存文档、安装或恢复任务时先保留。"],
-    ["日志与故障记录", "至少 30 天", "部分安装日志、工具日志、崩溃转储和 Windows 错误存档。需主动勾选，正在排障或调查安全事件时保留。"]
+    ["日志与故障记录", "至少 30 天", "部分安装日志、工具日志、崩溃转储和 Windows 错误存档。需主动勾选，正在排障或调查安全事件时保留。"],
+    ["软件专项缓存", "至少 30 天", "仅当前账户下小米、ToDesk、AnyTXT 指定渲染缓存目录第一层的特定文件名。默认不选，单独复核。"]
   ];
   const faq = [
     ["怎么确认这一次病毒扫描结束了？", "在「病毒查杀」点「刷新记录」。需要进一步核对时，打开事件查看器，依次进入「应用程序和服务日志」→ Microsoft → Windows → Windows Defender → Operational。找同一扫描 ID：1000 是开始，1001 是完成，1002 是中断。只有开始记录或无法匹配时，状态待核实，不能用另一次扫描的结束时间代替。"],
@@ -137,17 +138,18 @@ window.QingJianGuide = (() => {
       <ol>${m.steps.map(([title, detail]) => `<li><b>${title}。</b>${detail}</li>`).join("")}</ol>
       <p class="qj-warn">${icon("alert")}<span>${m.caution}</span></p>`;
   }
-  const image = i => `/assets/hub/demo${i}.png`;
+  const base = "/assets/hub/qingjian-1.1";
+  const image = i => `${base}/demo${i}.png`;
   const alt = i => `清鉴 · ${modules[i].name}演示界面`;
   const sections = [
-    ["compare", "工具对比", "layers"], ["benefits", "更多优势", "shield"], ["roadmap", "开发计划", "map"],
+    ["compare", "工具对比", "layers"], ["benefits", "更多优势", "shield"], ["roadmap", "新版功能", "map"],
     ["cases", "真实案例", "history"], ["start", "运行准备", "monitor"], ["guide", "操作手册", "bookOpen"],
     ["scope", "清理范围", "database"], ["faq", "常见问题", "info"], ["sources", "官方资料", "fileText"]
   ];
   return function render(work) {
-    document.title = "清鉴 1.0 图文操作手册 · IT智汇";
+    document.title = "清鉴 1.1 Windows 便携版下载与图文操作手册 · IT智汇";
     $(".hub-head", work.parentElement).insertAdjacentHTML("beforeend",
-      `<a class="btn qj-download qj-web" href="/assets/hub/qingjian-manual-1.0.pdf" download="清鉴-1.0-图文操作手册.pdf" target="_blank" rel="noopener">${icon("download")}下载手册 PDF</a>`);
+      `<a class="btn qj-download qj-web" href="${base}/manual.pdf" download="清鉴-1.1-图文操作手册.pdf" target="_blank" rel="noopener">${icon("download")}下载手册 PDF</a>`);
     work.innerHTML = `<div class="qj">
       <div class="qj-intro">
         <h2 class="qj-print">Windows 电脑体检与维护 · 图文操作手册</h2>
@@ -157,6 +159,21 @@ window.QingJianGuide = (() => {
           <ul class="qj-trust">
             ${["解压即用，不随开机启动", "不安装常驻服务", "清鉴不上传维护报告"].map(t => `<li>${icon("check")}${t}</li>`).join("")}
           </ul>
+          <div class="qj-invite">
+            <a class="btn qj-package" href="${base}/QingJian-1.1-Windows.zip" download="QingJian-1.1-Windows.zip">${icon("download")}下载清鉴 1.1 便携版</a>
+            <span>ZIP · 259 KiB · Windows 10 / 11 · .NET Framework 4.8</span>
+            <a class="qj-link" href="${base}/guide.html" target="_blank" rel="noopener">${icon("bookOpen")}新版图文指南</a>
+            <a class="qj-link" href="/about?to=contact">反馈问题${icon("chevronRight")}</a>
+          </div>
+          <p class="qj-notice"><b>公开测试版，程序未签名。</b>请先校验文件，勿关闭安全防护。首次运行建议只做体检；确认清理后，文件将永久删除，不进回收站。</p>
+          <details class="qj-hashes">
+            <summary>查看 SHA-256 校验值和核对方法</summary>
+            <p>在文件所在文件夹打开 PowerShell，分别核对下载包和解压后的程序。校验值不符、来源不明或出现安全告警时，请勿运行。校验值不能代替数字签名。</p>
+            <code>Get-FileHash .\\QingJian-1.1-Windows.zip -Algorithm SHA256</code>
+            <samp>A3C172AEF626F7847E7C086C8259C6BF537E325B2B5540A8D4D2D430EDA0707E</samp>
+            <code>Get-FileHash .\\QingJian.exe -Algorithm SHA256</code>
+            <samp>B54121EEABAA33652F46537AC4BB6780DB42C65667A7DB1B15E1E0CDE15726E1</samp>
+          </details>
           <div class="qj-examples">
             <article>
               <div>${icon("database")}人工排查实例 · 小米投屏</div>
@@ -177,10 +194,6 @@ window.QingJianGuide = (() => {
               <a class="qj-link qj-sample" href="/assets/hub/qingjian-sample.html" target="_blank" rel="noopener">${icon("eye")}在线查看报告样本</a>
             </article>
           </div>
-          <div class="qj-invite">
-            <a class="btn" href="/about?to=contact">联系站长咨询内测${icon("chevronRight")}</a>
-            <span>Windows 10 / 11 便携版 · 暂未开放 EXE 下载。网页只展示示例，不扫描电脑。</span>
-          </div>
         </div>
         <nav class="qj-jump qj-web" aria-label="手册目录">${sections.map(([id, title, glyph]) => `<button data-jump="${id}">${icon(glyph)}${title}</button>`).join("")}</nav>
       </div>
@@ -188,7 +201,7 @@ window.QingJianGuide = (() => {
         <h2>已经有电脑管家，还需要清鉴吗？</h2>
         <p><b>只想定期清临时文件，用 Windows 自带工具就够了。</b>如果清完问题又出现，清鉴能把目录占用、软件启动来源和 Defender 扫描记录放进同一份本地体检报告，方便一起核对。</p>
         ${table(["你的需求", "现有工具擅长什么", "什么时候值得用清鉴"], comparison)}
-        <p class="qj-attribution qj-web">对比依据为各产品公开功能说明和清鉴 1.0 的现有功能，未做清理量或查杀率排名。<button class="qj-link" data-jump="sources">查看官方资料${icon("chevronRight")}</button></p>
+        <p class="qj-attribution qj-web">对比依据为各产品公开功能说明和清鉴 1.1 的现有功能，未做清理量或查杀率排名。<button class="qj-link" data-jump="sources">查看官方资料${icon("chevronRight")}</button></p>
         <h3 id="qj-start" tabindex="-1">首次运行前</h3>
         <ol>
           <li><b>确认环境。</b>面向装有 .NET Framework 4.8 和桌面组件的 Windows 10 / 11。已在 Windows 11 中文 64 位环境测试，其他机型和企业策略需单独验证。</li>
@@ -199,13 +212,13 @@ window.QingJianGuide = (() => {
         <button class="qj-link qj-web" data-jump="guide">查看六个模块的操作步骤${icon("chevronRight")}</button>
       </section>
       <section id="qj-benefits" class="qj-sheet" tabindex="-1">
-        <h2>清鉴 1.0 还能帮你做哪些判断？</h2>
+        <h2>清鉴 1.1 还能帮你做哪些判断？</h2>
         <dl class="qj-benefits">${advantages.map(([glyph, title, text]) => `<div>
           <dt>${icon(glyph)}${title}</dt><dd>${text}</dd>
         </div>`).join("")}</dl>
-        <h2 id="qj-roadmap" tabindex="-1">后续开发计划<span>尚未上线</span></h2>
-        <p>优先考虑两个问题：<b>哪个目录藏着大量小文件？清完之后，哪里又在增长？</b>以下六项均为规划，不包含在 1.0 内测版中，暂无发布日期。</p>
-        ${table(["计划功能", "1.0 现在能做什么", "计划增加什么"], roadmap)}
+        <h2 id="qj-roadmap" tabindex="-1">1.1 新增功能<span>公开测试版</span></h2>
+        <p>想知道清完之后哪里又在增长？在清理前后各完成一次全盘深查，再对比记录。对比和脱敏需要 1.1 生成的 .qjr 文件，旧版 HTML 仍可阅读。</p>
+        ${table(["新增功能", "从哪里打开", "使用范围与限制"], features)}
         <button class="qj-link qj-web" data-jump="cases">看这些需求来自哪些真实案例${icon("chevronRight")}</button>
       </section>
       <section id="qj-cases" class="qj-sheet" tabindex="-1">
@@ -229,7 +242,7 @@ window.QingJianGuide = (() => {
       </section>
       ${modules.map((m, i) => `<section class="qj-sheet qj-print">
         <h2>${m.name}</h2><img src="${image(i)}" alt="${alt(i)}">
-        <small>清鉴 1.0 内测版 · 界面为演示数据</small>${moduleText(m, i)}
+        <small>清鉴 1.1 公开测试版 · 界面为演示数据</small>${moduleText(m, i)}
       </section>`).join("")}
       <section id="qj-scope" class="qj-sheet" tabindex="-1">
         <h2>C 盘清理范围与确认规则</h2>

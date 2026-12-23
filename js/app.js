@@ -8228,7 +8228,7 @@
       document.addEventListener("click", (e) => {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const a = e.target.closest && e.target.closest('a[href^="#/"], a[href^="/"]');
-        if (!a || a.target === "_blank") return;
+        if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
         e.preventDefault();
         App.go(a.getAttribute("href"));
       });
