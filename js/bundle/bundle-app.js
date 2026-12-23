@@ -1424,7 +1424,7 @@ window.QingJianGuide = (() => {
     {
       name: "电脑体检", title: "先看电脑为什么慢",
       steps: [
-        ["建立基准", "选择「标准体检」，已有结果时点「重新体检」。先核对品牌、型号、Windows 版本和系统盘盘符，记下可用空间。体检只读，不会删文件。"],
+        ["建立基准", "选择「一键体检（只读）」，已有结果时点「重新体检」。先核对品牌、型号、Windows 版本和系统盘盘符，记下可用空间。体检只读，不会删文件。"],
         ["分清瓶颈", "等开机更新等任务结束，再看 CPU 和内存。持续高占用可到任务管理器按 CPU 排序，记下进程名和时间；空间紧张则先看「磁盘分析」。"],
         ["先排安全风险", "查看防护状态、活动威胁和最近扫描时间。有活动告警先去「病毒查杀」，暂缓删除临时文件、日志和可疑样本。"],
         ["决定是否深查", "标准体检检查常见位置。占用来源还不清楚时再做「全盘深查」，等待完成；点「停止」后只能把已有结果当作部分线索。"]
@@ -1437,9 +1437,9 @@ window.QingJianGuide = (() => {
         ["设置保留范围", "如有需要，先点「管理目录」添加要保留的目录，保存后重新体检。查看分类、路径和大小；应用运行中时先保存工作，自行退出再复查。"],
         ["缩小范围", "点「明细」，用「筛选路径」定位文件。「勾选筛选结果」和「取消筛选内勾选」只影响当前结果。清空筛选，再核对其余勾选。"],
         ["核准清单", "「应用选择」只是保存勾选。回到主界面再核对分类复选框、总数和预计大小。临时文件可能含未恢复的工作，不确定就取消勾选。"],
-        ["执行并复查", "点「确认清理」。敏感类别还会弹出「重要数据确认」。最后读完「确认永久删除？」再决定；完成后到「维护报告」查看成功与跳过项。"]
+        ["执行并复查", "点「预览并选择清理方式」。敏感类别先确认。选择备份后清理时，先校验副本再处理原文件；选择不备份须再次确认永久删除。完成后到「维护报告」核对结果。"]
       ],
-      caution: "最终确认后直接永久删除，不经过回收站。「停止」只能阻止后续操作，无法恢复已删文件。筛选也不会自动取消隐藏行的勾选。"
+      caution: "不备份的永久删除无法撤销。备份会占用磁盘空间，仅恢复主内容；选择其他磁盘才能释放源盘净空间。「停止」阻止后续操作，筛选不会自动取消隐藏行的勾选。"
     },
     {
       name: "磁盘分析", title: "找出 C 盘空间去了哪里",
@@ -1510,7 +1510,7 @@ window.QingJianGuide = (() => {
     ["反复出现告警", "Windows 安全中心可发起 Defender 扫描、查看威胁和保护历史。", "需要核实复扫是否中断时，清鉴按扫描编号配对事件，还能对照启动来源。查杀仍由 Defender 执行。"]
   ];
   const advantages = [
-    ["shield", "刚勾选的文件变了，先跳过", "扫描后又打开了软件？删除前会再核对文件路径、大小、时间和占用状态。文件已变化或正在使用时跳过，事后能查明细。已删除的文件不能撤销。"],
+    ["shield", "刚勾选的文件变了，先跳过", "扫描后又打开了软件？删除前会再核对文件路径、大小、时间和占用状态。文件已变化或正在使用时跳过，事后能查明细。选择备份后清理可校验并恢复主文件内容。"],
     ["database", "清开发缓存，保留工作环境", "VS Code 只清部分渲染缓存，保留项目、扩展和设置。npm、pip 的下载缓存默认不选，离线开发时可以留着，不必重新下载依赖。"],
     ["search", "回收站的数量对不上，也有线索", "全盘深查会对照系统显示的项目数和含隐藏索引的文件数，单独提示发现的程序或脚本。数量不同不代表中毒，也不用强删隐藏文件。"],
     ["monitor", "拔电就关机，先排查供电", "设备支持时，体检会列出电池设计容量、满充容量和供电状态，方便送修时说明情况。拔电即关机应停止使用并送检，清缓存解决不了供电故障。"]
@@ -1556,7 +1556,7 @@ window.QingJianGuide = (() => {
       <ol>${m.steps.map(([title, detail]) => `<li><b>${title}。</b>${detail}</li>`).join("")}</ol>
       <p class="qj-warn">${icon("alert")}<span>${m.caution}</span></p>`;
   }
-  const base = "/assets/hub/qingjian-1.1";
+  const base = "/assets/hub/qingjian-1.2";
   const image = i => `${base}/demo${i}.png`;
   const alt = i => `清鉴 · ${modules[i].name}演示界面`;
   const sections = [
@@ -1565,33 +1565,38 @@ window.QingJianGuide = (() => {
     ["scope", "清理范围", "database"], ["faq", "常见问题", "info"], ["sources", "官方资料", "fileText"]
   ];
   return function render(work) {
-    document.title = "清鉴 1.1 Windows 便携版下载与图文操作手册 · IT智汇";
+    document.title = "清鉴 1.2 Windows 便携版下载与图文操作手册 · IT智汇";
     $(".hub-head", work.parentElement).insertAdjacentHTML("beforeend",
-      `<a class="btn qj-download qj-web" href="${base}/manual.pdf" download="清鉴-1.1-图文操作手册.pdf" target="_blank" rel="noopener">${icon("download")}下载手册 PDF</a>`);
+      `<a class="btn qj-download qj-web" href="${base}/manual.pdf" download="清鉴-1.2-图文操作手册.pdf" target="_blank" rel="noopener">${icon("download")}下载手册 PDF</a>`);
     work.innerHTML = `<div class="qj">
       <div class="qj-intro">
         <h2 class="qj-print">Windows 电脑体检与维护 · 图文操作手册</h2>
-        <p class="qj-lead">C 盘清了又满？先查清谁在占空间，再决定删什么。</p>
-        <p class="qj-summary">清鉴适合排查反复出现的问题，也适合帮家人、同事维护电脑。<b>先只读体检，让机主看清占用和风险；确认后再清缓存，最后凭报告核对删了什么、跳过了什么。</b></p>
+        <p class="qj-lead">电脑卡、C 盘总是满？先体检，再放心清理。</p>
+        <p class="qj-summary">清鉴是一款 Windows 电脑体检与维护工具。<b>先找出空间占用、缓存和启动问题，再按风险选择清理方式。</b> 普通用户无需懂技术，运维人员可切换专业模式。</p>
         <div class="qj-web">
           <ul class="qj-trust">
-            ${["解压即用，不随开机启动", "不安装常驻服务", "清鉴不上传维护报告"].map(t => `<li>${icon("check")}${t}</li>`).join("")}
+            ${["测试版免费下载，解压即用", "不安装常驻服务", "清鉴不上传维护报告"].map(t => `<li>${icon("check")}${t}</li>`).join("")}
           </ul>
           <div class="qj-invite">
-            <a class="btn qj-package" href="${base}/QingJian-1.1-Windows.zip" download="QingJian-1.1-Windows.zip">${icon("download")}下载清鉴 1.1 便携版</a>
-            <span>ZIP · 259 KiB · Windows 10 / 11 · .NET Framework 4.8</span>
+            <a class="btn qj-package" href="${base}/QingJian-1.2-Windows.zip" download="QingJian-1.2-Windows.zip">${icon("download")}免费下载清鉴 1.2 便携版</a>
+            <span>ZIP · 264 KiB · Windows 10 / 11 · .NET Framework 4.8</span>
             <a class="qj-link" href="${base}/guide.html" target="_blank" rel="noopener">${icon("bookOpen")}新版图文指南</a>
             <a class="qj-link" href="/about?to=contact">反馈问题${icon("chevronRight")}</a>
           </div>
-          <p class="qj-notice"><b>公开测试版，程序未签名。</b>请先校验文件，勿关闭安全防护。首次运行建议只做体检；确认清理后，文件将永久删除，不进回收站。</p>
+          <p class="qj-notice"><b>公开测试版，程序未签名。</b>请先校验文件，勿关闭安全防护。首次使用建议只读体检。清理可先核验备份副本，再删除原文件；不备份的删除无法撤销。仅主文件内容可恢复，同盘备份不释放净空间。</p>
           <details class="qj-hashes">
             <summary>查看 SHA-256 校验值和核对方法</summary>
             <p>在文件所在文件夹打开 PowerShell，分别核对下载包和解压后的程序。校验值不符、来源不明或出现安全告警时，请勿运行。校验值不能代替数字签名。</p>
-            <code>Get-FileHash .\\QingJian-1.1-Windows.zip -Algorithm SHA256</code>
-            <samp>A3C172AEF626F7847E7C086C8259C6BF537E325B2B5540A8D4D2D430EDA0707E</samp>
+            <code>Get-FileHash .\\QingJian-1.2-Windows.zip -Algorithm SHA256</code>
+            <samp>9920D7C6E269EE81C058A1C12159A277CDA73AC45DD9035BDF2BB19816FB50BC</samp>
             <code>Get-FileHash .\\QingJian.exe -Algorithm SHA256</code>
-            <samp>B54121EEABAA33652F46537AC4BB6780DB42C65667A7DB1B15E1E0CDE15726E1</samp>
+            <samp>0623913F0B4E1043C4CADDE0342412B3F6B63902A953BABCC87A2831FB0AE3FF</samp>
           </details>
+          <div class="qj-release-note">
+            <strong>1.2 版本更新 · 2026-12-23</strong>
+            <p>新增普通/专业模式、一键只读体检与风险建议、清理预览、备份校验和副本恢复。Windows 11 64 位本机自检 41 项通过；其他机型和 Windows 10 尚未实机验证，程序未签名。</p>
+            <a class="qj-link" href="/assets/hub/qingjian-1.1/QingJian-1.1-Windows.zip" download="QingJian-1.1-Windows.zip">下载上一版本 1.1</a><details class="qj-hashes"><summary>1.1 ZIP SHA-256</summary><samp>A3C172AEF626F7847E7C086C8259C6BF537E325B2B5540A8D4D2D430EDA0707E</samp></details>
+          </div>
           <div class="qj-examples">
             <article>
               <div>${icon("database")}人工排查实例 · 小米投屏</div>
@@ -1619,7 +1624,7 @@ window.QingJianGuide = (() => {
         <h2>已经有电脑管家，还需要清鉴吗？</h2>
         <p><b>只想定期清临时文件，用 Windows 自带工具就够了。</b>如果清完问题又出现，清鉴能把目录占用、软件启动来源和 Defender 扫描记录放进同一份本地体检报告，方便一起核对。</p>
         ${table(["你的需求", "现有工具擅长什么", "什么时候值得用清鉴"], comparison)}
-        <p class="qj-attribution qj-web">对比依据为各产品公开功能说明和清鉴 1.1 的现有功能，未做清理量或查杀率排名。<button class="qj-link" data-jump="sources">查看官方资料${icon("chevronRight")}</button></p>
+        <p class="qj-attribution qj-web">对比依据为各产品公开功能说明和清鉴 1.2 的现有功能，未做清理量或查杀率排名。<button class="qj-link" data-jump="sources">查看官方资料${icon("chevronRight")}</button></p>
         <h3 id="qj-start" tabindex="-1">首次运行前</h3>
         <ol>
           <li><b>确认环境。</b>面向装有 .NET Framework 4.8 和桌面组件的 Windows 10 / 11。已在 Windows 11 中文 64 位环境测试，其他机型和企业策略需单独验证。</li>
@@ -1630,12 +1635,12 @@ window.QingJianGuide = (() => {
         <button class="qj-link qj-web" data-jump="guide">查看六个模块的操作步骤${icon("chevronRight")}</button>
       </section>
       <section id="qj-benefits" class="qj-sheet" tabindex="-1">
-        <h2>清鉴 1.1 还能帮你做哪些判断？</h2>
+        <h2>清鉴 1.2 还能帮你做哪些判断？</h2>
         <dl class="qj-benefits">${advantages.map(([glyph, title, text]) => `<div>
           <dt>${icon(glyph)}${title}</dt><dd>${text}</dd>
         </div>`).join("")}</dl>
-        <h2 id="qj-roadmap" tabindex="-1">1.1 新增功能<span>公开测试版</span></h2>
-        <p>想知道清完之后哪里又在增长？在清理前后各完成一次全盘深查，再对比记录。对比和脱敏需要 1.1 生成的 .qjr 文件，旧版 HTML 仍可阅读。</p>
+        <h2 id="qj-roadmap" tabindex="-1">1.2 新增功能<span>公开测试候选版</span></h2>
+        <p><b>1.2：</b>普通/专业模式、一次点击只读体检、清理风险分级、清理预览与授权、备份核验、恢复时不覆盖已有文件，以及官网版本、教程和反馈入口。</p><p>想知道清完之后哪里又在增长？在清理前后各完成一次全盘深查，再对比记录。对比和脱敏需要 1.1 生成的 .qjr 文件，旧版 HTML 仍可阅读。</p>
         ${table(["新增功能", "从哪里打开", "使用范围与限制"], features)}
         <button class="qj-link qj-web" data-jump="cases">看这些需求来自哪些真实案例${icon("chevronRight")}</button>
       </section>
@@ -1660,14 +1665,14 @@ window.QingJianGuide = (() => {
       </section>
       ${modules.map((m, i) => `<section class="qj-sheet qj-print">
         <h2>${m.name}</h2><img src="${image(i)}" alt="${alt(i)}">
-        <small>清鉴 1.1 公开测试版 · 界面为演示数据</small>${moduleText(m, i)}
+        <small>清鉴 1.2 内测候选版 · 界面为演示数据</small>${moduleText(m, i)}
       </section>`).join("")}
       <section id="qj-scope" class="qj-sheet" tabindex="-1">
         <h2>C 盘清理范围与确认规则</h2>
         <p>只处理符合规则的单个文件。下表是最低保留时间，创建时间和最后修改时间必须同时满足。目录、文件属性和应用状态也会影响结果，不能仅凭文件够旧就删除。</p>
         ${table(["清理类别", "最低时间条件", "处理前要确认什么"], scope)}
         <h3>实操：只清 Edge 缓存，保留登录和下载资料</h3>
-        <p>保存网页中的工作，退出 Edge 并重新体检。在「空间清理」取消其他分类，只保留 Edge 缓存。打开「明细」核对路径，再应用选择。若仍提示运行中就先跳过；只有最终清单全是预期缓存，才确认永久删除。</p>
+        <p>保存网页中的工作，退出 Edge 并重新体检。在「空间清理」取消其他分类，只保留 Edge 缓存。打开「明细」核对路径，再应用选择。若仍提示运行中就先跳过；最终确认清单后，优先选择备份后清理，或明确选择不可撤销的永久删除。</p>
         <h3>哪些不会一键删除？</h3>
         <p>聊天记录、下载文件、桌面资料、浏览历史、Cookie、密码、数据库、虚拟机和安全隔离区不作为批量清理目标。清鉴不会强制清空回收站，也不会为了腾空间自动修改休眠设置。</p>
         <h3>系统占用过大怎么办？</h3>
@@ -1737,7 +1742,7 @@ window.Hub = (() => {
   const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${icon(t.icon) || t.icon}</span>`;
   const toolLinks = tools => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t)}
-      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.1 公测下载</small>` : ""}</b>
+      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.2 内测候选</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -1871,7 +1876,7 @@ window.Hub = (() => {
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
       <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>
-        <span>${id === "qingjian" ? "Windows · 1.1 公开测试版" : "浏览器本地处理"}</span>
+        <span>${id === "qingjian" ? "Windows · 1.2 内测候选版" : "浏览器本地处理"}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);

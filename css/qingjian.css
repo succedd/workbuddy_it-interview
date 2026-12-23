@@ -29,6 +29,11 @@ html[data-theme="dark"] .qj {
 .qj-invite { gap: 10px 16px; color: var(--sub); margin: 18px 0 12px; font-size: 13px; flex-wrap: wrap; }
 .qj-invite .btn { background: #007568; color: white; border: 0; min-height: 40px; font-size: 14px; }
 .qj-invite .btn:hover { background: #005e54; }
+.qj-invite .qj-package { min-height: 48px; padding: 10px 18px; font-weight: 700; font-size: 15px; }
+.qj-release-note { border: 1px solid var(--border); background: var(--soft); border-radius: 9px; padding: 12px 16px; margin: 12px 0 18px; }
+.qj-release-note strong { color: var(--ink); }
+.qj-release-note p { font-size: 13px; }
+.qj-release-note .qj-link { display: inline-flex; font-size: 13px; }
 .qj .qj-notice, .qj-hashes { font-size: 14px; }
 .qj .qj-notice b { color: var(--caution); }
 .qj-hashes { margin: 6px 0 18px; }
