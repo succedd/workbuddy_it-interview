@@ -1739,3 +1739,8 @@ node tools/gen-published.js
 ## 许可证
 
 MIT License — 开源可自由使用与修改。
+
+### 视频比例转换工作台
+
+- 入口 /tools/video-ratio。选取本地视频文件、按发布场景选择 9:16 / 16:9 / 3:4 / 4:5 / 1:1 / 4:3 / 21:9 或自定义，模糊及纯色补边、可调裁切、保守安全区参考、画面缩进保护。安全区不是平台精确 UI，不会输出到成片，也不能自动重排视频内原有字幕。
+- 使用本地 Blob URL、Canvas + WebCodecs（Mediabunny 1.66.8）和原音轨，不发视频至服务器、不获取麦克风。MP4 H.264/AAC 需要浏览器支持，WebM 为备用；按帧处理、转换时间视设备性能而定。上限 500 MB / 10 分钟，支持文件和输出取决于浏览器。平台尺寸为推荐构图，非强制上传要求；官方文档见页面平台表。媒体引擎原始源码与许可证：https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz ，vendor/mediabunny-LICENSE.txt（MPL-2.0）。

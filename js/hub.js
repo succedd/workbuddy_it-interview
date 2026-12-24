@@ -5,6 +5,7 @@ window.Hub = (() => {
   const catalog = [
     { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
+    { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
     { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
@@ -56,7 +57,7 @@ window.Hub = (() => {
         ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
       </section>
       <section>${heading("特色工具", "全部工具", "/tools")}
-        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","json"].includes(t.id)))}</div>
+        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","video-ratio"].includes(t.id)))}</div>
       </section>
       <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
         <div class="hub-roles"></div>
@@ -179,6 +180,7 @@ window.Hub = (() => {
     const work = $("#hub-work");
     if (id === "qingjian") window.QingJianGuide(work);
     else if (id === "html-runner") window.HtmlRunner.mount(work);
+    else if (id === "video-ratio") window.VideoRatio.mount(work);
     else if (id === "timestamp") timestamp(work);
     else editor(work, id);
     return true;

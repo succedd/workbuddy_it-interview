@@ -159,7 +159,7 @@ const INTERNAL_RE =
   /^\/(tools|cloudflare|netlify|functions|\.git|\.github)(\/|$)|^\/(HANDOVER\.md|README\.md|netlify\.toml|package\.json|package-lock\.json|wrangler\.(toml|jsonc|json))$|^\/\./i;
 
 // 只把确切的公开页面映射到首页壳，绝不按 /tools 下的文件路径读取资源。
-const HUB_RE = /^\/(?:interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner))?)\/?$/;
+const HUB_RE = /^\/(?:interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?)\/?$/;
 
 // SPA history 路由：这些路径没有对应静态文件，资源 404 时回退到首页壳。
 const SPA_ROUTE_RE =
@@ -318,6 +318,8 @@ const CSP_STATIC = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://loremflickr.com",
   "font-src 'self' data:",
+  // Local file preview / export only; no external media origin allowed.
+  "media-src 'self' blob:",
   // 静态页不需要任何外发 API：只留同源 + 统计/账号官方入口（分享页的浏览量上报）
   "connect-src 'self' https://it-interview-stats.iti-interview.workers.dev https://iti-api.netlify.app",
   "frame-src 'self' https://challenges.cloudflare.com",
@@ -336,6 +338,8 @@ const CSP_APP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://loremflickr.com",
   "font-src 'self' data:",
+  // Local file preview / export only; no external media origin allowed.
+  "media-src 'self' blob:",
   // ⚠️ 放宽原因见上方「为什么 connect-src 要分两套」—— 自定义 API 地址必须能连
   "connect-src 'self' https:",
   "frame-src 'self' https://challenges.cloudflare.com",

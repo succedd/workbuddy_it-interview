@@ -229,7 +229,7 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
   };
   for (const [p, want] of [
     ["/interview", 200], ["/learn", 200], ["/learn/", 200], ["/learn/unknown", 404], ["/tools", 200], ["/tools/", 200], ["/tools/qingjian", 200],
-    ["/tools/json", 200], ["/tools/base64", 200], ["/tools/url", 200], ["/tools/timestamp", 200], ["/tools/text", 200], ["/tools/html-runner", 200], ["/tools/html-runner/unknown", 404],
+    ["/tools/json", 200], ["/tools/base64", 200], ["/tools/url", 200], ["/tools/timestamp", 200], ["/tools/text", 200], ["/tools/html-runner", 200], ["/tools/html-runner/unknown", 404], ["/tools/video-ratio", 200], ["/tools/video-ratio/unknown", 404],
     ["/feedback", 200], ["/random", 200], ["/practice", 200], ["/practice/interviews", 200], ["/no-such-page", 404]
   ]) {
     const res = await worker.fetch(makeRequest(p, { ua: CHROME }), envSpa);
