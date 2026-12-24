@@ -1526,7 +1526,7 @@ window.QingJianGuide = (() => {
     ["智能诊断", "电脑体检 → 体检结论与建议", "按已读取的活动威胁、空间、内存、短时 CPU 等规则分级提示。数据缺失不等于安全，不触发自动操作。"],
     ["恢复中心", "维护报告 → 恢复中心", "选择批次或目录，分页勾选，重新校验副本并恢复到新建目录。不覆盖已有文件、不删除备份。"],
     ["空间历史趋势", "维护报告 → 空间变化与复查", "最近最多 10 次同分区、容量、模式与权限的可比记录，变化不直接归因于清理。"],
-    ["一键升级", "维护报告 → 检查更新", "1.4 及其后续更新版可检查更高版本；1.3 及更旧版本首次手动解压新版。核验独立签名，确认后下载并校验、保留上一版。不强制更新或绕过Windows安全提示。"],
+    ["一键升级", "维护报告 → 检查更新", "使用系统现代 TLS；官方网站短暂不可用时尝试固定 GitHub 官方发布仓库备用 HTTPS 路线。严格核验签名与文件，确认后下载，不绕过系统安全提示。旧版 TLS 失败时请先手动下载此修复版。"],
     ["小文件排行", "磁盘分析 → 全盘深查 → 小文件排行", "目录直接包含至少 1,000 个不超过 64 KiB 的文件才入榜。每盘按数量和总大小各取前 40，只统计不删除。"],
     ["对比两次体检", "维护报告 → 空间变化与复查 → 选择两次体检", "两次模式和权限须相同，只比较卷标识和容量一致的分区。每盘记录前 2,000 个目录分组，缺失项不按零计算。"],
     ["软件残留专项", "启动与应用 → 软件残留专项", "小米、ToDesk、AnyTXT 的部分旧缓存可单独复核。MySQL、VMware 等只列线索，不删除数据库或虚拟机。"],
@@ -1547,7 +1547,7 @@ window.QingJianGuide = (() => {
     ["出现过木马记录，说明还在感染吗？", "事件 1116 表示检测到威胁，1117 记录采取的操作。核对对象、时间、操作结果与当前活动威胁。历史记录不等于仍在感染；一次未检出也不能保证没有风险。请勿运行可疑样本、关闭防护或自行恢复隔离文件。"],
     ["查杀后反复告警怎么办？", "先保护重要账户，怀疑凭据泄露时断开网络，用可信设备更改密码并检查登录记录。联系管理员复核任务和防护策略。「扫描选项与脱机扫描」只打开系统入口；真正启动脱机扫描会重启，先保存工作并准备磁盘恢复密钥。"],
     ["为什么清完没有多出预计的空间？", "候选大小不是承诺。部分文件可能跳过，浏览器会重建缓存，Windows 也可能同时写入。先对照成功项，再比较同一系统盘的可用空间；不要为了追一个数值反复删除。"],
-    ["以后还要卸载旧版吗？", "不用。1.4 用户可通过维护报告的检查更新升级；1.3及更旧版本首次手动解压新版。程序只在验证官方签名且用户确认后安全升级，旧版和报告保留。失败可手动打开原版，不关闭安全防护。"],
+    ["以后还要卸载旧版吗？", "无需卸载。若旧版检查更新出现 SSL/TLS 错误，先从官网手动解压1.6.1；以后在维护报告中主动检查更新。新版自动尝试官方 HTTPS 与固定备用线路，签名、校验通过且用户确认后才升级，旧版和报告保留。不要关闭安全防护。"],
     ["报告在哪里？能把整个目录发给别人吗？", "在文件资源管理器地址栏输入 %LOCALAPPDATA%\\QingJian\\Reports。HTML 可离线打开。即使删除便携程序，历史报告仍需另行管理。不要打包发送个人报告；Defender 云保护和样本提交遵从这台电脑自己的策略。"]
   ];
   const sources = [
@@ -1568,7 +1568,7 @@ window.QingJianGuide = (() => {
       <ol>${m.steps.map(([title, detail]) => `<li><b>${title}。</b>${detail}</li>`).join("")}</ol>
       <p class="qj-warn">${icon("alert")}<span>${m.caution}</span></p>`;
   }
-  const base = "/assets/hub/qingjian-1.6";
+  const base = "/assets/hub/qingjian-1.6.1";
   const image = i => `${base}/demo${i}.png`;
   const alt = i => `清鉴 · ${modules[i].name}演示界面`;
   const sections = [
@@ -1577,9 +1577,9 @@ window.QingJianGuide = (() => {
     ["scope", "清理范围", "database"], ["faq", "常见问题", "info"], ["sources", "官方资料", "fileText"]
   ];
   return function render(work) {
-    document.title = "清鉴 1.6 Windows 便携版下载与图文操作手册 · IT智汇";
+    document.title = "清鉴 1.6.1 Windows 便携版下载与图文操作手册 · IT智汇";
     $(".hub-head", work.parentElement).insertAdjacentHTML("beforeend",
-      `<a class="btn qj-download qj-web" href="${base}/manual.pdf" download="清鉴-1.6-图文操作手册.pdf" target="_blank" rel="noopener">${icon("download")}下载手册 PDF</a>`);
+      `<a class="btn qj-download qj-web" href="${base}/manual.pdf" download="清鉴-1.6.1-图文操作手册.pdf" target="_blank" rel="noopener">${icon("download")}下载手册 PDF</a>`);
     work.innerHTML = `<div class="qj">
       <div class="qj-intro">
         <h2 class="qj-print">Windows 电脑体检与维护 · 图文操作手册</h2>
@@ -1590,7 +1590,7 @@ window.QingJianGuide = (() => {
             ${["测试版免费下载，解压即用", "不安装常驻服务", "清鉴不上传维护报告"].map(t => `<li>${icon("check")}${t}</li>`).join("")}
           </ul>
           <div class="qj-invite">
-            <a class="btn qj-package" href="${base}/QingJian-1.6-Windows.zip" download="QingJian-1.6-Windows.zip">${icon("download")}免费下载清鉴 1.6 便携版</a>
+            <a class="btn qj-package" href="${base}/QingJian-1.6.1-Windows.zip" download="QingJian-1.6.1-Windows.zip">${icon("download")}免费下载清鉴 1.6.1 便携版</a>
             <span>ZIP · 1.10 MiB · Windows 10 / 11 · .NET Framework 4.8</span>
             <a class="qj-link" href="${base}/guide.html" target="_blank" rel="noopener">${icon("bookOpen")}新版图文指南</a>
             <a class="qj-link" href="/about?to=contact">反馈问题${icon("chevronRight")}</a>
@@ -1599,10 +1599,10 @@ window.QingJianGuide = (() => {
           <details class="qj-hashes">
             <summary>查看 SHA-256 校验值和核对方法</summary>
             <p>在文件所在文件夹打开 PowerShell，分别核对下载包和解压后的程序。校验值不符、来源不明或出现安全告警时，请勿运行。校验值不能代替数字签名。</p>
-            <code>Get-FileHash .\\QingJian-1.6-Windows.zip -Algorithm SHA256</code>
-            <samp>068D0409B2A7FCA6211217F205327564C5D23F66311F6DEEC52662A890031FFD</samp>
+            <code>Get-FileHash .\\QingJian-1.6.1-Windows.zip -Algorithm SHA256</code>
+            <samp>D6B5DDE7BFEC8F07338CCE55D5C50B7A47267ABFAC8B2235C15B18ED6781D883</samp>
             <code>Get-FileHash .\\QingJian.exe -Algorithm SHA256</code>
-            <samp>F2F815EB437C49226A1AB86CA1C0A64C6A7E686CCC41089CA007205BD69A0EE4</samp>
+            <samp>3F464D0272D6CD896A4BDFA5E0F07160A5626E5336A120EA7FCC76AC04D6ECBC</samp>
           </details>
           <section class="qj-first-screen"><h2>不用懂电脑，从问题开始</h2><img src="${base}/initial.png" width="1090" height="720" alt="新版普通用户首页四个问题入口（模拟数据）" loading="lazy"><p>新版普通模式 · 模拟数据。整张卡片可点击，主操作清晰，专业工具按需展开。</p></section><section class="qj-why" id="qj-why" tabindex="-1" aria-labelledby="qj-why-title">
             <div class="qj-why-head">
@@ -1626,9 +1626,9 @@ window.QingJianGuide = (() => {
             <div class="qj-why-foot"><span>清鉴从日常运维的实际问题出发：查清原因，再决定是否处理。不代替专业杀毒软件，也不承诺固定清理量。</span><button class="qj-link" data-jump="cases">查看真实排查案例${icon("chevronRight")}</button></div>
           </section>
           <div class="qj-release-note">
-            <strong>1.6 版本更新 · 2026-12-24</strong>
-            <p>普通模式改版：四张问题卡、快速查看、持续资源观察、异常自查、软件占用估算、安全推荐清理、维护历史与提醒，统一深海蓝与盾牌放大镜图标。89 项程序自检、真实本机只读检查、CPU/内存/磁盘采样和 1.4 签名包验签通过。Windows 10及其他机型尚未验证，程序未获商业代码签名。</p>
-            <a class="qj-link" href="/assets/hub/qingjian-1.4/QingJian-1.4-Windows.zip" download="QingJian-1.4-Windows.zip">下载上一公开版本 1.4</a><details class="qj-hashes"><summary>1.4 ZIP SHA-256</summary><samp>DBCFE7C04BF44393415A4F6F3CBE6ABED9343736AC822ED6CB45875446678C9E</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.3/QingJian-1.3-Windows.zip" download="QingJian-1.3-Windows.zip">下载历史版本 1.3</a><details class="qj-hashes"><summary>1.3 ZIP SHA-256</summary><samp>4D9BE0040A1902E8D870A54E674CD5C3C4E037E043CF80BE19794B2A9049C70E</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.2/QingJian-1.2-Windows.zip" download="QingJian-1.2-Windows.zip">下载历史版本 1.2</a><details class="qj-hashes"><summary>1.2 ZIP SHA-256</summary><samp>9920D7C6E269EE81C058A1C12159A277CDA73AC45DD9035BDF2BB19816FB50BC</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.1/QingJian-1.1-Windows.zip" download="QingJian-1.1-Windows.zip">下载历史版本 1.1</a><details class="qj-hashes"><summary>1.1 ZIP SHA-256</summary><samp>A3C172AEF626F7847E7C086C8259C6BF537E325B2B5540A8D4D2D430EDA0707E</samp></details>
+            <strong>1.6.1 更新连接修复 · 2026-12-24</strong>
+            <p>修复旧程序缺少现代 TLS 目标框架声明导致的检查更新失败；使用 Windows 系统现代 TLS 与固定官方 GitHub HTTPS 备用线路，不修改系统代理或证书。102 项程序自检通过，实机验证官网、备用版本和真实签名包。1.6 的普通用户改版功能保留。若旧版检查更新失败，请手动下载修复版。Windows 10及其他机型尚未验证，程序未获商业代码签名。</p>
+            <a class="qj-link" href="/assets/hub/qingjian-1.6/QingJian-1.6-Windows.zip" download="QingJian-1.6-Windows.zip">下载上一公开版本 1.6</a><details class="qj-hashes"><summary>1.6 ZIP SHA-256</summary><samp>068D0409B2A7FCA6211217F205327564C5D23F66311F6DEEC52662A890031FFD</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.4/QingJian-1.4-Windows.zip" download="QingJian-1.4-Windows.zip">下载历史版本 1.4</a><details class="qj-hashes"><summary>1.4 ZIP SHA-256</summary><samp>DBCFE7C04BF44393415A4F6F3CBE6ABED9343736AC822ED6CB45875446678C9E</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.3/QingJian-1.3-Windows.zip" download="QingJian-1.3-Windows.zip">下载历史版本 1.3</a><details class="qj-hashes"><summary>1.3 ZIP SHA-256</summary><samp>4D9BE0040A1902E8D870A54E674CD5C3C4E037E043CF80BE19794B2A9049C70E</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.2/QingJian-1.2-Windows.zip" download="QingJian-1.2-Windows.zip">下载历史版本 1.2</a><details class="qj-hashes"><summary>1.2 ZIP SHA-256</summary><samp>9920D7C6E269EE81C058A1C12159A277CDA73AC45DD9035BDF2BB19816FB50BC</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.1/QingJian-1.1-Windows.zip" download="QingJian-1.1-Windows.zip">下载历史版本 1.1</a><details class="qj-hashes"><summary>1.1 ZIP SHA-256</summary><samp>A3C172AEF626F7847E7C086C8259C6BF537E325B2B5540A8D4D2D430EDA0707E</samp></details>
           </div>
           <div class="qj-examples">
             <article>
@@ -1657,7 +1657,7 @@ window.QingJianGuide = (() => {
         <h2>已经有电脑管家，还需要清鉴吗？</h2>
         <p><b>只想定期清临时文件，用 Windows 自带工具就够了。</b>如果清完问题又出现，清鉴能把目录占用、软件启动来源和 Defender 扫描记录放进同一份本地体检报告，方便一起核对。</p>
         ${table(["你的需求", "现有工具擅长什么", "什么时候值得用清鉴"], comparison)}
-        <p class="qj-attribution qj-web">对比依据为各产品公开功能说明和清鉴 1.6 的现有功能，未做清理量或查杀率排名。<button class="qj-link" data-jump="sources">查看官方资料${icon("chevronRight")}</button></p>
+        <p class="qj-attribution qj-web">对比依据为各产品公开功能说明和清鉴 1.6.1 的现有功能，未做清理量或查杀率排名。<button class="qj-link" data-jump="sources">查看官方资料${icon("chevronRight")}</button></p>
         <h3 id="qj-start" tabindex="-1">首次运行前</h3>
         <ol>
           <li><b>确认环境。</b>面向装有 .NET Framework 4.8 和桌面组件的 Windows 10 / 11。已在 Windows 11 中文 64 位环境测试，其他机型和企业策略需单独验证。</li>
@@ -1668,12 +1668,12 @@ window.QingJianGuide = (() => {
         <button class="qj-link qj-web" data-jump="guide">查看六个模块的操作步骤${icon("chevronRight")}</button>
       </section>
       <section id="qj-benefits" class="qj-sheet" tabindex="-1">
-        <h2>清鉴 1.6 还能帮你做哪些判断？</h2>
+        <h2>清鉴 1.6.1 还能帮你做哪些判断？</h2>
         <dl class="qj-benefits">${advantages.map(([glyph, title, text]) => `<div>
           <dt>${icon(glyph)}${title}</dt><dd>${text}</dd>
         </div>`).join("")}</dl>
-        <h2 id="qj-roadmap" tabindex="-1">1.6 新增功能<span>公开测试版</span></h2>
-        <p><b>1.6：</b>问题式首页与品牌升级，快速查看、连续资源采样、异常事件和软件占用、普通模式推荐清理及统一维护历史。<b>1.5（已合并进 1.6）：</b>针对性排查及真实清理效果、同模式复查。</p><p><b>1.4：</b>老用户首次从 1.3 手动解压 1.4，之后可使用一键升级。用户主动检查更新，核验签名与文件，确认后才下载；旧版和报告保留，新版启动失败时可继续旧版，不会强制升级。</p><p><b>1.3：</b>按优先程度展示体检结论、可解释的依据及处理建议；恢复中心可分批选择副本；系统盘趋势仅显示可比历史；主动检查更新不会自动安装。</p><p><b>1.2：</b>普通/专业模式、一次点击只读体检、清理风险分级、清理预览与授权、备份核验、恢复时不覆盖已有文件，以及官网版本、教程和反馈入口。</p><p>想知道清完之后哪里又在增长？在清理前后各完成一次全盘深查，再对比记录。对比和脱敏需要 1.1 生成的 .qjr 文件，旧版 HTML 仍可阅读。</p>
+        <h2 id="qj-roadmap" tabindex="-1">1.6 系列新增功能<span>公开测试版</span></h2>
+        <p><b>1.6.1：</b>系统现代 TLS、官方备用线路及可取消检查。保持证书、发布签名和哈希校验，不强制升级。若旧版报 TLS 错误，请手动下载修复版。</p><p><b>1.6：</b>问题式首页与品牌升级，快速查看、连续资源采样、异常事件和软件占用、普通模式推荐清理及统一维护历史。<b>1.5（已合并进 1.6）：</b>针对性排查及真实清理效果、同模式复查。</p><p><b>1.4：</b>老用户首次从 1.3 手动解压 1.4，之后可使用一键升级。用户主动检查更新，核验签名与文件，确认后才下载；旧版和报告保留，新版启动失败时可继续旧版，不会强制升级。</p><p><b>1.3：</b>按优先程度展示体检结论、可解释的依据及处理建议；恢复中心可分批选择副本；系统盘趋势仅显示可比历史；主动检查更新不会自动安装。</p><p><b>1.2：</b>普通/专业模式、一次点击只读体检、清理风险分级、清理预览与授权、备份核验、恢复时不覆盖已有文件，以及官网版本、教程和反馈入口。</p><p>想知道清完之后哪里又在增长？在清理前后各完成一次全盘深查，再对比记录。对比和脱敏需要 1.1 生成的 .qjr 文件，旧版 HTML 仍可阅读。</p>
         ${table(["新增功能", "从哪里打开", "使用范围与限制"], features)}
         <button class="qj-link qj-web" data-jump="cases">看这些需求来自哪些真实案例${icon("chevronRight")}</button>
       </section>
@@ -1698,7 +1698,7 @@ window.QingJianGuide = (() => {
       </section>
       ${modules.map((m, i) => `<section class="qj-sheet qj-print">
         <h2>${m.name}</h2><img src="${image(i)}" alt="${alt(i)}">
-        <small>清鉴 1.6 公开测试版 · 界面为演示数据</small>${moduleText(m, i)}
+        <small>清鉴 1.6.1 公开测试版 · 界面为演示数据</small>${moduleText(m, i)}
       </section>`).join("")}
       <section id="qj-scope" class="qj-sheet" tabindex="-1">
         <h2>C 盘清理范围与确认规则</h2>
@@ -1772,10 +1772,10 @@ window.Hub = (() => {
     </nav>`;
   }
 
-  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
+  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
   const toolLinks = tools => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t)}
-      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.6 公测下载</small>` : ""}</b>
+      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.6.1 公测下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -1909,7 +1909,7 @@ window.Hub = (() => {
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
       <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>
-        <span>${id === "qingjian" ? "Windows · 1.6 公开测试版" : "浏览器本地处理"}</span>
+        <span>${id === "qingjian" ? "Windows · 1.6.1 公开测试版" : "浏览器本地处理"}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);

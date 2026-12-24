@@ -19,10 +19,10 @@ window.Hub = (() => {
     </nav>`;
   }
 
-  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
+  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
   const toolLinks = tools => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t)}
-      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.6 公测下载</small>` : ""}</b>
+      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.6.1 公测下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -156,7 +156,7 @@ window.Hub = (() => {
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
       <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>
-        <span>${id === "qingjian" ? "Windows · 1.6 公开测试版" : "浏览器本地处理"}</span>
+        <span>${id === "qingjian" ? "Windows · 1.6.1 公开测试版" : "浏览器本地处理"}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);
