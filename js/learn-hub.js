@@ -54,12 +54,41 @@ window.LearningHub = (() => {
         ["实战 · 自动化","选择 Python 或 Java，编写接口和 UI 自动化，接入 CI。",[["Python 教程","python"],["单元测试","testing/mid/ts-unit"],["UI 自动化","testing/mid/ts-ui-auto"],["持续集成","testing/mid/ts-pyramid-ci"]],"在模拟项目中实现接口及浏览器回归，提交报告和失败截图。"],
         ["进阶 · 质量与性能","性能、契约测试、风险策略、质量指标。",[["性能测试","testing/mid/ts-perf"],["订单验收实战","testing/mid/ts-orders-lab"],["质量策略","testing/adv/ts-strategy"],["契约测试","testing/adv/ts-contract"]],"从业务风险选取自动化覆盖对象，演示一次版本验收与发布判断。"]
       ]}
+,
+    { id:"llm-support", name:"大模型技术支持工程师", pos:117, related:true, lab:"llm-support", ic:"sparkles", color:"teal", desc:"客户答疑、模型平台交付、API / GPU 故障排查与闭环",
+      skills:["大模型 API","Linux / Python","GPU / 显存","vLLM / RAG","监控 / 日志","工单与验收"],
+      sources:[["北京大模型技术支持招聘样本","https://www.zhipin.com/zhaopin/8203979283858eec1X183t69GA~~/"],["腾讯云训推平台技术支持招聘样本","https://www.zhipin.com/zhaopin/fd2b0ecd658e65411nVz3Nq5Eg~~/"],["企业 AI 应用交付与售后岗位样本","https://m.zhipin.com/zhaopin/f1ca9d9000142e321H1z39-8EA~~/"]],
+      stages:[
+        ["入门 · 大模型与客户问题","理解 Token、上下文、API 鉴权、HTTP 状态码、Linux 日志。学习工单五要素：影响范围、时间、环境、复现步骤与脱敏证据。区分 401、429、5xx，避免客户上传密钥。",[["大模型基础","ai/basic/ai-llm-basics"],["API 调用与重试","ai/basic/ai-api"],["Linux 网络排障","devops/basic/devops-basic-4"],["日志排障","ops/mid/log-system"]],"制作一份包含 401、429、超时和 5xx 的模拟工单；逐一列出定位证据、止损、客户回复和升级边界。"],
+        ["实战 · 私有模型交付","理解 GPU 显存、推理吞吐、容器、模型文件、服务健康检查、RAG 检索与引用。先在测试机复现，再对照版本、资源、配置与请求日志。",[["GPU 与推理术语","ai/adv/ai-infra-terms"],["推理服务部署","ai/adv/ai-serving"],["RAG 知识库","ai/mid/ai-rag"],["Docker 基础","devops/basic/devops-basic-1"]],"设计小型模型服务验收：记录模型版本、API 成功请求、失败请求、延迟、资源情况和回滚步骤，使用脱敏示例。"],
+        ["进阶 · 平台稳定性与二线支持","掌握 GPU / K8s 资源调度、首字延迟、并发容量、模型回归评测、定级升级及客户复盘。出具可追溯的故障记录与改进建议。",[["GPU 平台故障实战","ai/adv/ai-gpu-lab"],["稳定性指标","ops/adv/slo-sli"],["大模型发布验收","ai/adv/ai-release-lab"],["事故复盘","ops/adv/incident-review"]],"用模拟工单分析推理延迟上升，区分配额限制、GPU 资源、服务排队和应用侧故障；提交恢复验证与后续预防方案。"]
+      ]},
+    { id:"bigdata-support", name:"大数据技术支持工程师", pos:72, related:true, lab:"bigdata-support", ic:"layers", color:"purple", desc:"数据平台交付、离线与实时链路、集群稳定性和客户排障",
+      skills:["Linux / SQL","HDFS / YARN","Hive","Kafka / Spark","Flink","监控 / 工单"],
+      sources:[["大数据项目交付与技术支持招聘样本","https://www.zhipin.com/zhaopin/b8fc3357efd186321nZ80tu0/"],["大数据平台部署运维招聘样本","https://www.zhipin.com/zhaopin/992ad636ff7153cb1HN_3Ni8GQ~~/"],["大数据平台集群技术支持招聘样本","https://www.zhipin.com/zhaopin/d07402e7f8145a491nx60tq5Fw~~/"]],
+      stages:[
+        ["入门 · 数据平台基础","掌握 Linux、SQL、权限、日志、分布式存储与计算。分清 HDFS 保存文件、YARN 分配计算资源、Hive 提供 SQL 查询；理解离线与实时处理。",[["Linux 文件","ops/basic/fs-basics"],["SQL 查询","dba/basic/sql-basics"],["Hadoop / HDFS / YARN","bigdata/basic/bd-overview"],["Hive SQL","bigdata/basic/bd-hive"]],"用测试数据说明从原始文件写入到查询的流程，记录文件权限、分区与结果行数。"],
+        ["实战 · 作业和实时链路","掌握 Spark、Kafka、Flink 作业的关键指标，识别数据倾斜、消费积压、检查点失败；区分平台、应用与上游数据问题。",[["Spark 作业","bigdata/mid/bd-spark"],["Kafka 可靠性","bigdata/mid/bd-kafka"],["Flink 状态与窗口","bigdata/mid/bd-flink"],["性能分析","ops/mid/perf-four"]],"建立一个小规模日志分析或模拟数据流，按输入、处理、输出记录数量和延时；构造一次消费积压，先定位后验证恢复。"],
+        ["进阶 · 企业平台交付","理解 OLAP 与湖仓、容量、权限、备份恢复、告警和变更；编制巡检、升级、验收、回滚与工单升级文档。",[["OLAP 与 Doris / ClickHouse","bigdata/adv/bd-olap"],["湖仓架构","bigdata/adv/bd-lakehouse"],["数据迁移与校验","dba/adv/consistency-check"],["事故复盘","ops/adv/incident-review"]],"以日报延迟为故障场景完成时间线、各阶段作业证据、资源判断及数据完整性验证，提交客户可理解的复盘报告。"]
+      ]},
+    { id:"ai-annotation", name:"AI 数据标注 / 模型评测", lab:"ai-annotation", ic:"check", color:"amber", desc:"从规则学习到文本图像标注、回答评测、质量抽检与交付",
+      skills:["标注规则","文本 / 图像","模型评测","错误归因","质检 / 一致性","数据安全"],
+      sources:[["文本大模型数据标注与评估招聘样本","https://www.zhipin.com/zhaopin/5ece9bfa9bc4f044031_2N64/"],["多模态标注与质检招聘样本","https://m.zhipin.com/zhaopin/9d9f6b889b14b2bc1HZ929-4Fg~~/"],["数据标注与质量审核招聘样本","https://www.zhipin.com/zhaopin/8d238bed7cf59b650nV739y_Fw~~/"]],
+      stages:[
+        ["入门 · 规则与样本","基础岗位通常重视阅读、细心和规范意识；部分方向要求专业知识或学历，不把零基础等同于保证录用。理解分类、实体标注、图像框选、音视频描述、标签边界、未知/无法判断；使用虚构样本，保护个人信息。",[["AI 概念入门","ai/basic/ai-concepts-map"],["大模型基础","ai/basic/ai-llm-basics"],["Prompt 与要求","ai/basic/ai-prompt"],["边界值与测试设计","testing/basic/ts-case-design"]],"制定 3 类文本意图（咨询、故障、投诉）加“不确定”规则，标注 20 条自拟样本，为歧义样本保留理由；按规则复核，不凭感觉打标。"],
+        ["实战 · 模型回答评测","按指令遵循、事实正确性、证据充分性、可读性和安全性拆分评分；对 A/B 回答盲评，记录理由、错误类别、严重程度，无法核实单独标记。多模态关注可见内容而非推测。",[["评测与安全","ai/adv/ai-eval-safety"],["大模型测试方法","testing/adv/ts-llm"],["检索引用与事实","ai/mid/ai-rag"],["缺陷记录","testing/basic/ts-defect"]],"对 10 组虚构问答逐项打分、记录证据和错误标签，复核评分分歧。不要把通顺当作正确，不把含个人信息的样本上传外部工具。"],
+        ["进阶 · 质检、规则迭代与交付","学习试标、金标、分层抽检、双人一致性、返工管理、争议仲裁及规则版本。基础标注无强制编程，自动化方向可选 Python 与 JSON。",[["质量策略与指标","testing/adv/ts-strategy"],["模型发布回归样本","ai/adv/ai-release-lab"],["数据结构（选学）","python/basic/py-datastruct"],["测试数据与契约","testing/adv/ts-contract"]],"模拟批次验收：从 100 条虚构样本抽检 20 条，区分严重、一般、可接受问题；报告样本数、错误数、准确率口径、分歧处理与返工方案，不把抽检结果等同全量质量。"]
+      ]}
   ];
   const labs = [
     { id:"linux", tag:"Linux / 运维", name:"磁盘满但文件删不掉空间", prompt:"模拟环境中根目录使用率 99%，删除应用日志后使用率仍未下降。以下是只读检查结果。", evidence:"df -h /  →  99%\nlsof +L1  →  java  PID 3124  /var/log/app.log (deleted)  SIZE 9.4G", options:["继续随意删除其他目录","确认进程仍占用已删除文件，评估服务影响并按变更流程释放文件描述符","直接重启整台生产服务器"], answer:1, explain:"删除目录项不代表释放被打开文件的磁盘块。先确认服务和文件描述符，采用经批准的日志重开或受控重启，再用 df/lsof 验证。", href:"/docs/ops/mid/log-system"},
     { id:"sql", tag:"SQL / DBA", name:"订单查询突然变慢", prompt:"模拟订单表有 200 万行，查询指定 user_id，执行计划出现以下信息。", evidence:"SELECT * FROM orders WHERE user_id = 42;\nEXPLAIN: type = ALL, key = NULL, rows ≈ 2000000", options:["按已知查询模式评估 user_id 索引，在测试库验证执行计划与写入代价","直接删除历史订单","无条件增加数据库连接数"], answer:0, explain:"证据指向全表扫描，索引是待验证方案；应比较选择性、现有索引、执行计划和性能，写入也有成本。", href:"/docs/dba/mid/index-execplan"},
     { id:"docker", tag:"Docker / 发布", name:"新容器启动后无法访问应用", prompt:"模拟服务日志显示应用已监听容器 8080，宿主机访问 localhost:8080 失败。", evidence:"docker ps  →  PORTS: 8080/tcp\n容器内 curl 127.0.0.1:8080  →  200 OK\n宿主机 curl 127.0.0.1:8080  →  Connection refused", options:["给应用增加 CPU","检查容器端口映射和目标访问方式，再按部署方案在测试环境验证","先禁用所有防火墙"], answer:1, explain:"容器内可访问、宿主机不可访问，且 PORTS 只有 8080/tcp，首先核对宿主端口发布和绑定方式；不应直接关闭防火墙。", href:"/docs/devops/basic/devops-basic-1"},
     { id:"k8s", tag:"Kubernetes", name:"Pod 一直处于 Pending", prompt:"模拟集群事件如下。这时应优先核对什么？", evidence:"kubectl get pods  →  api-7b8  Pending\nEvents: FailedScheduling\n0/3 nodes are available: 3 Insufficient cpu", options:["增加副本数","删除命名空间","核对 Pod CPU requests、节点可分配 CPU 和已申请资源，再评估容量或申请量"], answer:2, explain:"调度根据请求量与节点可分配资源判断，而不是仅看实时 CPU 使用率；先用描述与资源数据验证，再经过审批调整。", href:"/docs/devops/mid/devops-mid-6"}
+,
+    { id:"llm-support", tag:"大模型技术支持", name:"客户 API 突然频繁 429", prompt:"模拟模型平台客户反馈失败率突然上升；以下响应和监控来自测试环境。", evidence:"HTTP 429 Too Many Requests\nRetry-After: 20\n请求量: 120/min（账户配额 60/min）\nGPU 与服务健康: 正常", options:["判断模型损坏并重装","核对账户速率配额与请求日志，按 Retry-After 退避限速，验证成功率；必要时提交配额需求","要求客户直接发真实 API 密钥"], answer:1, explain:"429 和配额证据指向限流。按文档退避、限速、确认影响范围与复测，勿索要明文密钥或擅自扩容。", href:"/docs/ai/basic/ai-api"},
+    { id:"bigdata-support", tag:"大数据技术支持", name:"Kafka 积压导致报表延迟", prompt:"模拟实时链路延迟，客户报表更新变慢。", evidence:"生产速率: 1000 msg/s\n消费速率: 350 msg/s\nConsumer lag: 持续增长\nBroker 磁盘: 35%\n消费者日志: 下游写入超时", options:["删除主题并重建","先检查消费端及下游写入超时、积压增长率与分区负载，评估经批准的缓解措施，再验证数据完整性","只增加 Broker 磁盘"], answer:1, explain:"消费慢于生产且下游写入超时，应沿链路核对瓶颈。删除主题会造成数据损失；扩磁盘也不解决当前证据指向的问题。", href:"/docs/bigdata/mid/bd-kafka"},
+    { id:"ai-annotation", tag:"AI 数据标注", name:"模型回答流畅但事实有误", prompt:"假设标注任务要求回答仅依据提供的资料，不能推断资料以外的信息。", evidence:"给定资料：系统维护窗口为周六 02:00 至 03:00。\n问题：维护几点结束？\n模型回答：周六凌晨 4 点结束，期间不会影响任何业务。", options:["语言流畅，给满分","事实错误（结束时间错误）且无证据承诺（无影响）；按规范扣分并记录原文依据","回答风格友好所以忽略事实"], answer:1, explain:"结束时间应为 03:00；资料没有说业务不受影响。评分以规则和证据为准，分开记录事实错误与无依据断言。", href:"/docs/testing/adv/ts-llm"}
   ];
   function read() {
     try { const d=JSON.parse(localStorage.getItem(KEY)||"{}"); return { done:Array.isArray(d?.done)?d.done.filter(x=>paths.some(p=>[0,1,2].some(i=>x===p.id+":"+i))):[], labs:Array.isArray(d?.labs)?d.labs.filter(x=>labs.some(l=>l.id===x)):[] }; }
@@ -117,7 +146,7 @@ window.LearningHub = (() => {
   }
   function roleView(p) {
     const d=read();
-    return '<div class="learn-role-head"><a href="/learn">‹ 全部岗位路线</a><h2>'+p.name+'</h2><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-actions">'+link("/position/"+p.pos,"岗位题单","learn-action")+link("/roadmap/"+p.pos,"岗位刷题计划")+link("/mock?pos="+p.pos,"模拟面试")+'</div></div>'+
+    return '<div class="learn-role-head"><a href="/learn">‹ 全部岗位路线</a><h2>'+p.name+'</h2><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-actions">'+(p.pos?link("/position/"+p.pos,p.related?"相关岗位题单":"岗位题单","learn-action")+link("/roadmap/"+p.pos,p.related?"相关刷题计划":"岗位刷题计划")+link("/mock?pos="+p.pos,p.related?"相关模拟面试":"模拟面试"):'')+(p.lab?link("/learn?lab="+p.lab,"岗位专属模拟练习","learn-action"):'')+'</div>'+(p.related?'<p class="learn-intro">现有题库关联相近技术方向，尚非独立岗位题库。</p>':!p.pos?'<p class="learn-intro">该岗位专用题库待建设，先通过岗位模拟练习和关联教程掌握方法。</p>':'')+'</div>'+
       '<div class="learn-sources"><b>招聘样本依据</b><p>检索日期：'+date+'。根据 BOSS 直聘公开索引的岗位描述归纳技能，不是实时招聘列表或全市场统计；学习顺序及项目为本站原创建议。职业要求因公司与资历而异。</p><div>'+p.sources.map(([name,url])=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+name+' ↗</a>').join("")+'</div></div>'+
       '<div class="learn-stages">'+p.stages.map(([name,desc,lessons,task],i)=>'<article class="learn-stage"><div class="learn-stage-number">0'+(i+1)+'</div><div class="learn-stage-main"><h3>'+name+'</h3><p>'+desc+'</p><div class="learn-lesson-links">'+lessons.map(([label,slug])=>link("/docs/"+slug,label+" "+icon("chevronRight"))).join("")+'</div><div class="learn-outcome"><b>验收项目</b><p>'+task+'</p><label><input type="checkbox" data-learn-stage="'+p.id+':'+i+'" '+(d.done.includes(p.id+":"+i)?"checked":"")+'/> 我已完成本阶段（自我记录）</label></div></div></article>').join("")+'</div><p class="learn-status" role="status" id="learn-stage-status"></p>';
   }
@@ -132,7 +161,7 @@ window.LearningHub = (() => {
     const p=paths.find(x=>x.id===query.role), l=labs.find(x=>x.id===query.lab);
     document.title=(p?p.name+" · 学习路线":l?l.name+" · 模拟练习":"IT学习 · 岗位成长路线")+" · IT智汇";
     setMain('<div id="hub-content" class="learn-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<a href="/learn">IT 学习</a></nav><header class="learn-hero"><span class="learn-chip">岗位能力路线 · 从学到会</span><h1>从真实岗位要求出发，学会实际工作</h1><p>选择目标岗位，循序渐进学习知识、完成项目、练习面试。</p><div class="learn-actions">'+link("/learn","选择岗位","learn-action")+link("/docs","全部技术教程")+link("/?view=study","我的学习")+'</div></header>'+
-      homePanels()+'<section id="learn-routes">'+section("岗位学习路线","岗位题库","/position")+(p?roleView(p):'<p class="learn-intro">首批六大方向。技能来自招聘样本，路线和验收任务由本站整理；不是对学历或录用结果的承诺。</p>'+routeCards())+'</section>'+
+      homePanels()+'<section id="learn-routes">'+section("岗位学习路线","岗位题库","/position")+(p?roleView(p):'<p class="learn-intro">九大岗位方向。技能来自招聘样本，路线和验收任务由本站整理；不是对学历或录用结果的承诺。</p>'+routeCards())+'</section>'+
       '<section id="learn-practice">'+section("实战情景练习","精选实战题","/questions?quality=curated")+'<p class="learn-intro">根据模拟现场证据选择合理操作，得到解释与关联教程。真实系统实践须在自己的测试环境进行。</p>'+(l?labView(l):labCards())+'</section>'+
       '<section>'+section("更多学习资源","全部技术教程","/docs")+listLinks()+'</section>'+updates()+'</div>');
     $$("[data-learn-stage]").forEach(box=>box.onchange=()=>{

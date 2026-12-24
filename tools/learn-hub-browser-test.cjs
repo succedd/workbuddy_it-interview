@@ -34,7 +34,7 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
  await page.waitForSelector(".hub-three");
  check(await page.locator(".hub-three .hub-entry").count()===3,"三大核心入口");
  check(await page.locator(".hub-tool").count()===3,"首页仅展示三个特色工具");
- check(await page.locator(".learn-home-paths a").count()===6,"六条岗位学习路线快捷入口");
+ check(await page.locator(".learn-home-paths a").count()===9,"九条岗位学习路线快捷入口");
  check(await page.locator(".learn-updates-list a").count()===4,"更新板块四项真实功能");
  await page.waitForTimeout(600);
  await page.waitForFunction(()=>document.querySelector('#learn-daily .learn-action')?.getAttribute('href')?.startsWith('/question/'),{},{timeout:60000});
@@ -42,11 +42,37 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
  await page.screenshot({path:path.join(output,"home-1440.png"),fullPage:true});
  const daily=await page.locator("#learn-daily .learn-action").getAttribute("href");
  check(manifest.questions.some(q=>q.id===Number(daily.split("/").pop())&&q.status==="published"),"每日精选关联真实已发布题目");
+ const primaryPaths=["/","/learn","/interview","/tools"];
+ check(JSON.stringify(await page.locator(".hub-nav a").evaluateAll(es=>es.map(e=>e.getAttribute("href"))))===JSON.stringify(primaryPaths),"顶部按学习→面试→工具排序");
+ check(JSON.stringify(await page.locator(".hub-three a").evaluateAll(es=>es.map(e=>e.getAttribute("href"))))===JSON.stringify(primaryPaths.slice(1)),"首页卡片同步顺序");
+ for(const width of [1440,1024,768,390,320]){
+   await page.setViewportSize({width,height:900});await page.goto(base+"/");await page.waitForSelector(".hub-three");await page.waitForFunction(()=>document.querySelector("#hub-positions")?.hidden===false);
+   await page.evaluate(()=>document.fonts.ready);const coords=await page.locator(".hub-nav a").evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
+   for(const path of ["/learn","/interview","/tools","/"]){
+     await page.locator('.hub-nav a[href="'+path+'"]').click();
+     await page.waitForFunction(p=>location.pathname===p,path);
+     await page.waitForSelector('.hub-nav a[href="'+path+'"][aria-current="page"]');
+     await page.waitForSelector({"/learn":".learn-center","/interview":".home-search","/tools":".hub-find","/":".hub-three"}[path]);
+     await page.waitForFunction(()=>[...document.querySelectorAll(".hub-nav a")].every(e=>e.getBoundingClientRect().width>0));
+     await page.waitForTimeout(150);
+     const now=await page.locator(".hub-nav a").evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
+     check(now.every((r,i)=>r.every((n,j)=>Math.abs(n-coords[i][j])<=1)),"一级导航位置不动 "+width+" "+path);
+     check(!(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+2)),"统一导航无水平溢出 "+width+" "+path);
+     if(path==="/interview"){
+       await page.waitForSelector("#interview-subnav");await page.waitForSelector(".home-search");
+       check(await page.locator("#interview-subnav").evaluate(e=>e.getBoundingClientRect().top>=document.querySelector("#topbar").getBoundingClientRect().bottom),"面试子导航显示在一级栏下方 "+width);
+       if(width>1024){await page.locator("#interview-subnav .learn-nav summary[data-nav='practice']").click();check(await page.locator("#interview-subnav .learn-nav details[open] a[href='/practice/interviews']").isVisible(),"面试下拉菜单可用");await page.keyboard.press("Escape");}
+       else {await page.locator("#interview-subnav #menu-toggle").click();check(await page.locator("body").evaluate(e=>e.classList.contains("drawer-open")),"移动菜单仍可打开 "+width);await page.keyboard.press("Escape");await page.waitForFunction(()=>!document.body.classList.contains("drawer-open"));}
+       if(width===1440||width===390)await page.screenshot({path:require('node:path').join(output,"interview-unified-"+width+".png"),fullPage:true});
+     }else check(await page.locator("#interview-subnav").count()===0,"非面试页面不显示子导航 "+width+" "+path);
+   }
+ }
+ await page.setViewportSize({width:1440,height:960});
  await page.locator("#hub-search input").fill("学习路线");
  await page.locator("#hub-search button").click();
  await page.waitForSelector(".learn-center");
  check(new URL(page.url()).pathname==="/learn","搜索学习路线进入学习中心");
- check(await page.locator(".learn-path").count()===6,"学习中心六条路线可用");
+ check(await page.locator(".learn-path").count()===9,"学习中心九条路线可用");
  const hrefs=await page.locator(".learn-path").evaluateAll(es=>es.map(e=>e.getAttribute("href")));
  await page.screenshot({path:path.join(output,"learn-1440.png"),fullPage:true});
  for(const href of hrefs){
@@ -55,18 +81,21 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
    check(await page.locator(".learn-stage").count()===3,"三阶段路线 "+href);
    const lessons=await page.locator(".learn-lesson-links a").evaluateAll(es=>es.map(e=>e.getAttribute("href")));
    check(lessons.length>=9&&lessons.every(goodDoc),"真实教程深链 "+href);
-   const pos=await page.locator(".learn-role-head a[href^='/position/']").getAttribute("href");
-   check(manifest.positions.some(p=>p.id===Number(pos.split("/").pop())),"真实岗位 ID "+href);
+   const posLink=page.locator(".learn-role-head a[href^='/position/']");
+   if(await posLink.count()){
+      const pos=await posLink.getAttribute("href");
+      check(manifest.positions.some(p=>p.id===Number(pos.split("/").pop())),"真实关联岗位 ID "+href);
+   }else check((await page.locator(".learn-role-head").textContent()).includes("专用题库待建设"),"标注方向明确题库待建设");
    check(await page.locator(".learn-sources a[href^='https://']").count()>=2,"有招聘样本归因 "+href);
  }
  await page.goto(base+"/learn?role=devops");await page.waitForSelector("[data-learn-stage]");
  await page.locator("[data-learn-stage]").first().check();
  await page.waitForFunction(()=>document.querySelector("#learn-stage-status")?.textContent.includes("已更新"));
- check((await page.locator("#learn-recent-caption").textContent()).includes("1 / 18"),"完成阶段更新首页进度");
+ check((await page.locator("#learn-recent-caption").textContent()).includes("1 / 27"),"完成阶段更新首页进度");
  await page.reload();await page.waitForSelector("[data-learn-stage]");
  check(await page.locator("[data-learn-stage]").first().isChecked(),"刷新后完成阶段仍保留");
  await page.locator("[data-learn-stage]").first().uncheck();
- await page.waitForFunction(()=>document.querySelector("#learn-recent-caption")?.textContent.includes("0 / 18"));
+ await page.waitForFunction(()=>document.querySelector("#learn-recent-caption")?.textContent.includes("0 / 27"));
  check(true,"撤销阶段记录");
  await page.evaluate(()=>window.scrollTo(0,0));
  await page.screenshot({path:path.join(output,"route-devops.png"),fullPage:true});
@@ -75,13 +104,18 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
  check((await page.locator("#learn-lab-result").textContent()).includes("缺少证据"),"错误方案得到反馈且可重试");
  await page.locator("[data-answer='1']").click();
  check((await page.locator("#learn-lab-result").textContent()).includes("判断合理"),"合理方案获得证据解释");
- await page.waitForFunction(()=>document.querySelector("#learn-recent-caption")?.textContent.includes("1 / 4"));
+ await page.waitForFunction(()=>document.querySelector("#learn-recent-caption")?.textContent.includes("1 / 7"));
  check(true,"模拟练习正确完成才记进度");
  await page.screenshot({path:path.join(output,"simulation.png"),fullPage:true});
  await page.goto(base+"/learn?section=practice");
  await page.waitForSelector(".learn-lab-link");
- check(await page.locator(".learn-lab-link").count()===4,"四个模拟情景");
+ check(await page.locator(".learn-lab-link").count()===7,"七个模拟情景");
  check((await page.locator(".learn-lab-link").first().textContent()).includes("已完成"),"返回情景列表仍保留完成");
+ for(const lab of ["llm-support","bigdata-support","ai-annotation"]){
+   await page.goto(base+"/learn?lab="+lab);await page.waitForSelector(".learn-choice");
+   await page.locator("[data-answer='0']").click();check((await page.locator("#learn-lab-result").textContent()).includes("缺少证据"),"新岗位模拟错误反馈 "+lab);
+   await page.locator("[data-answer='1']").click();check((await page.locator("#learn-lab-result").textContent()).includes("判断合理"),"新岗位模拟正确反馈 "+lab);
+ }
  // 实际进入一篇教程（非仅检查 href）
  await page.goto(base+"/docs/ops/basic/fs-basics");
  await page.waitForFunction(()=>document.querySelector("#main")?.innerText.includes("Linux 目录结构与文件操作"),{},{timeout:60000});

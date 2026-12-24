@@ -143,7 +143,7 @@
   }
   function typingInField(e) {
     const t = e.target;
-    return !!(t && (t.closest?.("#topbar, #sidebar, summary") || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable));
+    return !!(t && (t.closest?.("#topbar, #interview-subnav, #sidebar, summary") || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable));
   }
 
   function deferredPage(label) {
@@ -350,7 +350,7 @@
     return (!r.parts[0] || r.parts[0] === "home") && (r.q.view === "study" || r.q.to === "week-report");
   }
   function closeNavMenus(except) {
-    topbar.querySelectorAll(".learn-nav details[open]").forEach(menu => {
+    document.querySelectorAll("#interview-subnav .learn-nav details[open]").forEach(menu => {
       if (menu !== except) menu.open = false;
     });
   }
@@ -360,7 +360,7 @@
       <summary data-nav="${id}">${label}${U.icon("chevronDown")}</summary>
       <div class="dropdown">${links.map(([href, icon, text]) => `<a href="${href}">${U.icon(icon)}${text}</a>`).join("")}</div>
     </details>`;
-    return `<nav class="learn-nav" aria-label="主导航">
+    return `<nav class="learn-nav" aria-label="面试功能导航">
       ${link("home", "面试首页", "/interview")}
       ${link("questions", "题库", "/questions")}
       ${link("position", "岗位题单", "/position")}
@@ -393,7 +393,7 @@
     topbar.innerHTML = `
       <button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar">${U.icon("menu")}</button>
       <a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>
-      ${workspace ? `<b class="workspace-label">管理后台</b>` : hub ? Hub.nav() : learningNav()}
+      ${workspace ? `<b class="workspace-label">管理后台</b>` : Hub.nav()}
       <div class="topbar-actions">
         ${workspace ? `<a href="/" class="btn btn-sm desktop-only">返回前台</a>
           ${Auth.isAdmin() ? `<button class="btn btn-sm desktop-only" id="admin-logout">退出管理</button>` : ""}`
@@ -404,7 +404,15 @@
         <span id="net-chip" class="vis-chip net-off" style="display:none" title="当前无网络连接，展示的是本地缓存的数据">⚡ 离线 · 本地缓存</span>
         ${hub ? "" : accountLink()}
       </div>`;
-    topbar.querySelectorAll("details").forEach(menu => {
+    document.getElementById("interview-subnav")?.remove();
+    if (!workspace && !hub) {
+      topbar.insertAdjacentHTML("afterend", '<div id="interview-subnav"><div class="interview-subnav-inner"><div class="interview-mobile-links"><a href="/questions" data-nav="questions">题库</a><a href="/position" data-nav="position">岗位题单</a><a href="/mock" data-nav="mock">模拟面试</a></div>' + learningNav() + '<div class="interview-actions"></div></div></div>');
+      const sub = document.getElementById("interview-subnav");
+      sub.querySelector(".interview-subnav-inner").prepend(topbar.querySelector("#menu-toggle"));
+      const actions = sub.querySelector(".interview-actions");
+      [...topbar.querySelector(".topbar-actions").children].filter(el => !["theme-btn","net-chip"].includes(el.id)).forEach(el => actions.append(el));
+    }
+    document.querySelectorAll("#interview-subnav details").forEach(menu => {
       menu.ontoggle = () => { if (menu.open) closeNavMenus(menu); };
     });
     syncNav(parseHash());
@@ -429,9 +437,11 @@
       : ["quiz","random"].includes(page) ? "practice" : page === "question" ? "questions" : page;
     document.body.classList.toggle("workspace", page === "admin");
     document.body.classList.toggle("hub-site", hubNav(r));
+    document.body.classList.toggle("public-site", page !== "admin");
     document.body.dataset.page = isStudyView(r) ? "study" : page;
-    topbar.querySelectorAll("[data-nav]").forEach(item => {
-      if (item.dataset.nav === section) item.setAttribute("aria-current", "page");
+    const primary = ["portal", "learn", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    document.querySelectorAll("#topbar [data-nav], #interview-subnav [data-nav]").forEach(item => {
+      if (item.dataset.nav === (topbar.contains(item) ? primary : section)) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
     });
   }
@@ -8259,7 +8269,7 @@
     document.addEventListener("focusin", e => closeNavMenus(e.target.closest(".learn-nav details")));
     document.addEventListener("keydown", e => {
       if (e.key !== "Escape") return;
-      topbar.querySelector(".learn-nav details[open] summary")?.focus();
+      document.querySelector("#interview-subnav .learn-nav details[open] summary")?.focus();
       closeNavMenus();
       if (drawerOpen()) { closeDrawer(); $("#menu-toggle").focus(); }
     });
@@ -8273,8 +8283,8 @@
       footEl.innerHTML = `
         <div class="f-bottom">
           <a href="/">IT智汇</a>
-          <a href="/interview">IT面试</a>
           <a href="/learn">IT学习</a>
+          <a href="/interview">IT面试</a>
           <a href="/tools">IT工具</a>
           <a href="/about">关于本站</a>
           <a href="/help">使用指南</a>

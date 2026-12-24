@@ -15,8 +15,8 @@ window.Hub = (() => {
   function nav() {
     return `<nav class="hub-nav" aria-label="主导航">
       <a href="/" data-nav="portal">首页</a>
-      <a href="/interview">IT 面试</a>
       <a href="/learn" data-nav="learn">IT 学习</a>
+      <a href="/interview" data-nav="interview">IT 面试</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
     </nav>`;
   }
@@ -40,10 +40,10 @@ window.Hub = (() => {
         <div id="hub-results" hidden></div>
       </form>
       <div class="hub-entries hub-three">
-        <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
-          <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
           <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
+          <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
           <p>电脑维护、开发预览与实用工具</p><span>打开工具箱${icon("chevronRight")}</span></a>
       </div>
@@ -51,7 +51,8 @@ window.Hub = (() => {
       <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
         <div class="learn-home-paths">${[
           ["devops","layers","运维 / DevOps"],["java","database","Java 后端"],["frontend","monitor","Web 前端"],
-          ["ai","sparkles","AI 大模型应用"],["dba","database","数据库 / DBA"],["testing","check","测试开发"]
+          ["ai","sparkles","AI 大模型应用"],["dba","database","数据库 / DBA"],["testing","check","测试开发"],
+          ["llm-support","sparkles","大模型技术支持"],["bigdata-support","layers","大数据技术支持"],["ai-annotation","check","AI 数据标注"]
         ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
       </section>
       <section>${heading("特色工具", "全部工具", "/tools")}
