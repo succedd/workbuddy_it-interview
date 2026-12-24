@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>如何用流水线实现“多环境逐级发布（dev→staging→prod）”与发布卡点？为什么生产发布前要有手动/自动门禁（manual job / environment）？ · IT面试题库</title>
-  <meta name="description" content="环境晋级模型：用 stages 划分 build→test→deploy-dev→deploy-staging→deploy-prod，每个 deploy-* 绑定一个 environment（如 staging/prod），下一环境 job 只有在前一环境成功后才进入，形成“逐级晋级”。 手动卡点（manual…">
+  <meta name="description" content="先说结论 一次构建生成唯一可追溯的制品，逐级晋级同一 digest，不在生产重新构建。环境保护、自动门禁和人工审批结合，避免错误分支、未验证版本与并行部署进入生产。 排查与证据 lint/test/security check→build/push（固定 commit SHA 或镜像 digest）→dev 验证…">
   <meta property="og:type" content="article">
   <meta property="og:title" content="如何用流水线实现“多环境逐级发布（dev→staging→prod）”与发布卡点？为什么生产发布前要有手动/自动门禁（manual job / environment）？ · IT面试题库">
-  <meta property="og:description" content="环境晋级模型：用 stages 划分 build→test→deploy-dev→deploy-staging→deploy-prod，每个 deploy-* 绑定一个 environment（如 staging/prod），下一环境 job 只有在前一环境成功后才进入，形成“逐级晋级”。 手动卡点（manual…">
+  <meta property="og:description" content="先说结论 一次构建生成唯一可追溯的制品，逐级晋级同一 digest，不在生产重新构建。环境保护、自动门禁和人工审批结合，避免错误分支、未验证版本与并行部署进入生产。 排查与证据 lint/test/security check→build/push（固定 commit SHA 或镜像 digest）→dev 验证…">
   <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/1145.jpg">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="472">
@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="IT面试题库">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="如何用流水线实现“多环境逐级发布（dev→staging→prod）”与发布卡点？为什么生产发布前要有手动/自动门禁（manual job / environment）？ · IT面试题库">
-  <meta name="twitter:description" content="环境晋级模型：用 stages 划分 build→test→deploy-dev→deploy-staging→deploy-prod，每个 deploy-* 绑定一个 environment（如 staging/prod），下一环境 job 只有在前一环境成功后才进入，形成“逐级晋级”。 手动卡点（manual…">
+  <meta name="twitter:description" content="先说结论 一次构建生成唯一可追溯的制品，逐级晋级同一 digest，不在生产重新构建。环境保护、自动门禁和人工审批结合，避免错误分支、未验证版本与并行部署进入生产。 排查与证据 lint/test/security check→build/push（固定 commit SHA 或镜像 digest）→dev 验证…">
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/1145.jpg">
   <meta name="twitter:image:alt" content="如何用流水线实现“多环境逐级发布（dev→staging→prod）”与发布卡点？为什么生产发布前要有手动/自动门禁（manual job / environment）？ · IT面试题库">
   <link rel="canonical" href="https://itinterview.com.cn/q/1145">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"如何用流水线实现“多环境逐级发布（dev→staging→prod）”与发布卡点？为什么生产发布前要有手动/自动门禁（manual job / environment）？","text":"请说明用 GitLab CI 的 environment 与 manual job 做环境晋级（promotion）的做法，以及为什么 prod 这步必须有人工确认或自动门禁。","answerCount":1,"datePublished":"2026-09-14T02:47:34.757Z","dateModified":"2026-09-14T02:47:34.757Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"环境晋级模型：用 stages 划分 build→test→deploy-dev→deploy-staging→deploy-prod，每个 deploy-* 绑定一个 environment（如 staging/prod），下一环境 job 只有在前一环境成功后才进入，形成“逐级晋级”。 手动卡点（manual job）：prod 的 deploy job 设 when: manual，流水线跑到这步停下来等人在 GitLab 界面点“play”才执行；这把“是否真的上线”的最终决定权留给人类，避免流水线自动推生产。 自动门禁：在 manual 之外加自动检查（冒烟测试结果、安全扫描通过、审批工单状态），不满足则自动拦下，比纯人工更可靠。 为什么 prod 必须卡点：自动推生产一旦出错就是全量事故；人工/自动门禁用极小成本换取“最后一次确认”，并与回滚预案、监控告警联动，是发布可靠性的底线。","url":"https://itinterview.com.cn/question/1145"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"如何用流水线实现“多环境逐级发布（dev→staging→prod）”与发布卡点？为什么生产发布前要有手动/自动门禁（manual job / environment）？","text":"公司要求同一 GitLab 项目的服务从 dev→staging→prod 逐级发布，生产需要审批且上一个版本应可回退。如何避免两个流水线相互覆盖，以及生产与测试使用不同产物？","answerCount":1,"datePublished":"2026-09-14T02:47:34.757Z","dateModified":"2026-12-24T06:20:59.863Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"先说结论 一次构建生成唯一可追溯的制品，逐级晋级同一 digest，不在生产重新构建。环境保护、自动门禁和人工审批结合，避免错误分支、未验证版本与并行部署进入生产。 排查与证据 lint/test/security check→build/push（固定 commit SHA 或镜像 digest）→dev 验证→staging 集成/契约/性能测试→prod 受保护环境审批及人工/自动门禁。 每个部署环境配置权限与作用域最小的凭据，生产任务限制到可信分支和受保护环境；审批规则、部署资格与 Runner 的隔离安全按 GitLab 版本/订阅核对。 resource_group 序列化同一生产目标，设置防止旧部署覆盖新部署的策略；记录实际部署版本、提交、制品 hash、审批与验证结果。 处置、取舍与边界 生产先灰度或小流量，按错误率、延迟与健康指标决定是否扩大；失败立即停止并回退到此前验证的 digest。数据库 migration 要向后兼容，不把应用回退当数据库自动回滚。凭据不要写入镜像或流水线日志。 如何验证 对 staging 模拟审批不通过、测试失败、并发部署、健康检查失败，确认门禁无绕过、错误版本无法晋级、旧版可恢复并保留审计。 进阶追问 同一个提交在 staging 测试通过，生产 job 又执行 docker build，为什么仍有风险？ 依赖、基础镜像、构建参数或外部网络可能变化，得到的镜像不再是已测试的二进制制品。将 staging 验证过的不可变 digest 晋级到 prod，环境差异通过受控配置而非重新构建注入。 题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。","url":"https://itinterview.com.cn/question/1145"}}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"云原生与DevOps","item":"https://itinterview.com.cn/category?cat=135"},{"@type":"ListItem","position":3,"name":"GitLab CI/CD","item":"https://itinterview.com.cn/category?cat=140"},{"@type":"ListItem","position":4,"name":"如何用流水线实现“多环境逐级发布（dev→staging→prod）”与发布卡点？为什么生产发布前要有手动/自动门禁（manual job / environment）？","item":"https://itinterview.com.cn/q/1145"}]}</script>
   <style>
     :root { color-scheme: light; }
@@ -103,11 +103,23 @@
     <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
     <h1>如何用流水线实现“多环境逐级发布（dev→staging→prod）”与发布卡点？为什么生产发布前要有手动/自动门禁（manual job / environment）？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">场景题</span><span class="chip">DevOps工程师</span><span class="chip tag">多环境</span><span class="chip tag">晋级</span><span class="chip tag">manual job</span><span class="chip tag">environment</span><span class="chip tag">发布卡点</span></div>
-    <div class="card"><h2>题目</h2><p>请说明用 GitLab CI 的 environment 与 manual job 做环境晋级（promotion）的做法，以及为什么 prod 这步必须有人工确认或自动门禁。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 88 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong>环境晋级模型</strong>：用 stages 划分 build→test→deploy-dev→deploy-staging→deploy-prod，每个 deploy-* 绑定一个 environment（如 staging/prod），下一环境 job 只有在前一环境成功后才进入，形成“逐级晋级”。</p>
-<p><strong>手动卡点（manual job）</strong>：prod 的 deploy job 设 <code>when: manual</code>，流水线跑到这步停下来等人在 GitLab 界面点“play”才执行；这把“是否真的上线”的最终决定权留给人类，避免流水线自动推生产。</p>
-<p><strong>自动门禁</strong>：在 manual 之外加自动检查（冒烟测试结果、安全扫描通过、审批工单状态），不满足则自动拦下，比纯人工更可靠。</p>
-<p><strong>为什么 prod 必须卡点</strong>：自动推生产一旦出错就是全量事故；人工/自动门禁用极小成本换取“最后一次确认”，并与回滚预案、监控告警联动，是发布可靠性的底线。</p></div>
+    <div class="card"><h2>题目</h2><p>公司要求同一 GitLab 项目的服务从 dev→staging→prod 逐级发布，生产需要审批且上一个版本应可回退。如何避免两个流水线相互覆盖，以及生产与测试使用不同产物？</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><h4>先说结论</h4>
+<p>一次构建生成唯一可追溯的制品，逐级晋级同一 digest，不在生产重新构建。环境保护、自动门禁和人工审批结合，避免错误分支、未验证版本与并行部署进入生产。</p>
+<h4>排查与证据</h4>
+<ul>
+<li>lint/test/security check→build/push（固定 commit SHA 或镜像 digest）→dev 验证→staging 集成/契约/性能测试→prod 受保护环境审批及人工/自动门禁。</li>
+<li>每个部署环境配置权限与作用域最小的凭据，生产任务限制到可信分支和受保护环境；审批规则、部署资格与 Runner 的隔离安全按 GitLab 版本/订阅核对。</li>
+<li>resource_group 序列化同一生产目标，设置防止旧部署覆盖新部署的策略；记录实际部署版本、提交、制品 hash、审批与验证结果。</li>
+</ul>
+<h4>处置、取舍与边界</h4>
+<p>生产先灰度或小流量，按错误率、延迟与健康指标决定是否扩大；失败立即停止并回退到此前验证的 digest。数据库 migration 要向后兼容，不把应用回退当数据库自动回滚。凭据不要写入镜像或流水线日志。</p>
+<h4>如何验证</h4>
+<p>对 staging 模拟审批不通过、测试失败、并发部署、健康检查失败，确认门禁无绕过、错误版本无法晋级、旧版可恢复并保留审计。</p>
+<h4>进阶追问</h4>
+<p><strong>同一个提交在 staging 测试通过，生产 job 又执行 docker build，为什么仍有风险？</strong></p>
+<p>依赖、基础镜像、构建参数或外部网络可能变化，得到的镜像不再是已测试的二进制制品。将 staging 验证过的不可变 digest 晋级到 prod，环境差异通过受控配置而非重新构建注入。</p>
+<p><em>题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。</em></p></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/1145">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>

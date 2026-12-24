@@ -726,7 +726,7 @@
   const SRC_LABEL = {
     seed: "题库内置",
     principles: "第一性原理",
-    manual: "官方整理",
+    manual: "站内整理",
     ai: "AI 生成",
     import: "批量导入",
     submission: "用户投稿",
@@ -758,11 +758,11 @@
     const src = String(q.source || "").trim();
     let srcLabel2 = "其他来源", srcCls = "";
     if (/^https?:\/\//i.test(src)) {
-      srcLabel2 = "外部链接";
-      srcCls = "aq-good";
+      srcLabel2 = "含外部参考链接";
+      srcCls = "";
     } else if (src === "seed") { srcLabel2 = "种子题库"; srcCls = ""; }
     else if (src === "ai") { srcLabel2 = "AI 生成"; srcCls = "aq-warn"; }
-    else if (src === "manual") { srcLabel2 = "官方整理"; srcCls = "aq-good"; }
+    else if (src === "manual") { srcLabel2 = "站内整理"; srcCls = ""; }
     else if (src === "web") { srcLabel2 = "网络整理"; srcCls = ""; }
 
     let fresh = "", freshCls = "";
@@ -809,6 +809,7 @@
         ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
         <div class="q-meta">${studyTag(state)}<span class="tag ${diffCls}">${U.esc(q.difficulty)}</span>
           <span class="tag">${U.esc(q.type)}</span>
+        ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
           ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
         </div></a>`;
     }
@@ -833,6 +834,7 @@
       <div class="q-meta">
         <span class="tag ${diffCls}">${q.difficulty}</span>
         <span class="tag">${U.esc(q.type)}</span>
+        ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
         ${catName ? `<span class="tag tag-primary">${U.esc(catName)}</span>` : ""}
         ${posFold}
         ${mainTag ? `<span class="tag">${U.esc(mainTag)}</span>` : ""}
@@ -2983,6 +2985,7 @@
     const source = q.source || "";
     if (source && !Object.hasOwn(sourceOptions, source)) sourceOptions[source] = source === "web" ? "网络整理" : source;
     let base = Services.questions.slice();
+    if (q.quality==="curated") base=base.filter(x=>x.status==="published"&&MockDepth.rubric(x));
     if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
     const role = Services.getPosition(Number(q.posid || q.role));
     const skill = q.skill && role && Services.skillsOf(role.id).find(s => s.techName === q.skill);
@@ -3041,7 +3044,7 @@
       } catch (e) { return []; }
     };
     const hasAnyFilter = () => !!(filters.q || filters.difficulty.length || filters.type.length || filters.source.length
-      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill || q.nocat);
+      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill || q.nocat || q.quality);
     const currentFilterQuery = () => {
       const sp = new URLSearchParams();
       const put = (k, v) => { if (v !== null && v !== undefined && v !== "") sp.set(k, String(v)); };
@@ -3052,7 +3055,7 @@
       if (filters.status.length === 1) put("status", filters.status[0]);
       put("state", stateMode);
       put("cat", q.cat); put("posid", q.posid); put("pos", q.pos);
-      put("role", q.role); put("skill", q.skill); put("nocat", q.nocat);
+      put("role", q.role); put("skill", q.skill); put("nocat", q.nocat); put("quality", q.quality);
       put("fcat", filters.catFilter); put("fpos", filters.posFilter);
       if (sortBy) put("sort", sortBy);
       return sp.toString().replace(/\+/g, "%20");
@@ -3251,6 +3254,7 @@
     setMain(`
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}${role ? `<span class="sep">/</span><a href="/position/${role.id}">${U.esc(Services.posFullName(role))}</a>` : ""}${skill ? `<span class="sep">/</span><span>${U.esc(skill.techName)} · ${q.posid ? "本岗位" : "全站"}</span><a id="skill-scope" href="${U.esc(skillUrl(skill, !q.posid))}">${q.posid ? "查看全站" : "仅看本岗位"}</a>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
       <h1 class="bank-heading">面试题库 <span class="muted" id="q-count"></span></h1>
+      <p class="secondary">${q.quality==="curated"?'<b>精选实战题</b> · 参考公开岗位技能与官方技术资料原创整理，含本题专用追问。<a href="/questions"> 查看全部题库 →</a>':'<a class="btn btn-sm" href="/questions?quality=curated">查看精选实战题 · 含专用追问 →</a>'}</p>
       <div class="list-tools bank-tools">
         <div class="bank-search"><input id="q-search" type="search" autocomplete="off" aria-label="搜索题目、技术或题号" placeholder="搜索题目" value="${U.esc(q.q || "")}" /></div>
         <button type="button" class="btn btn-sm filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="q-toolbar">
@@ -3783,6 +3787,7 @@
           <span class="tag">${U.esc(q.type)}</span>
           ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
           ${q.years ? `<span class="tag tag-outline">${U.esc(q.years)}</span>` : ""}
+          ${MockDepth.rubric(q)?'<a class="tag tag-success" href="/questions?quality=curated">精选实战 · 有专用追问</a>':""}
           ${posTags || techTags ? `<details class="topic-details"><summary>相关标签</summary>
             <div class="q-meta">${posTags}${techTags}</div></details>` : ""}
         </div>
@@ -5590,6 +5595,96 @@
   }
 
   /* ============================ 模拟面试 ============================ */
+  function mockCoverageHtml(q, row, isFollowup = false) {
+    const spec = MockDepth.rubric(q);
+    const content = isFollowup ? row.follow : row.draft;
+    const criteria = isFollowup ? spec?.followup?.criteria : spec?.criteria;
+    if (!spec || !criteria?.length || !content?.trim()) return "";
+    const result = MockDepth.coverage(content, criteria);
+    return `<div class="mock-rubric" data-testid="mock-rubric">
+      <strong>${isFollowup ? "追问" : "主问题"}考点核对 · 提及 ${result.count}/${result.total}</strong>
+      <p class="muted">只检查关键词有没有出现，不能判断答案正确性、逻辑或能力；按参考答案人工核对。</p>
+      <ul>${result.rows.map(x => `<li><span class="tag ${x.matched ? "tag-success" : "tag-outline"}">${x.matched ? "检测到提及" : "未检测到"}</span> ${U.esc(x.label)}${x.hits.length ? `<small> · ${U.esc(x.hits.join("、"))}</small>` : ""}</li>`).join("")}</ul></div>`;
+  }
+  function mockAIHtml(data) {
+    const j=MockDepth.sanitizeGrade(data);
+    if(!j)return "";
+    return `<div class="mock-ai-result">
+      <b>AI 参考评分：${j.score}/100</b> ${U.esc(j.verdict)}${j.cached?" · 复用此前评价":""}
+      <div class="pill-row">${[["正确性","correct"],["完整性","complete"],["表达","clarity"]].filter(([,k])=>j.dims[k]!=null).map(([name,k])=>`<span class="tag">${name} ${j.dims[k]}</span>`).join("")}</div>
+      ${j.comment?`<p>${U.esc(j.comment)}</p>`:""}
+      ${j.missing.length?`<b>建议补足</b><ul>${j.missing.map(x=>`<li>${U.esc(x)}</li>`).join("")}</ul>`:""}
+      ${j.improved?`<details><summary>参考改进版</summary><div class="mock-user-answer">${U.esc(j.improved)}</div></details>`:""}
+      <small class="muted">仅 AI 对主问题的建议；不是录用判断，也不会修改你的自评与错题记录。</small></div>`;
+  }
+  function mockDepthReport(pool, record) {
+    const stats=MockDepth.summary(pool,record), duration=mockTime(record.elapsed||0);
+    const statsHtml=`<div class="mock-depth-summary card">
+      <div class="pf-card-head"><h2>实战作答复盘</h2><span class="tag">本机 · 原回答不自动上传</span></div>
+      <div class="mock-depth-stats">
+        <div><b>${stats.answers}/${pool.length}</b><span>已提交主回答</span></div>
+        <div><b>${stats.followups}/${pool.length}</b><span>已完成追问</span></div>
+        <div><b>${stats.total ? stats.matched+"/"+stats.total : "—"}</b><span>精选题关键词覆盖</span></div>
+        <div><b>${stats.ai}</b><span>主动 AI 评卷题</span></div>
+      </div>
+      <p class="secondary">本次总用时 ${duration}（含作答、阅读与复盘）。关键词覆盖仅统计有专用考点且已作答的题目，不是考试得分；未检测到不等于不会。</p>
+      ${stats.rows.map(({q,r,mark})=>`<details class="mock-review-row"><summary><span>${U.esc(q.title)}</span><span class="tag tag-outline">${mockTime(r.ms)} · ${r.locked&&!r.skipped?"有作答":"未作答"}</span></summary>
+        <p class="muted">自评：${({master:"掌握",familiar:"不熟悉",unknown:"不会"})[mark]||"未自评"} · <a href="/question/${q.id}">查看完整参考答案 ↗</a></p>
+        <b>你的主问题答案</b><div class="mock-user-answer">${U.esc(r.draft||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r)}
+        <b>追问：${U.esc(MockDepth.followup(q,r.draft).prompt)}</b>${MockDepth.followup(q,r.draft).probe?`<p class="muted">${U.esc(MockDepth.followup(q,r.draft).probe)}</p>`:""}<div class="mock-user-answer">${U.esc(r.follow||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r,true)}
+        <details><summary>追问参考 / ${MockDepth.followup(q).curated?"专用参考":"通用反思"}</summary><div class="mock-user-answer">${U.esc(MockDepth.followup(q).reference)}</div></details>
+        ${mockAIHtml(r.grade)}
+      </details>`).join("")}
+    </div>`;
+    const indent=s=>String(s||"（未填写）").split(/\r?\n/).map(x=>"    "+x).join("\n");
+    const md=`\n## 实战作答复盘（包含本机原回答，请勿随意转发）\n\n主回答 ${stats.answers}/${pool.length}，追问 ${stats.followups}/${pool.length}，精选题关键词覆盖 ${stats.total?stats.matched+"/"+stats.total:"无专用考点"}（并非评分），主动 AI 评卷 ${stats.ai} 题。\n\n${stats.rows.map(({q,r,main,extra})=>`### ${q.title}\n\n- 用时：${mockTime(r.ms)}\n- 主回答：\n\n${indent(r.draft)}\n\n- 追问：${MockDepth.followup(q,r.draft).prompt}\n${MockDepth.followup(q,r.draft).probe||""}\n\n${indent(r.follow)}\n\n- 追问参考：${MockDepth.followup(q).reference}\n${main?("- 主问题未检测到："+main.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${extra?("- 追问未检测到："+extra.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${r.grade?("- AI参考评分："+r.grade.score+"/100；"+r.grade.comment+"\n"):""}- 题目参考：${location.origin}/question/${q.id}\n`).join("\n")}`;
+    return {html:statsHtml,md};
+  }
+  function renderMockReview(record) {
+    const available=new Map(Services.published().map(q=>[q.id,q]));
+    const pool=record.ids.map(id=>available.get(id)).filter(Boolean);
+    const pos=Services.getPosition(record.posId);
+    const name=pos?Services.posFullName(pos):"历史岗位";
+    const report=mockDepthReport(pool,record);
+    setMain(`<div class="mock-page"><div class="breadcrumb"><a href="/mock">模拟面试</a><span class="sep">/</span><span>本机复盘</span></div>
+      <h1>${U.esc(name)} · 实战复盘</h1><p class="secondary">${U.fmtDate(record.completedAt)} · ${U.esc(record.years)}${pool.length<record.ids.length?" · 部分原题已不可用":""}</p>
+      ${report.html}<div class="pill-row"><button class="btn btn-primary" id="mock-review-export">导出含原回答的报告</button><button class="btn" id="mock-review-remove">删除本机复盘</button><a class="btn" href="/mock">再面一次</a></div></div>`);
+    $("#mock-review-export").onclick=()=>U.download("实战面试复盘.md","# "+name+" · 实战复盘\n"+report.md,"text/markdown");
+    $("#mock-review-remove").onclick=async()=>{
+      if(!(await U.confirm("删除这份本机实战作答和复盘？云端自评摘要不受影响。",{danger:true})))return;
+      if(!MockDepth.remove(record.id)){U.toast("删除本机复盘失败","error");return;}
+      App.go("/mock");
+    };
+  }
+  function mockDepthStage(q,r) {
+    if(!r.locked) return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">1/3 · 独立作答</span><span class="muted">建议先口述，再用自己的话写要点。</span></div>
+      <label class="field"><span>你的回答（10 字以上）</span><textarea id="mock-draft" rows="6" maxlength="${MockDepth.MAX_MAIN}" placeholder="先说判断，再写原理/证据、操作顺序、取舍和验证。不确定也可以写思路。">${U.esc(r.draft)}</textarea></label>
+      <div class="mock-privacy">作答自动保存在当前浏览器、当前账号的本机记录，不随面试成绩同步。请勿填写真实客户信息、密钥或内部日志。</div>
+      <div class="pill-row"><button class="btn btn-primary" id="mock-submit-main" disabled>提交作答，接受追问 →</button><button class="btn btn-ghost" id="mock-skip-main">不会，查看参考</button></div></div>`;
+    const follow=MockDepth.followup(q,r.draft);
+    if(!r.reviewed) return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">2/3 · 面试官追问</span><span class="tag tag-outline">${follow.curated?"本题专用追问":"通用进阶追问"}</span></div>
+      <details><summary>已提交主回答（锁定）</summary><div class="mock-user-answer">${U.esc(r.draft)}</div></details>
+      <p class="mock-follow-prompt">${U.esc(follow.prompt)}</p>
+      ${follow.probe?`<p class="mock-privacy">${U.esc(follow.probe)}</p>`:""}
+      <label class="field"><span>追问回答</span><textarea id="mock-follow" rows="5" maxlength="${MockDepth.MAX_FOLLOW}" placeholder="给出具体情境、依据和实际验证。">${U.esc(r.follow)}</textarea></label>
+      <div class="pill-row"><button class="btn btn-primary" id="mock-submit-follow">提交追问，查看参考 →</button><button class="btn btn-ghost" id="mock-skip-follow">跳过追问，查看参考</button></div></div>`;
+    return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">3/3 · 核对反馈</span><span class="muted">回顾自己讲过的内容，对照参考，再自评。</span></div>
+      <details open><summary>你的原回答${r.skipped?"（未作答）":""}</summary><div class="mock-user-answer">${U.esc(r.draft||"（未填写）")}</div></details>
+      ${mockCoverageHtml(q,r)}
+      <div class="mock-reference" id="mock-reference"><b>主问题参考答案</b><div id="mock-reference-body" class="qd-answer md">正在加载…</div></div>
+      <div class="mock-reference"><b>追问：${U.esc(follow.prompt)}</b><div class="mock-user-answer">${U.esc(r.follow||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r,true)}
+        <b>${follow.curated?"追问参考答案":"通用反思提示"}</b><p>${U.esc(follow.reference)}</p></div>
+      ${!r.skipped&&r.draft.trim().length>=10?`<div class="mock-privacy"><p>可选 AI 评卷：点击才会将主问题及你的回答发送至现有 AI 服务，评卷结果可能缓存。不要输入敏感资料。</p>
+        <button class="btn btn-sm" id="mock-deep-ai" disabled>AI 参考评卷（需登录）</button><div id="mock-deep-ai-result">${mockAIHtml(r.grade)}</div></div>`:""}
+    </div>`;
+  }
+
   const mockYears = ["校招/实习", "0-1年", "1-3年", "3-5年", "5年以上"];
   const mockUrl = s => `/mock?pos=${s.posId}&resume=${s.id}`;
   function savedMocks() {
@@ -5608,8 +5703,10 @@
       return [{ ...s, ids, i, marks }];
     });
   }
-  function forgetMock(id) {
-    return writeSessions(mockKey, readSessions(mockKey).filter(s => s.id !== id));
+  function forgetMock(id, keepReview = false) {
+    const ok = writeSessions(mockKey, readSessions(mockKey).filter(s => s.id !== id));
+    if (ok && !keepReview && !MockDepth.load(id)?.completedAt) MockDepth.remove(id);
+    return ok;
   }
   function mockTime(ms) {
     const seconds = Math.floor(ms / 1000);
@@ -5635,6 +5732,14 @@
     const profile = getProfile();
     const posId = url.searchParams.get("pos") || profile.posid;
     const pending = savedMocks();
+    const review = url.searchParams.get("review");
+    if (review) {
+      const record = MockDepth.load(review);
+      if (record?.completedAt) return renderMockReview(record);
+      history.replaceState(null,"","/mock");
+      U.toast("这份复盘仅保存在原浏览器，或已经删除","info");
+    }
+    const localReviews = MockDepth.recent();
     const resume = url.searchParams.get("resume");
     if (resume) {
       const session = pending.find(s => s.id === resume);
@@ -5644,7 +5749,7 @@
     }
     const recent = pending.find(s => s.posId === Number(posId)) || pending[0];
     setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>模拟面试</span></div>
-      <h1>模拟面试</h1><p class="secondary">选择目标岗位与年限，系统按技术栈权重随机抽取题目，隐藏答案计时作答。</p>
+      <h1>模拟面试</h1><p class="secondary">像真实面试一样，先独立回答，再接受追问，最后按参考答案和明确考点复盘。</p>
       <!-- 两栏布局（2026-09-24 评审 P1-5）：表单原先固定 560px 靠左、右栏约 600px 全空。
            右侧放「面试流程说明」与热身入口，都是这张表单真正缺少的上下文。 -->
       <div class="page-form">
@@ -5652,7 +5757,7 @@
       ${recent ? `<div class="card" style="margin-bottom:14px;overflow-wrap:anywhere">
         <div class="pf-card-head"><h2>未完成的面试</h2><a href="/practice">管理进度</a></div>
         <p class="pf-card-desc">${U.esc(Services.posFullName(Services.getPosition(recent.posId)))} · ${U.esc(recent.years)}
-          · 第 ${recent.i + 1}/${recent.ids.length} 题 · ${mockTime(recent.elapsed)}</p>
+          · 第 ${recent.i + 1}/${recent.ids.length} 题 · ${mockTime(recent.elapsed)} · ${MockDepth.load(recent.id)?"实战模拟":"快速自评（仅进度）"}</p>
         <a class="btn btn-sm" id="m-resume" href="${mockUrl(recent)}">${U.icon("play")} 继续面试</a>
       </div>` : ""}
       <div class="card">
@@ -5662,6 +5767,8 @@
           <div id="m-pos-hint" class="muted" aria-live="polite" style="font-size:12px;margin-top:4px"></div>
         </label>
         <label class="field"><span>工作年限</span><select id="m-year" class="full">${years.map(y => `<option>${y}</option>`).join("")}</select></label>
+        <label class="field"><span>面试方式</span><select id="m-mode" class="full"><option value="deep">实战模拟 · 独立作答 + 追问 + 复盘（推荐）</option><option value="quick">快速自评 · 查看答案后自评</option></select></label>
+        <p class="muted mock-privacy">实战回答仅保存在本机浏览器；登录同步只包含进度和自评成绩。AI 参考评卷完全可选，点击时才发送主回答。</p>
         <label class="field"><span>题目数量</span><select id="m-num" class="full" disabled><option>请选择岗位</option></select></label>
         <button class="btn btn-primary btn-lg full" id="m-start">${U.icon("play")} ${recent ? "开始新面试" : "开始模拟面试"}</button>
       </div>
@@ -5670,15 +5777,21 @@
         <div class="card">
           <div class="pf-card-head"><h2>这场面试怎么进行</h2></div>
           <ol class="pf-steps">
-            <li>按目标岗位的技术栈权重抽题，每轮最多 20 题。</li>
-            <li>逐题作答并计时，界面不直接显示答案，需要时再展开对照。</li>
-            <li>每题标记「掌握 / 不熟悉 / 不会」，结束后生成面试报告：用时、掌握度、技术覆盖、需加强的题目。登录后可存到云端并和历次对比。</li>
+            <li>按岗位技术栈与年限抽题，实战模式优先场景和故障排查，并尽量覆盖不同技能；每轮最多 20 题。</li>
+            <li>锁定自己的回答，再接受本题专用或通用进阶追问；不看参考答案也可以练。</li>
+            <li>核对参考答案、考点提及情况和改进建议。关键词覆盖不是评分；自评和可选 AI 建议分开。</li>
+            <li>结束后查看用时、实际作答、技术覆盖及薄弱项，再针对性补练。原回答只在本机复盘。</li>
           </ol>
         </div>
+        ${localReviews.length ? `<div class="card">
+          <div class="pf-card-head"><h2>本机实战复盘</h2><span class="tag">最近 ${localReviews.length} 场</span></div>
+          <div class="mock-local-reviews">${localReviews.slice(0,5).map(r=>`<a href="/mock?review=${r.id}">${U.esc(Services.posFullName(Services.getPosition(r.posId))||"历史岗位")} · ${U.fmtDate(r.completedAt)} · ${r.ids.length} 题 →</a>`).join("")}</div>
+          <p class="muted">只保存在此浏览器和账号下，保留最近8份完成复盘；请按需导出，清除浏览器数据会丢失。</p>
+        </div>` : ""}
         <div class="card">
           <div class="pf-card-head"><h2>先热身再来</h2></div>
           <div class="pf-card-actions">
-            <a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
+            <a class="btn btn-sm" href="/questions?quality=curated">精选实战题</a><a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
             <a class="btn btn-sm" href="/practice">${U.icon("refresh")} 刷题练习</a>
             <a class="btn btn-sm" href="/roadmap">${U.icon("map")} 刷题计划</a>
           </div>
@@ -5774,11 +5887,11 @@
       const pos = resolve();
       if (!pos) { U.toast("请先选择一个目标岗位", "warn"); posInput.focus(); return; }
       select(pos);
-      startMock(pos.id, $("#m-year").value, parseInt($("#m-num").value));
+      startMock(pos.id, $("#m-year").value, parseInt($("#m-num").value), $("#m-mode").value);
     };
   }
 
-  async function startMock(posId, years, num) {
+  async function startMock(posId, years, num, mode = "deep") {
     const pos = Services.getPosition(posId);
     const skills = Services.skillsOf(posId).map(s => ({
       matches: Services.skillMatcher(s), weight: (Number(s.stars) || 1) * (s.required ? 2 : 1)
@@ -5786,18 +5899,12 @@
     const matched = Services.positionPool(pos);
     if (!matched.length) { U.toast("该岗位暂无已发布题目，请更换岗位", "warn"); return; }
     const preferred = planPool({ posid: posId, years: years === "校招/实习" ? "0-1年" : years });
-    // 加权无放回抽样，题量不足时仅用本岗位其他难度补齐。
-    const draw = questions => questions.map(q => {
-      const weight = skills.reduce((sum, s) => sum + (s.matches(q) ? s.weight : 0), 1);
-      return { q, key: -Math.log(1 - Math.random()) / weight };
-    }).sort((a, b) => a.key - b.key).map(item => item.q);
-    const pool = draw(preferred).slice(0, num);
-    if (pool.length < num) {
-      const used = new Set(pool.map(q => q.id));
-      pool.push(...draw(matched.filter(q => !used.has(q.id))).slice(0, num - pool.length));
-    }
-    if (pool.length < num) U.toast(`该岗位共 ${pool.length} 道可用题目，本轮全部抽取`, "info");
+    // 实战模式优先场景与未覆盖技能；始终只在真实岗位题池内无放回抽取。
+    const pool=MockDepth.select(preferred,matched,skills,num,mode==="deep");
+    if(!pool.length){U.toast("请选择有效的题目数量","warn");return;}
+    if(pool.length<num)U.toast(`该岗位共 ${pool.length} 道可用题目，本轮全部抽取`,"info");
     const session = { id: sessionId(), posId, years, ids: pool.map(q => q.id), i: 0, marks: {}, elapsed: 0 };
+    if(mode==="deep"&&!MockDepth.create(session)){U.toast("本机作答存储不可用，请检查浏览器空间或使用快速自评","warn");return;}
     history.pushState(null, "", mockUrl(session));
     runMock(session);
   }
@@ -5807,22 +5914,40 @@
     const pos = Services.getPosition(posId);
     const byId = new Map(Services.positionPool(pos).map(q => [q.id, q]));
     const pool = ids.map(id => byId.get(id));
+    if (!pool.length || pool.some(q=>!q)) { U.toast("题单已变化，请重新开始","warn");return pageMock(); }
+    let deep = MockDepth.load(session.id);
+    if(deep?.completedAt)deep=null;
+    if(deep){
+      // 跨设备只同步进度和自评；本机私有回答按题号保留，其他设备作答不会凭空显示。
+      deep.ids=ids.slice();deep.marks={...marks};
+      for(const id of ids)deep.rows[id]=MockDepth.cleanRow(deep.rows[id]);
+    }
     let i = session.i, elapsed = session.elapsed;
-    let since = document.hidden ? null : performance.now();
-    let stopped = false;
+    let since = document.hidden ? null : performance.now(), stopped = false;
     const duration = () => elapsed + (since === null ? 0 : performance.now() - since);
+    let phaseStart=duration(), phaseMs=deep?.rows?.[ids[i]]?.ms||0;
     let editedAt = Date.now();
+    const saveDepth = (quiet=false) => {
+      if (!deep) return true;
+      const row=deep.rows[ids[i]];
+      if(row)row.ms=Math.max(0,Math.round(phaseMs+duration()-phaseStart));
+      deep.marks={...marks};deep.at=Date.now();
+      const ok=MockDepth.save(deep);
+      const el=$("#mock-save-state");
+      if(el)el.textContent=ok?"作答已保存在本机":"本机存储不足或不可用，请复制回答并重试。";
+      if(!ok&&!quiet)U.toast("本机作答未保存，请先复制答案或清理浏览器存储","warn");
+      return ok;
+    };
     const persist = (tick = false) => {
-      if (stopped) return;
+      if (stopped) return false;
       if (!tick) editedAt = Date.now();
+      if(!saveDepth(tick))return false;
       const row = { ...session, i, elapsed: Math.round(duration()), at: editedAt };
       return writeSessions(mockKey, [row, ...readSessions(mockKey).filter(s => s.id !== session.id)]);
     };
     const pause = () => {
       if (since === null) return;
-      elapsed = duration();
-      since = null;
-      persist();
+      elapsed = duration(); since = null; persist();
     };
     const visibility = () => {
       if (document.hidden) pause();
@@ -5838,67 +5963,148 @@
     window.addEventListener("pagehide", pause);
     window.addEventListener("pageshow", visibility);
     const stop = () => {
-      stopped = true;
-      clearInterval(tick);
+      stopped = true;clearInterval(tick);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", visibility);
       stopSessionTimer = null;
     };
     stopSessionTimer = (superseded = false) => { if (!superseded) pause(); stop(); };
+    const next = () => {
+      if (stopped) return false;
+      if(deep&&!deep.rows[ids[i]].reviewed){U.toast("先提交本题作答和追问，或选择跳过","warn");return false;}
+      if(!persist())return false;
+      if (i < pool.length - 1) {
+        i++;phaseStart=duration();phaseMs=deep?.rows?.[ids[i]]?.ms||0;show();
+      } else {
+        const ms = duration();
+        if(deep&&!MockDepth.complete(deep,ms,marks)){U.toast("本机复盘未保存，请重试","warn");return false;}
+        stop();forgetMock(session.id,true);
+        history.replaceState(null, "", `/mock?pos=${pos.id}`);
+        $$("#mark button, #next, #sa, #m-pause, #mock-deep-ai").forEach(b => b.disabled = true);
+        finishMock(pos, years, pool, ms, marks, session.id, deep);
+      }
+      return true;
+    };
     const show = () => {
-      const q = pool[i];
+      const q = pool[i], row=deep?.rows?.[q.id];
       persist();
-      setMain(`<div class="breadcrumb"><a href="/mock?pos=${pos.id}">模拟面试</a><span class="sep">/</span><span>${U.esc(Services.posFullName(pos))} · 第 ${i + 1}/${pool.length} 题</span></div>
-        <div class="card"><div class="row" style="justify-content:space-between"><span class="tag diff-${q.difficulty}">${q.difficulty}</span>
-          <span class="muted">${U.icon("clock")} <span id="timer">${mockTime(duration())}</span></span>
-          <button class="btn btn-sm" id="m-pause">暂停面试</button></div>
-          <div class="qd-body md" data-q="${q.id}" style="margin-top:10px"><b class="prompt-title" role="heading" aria-level="2">${U.esc(q.title)}</b><div id="mock-body">${U.md(q.body || "")}</div></div>
-          <div style="margin-top:12px"><button class="btn btn-primary" id="sa">${U.icon("eye")} 查看答案</button></div>
-          <div class="qd-answer md" id="ab" style="display:none"></div>
+      setMain(`<div class="mock-page"><div class="breadcrumb"><a href="/mock?pos=${pos.id}">模拟面试</a><span class="sep">/</span><span>${U.esc(Services.posFullName(pos))} · 第 ${i + 1}/${pool.length} 题</span></div>
+        <div class="card mock-question"><div class="mock-question-top"><span class="tag diff-${U.esc(q.difficulty)}">${U.esc(q.difficulty)}</span><span class="tag tag-outline">${U.esc(q.type||"面试题")}</span>
+          <span class="muted">${U.icon("clock")} <span id="timer">${mockTime(duration())}</span></span><button class="btn btn-sm" id="m-pause">暂停面试</button></div>
+          <div class="progress-bar mock-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${pool.length}" aria-valuenow="${i+1}" aria-label="面试题目进度"><span style="width:${Math.round((i+1)*100/pool.length)}%"></span></div>
+          <div class="qd-body md" data-q="${q.id}"><b class="prompt-title" role="heading" aria-level="2">${U.esc(q.title)}</b><div id="mock-body">${U.md(q.body || (deep?"正在加载题干…":""))}</div></div>
+          ${deep?mockDepthStage(q,row):`<div style="margin-top:12px"><button class="btn btn-primary" id="sa">${U.icon("eye")} 查看答案</button></div><div class="qd-answer md" id="ab" style="display:none"></div>`}
+          ${deep?'<div id="mock-save-state" class="muted" aria-live="polite">本机作答记录</div>':""}
           <div id="mark" style="display:none;margin-top:12px" class="pill-row">
+            ${deep?'<span class="muted">对照参考后自评：</span>':""}
             <button class="btn btn-success" data-m="master">${U.icon("check")} 掌握</button>
             <button class="btn btn-warning" data-m="familiar">不熟悉</button>
             <button class="btn btn-danger" data-m="unknown">不会</button>
           </div>
-          <div class="pill-row" style="margin-top:14px"><button class="btn btn-primary" id="next">${i === pool.length - 1 ? "提交面试" : "下一题 →"}</button></div>
-        </div>`);
+          <div class="pill-row" style="margin-top:14px"><button class="btn btn-primary" id="next" ${deep&&!row.reviewed?"hidden disabled":""}>${i === pool.length - 1 ? "提交面试" : "下一题 →"}${deep?"（不自评）":""}</button></div>
+        </div></div>`);
       U.highlightAll(main);
       $("#m-pause").dataset.learningKey = "mocks:" + session.id;
       $("#m-pause").onclick = () => {
         if (!persist()) return;
-        history.replaceState(null, "", `/mock?pos=${pos.id}`);
-        route();
+        history.replaceState(null, "", `/mock?pos=${pos.id}`); route();
       };
-      bindAnswer(q, $("#sa"), $("#mock-body"), $("#ab"), $("#mark"), "mock:" + session.id);
+      if (!deep) {
+        bindAnswer(q, $("#sa"), $("#mock-body"), $("#ab"), $("#mark"), "mock:" + session.id);
+      } else {
+        const body=$("#mock-body"), card=$(".mock-question");
+        saveDepth(true);
+        let full=null;
+        const bindInput=(selector,key)=>{
+          const el=$(selector);
+          if(el)el.oninput=()=>{row[key]=el.value;saveDepth(true);};
+        };
+        bindInput("#mock-draft","draft");bindInput("#mock-follow","follow");
+        const ready=async()=>{
+          if(!body.isConnected)return;
+          try{
+            full=q.answer ? q : await Cloud.ensureQuestionBody(q.id);
+            if(!full || !full.answer)throw new Error("题目正文暂不可用");
+            if(!body.isConnected)return;
+            body.innerHTML=U.md(full.body || "");U.highlightAll(body);
+            const submit=$("#mock-submit-main");if(submit)submit.disabled=false;
+            const reference=$("#mock-reference-body");
+            if(reference){reference.innerHTML=U.md(full.answer);U.highlightAll(reference);$("#mark").style.display="flex";}
+            const ai=$("#mock-deep-ai");if(ai)ai.disabled=false;
+          }catch(_){
+            if(!body.isConnected)return;
+            body.innerHTML='<p class="muted">题干或答案暂未加载。<button class="btn btn-sm" id="mock-load-retry">重试加载</button></p>';
+            $("#mock-load-retry").onclick=ready;
+            if($("#mock-reference-body"))$("#mock-reference-body").textContent="尚未加载参考答案，请重试。";
+          }
+        };
+        ready();
+        const advanceStage=(change)=>{
+          const backup={...row};
+          change();
+          if(!saveDepth()){Object.assign(row,backup);return;}
+          show();
+        };
+        const mainSubmit=$("#mock-submit-main");
+        if(mainSubmit)mainSubmit.onclick=()=>{
+          row.draft=$("#mock-draft").value.trim();
+          if(row.draft.length<10){U.toast("至少写10个字，或明确选择不会","warn");return;}
+          advanceStage(()=>{row.locked=true;row.skipped=false;});
+        };
+        const mainSkip=$("#mock-skip-main");
+        if(mainSkip)mainSkip.onclick=async()=>{
+          if(row.draft.trim()&&!(await U.confirm("放弃已输入的主回答，查看参考答案？",{danger:true})))return;
+          if(!card.isConnected)return;
+          advanceStage(()=>{row.draft="";row.locked=true;row.skipped=true;row.followSkipped=true;row.reviewed=true;});
+        };
+        const followSubmit=$("#mock-submit-follow");
+        if(followSubmit)followSubmit.onclick=()=>{
+          row.follow=$("#mock-follow").value.trim();
+          if(row.follow.length<5){U.toast("补充具体思路，或明确跳过追问","warn");return;}
+          advanceStage(()=>{row.reviewed=true;row.followSkipped=false;});
+        };
+        const followSkip=$("#mock-skip-follow");
+        if(followSkip)followSkip.onclick=async()=>{
+          if(row.follow.trim()&&!(await U.confirm("放弃已输入的追问回答？",{danger:true})))return;
+          if(!card.isConnected)return;
+          advanceStage(()=>{row.follow="";row.reviewed=true;row.followSkipped=true;});
+        };
+        const ai=$("#mock-deep-ai");
+        if(ai)ai.onclick=async()=>{
+          if(!card.isConnected||!full)return;
+          const res=$("#mock-deep-ai-result");
+          if(!window.Account||!Account.isLoggedIn()){
+            res.innerHTML='<p class="muted">AI 评卷需要登录。游客原回答不会自动迁移到其他账号；建议先完成并导出这次复盘，再登录。也可直接使用本机考点核对和自评。</p>';return;
+          }
+          ai.disabled=true;ai.textContent="AI 评卷中…";
+          try{
+            const data=await Account.call("POST","/ai/grade",{id:q.id,title:q.title,answer:full.answer,catName:q.catName,my:row.draft});
+            if(!card.isConnected||stopped)return;
+            const grade=MockDepth.sanitizeGrade(data);
+            if(!grade)throw new Error(data?.error||"评卷结果异常");
+            row.grade=grade;saveDepth();res.innerHTML=mockAIHtml(grade);
+          }catch(e){if(card.isConnected)res.innerHTML=`<p class="muted">${U.esc(e?.message||"AI 暂不可用，请使用参考答案自评。")}</p>`;}
+          finally{if(ai.isConnected){ai.disabled=false;ai.textContent="AI 参考评卷（主动提交）";}}
+        };
+      }
       const mk = async (m) => {
         const step = $("#next");
         const buttons = $$("#mark button, #next, #m-pause");
         buttons.forEach(b => b.disabled = true);
         try { await recordAssessments({ [q.id]: m }, pos.id); }
-        catch (_) { U.toast("自评未保存，请重试", "error"); buttons.forEach(b => b.disabled = false); return; }
+        catch (_) { U.toast("自评未保存，请重试", "error");buttons.forEach(b=>b.disabled=false);return; }
         if (stopped || !step.isConnected) return;
         marks[q.id] = m;
-        next();
+        if(!next())buttons.forEach(b=>b.disabled=false);
       };
       $$("#mark button").forEach(b => b.onclick = () => mk(b.dataset.m));
-      const next = () => {
-        if (stopped) return;
-        if (i < pool.length - 1) { i++; show(); }
-        else {
-          const ms = duration();
-          stop();
-          forgetMock(session.id);
-          history.replaceState(null, "", `/mock?pos=${pos.id}`);
-          $$("#mark button, #next, #sa, #m-pause").forEach(b => b.disabled = true);
-          finishMock(pos, years, pool, ms, marks, session.id);
-        }
-      };
       $("#next").onclick = next;
     };
     show();
   }
-  async function finishMock(pos, years, pool, ms, marks, id) {
+
+  async function finishMock(pos, years, pool, ms, marks, id, deep = null) {
     const screen = $("#next");
     const name = Services.posFullName(pos);
     const sec = Math.floor(ms / 1000);
@@ -5926,11 +6132,11 @@
     const gaps = Services.skillsOf(pos.id).filter(s => s.required && !pool.some(Services.skillMatcher(s)));
     const missed = gaps.filter(s => rolePool.some(Services.skillMatcher(s)));
     const unavailable = gaps.filter(s => !missed.includes(s));
-    const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : "未作答";
+    const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : deep ? "未自评" : "未作答";
     const statusCls = m => m === "master" ? "tag-success" : m === "familiar" ? "tag-warning" : m === "unknown" ? "tag-danger" : "tag-outline";
     const weakLink = "/review";
     const recItems = [];
-    if (skipped.length) recItems.push(`<li>还有 ${skipped.length} 题未作答。<a id="mock-skipped" href="${retry(skipped)}">补练未作答题 →</a></li>`);
+    if (skipped.length) recItems.push(`<li>还有 ${skipped.length} 题${deep?"未标记自评":"未作答"}。<a id="mock-skipped" href="${retry(skipped)}">补练未作答题 →</a></li>`);
     if (weak.length) recItems.push(`<li>本次有 ${weak.length} 道薄弱题。<a id="mock-weak" href="${retry(weak)}">重练本次薄弱题 →</a></li>`);
     if (mastery.master === pool.length) recItems.push(`<li>本轮已全部掌握。<a href="/quiz?posid=${pos.id}&n=20">继续岗位小测 →</a></li>`);
     const topics = new Map();
@@ -5967,7 +6173,8 @@
         <a href="/question/${r.q.id}">${U.esc(r.q.title)}</a>
       </div>`).join("")}
     </details>`;
-    const md = `# 模拟面试报告\n\n- 岗位：${name}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown} 未作答：${skipped.length}\n- 抽题范围：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
+    const depthReport=deep?mockDepthReport(pool,deep):null;
+    const md = `# 模拟面试报告\n\n- 岗位：${name}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown} ${deep?"未自评":"未作答"}：${skipped.length}\n- 抽题范围：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
     /* 云端保存：登录后写入，失败静默，绝不打断面试结果展示 */
     let saved = false;
     try {
@@ -5996,8 +6203,8 @@
         const delta = pct(all[0]) - pct(all[all.length - 1]);
         histHtml = `<div style="max-width:520px;margin:20px auto 0;text-align:left">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-            <b style="font-size:17px">历次成绩趋势</b>
-            <span class="tag ${delta > 0 ? "tag-success" : delta < 0 ? "tag-danger" : "tag-warning"}">${delta > 0 ? "↑ 提升 " + delta + "%" : delta < 0 ? "↓ 下降 " + Math.abs(delta) + "%" : "持平"}</span>
+            <b style="font-size:17px">历次自评掌握趋势</b>
+            <span class="tag ${delta > 0 ? "tag-success" : delta < 0 ? "tag-danger" : "tag-warning"}">${delta > 0 ? "↑ 提升 " + delta + " 个百分点" : delta < 0 ? "↓ 下降 " + Math.abs(delta) + " 个百分点" : "持平"}</span>
           </div>
           ${rows}
           ${collapsed ? `<div id="hist-extra" style="display:none">${all.slice(6).map(rowHtml).join("")}</div>` : ""}
@@ -6011,7 +6218,7 @@
       }
     } catch (e) {}
     if (!screen.isConnected) return;
-    if (skipped.length === pool.length) histHtml = `<p class="muted">本轮未作答，不计入学习打卡和成绩趋势。</p>`;
+    if (skipped.length === pool.length) histHtml = `<p class="muted">本轮未标记自评，不计入自评趋势；实战原回答仍可本机复盘。</p>`;
     else if (!saved && window.Account && Account.isLoggedIn()) histHtml = `<p class="muted">本轮报告未同步，可导出到本机。</p>`;
     setMain(`<div style="max-width:640px;margin:0 auto;text-align:left;overflow-wrap:anywhere">
       <h2>${U.icon("check")} ${U.esc(name)} · 面试报告</h2>
@@ -6021,7 +6228,7 @@
         <div class="card"><div class="num" style="color:var(--c-success)">${mastery.master}</div><div class="label">掌握</div></div>
         <div class="card"><div class="num" style="color:var(--c-danger)">${mastery.unknown}</div><div class="label">不会</div></div>
         <div class="card"><div class="num" style="color:var(--c-warning)">${mastery.familiar}</div><div class="label">不熟悉</div></div>
-        <div class="card"><div class="num" id="mock-skip-count">${skipped.length}</div><div class="label">未作答</div></div>
+        <div class="card"><div class="num" id="mock-skip-count">${skipped.length}</div><div class="label">${deep?"未自评":"未作答"}</div></div>
       </div>
       <p class="secondary">${U.esc(years)} · 已自评 ${pool.length - skipped.length}/${pool.length} 题${skipped.length === pool.length ? "" : ` · 自评掌握率 ${Math.round(mastery.master / pool.length * 100)}%`}</p>
       <div class="card" style="max-width:640px;margin:12px auto;text-align:left">
@@ -6030,13 +6237,14 @@
       </div>
       ${weak.length ? `<div class="note" style="max-width:640px;margin:0 auto 10px">已自动加入错题本 <b>${weak.length}</b> 题 · <a href="${weakLink}">去错题本复习 →</a></div>` : ""}
       ${resultHtml}
+      ${depthReport?.html || ""}
       <p class="secondary">抽题范围：${U.esc(covKeys.join("、") || "—")}</p>
       ${histHtml}
       <div class="pill-row" style="justify-content:center">
-        <button class="btn btn-primary" id="exp">${U.icon("download")} 导出报告(MD)</button>
+        <button class="btn btn-primary" id="exp">${U.icon("download")} ${deep?"导出报告（含原回答）":"导出报告(MD)"}</button>
         <a class="btn" href="/mock?pos=${pos.id}">${U.icon("refresh")} 再面一次</a>
       </div></div>`);
-    $("#exp").onclick = () => U.download("模拟面试报告.md", md, "text/markdown");
+    $("#exp").onclick = () => U.download("模拟面试报告.md", md+(depthReport?.md||""), "text/markdown");
     const histMore = $("#hist-more");
     if (histMore) histMore.onclick = (e) => {
       e.preventDefault();

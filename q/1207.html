@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>故障排查题：你新配了一条 Prometheus 告警规则，但该告警时它不触发（或反过来一直 firing 误报）。请列出常见排查方向与原因。 · IT面试题库</title>
-  <meta name="description" content="要点： 第一步：看 Prometheus UI 的 Alerts 页，确认该规则当前状态。若已是 FIRING 但没收到通知 → 问题在 Alertmanager 通知链路；若根本没 FIRING → 问题在表达式/数据。 没 FIRING 的常见原因：① expr 写错、阈值方向反了（&gt; 写成 &lt;），在 Gra…">
+  <meta name="description" content="先说结论 先分清未产生指标、规则条件未成立、规则已 firing 但通知未到。Prometheus 根据 expr 判断每个标签组合，for 是持续满足条件的期限；Alertmanager 才负责通知路由、抑制、静默等。 排查与证据 Targets 查看 up、scrape errors 和采集间隔；在查询界面对…">
   <meta property="og:type" content="article">
   <meta property="og:title" content="故障排查题：你新配了一条 Prometheus 告警规则，但该告警时它不触发（或反过来一直 firing 误报）。请列出常见排查方向与原因。 · IT面试题库">
-  <meta property="og:description" content="要点： 第一步：看 Prometheus UI 的 Alerts 页，确认该规则当前状态。若已是 FIRING 但没收到通知 → 问题在 Alertmanager 通知链路；若根本没 FIRING → 问题在表达式/数据。 没 FIRING 的常见原因：① expr 写错、阈值方向反了（&gt; 写成 &lt;），在 Gra…">
+  <meta property="og:description" content="先说结论 先分清未产生指标、规则条件未成立、规则已 firing 但通知未到。Prometheus 根据 expr 判断每个标签组合，for 是持续满足条件的期限；Alertmanager 才负责通知路由、抑制、静默等。 排查与证据 Targets 查看 up、scrape errors 和采集间隔；在查询界面对…">
   <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/1207.jpg">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="472">
@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="IT面试题库">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="故障排查题：你新配了一条 Prometheus 告警规则，但该告警时它不触发（或反过来一直 firing 误报）。请列出常见排查方向与原因。 · IT面试题库">
-  <meta name="twitter:description" content="要点： 第一步：看 Prometheus UI 的 Alerts 页，确认该规则当前状态。若已是 FIRING 但没收到通知 → 问题在 Alertmanager 通知链路；若根本没 FIRING → 问题在表达式/数据。 没 FIRING 的常见原因：① expr 写错、阈值方向反了（&gt; 写成 &lt;），在 Gra…">
+  <meta name="twitter:description" content="先说结论 先分清未产生指标、规则条件未成立、规则已 firing 但通知未到。Prometheus 根据 expr 判断每个标签组合，for 是持续满足条件的期限；Alertmanager 才负责通知路由、抑制、静默等。 排查与证据 Targets 查看 up、scrape errors 和采集间隔；在查询界面对…">
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/1207.jpg">
   <meta name="twitter:image:alt" content="故障排查题：你新配了一条 Prometheus 告警规则，但该告警时它不触发（或反过来一直 firing 误报）。请列出常见排查方向与原因。 · IT面试题库">
   <link rel="canonical" href="https://itinterview.com.cn/q/1207">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"故障排查题：你新配了一条 Prometheus 告警规则，但该告警时它不触发（或反过来一直 firing 误报）。请列出常见排查方向与原因。","text":"考察点：告警排障的二分定位法——先确认『规则是否 FIRING』，再区分是 expr/for/数据问题还是 Alertmanager 通知链路问题。要求给出可操作的排查顺序。","answerCount":1,"datePublished":"2026-09-20T02:22:32.976Z","dateModified":"2026-09-20T02:22:32.976Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"要点： 第一步：看 Prometheus UI 的 Alerts 页，确认该规则当前状态。若已是 FIRING 但没收到通知 → 问题在 Alertmanager 通知链路；若根本没 FIRING → 问题在表达式/数据。 没 FIRING 的常见原因：① expr 写错、阈值方向反了（> 写成 \u003c），在 Graph 里手动跑 expr 验证；② for 时长太长或目标只闪一下就恢复，先用 for: 0 验证是否真命中；③ label 拼写/大小写不匹配导致查询为空，用 label_values 确认 label 存在；④ 目标 down、scrape 失败（Targets 页非 UP），没有数据自然算不出。 FIRING 但没通知的常见原因：① Alertmanager 的 route/receiver 配错，告警没路由到正确接收人；② 被 silences 静默规则压制；③ group_wait/group_interval 还没到发送窗口，看起来像『没发』。 窗口/分辨率：rate()[1m] 窗口太小或 scrape 间隔过大，可能取不到足够样本导致结果异常。 核心：先确认 FIRING 状态二分定位——没 FIRING 是 expr/for/数据问题，FIRING 没通知是 Alertmanager 路由/静默问题，不要一上来就改配置。","url":"https://itinterview.com.cn/question/1207"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"故障排查题：你新配了一条 Prometheus 告警规则，但该告警时它不触发（或反过来一直 firing 误报）。请列出常见排查方向与原因。","text":"新配置了一条 API 5xx 率超过 5% 持续 5 分钟的 Prometheus 告警。实测大量 5xx 却未通知，另一个环境在低流量时不断触发。请从数据采集、规则状态和通知链逐层排查。","answerCount":1,"datePublished":"2026-09-20T02:22:32.976Z","dateModified":"2026-12-24T06:20:59.863Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"先说结论 先分清未产生指标、规则条件未成立、规则已 firing 但通知未到。Prometheus 根据 expr 判断每个标签组合，for 是持续满足条件的期限；Alertmanager 才负责通知路由、抑制、静默等。 排查与证据 Targets 查看 up、scrape errors 和采集间隔；在查询界面对故障时间运行分子、分母及最终表达式，核对标签/指标拼写、Counter reset、空时间序列、分母为零和流量。 对同服务使用窗口 rate，再按有限标签聚合；示例 sum(rate(http_requests_total{code=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m])) > 0.05，实际按服务分组并增加最小请求量门槛，避免把无请求当 100% 失败。 查看 Rules/Alerts 页面与 ALERTS 指标确认 pending/firing 状态，验证 rule evaluation interval、配置加载、for；检查 Alertmanager 实际收到的告警、route、silence、inhibition 与 receiver 日志。 处置、取舍与边界 告警基于用户可感知指标，增加低流量样本门槛、合理窗口和持续时间；用测试通知验证链路。单独对 no data、exporter 不可达建立合适告警，不静默真正故障、不以放大阈值掩盖采集故障。 如何验证 用历史故障窗口和合成测试（例如 staging 受控流量）验证从 normal→pending→firing→resolved 的预期状态转换和通知；检查告警去重、延迟、漏报与误报。 进阶追问 Prometheus 已显示 firing，但值班人员手机仍没有通知，优先改 expr 还是检查哪里？ expr 已触发，应先核实 Prometheus 到 Alertmanager 的发送是否成功，再核查 Alertmanager 的路由匹配、静默/抑制、接收器与下游通知渠道状态；用测试通知证明链路恢复。 题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。","url":"https://itinterview.com.cn/question/1207"}}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"云原生与DevOps","item":"https://itinterview.com.cn/category?cat=135"},{"@type":"ListItem","position":3,"name":"Prometheus","item":"https://itinterview.com.cn/category?cat=143"},{"@type":"ListItem","position":4,"name":"故障排查题：你新配了一条 Prometheus 告警规则，但该告警时它不触发（或反过来一直 firing 误报）。请列出常见排查方向与原因。","item":"https://itinterview.com.cn/q/1207"}]}</script>
   <style>
     :root { color-scheme: light; }
@@ -102,16 +102,24 @@
   <div class="wrap">
     <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
     <h1>故障排查题：你新配了一条 Prometheus 告警规则，但该告警时它不触发（或反过来一直 firing 误报）。请列出常见排查方向与原因。</h1>
-    <div class="chips"><span class="chip diff">中级</span><span class="chip">故障排查题</span><span class="chip">DevOps工程师</span><span class="chip">公有云售后技术支持</span><span class="chip tag">Prometheus</span><span class="chip tag">告警规则</span><span class="chip tag">故障排查</span><span class="chip tag">Alertmanager</span></div>
-    <div class="card"><h2>题目</h2><p>考察点：告警排障的二分定位法——先确认『规则是否 FIRING』，再区分是 expr/for/数据问题还是 Alertmanager 通知链路问题。要求给出可操作的排查顺序。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 82 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong>要点</strong>：</p>
+    <div class="chips"><span class="chip diff">中级</span><span class="chip">故障排查题</span><span class="chip">DevOps工程师</span><span class="chip">公有云售后技术支持·云基础设施的日常运维</span><span class="chip tag">Prometheus</span><span class="chip tag">告警规则</span><span class="chip tag">故障排查</span><span class="chip tag">Alertmanager</span></div>
+    <div class="card"><h2>题目</h2><p>新配置了一条 API 5xx 率超过 5% 持续 5 分钟的 Prometheus 告警。实测大量 5xx 却未通知，另一个环境在低流量时不断触发。请从数据采集、规则状态和通知链逐层排查。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><h4>先说结论</h4>
+<p>先分清未产生指标、规则条件未成立、规则已 firing 但通知未到。Prometheus 根据 expr 判断每个标签组合，for 是持续满足条件的期限；Alertmanager 才负责通知路由、抑制、静默等。</p>
+<h4>排查与证据</h4>
 <ul>
-<li><strong>第一步：看 Prometheus UI 的 Alerts 页</strong>，确认该规则当前状态。若已是 FIRING 但没收到通知 → 问题在 Alertmanager 通知链路；若根本没 FIRING → 问题在表达式/数据。</li>
-<li><strong>没 FIRING 的常见原因</strong>：① expr 写错、阈值方向反了（&gt; 写成 &lt;），在 Graph 里手动跑 expr 验证；② for 时长太长或目标只闪一下就恢复，先用 <code>for: 0</code> 验证是否真命中；③ label 拼写/大小写不匹配导致查询为空，用 <code>label_values</code> 确认 label 存在；④ 目标 down、scrape 失败（Targets 页非 UP），没有数据自然算不出。</li>
-<li><strong>FIRING 但没通知的常见原因</strong>：① Alertmanager 的 route/receiver 配错，告警没路由到正确接收人；② 被 silences 静默规则压制；③ group_wait/group_interval 还没到发送窗口，看起来像『没发』。</li>
-<li><strong>窗口/分辨率</strong>：<code>rate()[1m]</code> 窗口太小或 scrape 间隔过大，可能取不到足够样本导致结果异常。</li>
+<li>Targets 查看 up、scrape errors 和采集间隔；在查询界面对故障时间运行分子、分母及最终表达式，核对标签/指标拼写、Counter reset、空时间序列、分母为零和流量。</li>
+<li>对同服务使用窗口 rate，再按有限标签聚合；示例 <code>sum(rate(http_requests_total{code=~&quot;5..&quot;}[5m])) / sum(rate(http_requests_total[5m])) &gt; 0.05</code>，实际按服务分组并增加最小请求量门槛，避免把无请求当 100% 失败。</li>
+<li>查看 Rules/Alerts 页面与 <code>ALERTS</code> 指标确认 pending/firing 状态，验证 rule evaluation interval、配置加载、for；检查 Alertmanager 实际收到的告警、route、silence、inhibition 与 receiver 日志。</li>
 </ul>
-<p><strong>核心</strong>：先确认 FIRING 状态二分定位——没 FIRING 是 expr/for/数据问题，FIRING 没通知是 Alertmanager 路由/静默问题，不要一上来就改配置。</p></div>
+<h4>处置、取舍与边界</h4>
+<p>告警基于用户可感知指标，增加低流量样本门槛、合理窗口和持续时间；用测试通知验证链路。单独对 no data、exporter 不可达建立合适告警，不静默真正故障、不以放大阈值掩盖采集故障。</p>
+<h4>如何验证</h4>
+<p>用历史故障窗口和合成测试（例如 staging 受控流量）验证从 normal→pending→firing→resolved 的预期状态转换和通知；检查告警去重、延迟、漏报与误报。</p>
+<h4>进阶追问</h4>
+<p><strong>Prometheus 已显示 firing，但值班人员手机仍没有通知，优先改 expr 还是检查哪里？</strong></p>
+<p>expr 已触发，应先核实 Prometheus 到 Alertmanager 的发送是否成功，再核查 Alertmanager 的路由匹配、静默/抑制、接收器与下游通知渠道状态；用测试通知证明链路恢复。</p>
+<p><em>题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。</em></p></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/1207">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>

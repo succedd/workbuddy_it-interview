@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>K8s 中 Pod 一直处于 Pending/ImagePullBackOff 怎么排查？ · IT面试题库</title>
-  <meta name="description" content="kubectl describe pod 看 Events 是关键。 Pending： 资源不足（CPU/内存 requests 超过节点剩余）→ 看 kubectl get nodes 与资源配额。 节点有 taint 但 Pod 无对应 toleration。 挂载 PVC 未绑定（StorageClass …">
+  <meta name="description" content="先说结论 Pending 表示尚未完全启动，可能未调度，也可能正在拉镜像。ImagePullBackOff 是 kubelet 拉取失败后退避重试的状态。先按 Events 和节点绑定区分，不能看到 Pending 就加节点。 排查与证据 kubectl get pods -n -o wide、kubectl d…">
   <meta property="og:type" content="article">
   <meta property="og:title" content="K8s 中 Pod 一直处于 Pending/ImagePullBackOff 怎么排查？ · IT面试题库">
-  <meta property="og:description" content="kubectl describe pod 看 Events 是关键。 Pending： 资源不足（CPU/内存 requests 超过节点剩余）→ 看 kubectl get nodes 与资源配额。 节点有 taint 但 Pod 无对应 toleration。 挂载 PVC 未绑定（StorageClass …">
+  <meta property="og:description" content="先说结论 Pending 表示尚未完全启动，可能未调度，也可能正在拉镜像。ImagePullBackOff 是 kubelet 拉取失败后退避重试的状态。先按 Events 和节点绑定区分，不能看到 Pending 就加节点。 排查与证据 kubectl get pods -n -o wide、kubectl d…">
   <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/56.jpg">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="472">
@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="IT面试题库">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="K8s 中 Pod 一直处于 Pending/ImagePullBackOff 怎么排查？ · IT面试题库">
-  <meta name="twitter:description" content="kubectl describe pod 看 Events 是关键。 Pending： 资源不足（CPU/内存 requests 超过节点剩余）→ 看 kubectl get nodes 与资源配额。 节点有 taint 但 Pod 无对应 toleration。 挂载 PVC 未绑定（StorageClass …">
+  <meta name="twitter:description" content="先说结论 Pending 表示尚未完全启动，可能未调度，也可能正在拉镜像。ImagePullBackOff 是 kubelet 拉取失败后退避重试的状态。先按 Events 和节点绑定区分，不能看到 Pending 就加节点。 排查与证据 kubectl get pods -n -o wide、kubectl d…">
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/56.jpg">
   <meta name="twitter:image:alt" content="K8s 中 Pod 一直处于 Pending/ImagePullBackOff 怎么排查？ · IT面试题库">
   <link rel="canonical" href="https://itinterview.com.cn/q/56">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"K8s 中 Pod 一直处于 Pending/ImagePullBackOff 怎么排查？","text":"给出定位步骤。","answerCount":1,"datePublished":"2026-08-22T12:47:38.021Z","dateModified":"2026-08-22T12:47:38.021Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"kubectl describe pod 看 Events 是关键。 Pending： 资源不足（CPU/内存 requests 超过节点剩余）→ 看 kubectl get nodes 与资源配额。 节点有 taint 但 Pod 无对应 toleration。 挂载 PVC 未绑定（StorageClass 问题）。 ImagePullBackOff： 镜像名/标签错、私有仓库未配 imagePullSecrets、仓库网络不通、节点无拉取权限。 kubectl describe 能看到 Failed to pull image ... not found / unauthorized。 CrashLoopBackOff：容器启动即退出，看 kubectl logs 与退出码（如配置错误、依赖缺失）。","url":"https://itinterview.com.cn/question/56"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"K8s 中 Pod 一直处于 Pending/ImagePullBackOff 怎么排查？","text":"某应用 4 个 Pod 中两个长期 Pending，另外两个显示 ImagePullBackOff。值班要求尽快恢复，如何先区分调度与镜像拉取失败并分别验证？","answerCount":1,"datePublished":"2026-08-22T12:47:38.021Z","dateModified":"2026-12-24T06:18:58.295Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"先说结论 Pending 表示尚未完全启动，可能未调度，也可能正在拉镜像。ImagePullBackOff 是 kubelet 拉取失败后退避重试的状态。先按 Events 和节点绑定区分，不能看到 Pending 就加节点。 排查与证据 kubectl get pods -n -o wide、kubectl describe pod -n ，看 Node、PodScheduled、FailedScheduling、ErrImagePull 和事件。 未调度检查资源 requests 与各节点可分配/已请求资源、污点容忍、亲和性、节点选择及 PVC；配额错误还可能在 Pod 创建前失败。 已调度拉镜像失败核对 image tag/digest、网络和 Registry、节点解析规则、同命名空间 imagePullSecrets 及访问权限，不打印 Secret。 处置、取舍与边界 优先回滚错误镜像版本或修正明确的调度约束；需要扩容先核实资源碎片和成本。不要删除 Pod 反复触发拉取、设置无边界权限、无条件降低 requests。 如何验证 重新查看事件，观察 PodScheduled、容器 Ready，Service 可用 EndpointSlice 增长；验证真实请求和错误率，并核对目标节点镜像版本。 进阶追问 集群 CPU 利用率只有 20%，为什么 requests=4 核的 Pod 仍可能 Pending？ 调度基于单节点的可分配容量减去已有 Pod 请求和约束，而不是全局实时 CPU 利用率。各节点只能提供 2 核或受亲和/污点限制时即调度失败；查看 FailedScheduling 事件和 allocated resources。 题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。","url":"https://itinterview.com.cn/question/56"}}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"云原生与DevOps","item":"https://itinterview.com.cn/category?cat=135"},{"@type":"ListItem","position":3,"name":"Kubernetes","item":"https://itinterview.com.cn/category?cat=137"},{"@type":"ListItem","position":4,"name":"K8s 中 Pod 一直处于 Pending/ImagePullBackOff 怎么排查？","item":"https://itinterview.com.cn/q/56"}]}</script>
   <style>
     :root { color-scheme: light; }
@@ -103,20 +103,23 @@
     <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
     <h1>K8s 中 Pod 一直处于 Pending/ImagePullBackOff 怎么排查？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">故障排查题</span><span class="chip">DevOps工程师</span><span class="chip">SRE站点可靠性工程师</span><span class="chip tag">K8s</span><span class="chip tag">排查</span><span class="chip tag">Pod</span></div>
-    <div class="card"><h2>题目</h2><p>给出定位步骤。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：种子题库 · 未复核 · 111 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><code>kubectl describe pod &lt;p&gt;</code> 看 <strong>Events</strong> 是关键。</p>
-<p><strong>Pending</strong>：</p>
+    <div class="card"><h2>题目</h2><p>某应用 4 个 Pod 中两个长期 Pending，另外两个显示 ImagePullBackOff。值班要求尽快恢复，如何先区分调度与镜像拉取失败并分别验证？</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><h4>先说结论</h4>
+<p>Pending 表示尚未完全启动，可能未调度，也可能正在拉镜像。ImagePullBackOff 是 kubelet 拉取失败后退避重试的状态。先按 Events 和节点绑定区分，不能看到 Pending 就加节点。</p>
+<h4>排查与证据</h4>
 <ul>
-<li>资源不足（CPU/内存 requests 超过节点剩余）→ 看 <code>kubectl get nodes</code> 与资源配额。</li>
-<li>节点有 taint 但 Pod 无对应 toleration。</li>
-<li>挂载 PVC 未绑定（StorageClass 问题）。</li>
+<li><code>kubectl get pods -n &lt;ns&gt; -o wide</code>、<code>kubectl describe pod &lt;name&gt; -n &lt;ns&gt;</code>，看 Node、PodScheduled、FailedScheduling、ErrImagePull 和事件。</li>
+<li>未调度检查资源 requests 与各节点可分配/已请求资源、污点容忍、亲和性、节点选择及 PVC；配额错误还可能在 Pod 创建前失败。</li>
+<li>已调度拉镜像失败核对 image tag/digest、网络和 Registry、节点解析规则、同命名空间 imagePullSecrets 及访问权限，不打印 Secret。</li>
 </ul>
-<p><strong>ImagePullBackOff</strong>：</p>
-<ul>
-<li>镜像名/标签错、私有仓库未配 <code>imagePullSecrets</code>、仓库网络不通、节点无拉取权限。</li>
-<li><code>kubectl describe</code> 能看到 <code>Failed to pull image ... not found / unauthorized</code>。</li>
-</ul>
-<p><strong>CrashLoopBackOff</strong>：容器启动即退出，看 <code>kubectl logs &lt;p&gt;</code> 与退出码（如配置错误、依赖缺失）。</p></div>
+<h4>处置、取舍与边界</h4>
+<p>优先回滚错误镜像版本或修正明确的调度约束；需要扩容先核实资源碎片和成本。不要删除 Pod 反复触发拉取、设置无边界权限、无条件降低 requests。</p>
+<h4>如何验证</h4>
+<p>重新查看事件，观察 PodScheduled、容器 Ready，Service 可用 EndpointSlice 增长；验证真实请求和错误率，并核对目标节点镜像版本。</p>
+<h4>进阶追问</h4>
+<p><strong>集群 CPU 利用率只有 20%，为什么 requests=4 核的 Pod 仍可能 Pending？</strong></p>
+<p>调度基于单节点的可分配容量减去已有 Pod 请求和约束，而不是全局实时 CPU 利用率。各节点只能提供 2 核或受亲和/污点限制时即调度失败；查看 FailedScheduling 事件和 allocated resources。</p>
+<p><em>题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。</em></p></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/56">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>

@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Redis过期删除和内存淘汰策略？ · IT面试题库</title>
-  <meta name="description" content="过期删除 Redis 同时用惰性删除（访问时检查过期）和定期删除（抽样清理），不是到点立即删除；过期 key 可能仍占内存。 EXPIRE/PEXPIRE、TTL；主从过期由主节点驱动，从节点读到过期 key 返回空。 内存淘汰 达到 maxmemory 后按 maxmemory-policy 淘汰：noevic…">
+  <meta name="description" content="先说结论 过期删除处理达到 TTL 的 key；内存淘汰由 maxmemory 与 policy 驱动。TTL 不保证所有 key 在过期瞬间被主动删除。不能根据缓存策略假定会话等数据也可随时丢弃。 排查与证据 INFO memory、INFO stats、CONFIG GET maxmemory maxmemo…">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Redis过期删除和内存淘汰策略？ · IT面试题库">
-  <meta property="og:description" content="过期删除 Redis 同时用惰性删除（访问时检查过期）和定期删除（抽样清理），不是到点立即删除；过期 key 可能仍占内存。 EXPIRE/PEXPIRE、TTL；主从过期由主节点驱动，从节点读到过期 key 返回空。 内存淘汰 达到 maxmemory 后按 maxmemory-policy 淘汰：noevic…">
+  <meta property="og:description" content="先说结论 过期删除处理达到 TTL 的 key；内存淘汰由 maxmemory 与 policy 驱动。TTL 不保证所有 key 在过期瞬间被主动删除。不能根据缓存策略假定会话等数据也可随时丢弃。 排查与证据 INFO memory、INFO stats、CONFIG GET maxmemory maxmemo…">
   <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/142.jpg">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="472">
@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="IT面试题库">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Redis过期删除和内存淘汰策略？ · IT面试题库">
-  <meta name="twitter:description" content="过期删除 Redis 同时用惰性删除（访问时检查过期）和定期删除（抽样清理），不是到点立即删除；过期 key 可能仍占内存。 EXPIRE/PEXPIRE、TTL；主从过期由主节点驱动，从节点读到过期 key 返回空。 内存淘汰 达到 maxmemory 后按 maxmemory-policy 淘汰：noevic…">
+  <meta name="twitter:description" content="先说结论 过期删除处理达到 TTL 的 key；内存淘汰由 maxmemory 与 policy 驱动。TTL 不保证所有 key 在过期瞬间被主动删除。不能根据缓存策略假定会话等数据也可随时丢弃。 排查与证据 INFO memory、INFO stats、CONFIG GET maxmemory maxmemo…">
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/142.jpg">
   <meta name="twitter:image:alt" content="Redis过期删除和内存淘汰策略？ · IT面试题库">
   <link rel="canonical" href="https://itinterview.com.cn/q/142">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"Redis过期删除和内存淘汰策略？","text":"请解释Redis的过期和淘汰机制。","answerCount":1,"datePublished":"2026-08-15T19:50:16.935Z","dateModified":"2026-10-26T05:37:32.915Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"过期删除 Redis 同时用惰性删除（访问时检查过期）和定期删除（抽样清理），不是到点立即删除；过期 key 可能仍占内存。 EXPIRE/PEXPIRE、TTL；主从过期由主节点驱动，从节点读到过期 key 返回空。 内存淘汰 达到 maxmemory 后按 maxmemory-policy 淘汰：noeviction、allkeys-lru/lfu、volatile-lru/lfu/ttl、random 等。 LRU/LFU 是近似算法（采样）；volatile 只淘汰有过期时间的 key；noeviction 写入会报错。 实践 缓存用 allkeys-lru/lfu + 合理 maxmemory；持久化/队列不要被淘汰；监控 evicted_keys/内存碎片。","url":"https://itinterview.com.cn/question/142"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"Redis过期删除和内存淘汰策略？","text":"Redis 既缓存商品信息又存放少量不能随意丢失的会话数据，used_memory 接近 maxmemory 并出现写失败。解释过期删除与淘汰策略区别，给出安全处理和长期方案。","answerCount":1,"datePublished":"2026-08-15T19:50:16.935Z","dateModified":"2026-12-24T06:18:58.295Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"先说结论 过期删除处理达到 TTL 的 key；内存淘汰由 maxmemory 与 policy 驱动。TTL 不保证所有 key 在过期瞬间被主动删除。不能根据缓存策略假定会话等数据也可随时丢弃。 排查与证据 INFO memory、INFO stats、CONFIG GET maxmemory maxmemory-policy 取证，关注 used_memory、RSS、evicted_keys、expired_keys、命中率和 OOM 错误；考虑复制/AOF 等不计入淘汰内存的缓冲。 惰性删除在访问时校验过期，主动过期抽样周期处理。淘汰有 noeviction、allkeys/volatile 范围及 LRU/LFU/random/TTL 等策略（按当前版本文档）。 分析大 key、TTL 分布和负载峰值；排查客户端缓冲、内存碎片及持久化重写。避免用 KEYS 扫描生产大库。 处置、取舍与边界 将可重建缓存与需保留、会话关键数据分实例或明确隔离；缓存按访问分布评估 allkeys-lru/lfu，关键数据根据耐久性需求使用适当持久化、内存限额与告警。noeviction 在达到上限时会拒绝需要额外内存的写，不能提高可用性。不要盲 FLUSHALL 或仅增大 maxmemory。 如何验证 验证内存曲线、写错误、evicted_keys、缓存命中率、应用延迟和会话完整性；压测缓冲峰值与故障恢复。 进阶追问 为什么 Redis 使用 volatile-lru，但达到 maxmemory 后仍可能拒写？ volatile 策略只淘汰带过期时间的 key。若没有足够可淘汰候选，行为可能类似 noeviction；检查带 TTL 的 key 数量与内存分布，不能随意给关键数据追加 TTL。 题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。*","url":"https://itinterview.com.cn/question/142"}}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"数据库与数据存储","item":"https://itinterview.com.cn/category?cat=25"},{"@type":"ListItem","position":3,"name":"非关系型数据库","item":"https://itinterview.com.cn/category?cat=32"},{"@type":"ListItem","position":4,"name":"Redis","item":"https://itinterview.com.cn/category?cat=33"},{"@type":"ListItem","position":5,"name":"Redis过期删除和内存淘汰策略？","item":"https://itinterview.com.cn/q/142"}]}</script>
   <style>
     :root { color-scheme: light; }
@@ -103,21 +103,23 @@
     <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
     <h1>Redis过期删除和内存淘汰策略？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">后端开发工程师</span><span class="chip">系统运维工程师</span><span class="chip">DBA数据库管理员</span><span class="chip">Java开发工程师</span><span class="chip tag">Redis</span><span class="chip tag">淘汰策略</span></div>
-    <div class="card"><h2>题目</h2><p>请解释Redis的过期和淘汰机制。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 已复核 · 46 天前更新</div><p><strong>过期删除</strong></p>
+    <div class="card"><h2>题目</h2><p>Redis 既缓存商品信息又存放少量不能随意丢失的会话数据，used_memory 接近 maxmemory 并出现写失败。解释过期删除与淘汰策略区别，给出安全处理和长期方案。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><h4>先说结论</h4>
+<p>过期删除处理达到 TTL 的 key；内存淘汰由 maxmemory 与 policy 驱动。TTL 不保证所有 key 在过期瞬间被主动删除。不能根据缓存策略假定会话等数据也可随时丢弃。</p>
+<h4>排查与证据</h4>
 <ul>
-<li>Redis 同时用惰性删除（访问时检查过期）和定期删除（抽样清理），不是到点立即删除；过期 key 可能仍占内存。</li>
-<li><code>EXPIRE/PEXPIRE</code>、<code>TTL</code>；主从过期由主节点驱动，从节点读到过期 key 返回空。</li>
+<li><code>INFO memory</code>、<code>INFO stats</code>、<code>CONFIG GET maxmemory maxmemory-policy</code> 取证，关注 used_memory、RSS、evicted_keys、expired_keys、命中率和 OOM 错误；考虑复制/AOF 等不计入淘汰内存的缓冲。</li>
+<li>惰性删除在访问时校验过期，主动过期抽样周期处理。淘汰有 noeviction、allkeys/volatile 范围及 LRU/LFU/random/TTL 等策略（按当前版本文档）。</li>
+<li>分析大 key、TTL 分布和负载峰值；排查客户端缓冲、内存碎片及持久化重写。避免用 KEYS * 扫描生产大库。</li>
 </ul>
-<p><strong>内存淘汰</strong></p>
-<ul>
-<li>达到 <code>maxmemory</code> 后按 <code>maxmemory-policy</code> 淘汰：noeviction、allkeys-lru/lfu、volatile-lru/lfu/ttl、random 等。</li>
-<li>LRU/LFU 是近似算法（采样）；volatile 只淘汰有过期时间的 key；noeviction 写入会报错。</li>
-</ul>
-<p><strong>实践</strong></p>
-<ul>
-<li>缓存用 allkeys-lru/lfu + 合理 maxmemory；持久化/队列不要被淘汰；监控 evicted_keys/内存碎片。</li>
-</ul></div>
+<h4>处置、取舍与边界</h4>
+<p>将可重建缓存与需保留、会话关键数据分实例或明确隔离；缓存按访问分布评估 allkeys-lru/lfu，关键数据根据耐久性需求使用适当持久化、内存限额与告警。noeviction 在达到上限时会拒绝需要额外内存的写，不能提高可用性。不要盲 FLUSHALL 或仅增大 maxmemory。</p>
+<h4>如何验证</h4>
+<p>验证内存曲线、写错误、evicted_keys、缓存命中率、应用延迟和会话完整性；压测缓冲峰值与故障恢复。</p>
+<h4>进阶追问</h4>
+<p><strong>为什么 Redis 使用 volatile-lru，但达到 maxmemory 后仍可能拒写？</strong></p>
+<p>volatile 策略只淘汰带过期时间的 key。若没有足够可淘汰候选，行为可能类似 noeviction；检查带 TTL 的 key 数量与内存分布，不能随意给关键数据追加 TTL。</p>
+<p><em>题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。</em></p></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/142">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>

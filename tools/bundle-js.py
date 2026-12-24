@@ -68,6 +68,8 @@ GROUPS = [
         "js/learning-data.js",
         "js/qingjian.js",
         "js/hub.js",
+        "js/mock-rubrics.js",
+        "js/mock-depth.js",
         "js/app.js",
     ]),
     # ↓ 非首屏：由加载器在关键路径出齐之后再拉，失败也不影响首屏

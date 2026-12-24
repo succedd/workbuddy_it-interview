@@ -1,13 +1,15 @@
 /* =========================================================================
  *  js/bundle/bundle-app.js  —— **自动生成，请勿直接编辑**
  * =========================================================================
- *  由 tools/bundle-js.py 按依赖顺序拼接以下 7 个文件（应用主体：路由 / 首屏页面）：
+ *  由 tools/bundle-js.py 按依赖顺序拼接以下 9 个文件（应用主体：路由 / 首屏页面）：
  *    · js/daily-quote.js
  *    · js/docs-loader.js
  *    · js/sharecard.js
  *    · js/learning-data.js
  *    · js/qingjian.js
  *    · js/hub.js
+ *    · js/mock-rubrics.js
+ *    · js/mock-depth.js
  *    · js/app.js
 
  *
@@ -2067,6 +2069,1607 @@ window.Hub = (() => {
 
 ;/* ===== << js/hub.js ===== */
 
+;/* ===== >> js/mock-rubrics.js ===== */
+/* 原创实战面试题可人工核对考点；规则关键词仅作复盘提示，不代表能力评分。 */
+window.InterviewRubrics = {
+  "1": {
+    "criteria": [
+      {
+        "label": "基本类型值比较与转换",
+        "any": [
+          "数值提升",
+          "基本类型",
+          "拆箱"
+        ]
+      },
+      {
+        "label": "引用比较对象身份而不是内容",
+        "any": [
+          "同一对象",
+          "对象身份",
+          "引用相等"
+        ]
+      },
+      {
+        "label": "equals 默认与重写",
+        "any": [
+          "逻辑相等",
+          "Object",
+          "重写"
+        ]
+      },
+      {
+        "label": "处理 null",
+        "any": [
+          "Objects.equals",
+          "null",
+          "空指针"
+        ]
+      },
+      {
+        "label": "hashCode 合同",
+        "any": [
+          "hashCode",
+          "哈希"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "两个业务 ID 相同但不同对象进入 HashSet，为什么可能出现重复？",
+      "reference": "若只重写 equals 没有重写 hashCode，对象可能被分配到不同哈希桶；集合不保证对所有桶逐个比较。让 equals 与 hashCode 基于相同的稳定业务键并测试一致性。",
+      "criteria": [
+        {
+          "label": "hashCode 与 equals 一致",
+          "any": [
+            "hashCode",
+            "哈希桶"
+          ]
+        },
+        {
+          "label": "稳定业务键/单元测试",
+          "any": [
+            "稳定",
+            "业务键",
+            "单测"
+          ]
+        }
+      ]
+    }
+  },
+  "36": {
+    "criteria": [
+      {
+        "label": "循环锁等待",
+        "any": [
+          "循环等待",
+          "锁链",
+          "死锁"
+        ]
+      },
+      {
+        "label": "死锁现场与错误码",
+        "any": [
+          "SHOW ENGINE INNODB STATUS",
+          "1213",
+          "data_lock_waits"
+        ]
+      },
+      {
+        "label": "一致加锁及短事务",
+        "any": [
+          "加锁顺序",
+          "更新顺序",
+          "短事务"
+        ]
+      },
+      {
+        "label": "完整事务回滚和重试",
+        "any": [
+          "整个事务",
+          "完整事务",
+          "退避"
+        ]
+      },
+      {
+        "label": "业务幂等与校验",
+        "any": [
+          "幂等",
+          "业务键",
+          "对账"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "受害事务第一条 UPDATE 已成功，第二条失败：只重试第二条 SQL 可以吗？",
+      "reference": "不能假定第一条仍已提交。InnoDB 的死锁受害事务被回滚；应检查错误码和客户端事务状态，重新开启事务执行整个业务单元，配合唯一业务标识、有限退避和最终对账。",
+      "criteria": [
+        {
+          "label": "受害事务整笔回滚",
+          "any": [
+            "回滚",
+            "事务失败"
+          ]
+        },
+        {
+          "label": "完整有限重试与幂等",
+          "any": [
+            "整个事务",
+            "从头",
+            "幂等"
+          ]
+        }
+      ]
+    }
+  },
+  "56": {
+    "criteria": [
+      {
+        "label": "先按事件区分阶段",
+        "any": [
+          "describe",
+          "Events",
+          "PodScheduled"
+        ]
+      },
+      {
+        "label": "单节点 requests 与约束",
+        "any": [
+          "requests",
+          "污点",
+          "亲和"
+        ]
+      },
+      {
+        "label": "镜像/Registry 凭据",
+        "any": [
+          "ImagePullBackOff",
+          "imagePullSecrets",
+          "Registry"
+        ]
+      },
+      {
+        "label": "不盲目删除或扩容",
+        "any": [
+          "回滚",
+          "修正",
+          "资源碎片"
+        ]
+      },
+      {
+        "label": "Ready 与业务验证",
+        "any": [
+          "Ready",
+          "EndpointSlice",
+          "错误率"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "集群 CPU 利用率只有 20%，为什么 requests=4 核的 Pod 仍可能 Pending？",
+      "reference": "调度基于单节点的可分配容量减去已有 Pod 请求和约束，而不是全局实时 CPU 利用率。各节点只能提供 2 核或受亲和/污点限制时即调度失败；查看 FailedScheduling 事件和 allocated resources。",
+      "criteria": [
+        {
+          "label": "按各节点已请求资源",
+          "any": [
+            "requests",
+            "可分配",
+            "单节点"
+          ]
+        },
+        {
+          "label": "调度约束和事件",
+          "any": [
+            "污点",
+            "亲和",
+            "FailedScheduling"
+          ]
+        }
+      ]
+    }
+  },
+  "142": {
+    "criteria": [
+      {
+        "label": "过期与内存淘汰区别",
+        "any": [
+          "TTL",
+          "过期删除",
+          "惰性"
+        ]
+      },
+      {
+        "label": "内存压力相关指标",
+        "any": [
+          "INFO memory",
+          "evicted_keys",
+          "maxmemory"
+        ]
+      },
+      {
+        "label": "策略适用范围",
+        "any": [
+          "allkeys",
+          "volatile",
+          "noeviction"
+        ]
+      },
+      {
+        "label": "关键数据隔离",
+        "any": [
+          "隔离",
+          "会话",
+          "持久化"
+        ]
+      },
+      {
+        "label": "验证错误、命中及数据完整",
+        "any": [
+          "命中率",
+          "写错误",
+          "完整性"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "为什么 Redis 使用 volatile-lru，但达到 maxmemory 后仍可能拒写？",
+      "reference": "volatile 策略只淘汰带过期时间的 key。若没有足够可淘汰候选，行为可能类似 noeviction；检查带 TTL 的 key 数量与内存分布，不能随意给关键数据追加 TTL。",
+      "criteria": [
+        {
+          "label": "volatile只处理带TTL key",
+          "any": [
+            "带过期",
+            "TTL",
+            "过期时间"
+          ]
+        },
+        {
+          "label": "候选不足导致拒写",
+          "any": [
+            "noeviction",
+            "拒写",
+            "候选"
+          ]
+        }
+      ]
+    }
+  },
+  "381": {
+    "criteria": [
+      {
+        "label": "容器主进程生命周期",
+        "any": [
+          "主进程",
+          "PID 1",
+          "Exited(0)"
+        ]
+      },
+      {
+        "label": "状态与日志取证",
+        "any": [
+          "docker inspect",
+          "docker logs",
+          "docker events"
+        ]
+      },
+      {
+        "label": "区分OOM证据",
+        "any": [
+          "OOMKilled",
+          "cgroup",
+          "ExitCode"
+        ]
+      },
+      {
+        "label": "保护数据卷和回退",
+        "any": [
+          "数据卷",
+          "备份",
+          "digest"
+        ]
+      },
+      {
+        "label": "业务检查而非只看running",
+        "any": [
+          "健康检查",
+          "真实请求",
+          "重启数"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "镜像里启动脚本执行 service start 后马上成功退出，为什么容器也结束？",
+      "reference": "服务被脚本放到后台而作为容器主进程的脚本已经退出。需要用前台运行方式，通常用 exec 将服务作为主进程以正确接收停止信号；如果本来是批处理任务，Exited(0) 是正常结果。",
+      "criteria": [
+        {
+          "label": "后台化主进程退出",
+          "any": [
+            "后台",
+            "主进程",
+            "脚本退出"
+          ]
+        },
+        {
+          "label": "前台或exec启动",
+          "any": [
+            "前台",
+            "exec",
+            "信号"
+          ]
+        }
+      ]
+    }
+  },
+  "382": {
+    "criteria": [
+      {
+        "label": "层缓存顺序与锁文件",
+        "any": [
+          "锁文件",
+          "COPY",
+          "依赖层"
+        ]
+      },
+      {
+        "label": "BuildKit缓存与跨Runner",
+        "any": [
+          "cache mount",
+          "BuildKit",
+          "cache-from"
+        ]
+      },
+      {
+        "label": "multi-stage及小上下文",
+        "any": [
+          "multi-stage",
+          "dockerignore",
+          "运行镜像"
+        ]
+      },
+      {
+        "label": "凭据secret mount",
+        "any": [
+          "secret mount",
+          "ARG",
+          "token"
+        ]
+      },
+      {
+        "label": "可复现和信任边界",
+        "any": [
+          "digest",
+          "锁定",
+          "缓存污染"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "把私有 token 用 ARG 传入并在后一条 RUN 删除，为什么仍不安全？",
+      "reference": "构建参数、构建日志、镜像历史或较早的不可变层可能保留 secret，后一层删除不能清除旧层数据。使用受控 secret mount，避免将内容复制进产物；若已泄漏，撤销轮换 token 并审查相关缓存和制品。",
+      "criteria": [
+        {
+          "label": "旧层或历史仍留token",
+          "any": [
+            "旧层",
+            "历史",
+            "日志"
+          ]
+        },
+        {
+          "label": "secret mount与轮换",
+          "any": [
+            "secret mount",
+            "轮换",
+            "撤销"
+          ]
+        }
+      ]
+    }
+  },
+  "822": {
+    "criteria": [
+      {
+        "label": "Deployment/ReplicaSet关系",
+        "any": [
+          "ReplicaSet",
+          "Deployment"
+        ]
+      },
+      {
+        "label": "正确配置不可用及额外副本",
+        "any": [
+          "maxUnavailable",
+          "maxSurge"
+        ]
+      },
+      {
+        "label": "readiness/startup/liveness区别",
+        "any": [
+          "readiness",
+          "startup",
+          "liveness"
+        ]
+      },
+      {
+        "label": "进度观测和回滚",
+        "any": [
+          "rollout status",
+          "rollout undo"
+        ]
+      },
+      {
+        "label": "数据兼容与业务验证",
+        "any": [
+          "数据库",
+          "兼容",
+          "错误率"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "maxSurge=1、maxUnavailable=0 时，新 Pod 始终 readiness 失败，Deployment 会怎样？",
+      "reference": "Deployment 会尝试增加一个新副本，但不能以降低可用副本数的方式释放旧实例；更新可能停滞并出现 ProgressDeadlineExceeded。控制器不会自动把所有失败发布回滚，需定位探针/启动或容量后人工回退或修复。",
+      "criteria": [
+        {
+          "label": "旧副本保持及更新停滞",
+          "any": [
+            "旧副本",
+            "停滞",
+            "ProgressDeadlineExceeded"
+          ]
+        },
+        {
+          "label": "人工处理而非自动回滚",
+          "any": [
+            "人工回退",
+            "rollout undo",
+            "修复"
+          ]
+        }
+      ]
+    }
+  },
+  "837": {
+    "criteria": [
+      {
+        "label": "load含运行/不可中断任务",
+        "any": [
+          "D状态",
+          "不可中断",
+          "可运行"
+        ]
+      },
+      {
+        "label": "按时间窗口观察队列",
+        "any": [
+          "vmstat",
+          "1/5/15",
+          "run queue"
+        ]
+      },
+      {
+        "label": "定位 I/O 和进程",
+        "any": [
+          "iostat",
+          "pidstat",
+          "wchan"
+        ]
+      },
+      {
+        "label": "PSI 区分资源受阻",
+        "any": [
+          "PSI",
+          "/proc/pressure"
+        ]
+      },
+      {
+        "label": "按指标止血和验证",
+        "any": [
+          "限流",
+          "暂停",
+          "P99",
+          "await"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "iostat 显示某 NVMe 的 %util 约 100%，能否直接认定磁盘带宽已用尽？",
+      "reference": "不能。%util 近似反映设备 I/O 请求活动时间；并行设备可能在高 util 下仍有吞吐余量。必须结合 await、队列、读写吞吐、设备能力与业务延迟判定。",
+      "criteria": [
+        {
+          "label": "util不等同吞吐饱和",
+          "any": [
+            "活动时间",
+            "并行",
+            "吞吐"
+          ]
+        },
+        {
+          "label": "结合等待和队列验证",
+          "any": [
+            "await",
+            "队列",
+            "延迟"
+          ]
+        }
+      ]
+    }
+  },
+  "883": {
+    "criteria": [
+      {
+        "label": "上一实例 reason/logs",
+        "any": [
+          "OOMKilled",
+          "lastState",
+          "--previous"
+        ]
+      },
+      {
+        "label": "容器与宿主限制区分",
+        "any": [
+          "cgroup",
+          "limit",
+          "宿主机"
+        ]
+      },
+      {
+        "label": "JVM heap 外开销",
+        "any": [
+          "metaspace",
+          "线程栈",
+          "直接内存"
+        ]
+      },
+      {
+        "label": "回滚/修复根因",
+        "any": [
+          "回滚",
+          "泄漏",
+          "Xmx"
+        ]
+      },
+      {
+        "label": "按相同负载验证",
+        "any": [
+          "重启数",
+          "GC",
+          "压测"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "只设置 -Xmx1024m、容器 limit=1GiB，为什么仍可能 OOMKilled？",
+      "reference": "堆可用上限几乎吃满整个容器限额，native/直接内存、线程栈等仍需内存；内存限制还可能计入其他进程与部分文件缓存。根据真实占用留冗余，压测验证，并定位异常增长来源。",
+      "criteria": [
+        {
+          "label": "堆非进程总占用",
+          "any": [
+            "直接内存",
+            "线程栈",
+            "native"
+          ]
+        },
+        {
+          "label": "预留余量并压测",
+          "any": [
+            "余量",
+            "冗余",
+            "压测"
+          ]
+        }
+      ]
+    }
+  },
+  "884": {
+    "criteria": [
+      {
+        "label": "selector 与实际标签",
+        "any": [
+          "selector",
+          "标签"
+        ]
+      },
+      {
+        "label": "EndpointSlice ready条件",
+        "any": [
+          "EndpointSlice",
+          "conditions",
+          "ready"
+        ]
+      },
+      {
+        "label": "Pod/Service 端口核对",
+        "any": [
+          "targetPort",
+          "Pod IP",
+          "ClusterIP"
+        ]
+      },
+      {
+        "label": "逐层区分 DNS、网络策略、数据面",
+        "any": [
+          "DNS",
+          "NetworkPolicy",
+          "kube-proxy"
+        ]
+      },
+      {
+        "label": "业务恢复验证",
+        "any": [
+          "真实调用",
+          "5xx",
+          "超时"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "标签匹配且 EndpointSlice ready=true，Pod IP 直连成功，但 Service VIP 访问失败，下一步怎么缩小？",
+      "reference": "核对 Service 端口/协议及实际源和目标网络策略、kube-proxy 或其他 Service 数据面实现状态，检查节点间差异和 conntrack；从同一源做对照，避免直接重启整个集群。",
+      "criteria": [
+        {
+          "label": "校验 Service port 和协议",
+          "any": [
+            "port",
+            "协议"
+          ]
+        },
+        {
+          "label": "检查数据面与节点区别",
+          "any": [
+            "kube-proxy",
+            "数据面",
+            "conntrack",
+            "网络策略"
+          ]
+        }
+      ]
+    }
+  },
+  "1079": {
+    "criteria": [
+      {
+        "label": "rate平均每秒速率与重置",
+        "any": [
+          "rate",
+          "重置",
+          "增长率"
+        ]
+      },
+      {
+        "label": "irate最近两个样本",
+        "any": [
+          "irate",
+          "两个样本"
+        ]
+      },
+      {
+        "label": "increase窗口增长总量",
+        "any": [
+          "increase",
+          "总量"
+        ]
+      },
+      {
+        "label": "先rate后聚合",
+        "any": [
+          "先rate",
+          "先计算",
+          "sum"
+        ]
+      },
+      {
+        "label": "窗口/采样与验证",
+        "any": [
+          "采样间隔",
+          "压测",
+          "窗口"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "为什么不能先对所有 Counter 求和，再对合计做 rate？",
+      "reference": "不同实例独立重启，聚合后的总值可能下降、回升或被其他实例抵消，导致无法准确识别每个计数器重置。应该逐序列 rate，再按服务等业务维度聚合。",
+      "criteria": [
+        {
+          "label": "聚合可能掩盖重置",
+          "any": [
+            "掩盖",
+            "Counter reset",
+            "重置"
+          ]
+        },
+        {
+          "label": "逐序列rate再求和",
+          "any": [
+            "逐序列",
+            "先rate",
+            "每个实例"
+          ]
+        }
+      ]
+    }
+  },
+  "1132": {
+    "criteria": [
+      {
+        "label": "curl累计时间指标",
+        "any": [
+          "time_namelookup",
+          "time_connect",
+          "time_appconnect"
+        ]
+      },
+      {
+        "label": "用差值拆段且识别TTFB边界",
+        "any": [
+          "差值",
+          "累计",
+          "time_starttransfer"
+        ]
+      },
+      {
+        "label": "地区/DNS/CDN对照",
+        "any": [
+          "地区",
+          "DNS",
+          "CDN"
+        ]
+      },
+      {
+        "label": "保留SNI证书与受控排查",
+        "any": [
+          "--resolve",
+          "SNI",
+          "证书校验"
+        ]
+      },
+      {
+        "label": "联合源站日志与业务回归",
+        "any": [
+          "upstream",
+          "trace ID",
+          "P95"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "time_starttransfer=2s，time_appconnect=0.2s，是否能断言数据库用了 1.8s？",
+      "reference": "不能。差值还包含请求发送、网络、网关排队/回源、应用线程与业务逻辑、其他依赖。关联请求 ID、网关 upstream 时间及应用 Trace/SQL 指标才能进一步拆分。",
+      "criteria": [
+        {
+          "label": "TTFB不等于数据库时间",
+          "any": [
+            "请求发送",
+            "网络",
+            "网关排队"
+          ]
+        },
+        {
+          "label": "链路日志进一步拆分",
+          "any": [
+            "Trace",
+            "upstream",
+            "SQL指标"
+          ]
+        }
+      ]
+    }
+  },
+  "1145": {
+    "criteria": [
+      {
+        "label": "同一不可变制品逐级晋级",
+        "any": [
+          "digest",
+          "一次构建",
+          "制品"
+        ]
+      },
+      {
+        "label": "自动测试和人工门禁",
+        "any": [
+          "门禁",
+          "审批",
+          "staging"
+        ]
+      },
+      {
+        "label": "环境权限和凭据作用域",
+        "any": [
+          "受保护环境",
+          "最小权限",
+          "凭据"
+        ]
+      },
+      {
+        "label": "并行部署控制",
+        "any": [
+          "resource_group",
+          "序列化",
+          "旧部署"
+        ]
+      },
+      {
+        "label": "灰度回退及数据兼容",
+        "any": [
+          "灰度",
+          "回退",
+          "migration"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "同一个提交在 staging 测试通过，生产 job 又执行 docker build，为什么仍有风险？",
+      "reference": "依赖、基础镜像、构建参数或外部网络可能变化，得到的镜像不再是已测试的二进制制品。将 staging 验证过的不可变 digest 晋级到 prod，环境差异通过受控配置而非重新构建注入。",
+      "criteria": [
+        {
+          "label": "重新构建产生不确定性",
+          "any": [
+            "依赖变化",
+            "基础镜像",
+            "不同产物"
+          ]
+        },
+        {
+          "label": "晋级已测不可变digest",
+          "any": [
+            "digest",
+            "一次构建",
+            "不可变"
+          ]
+        }
+      ]
+    }
+  },
+  "1154": {
+    "criteria": [
+      {
+        "label": "Kafka内部事务处理offset和输出",
+        "any": [
+          "sendOffsetsToTransaction",
+          "Kafka事务",
+          "offset"
+        ]
+      },
+      {
+        "label": "read_committed只读已提交事务",
+        "any": [
+          "read_committed",
+          "已提交"
+        ]
+      },
+      {
+        "label": "MySQL外部副作用不自动原子",
+        "any": [
+          "MySQL",
+          "外部系统",
+          "原子域"
+        ]
+      },
+      {
+        "label": "业务幂等与本地事务",
+        "any": [
+          "唯一键",
+          "幂等",
+          "本地事务"
+        ]
+      },
+      {
+        "label": "Outbox及崩溃验证",
+        "any": [
+          "Outbox",
+          "CDC",
+          "重投"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "Kafka 消费者事务提交成功，但 MySQL 更新失败，Kafka Exactly-Once 是否保证库存已扣减？",
+      "reference": "不保证，MySQL 不在同一个 Kafka 事务内。采用本地事务提交库存及去重+Outbox，确认数据库成功再提交消费位移；遇到故障让消息重投并依赖幂等处理与对账，不能仅依赖 Kafka 事务。",
+      "criteria": [
+        {
+          "label": "外部数据库不在 Kafka事务",
+          "any": [
+            "MySQL",
+            "外部",
+            "不保证"
+          ]
+        },
+        {
+          "label": "本地事务+幂等与位移",
+          "any": [
+            "Outbox",
+            "幂等",
+            "位移"
+          ]
+        }
+      ]
+    }
+  },
+  "1207": {
+    "criteria": [
+      {
+        "label": "采集/表达式/通知三段",
+        "any": [
+          "Targets",
+          "采集",
+          "Alertmanager"
+        ]
+      },
+      {
+        "label": "分母、标签和空数据验证",
+        "any": [
+          "分母",
+          "空数据",
+          "标签"
+        ]
+      },
+      {
+        "label": "Counter先rate后聚合",
+        "any": [
+          "rate",
+          "Counter",
+          "sum"
+        ]
+      },
+      {
+        "label": "pending/firing与for",
+        "any": [
+          "pending",
+          "firing",
+          "for"
+        ]
+      },
+      {
+        "label": "低流量门槛和验证",
+        "any": [
+          "最小请求量",
+          "低流量",
+          "测试通知"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "Prometheus 已显示 firing，但值班人员手机仍没有通知，优先改 expr 还是检查哪里？",
+      "reference": "expr 已触发，应先核实 Prometheus 到 Alertmanager 的发送是否成功，再核查 Alertmanager 的路由匹配、静默/抑制、接收器与下游通知渠道状态；用测试通知证明链路恢复。",
+      "criteria": [
+        {
+          "label": "已触发不改表达式",
+          "any": [
+            "firing",
+            "expr"
+          ]
+        },
+        {
+          "label": "检查通知路由抑制及渠道",
+          "any": [
+            "route",
+            "silence",
+            "inhibition",
+            "receiver"
+          ]
+        }
+      ]
+    }
+  },
+  "1227": {
+    "criteria": [
+      {
+        "label": "异步复制与旧主写入风险",
+        "any": [
+          "异步复制",
+          "双主",
+          "网络分区"
+        ]
+      },
+      {
+        "label": "Sentinel 和具体角色取证",
+        "any": [
+          "ROLE",
+          "INFO replication",
+          "offset"
+        ]
+      },
+      {
+        "label": "隔离旧主及保留对账",
+        "any": [
+          "隔离",
+          "备份",
+          "对账"
+        ]
+      },
+      {
+        "label": "min replicas和可用性取舍",
+        "any": [
+          "min-replicas-to-write",
+          "min-replicas-max-lag"
+        ]
+      },
+      {
+        "label": "验证故障切换和数据",
+        "any": [
+          "故障演练",
+          "数据丢失",
+          "复制延迟"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "设置 min-replicas-to-write=1 是否保证切换时零数据丢失？",
+      "reference": "不保证。该设置根据已连接副本和最近 ACK 延迟判断能否接受写，单次写仍可能尚未到新主副本。收紧阈值会减少风险但可能在副本故障时拒写；必须核对一致性目标与对账恢复策略。",
+      "criteria": [
+        {
+          "label": "异步 ACK 不是单写强确认",
+          "any": [
+            "异步",
+            "ACK",
+            "单次写"
+          ]
+        },
+        {
+          "label": "风险与可用性取舍",
+          "any": [
+            "拒写",
+            "可用性",
+            "对账"
+          ]
+        }
+      ]
+    }
+  },
+  "1253": {
+    "criteria": [
+      {
+        "label": "Rebalance原因与消费组状态",
+        "any": [
+          "Rebalance",
+          "consumer-groups",
+          "lag"
+        ]
+      },
+      {
+        "label": "区分poll及心跳/session",
+        "any": [
+          "max.poll.interval.ms",
+          "session timeout",
+          "heartbeat"
+        ]
+      },
+      {
+        "label": "批次和下游背压",
+        "any": [
+          "max.poll.records",
+          "背压",
+          "分区热点"
+        ]
+      },
+      {
+        "label": "正确提交offset及幂等",
+        "any": [
+          "offset",
+          "幂等",
+          "提前提交"
+        ]
+      },
+      {
+        "label": "恢复验证及部署演练",
+        "any": [
+          "lag",
+          "滚动发布",
+          "重平衡次数"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "将 max.poll.interval.ms 从 5 分钟调到 1 小时就能解决重复消费吗？",
+      "reference": "只能减少某些 poll timeout，无法解决进程失败、下游卡顿、分区变更或 offset 提交与业务副作用不原子的重复问题；长超时还会延长处理失效检测。缩短批次、修复下游并保证业务幂等与正确提交。",
+      "criteria": [
+        {
+          "label": "仅缓解poll超时的边界",
+          "any": [
+            "poll",
+            "超时",
+            "失效检测"
+          ]
+        },
+        {
+          "label": "下游修复和幂等提交",
+          "any": [
+            "背压",
+            "幂等",
+            "offset"
+          ]
+        }
+      ]
+    }
+  },
+  "1347": {
+    "criteria": [
+      {
+        "label": "慢日志与实际瓶颈",
+        "any": [
+          "慢查询",
+          "rows_examined",
+          "锁等待"
+        ]
+      },
+      {
+        "label": "计划关键字段",
+        "any": [
+          "EXPLAIN",
+          "rows",
+          "filtered",
+          "key"
+        ]
+      },
+      {
+        "label": "ANALYZE实际执行边界",
+        "any": [
+          "EXPLAIN ANALYZE",
+          "实际执行",
+          "受控"
+        ]
+      },
+      {
+        "label": "复合索引与选择性",
+        "any": [
+          "复合索引",
+          "user_id",
+          "created_at"
+        ]
+      },
+      {
+        "label": "写入成本与压测",
+        "any": [
+          "写入成本",
+          "P95",
+          "压测"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "EXPLAIN 估计 100 行，但 EXPLAIN ANALYZE 实际处理 100 万行，如何判断原因？",
+      "reference": "核对统计信息过时、列分布倾斜、关联性、函数/隐式类型转换和查询参数差异；在受控条件下更新统计（例如 ANALYZE TABLE）或改索引/SQL，复查计划与实际耗时，不直接强制固定计划。",
+      "criteria": [
+        {
+          "label": "统计偏差/数据倾斜",
+          "any": [
+            "统计信息",
+            "倾斜",
+            "选择性"
+          ]
+        },
+        {
+          "label": "受控更新统计和复核",
+          "any": [
+            "ANALYZE TABLE",
+            "复查",
+            "实际耗时"
+          ]
+        }
+      ]
+    }
+  },
+  "1555": {
+    "criteria": [
+      {
+        "label": "Trace与父Span上下文",
+        "any": [
+          "Trace ID",
+          "Span ID",
+          "traceparent"
+        ]
+      },
+      {
+        "label": "inject/extract与代理/异步",
+        "any": [
+          "inject",
+          "extract",
+          "消息元数据"
+        ]
+      },
+      {
+        "label": "关联日志及导出取证",
+        "any": [
+          "日志关联",
+          "collector",
+          "exporter"
+        ]
+      },
+      {
+        "label": "head/tail取舍",
+        "any": [
+          "head sampling",
+          "tail sampling",
+          "采样"
+        ]
+      },
+      {
+        "label": "baggage与隐私边界",
+        "any": [
+          "baggage",
+          "个人数据",
+          "信任边界"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "将每个用户的 ID 放入 Prometheus label，并同时做 baggage，有什么风险？",
+      "reference": "大量唯一值会产生高基数时间序列，增加存储和查询成本；baggage 会跨服务边界传播，可能暴露个人信息。用低基数业务维度做指标；如确需受控排障，在授权且最小化的日志/trace 允许字段中记录脱敏标识。",
+      "criteria": [
+        {
+          "label": "高基数成本",
+          "any": [
+            "高基数",
+            "时间序列"
+          ]
+        },
+        {
+          "label": "跨界隐私和最小化",
+          "any": [
+            "隐私",
+            "脱敏",
+            "个人信息",
+            "最小化"
+          ]
+        }
+      ]
+    }
+  },
+  "1614": {
+    "criteria": [
+      {
+        "label": "区分阻塞死锁膨胀",
+        "any": [
+          "阻塞",
+          "死锁",
+          "MVCC"
+        ]
+      },
+      {
+        "label": "锁链取证",
+        "any": [
+          "pg_stat_activity",
+          "pg_blocking_pids",
+          "pg_locks"
+        ]
+      },
+      {
+        "label": "旧行和autovacuum指标",
+        "any": [
+          "n_dead_tup",
+          "autovacuum",
+          "长事务"
+        ]
+      },
+      {
+        "label": "协调事务和维护风险",
+        "any": [
+          "rollback",
+          "强锁",
+          "VACUUM FULL"
+        ]
+      },
+      {
+        "label": "验证等待和增长趋势",
+        "any": [
+          "查询延迟",
+          "死元组",
+          "表大小"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "普通 VACUUM 执行成功，但 df 看到的磁盘占用没下降，是故障吗？",
+      "reference": "不一定。普通 VACUUM 主要将旧行版本释放成表内可复用空间，通常不会像重写表那样明显归还操作系统空间。真正需要缩小文件时评估额外空间、强锁、维护窗口和备份，再选适合的重写/维护方案。",
+      "criteria": [
+        {
+          "label": "普通VACUUM回收内部空间",
+          "any": [
+            "可复用",
+            "表内",
+            "内部空间"
+          ]
+        },
+        {
+          "label": "FULL强锁与维护窗",
+          "any": [
+            "VACUUM FULL",
+            "强锁",
+            "维护窗口"
+          ]
+        }
+      ]
+    }
+  },
+  "2031": {
+    "criteria": [
+      {
+        "label": "健康颜色取决于主副分片",
+        "any": [
+          "主分片",
+          "副本",
+          "red",
+          "yellow"
+        ]
+      },
+      {
+        "label": "分片原因与磁盘诊断",
+        "any": [
+          "allocation/explain",
+          "_cat/shards",
+          "水位"
+        ]
+      },
+      {
+        "label": "内存和写线程池分开诊断",
+        "any": [
+          "heap",
+          "GC",
+          "thread_pool",
+          "rejected"
+        ]
+      },
+      {
+        "label": "安全恢复与限流",
+        "any": [
+          "限流",
+          "快照",
+          "恢复节点"
+        ]
+      },
+      {
+        "label": "业务写入/搜索回归",
+        "any": [
+          "写入成功率",
+          "查询",
+          "分片恢复"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "allocation explain 显示没有有效主分片副本，能直接分配空主分片让集群变绿吗？",
+      "reference": "这可能永久丢失原分片数据，只能在确认无可恢复副本与快照、明确业务影响、授权并备份现状后作为最后手段；先恢复原节点、验证快照和重建索引来源。",
+      "criteria": [
+        {
+          "label": "空主分片的数据丢失风险",
+          "any": [
+            "丢失",
+            "空主分片",
+            "永久"
+          ]
+        },
+        {
+          "label": "优先恢复可用副本与快照",
+          "any": [
+            "快照",
+            "有效副本",
+            "恢复原节点"
+          ]
+        }
+      ]
+    }
+  },
+  "2301": {
+    "criteria": [
+      {
+        "label": "确定超时在哪一跳",
+        "any": [
+          "上游",
+          "逐跳",
+          "网关日志"
+        ]
+      },
+      {
+        "label": "upstream计时区分阶段",
+        "any": [
+          "upstream_connect_time",
+          "upstream_response_time",
+          "upstream_header_time"
+        ]
+      },
+      {
+        "label": "核对应用与依赖",
+        "any": [
+          "连接池",
+          "线程池",
+          "慢SQL",
+          "链路追踪"
+        ]
+      },
+      {
+        "label": "有证据止血和回退",
+        "any": [
+          "摘除",
+          "回滚",
+          "限流"
+        ]
+      },
+      {
+        "label": "超时非幂等与业务验证",
+        "any": [
+          "幂等",
+          "POST",
+          "对账"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "一笔扣款请求收到 504，业务方能立刻重新扣款吗？",
+      "reference": "不能。上游可能已执行成功但响应未按时到达。按原业务订单号查询状态，或用同一幂等键安全重放；服务端唯一键/去重记录与事务保证不会多次扣款，未解决时走对账补偿。",
+      "criteria": [
+        {
+          "label": "504不证明没有执行",
+          "any": [
+            "已经执行",
+            "未知",
+            "响应"
+          ]
+        },
+        {
+          "label": "同幂等键/状态查询",
+          "any": [
+            "幂等键",
+            "查询状态",
+            "对账"
+          ]
+        }
+      ]
+    }
+  }
+};
+
+;/* ===== << js/mock-rubrics.js ===== */
+
+;/* ===== >> js/mock-depth.js ===== */
+/* 实战面试的本机作答、题目抽取、可解释的关键词核对。不把词语匹配称作评分。 */
+window.MockDepth = (() => {
+  "use strict";
+  const KEY = "iti_mock_depth_private_v1";
+  const MAX_MAIN = 2500, MAX_FOLLOW = 1500;
+  const ID = /^[a-z0-9]+-[a-z0-9]+$/;
+  const sceneTypes = new Set(["场景题","故障排查题","系统设计题","配置题","方案设计题","性能优化题"]);
+  const text = (x, n) => typeof x === "string" ? x.slice(0, n) : "";
+  function normalized(s) {
+    return String(s || "").normalize("NFKC").toLowerCase().replace(/[\s\-_/]+/g, "");
+  }
+  function rubric(q) {
+    const item = window.InterviewRubrics?.[String(q.id)];
+    return item && Array.isArray(item.criteria) && item.followup && typeof item.followup.prompt === "string" ? item : null;
+  }
+  function followup(q, mainAnswer = "") {
+    const curated = rubric(q);
+    if (curated) {
+      const missed=coverage(mainAnswer,curated.criteria).rows.find(x=>!x.matched);
+      const probe=String(mainAnswer||"").trim()&&missed ? "补充核对：刚才未检测到「"+missed.label+"」相关表述。可结合实际场景说明它的作用与边界。关键词未命中不代表没有讲到；该补充不纳入专用追问考点统计。" : "";
+      return { ...curated.followup, curated: true, probe };
+    }
+    const prompt = sceneTypes.has(q.type) ? "如果按你的方案处理后问题仍然存在，你会先用什么证据排除其他原因？什么时候应停止操作、回滚或升级给其他同事？"
+      : q.type === "编程题" || q.type === "计算题" ? "请再说明边界情况、复杂度或计算假设，以及怎样设计一个能验证正确性的用例。"
+      : "请举一个具体工程例子，说明你的做法适用的条件、一个常见反例，以及如何验证它的效果。";
+    const reference = sceneTypes.has(q.type) ? "复盘自己提出的假设，补充可观测证据、失败分支、业务风险、回滚条件和验证指标。结合本题参考答案核对，不能仅靠术语判断。"
+      : "结合本题标准答案，检查概念或算法是否准确、是否给出可复现的例子、边界、权衡和验证方式。此为通用反思提示，不是本题专用标准答案。";
+    return { prompt, reference, criteria: [], curated: false };
+  }
+  function coverage(answer, criteria) {
+    const val = normalized(answer), hasAnswer = !!String(answer || "").trim();
+    const rows = (Array.isArray(criteria) ? criteria : []).slice(0, 8).flatMap(c => {
+      if (!c || typeof c.label !== "string" || !Array.isArray(c.any)) return [];
+      const aliases = c.any.filter(a => typeof a === "string" && normalized(a).length >= 2).slice(0, 16);
+      if (!aliases.length) return [];
+      const matched = hasAnswer ? aliases.filter(a => val.includes(normalized(a))) : [];
+      return [{ label: c.label.slice(0, 180), matched: matched.length > 0, hits: matched.slice(0, 3) }];
+    });
+    return { rows, count: rows.filter(r => r.matched).length, total: rows.length, hasAnswer };
+  }
+  function sanitizeGrade(j) {
+    if (!j || !Number.isFinite(j.score) || j.score < 0 || j.score > 100) return null;
+    const dims = {};
+    for (const k of ["correct","complete","clarity"]) if (Number.isFinite(j.dims?.[k])) dims[k] = Math.round(Math.max(0,Math.min(100,j.dims[k])));
+    return { score: Math.round(j.score), verdict: text(j.verdict,30), dims,
+      comment: text(j.comment,1000), missing: Array.isArray(j.missing) ? j.missing.slice(0,8).map(x=>text(x,300)).filter(Boolean) : [],
+      improved: text(j.improved,3000), cached: !!j.cached };
+  }
+  function cleanRow(row) {
+    const src = row && typeof row === "object" ? row : {};
+    return { draft: text(src.draft,MAX_MAIN), follow: text(src.follow,MAX_FOLLOW),
+      locked: !!src.locked, reviewed: !!src.reviewed, skipped: !!src.skipped, followSkipped: !!src.followSkipped,
+      ms: Number.isFinite(src.ms) && src.ms >= 0 ? Math.min(86400000,Math.round(src.ms)) : 0,
+      grade: sanitizeGrade(src.grade) };
+  }
+  function readAll() {
+    try { const d=JSON.parse(localStorage.getItem(KEY)||"{}"); return d && typeof d==="object" && !Array.isArray(d) ? d : {}; }
+    catch (_) { return {}; }
+  }
+  function cleanSession(s) {
+    if (!s || typeof s !== "object" || !ID.test(s.id) || !Number.isSafeInteger(s.posId) ||
+        !Array.isArray(s.ids) || s.ids.length > 20 || s.ids.some(x => !Number.isSafeInteger(x) || x<=0)) return null;
+    const ids=[...new Set(s.ids)], rows=Object.create(null);
+    for (const id of ids) rows[id]=cleanRow(s.rows?.[id]);
+    const marks={};
+    for(const id of ids)if(["master","familiar","unknown"].includes(s.marks?.[id]))marks[id]=s.marks[id];
+    return { id:s.id,posId:s.posId,years:text(s.years,20),ids,rows,marks,at:Number.isFinite(s.at)?s.at:0,
+      completedAt:Number.isFinite(s.completedAt)?s.completedAt:0,elapsed:Number.isFinite(s.elapsed)?Math.max(0,s.elapsed):0 };
+  }
+  function load(id) { return ID.test(String(id||"")) ? cleanSession(readAll()[id]) : null; }
+  function save(session) {
+    const s=cleanSession(session);
+    if(!s)return false;
+    const records=readAll();records[s.id]=s;
+    // 只限制已经完成的本机复盘，不在没有提示的情况下丢弃未完成回答。
+    const completed=Object.values(records).filter(x=>x?.completedAt).sort((a,b)=>b.completedAt-a.completedAt);
+    for(const old of completed.slice(8))delete records[old.id];
+    try{localStorage.setItem(KEY,JSON.stringify(records));return true;}catch(_){return false;}
+  }
+  function create(s) {
+    const row=cleanSession({ ...s, rows:{}, marks:{}, at:Date.now() });
+    return row && save(row) ? row : null;
+  }
+  function remove(id) {
+    const all=readAll();delete all[id];
+    try{localStorage.setItem(KEY,JSON.stringify(all));return true;}catch(_){return false;}
+  }
+  function recent() {return Object.values(readAll()).map(cleanSession).filter(x=>x?.completedAt).sort((a,b)=>b.completedAt-a.completedAt);}
+  function complete(s,ms,marks) {s.completedAt=Date.now();s.elapsed=ms;s.marks={...marks};return save(s);}
+  function select(preferred, matched, skills, num, deep, random=Math.random) {
+    const roleIds=new Set(matched.map(q=>q.id));
+    const primary=[...new Map(preferred.filter(q=>roleIds.has(q.id)).map(q=>[q.id,q])).values()];
+    const preferredIds=new Set(primary.map(q=>q.id));
+    const rest=[...new Map(matched.filter(q=>!preferredIds.has(q.id)).map(q=>[q.id,q])).values()];
+    const candidates=[...primary,...rest], n=Math.min(Number(num)||0,candidates.length,20);
+    if(n<=0)return [];
+    const choose=[],used=new Set(),covered=new Set(),catCount=new Map();
+    let sceneCount=0,curatedCount=0;
+    const availableScene=(primary.length>=n?primary:candidates).filter(q=>sceneTypes.has(q.type)).length;
+    const sceneGoal=deep?Math.min(availableScene,Math.ceil(n*.6)):0;
+    const curatedGoal=deep?Math.min((primary.length>=n?primary:candidates).filter(rubric).length,Math.max(1,Math.min(3,Math.floor(n/3)))):0;
+    const keyed=q=>skills.reduce((acc,s,idx)=>acc+(s.matches(q)?(Number(s.weight)||1)*(covered.has(idx) ? .25 : 1):0),1);
+    while(choose.length<n){
+      let pool=primary.filter(q=>!used.has(q.id));
+      if(!pool.length)pool=rest.filter(q=>!used.has(q.id));
+      // 每隔一题优先场景/排障，并在最后若配额不足时优先补齐；不越过岗位题池。
+      if(deep&&sceneCount<sceneGoal&&(choose.length%2===0||n-choose.length<=sceneGoal-sceneCount)){
+        const scenes=pool.filter(q=>sceneTypes.has(q.type));
+        if(scenes.length)pool=scenes;
+      }
+      if(deep&&curatedCount<curatedGoal&&(choose.length%3===0||n-choose.length<=curatedGoal-curatedCount)){
+        const curated=pool.filter(rubric);
+        if(curated.length)pool=curated;
+      }
+      const next=pool.map(q=>{
+        const variety=1/(1+(catCount.get(q.categoryId)||0)*.6);
+        const reviewed=deep&&rubric(q)?1.8:1;
+        const w=Math.max(.05,keyed(q)*variety*reviewed);
+        const r=Math.max(1e-12,Math.min(.999999999999,Number(random())||0));
+        return {q,key:-Math.log(r)/w};
+      }).sort((a,b)=>a.key-b.key)[0]?.q;
+      if(!next)break;
+      used.add(next.id);choose.push(next);
+      if(sceneTypes.has(next.type))sceneCount++;
+      if(rubric(next))curatedCount++;
+      catCount.set(next.categoryId,(catCount.get(next.categoryId)||0)+1);
+      skills.forEach((s,idx)=>{if(s.matches(next))covered.add(idx);});
+    }
+    return choose;
+  }
+  function summary(pool,session){
+    let answers=0,followups=0,reviewed=0,curated=0,matched=0,total=0,ai=0,ms=0;
+    const rows=pool.map(q=>{
+      const r=cleanRow(session?.rows?.[q.id]), valid=r.locked&&!r.skipped&&!!r.draft.trim(), fvalid=r.reviewed&&!r.followSkipped&&!!r.follow.trim();
+      if(valid)answers++;if(fvalid)followups++;if(r.reviewed)reviewed++; if(r.grade)ai++; ms+=r.ms;
+      const spec=rubric(q), main=valid&&spec?coverage(r.draft,spec.criteria):null,
+        extra=fvalid&&spec?coverage(r.follow,spec.followup.criteria):null;
+      if(main){curated++;matched+=main.count;total+=main.total;}
+      if(extra){matched+=extra.count;total+=extra.total;}
+      return {q,r,main,extra,mark:session?.marks?.[q.id]||"skip"};
+    });
+    return {answers,followups,reviewed,curated,matched,total,ai,ms,rows};
+  }
+  return { KEY, MAX_MAIN, MAX_FOLLOW, normalized, rubric, followup, coverage, sanitizeGrade, cleanRow, create, load, save, remove, recent, complete, select, summary };
+})();
+
+;/* ===== << js/mock-depth.js ===== */
+
 ;/* ===== >> js/app.js ===== */
 /* =========================================================================
  *  app.js  —  路由 / 顶部栏 / 侧边栏 / 主题 / 全部页面
@@ -2796,7 +4399,7 @@ window.Hub = (() => {
   const SRC_LABEL = {
     seed: "题库内置",
     principles: "第一性原理",
-    manual: "官方整理",
+    manual: "站内整理",
     ai: "AI 生成",
     import: "批量导入",
     submission: "用户投稿",
@@ -2828,11 +4431,11 @@ window.Hub = (() => {
     const src = String(q.source || "").trim();
     let srcLabel2 = "其他来源", srcCls = "";
     if (/^https?:\/\//i.test(src)) {
-      srcLabel2 = "外部链接";
-      srcCls = "aq-good";
+      srcLabel2 = "含外部参考链接";
+      srcCls = "";
     } else if (src === "seed") { srcLabel2 = "种子题库"; srcCls = ""; }
     else if (src === "ai") { srcLabel2 = "AI 生成"; srcCls = "aq-warn"; }
-    else if (src === "manual") { srcLabel2 = "官方整理"; srcCls = "aq-good"; }
+    else if (src === "manual") { srcLabel2 = "站内整理"; srcCls = ""; }
     else if (src === "web") { srcLabel2 = "网络整理"; srcCls = ""; }
 
     let fresh = "", freshCls = "";
@@ -2879,6 +4482,7 @@ window.Hub = (() => {
         ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
         <div class="q-meta">${studyTag(state)}<span class="tag ${diffCls}">${U.esc(q.difficulty)}</span>
           <span class="tag">${U.esc(q.type)}</span>
+        ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
           ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
         </div></a>`;
     }
@@ -2903,6 +4507,7 @@ window.Hub = (() => {
       <div class="q-meta">
         <span class="tag ${diffCls}">${q.difficulty}</span>
         <span class="tag">${U.esc(q.type)}</span>
+        ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
         ${catName ? `<span class="tag tag-primary">${U.esc(catName)}</span>` : ""}
         ${posFold}
         ${mainTag ? `<span class="tag">${U.esc(mainTag)}</span>` : ""}
@@ -5053,6 +6658,7 @@ window.Hub = (() => {
     const source = q.source || "";
     if (source && !Object.hasOwn(sourceOptions, source)) sourceOptions[source] = source === "web" ? "网络整理" : source;
     let base = Services.questions.slice();
+    if (q.quality==="curated") base=base.filter(x=>x.status==="published"&&MockDepth.rubric(x));
     if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
     const role = Services.getPosition(Number(q.posid || q.role));
     const skill = q.skill && role && Services.skillsOf(role.id).find(s => s.techName === q.skill);
@@ -5111,7 +6717,7 @@ window.Hub = (() => {
       } catch (e) { return []; }
     };
     const hasAnyFilter = () => !!(filters.q || filters.difficulty.length || filters.type.length || filters.source.length
-      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill || q.nocat);
+      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill || q.nocat || q.quality);
     const currentFilterQuery = () => {
       const sp = new URLSearchParams();
       const put = (k, v) => { if (v !== null && v !== undefined && v !== "") sp.set(k, String(v)); };
@@ -5122,7 +6728,7 @@ window.Hub = (() => {
       if (filters.status.length === 1) put("status", filters.status[0]);
       put("state", stateMode);
       put("cat", q.cat); put("posid", q.posid); put("pos", q.pos);
-      put("role", q.role); put("skill", q.skill); put("nocat", q.nocat);
+      put("role", q.role); put("skill", q.skill); put("nocat", q.nocat); put("quality", q.quality);
       put("fcat", filters.catFilter); put("fpos", filters.posFilter);
       if (sortBy) put("sort", sortBy);
       return sp.toString().replace(/\+/g, "%20");
@@ -5321,6 +6927,7 @@ window.Hub = (() => {
     setMain(`
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}${role ? `<span class="sep">/</span><a href="/position/${role.id}">${U.esc(Services.posFullName(role))}</a>` : ""}${skill ? `<span class="sep">/</span><span>${U.esc(skill.techName)} · ${q.posid ? "本岗位" : "全站"}</span><a id="skill-scope" href="${U.esc(skillUrl(skill, !q.posid))}">${q.posid ? "查看全站" : "仅看本岗位"}</a>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
       <h1 class="bank-heading">面试题库 <span class="muted" id="q-count"></span></h1>
+      <p class="secondary">${q.quality==="curated"?'<b>精选实战题</b> · 参考公开岗位技能与官方技术资料原创整理，含本题专用追问。<a href="/questions"> 查看全部题库 →</a>':'<a class="btn btn-sm" href="/questions?quality=curated">查看精选实战题 · 含专用追问 →</a>'}</p>
       <div class="list-tools bank-tools">
         <div class="bank-search"><input id="q-search" type="search" autocomplete="off" aria-label="搜索题目、技术或题号" placeholder="搜索题目" value="${U.esc(q.q || "")}" /></div>
         <button type="button" class="btn btn-sm filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="q-toolbar">
@@ -5853,6 +7460,7 @@ window.Hub = (() => {
           <span class="tag">${U.esc(q.type)}</span>
           ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
           ${q.years ? `<span class="tag tag-outline">${U.esc(q.years)}</span>` : ""}
+          ${MockDepth.rubric(q)?'<a class="tag tag-success" href="/questions?quality=curated">精选实战 · 有专用追问</a>':""}
           ${posTags || techTags ? `<details class="topic-details"><summary>相关标签</summary>
             <div class="q-meta">${posTags}${techTags}</div></details>` : ""}
         </div>
@@ -7660,6 +9268,96 @@ window.Hub = (() => {
   }
 
   /* ============================ 模拟面试 ============================ */
+  function mockCoverageHtml(q, row, isFollowup = false) {
+    const spec = MockDepth.rubric(q);
+    const content = isFollowup ? row.follow : row.draft;
+    const criteria = isFollowup ? spec?.followup?.criteria : spec?.criteria;
+    if (!spec || !criteria?.length || !content?.trim()) return "";
+    const result = MockDepth.coverage(content, criteria);
+    return `<div class="mock-rubric" data-testid="mock-rubric">
+      <strong>${isFollowup ? "追问" : "主问题"}考点核对 · 提及 ${result.count}/${result.total}</strong>
+      <p class="muted">只检查关键词有没有出现，不能判断答案正确性、逻辑或能力；按参考答案人工核对。</p>
+      <ul>${result.rows.map(x => `<li><span class="tag ${x.matched ? "tag-success" : "tag-outline"}">${x.matched ? "检测到提及" : "未检测到"}</span> ${U.esc(x.label)}${x.hits.length ? `<small> · ${U.esc(x.hits.join("、"))}</small>` : ""}</li>`).join("")}</ul></div>`;
+  }
+  function mockAIHtml(data) {
+    const j=MockDepth.sanitizeGrade(data);
+    if(!j)return "";
+    return `<div class="mock-ai-result">
+      <b>AI 参考评分：${j.score}/100</b> ${U.esc(j.verdict)}${j.cached?" · 复用此前评价":""}
+      <div class="pill-row">${[["正确性","correct"],["完整性","complete"],["表达","clarity"]].filter(([,k])=>j.dims[k]!=null).map(([name,k])=>`<span class="tag">${name} ${j.dims[k]}</span>`).join("")}</div>
+      ${j.comment?`<p>${U.esc(j.comment)}</p>`:""}
+      ${j.missing.length?`<b>建议补足</b><ul>${j.missing.map(x=>`<li>${U.esc(x)}</li>`).join("")}</ul>`:""}
+      ${j.improved?`<details><summary>参考改进版</summary><div class="mock-user-answer">${U.esc(j.improved)}</div></details>`:""}
+      <small class="muted">仅 AI 对主问题的建议；不是录用判断，也不会修改你的自评与错题记录。</small></div>`;
+  }
+  function mockDepthReport(pool, record) {
+    const stats=MockDepth.summary(pool,record), duration=mockTime(record.elapsed||0);
+    const statsHtml=`<div class="mock-depth-summary card">
+      <div class="pf-card-head"><h2>实战作答复盘</h2><span class="tag">本机 · 原回答不自动上传</span></div>
+      <div class="mock-depth-stats">
+        <div><b>${stats.answers}/${pool.length}</b><span>已提交主回答</span></div>
+        <div><b>${stats.followups}/${pool.length}</b><span>已完成追问</span></div>
+        <div><b>${stats.total ? stats.matched+"/"+stats.total : "—"}</b><span>精选题关键词覆盖</span></div>
+        <div><b>${stats.ai}</b><span>主动 AI 评卷题</span></div>
+      </div>
+      <p class="secondary">本次总用时 ${duration}（含作答、阅读与复盘）。关键词覆盖仅统计有专用考点且已作答的题目，不是考试得分；未检测到不等于不会。</p>
+      ${stats.rows.map(({q,r,mark})=>`<details class="mock-review-row"><summary><span>${U.esc(q.title)}</span><span class="tag tag-outline">${mockTime(r.ms)} · ${r.locked&&!r.skipped?"有作答":"未作答"}</span></summary>
+        <p class="muted">自评：${({master:"掌握",familiar:"不熟悉",unknown:"不会"})[mark]||"未自评"} · <a href="/question/${q.id}">查看完整参考答案 ↗</a></p>
+        <b>你的主问题答案</b><div class="mock-user-answer">${U.esc(r.draft||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r)}
+        <b>追问：${U.esc(MockDepth.followup(q,r.draft).prompt)}</b>${MockDepth.followup(q,r.draft).probe?`<p class="muted">${U.esc(MockDepth.followup(q,r.draft).probe)}</p>`:""}<div class="mock-user-answer">${U.esc(r.follow||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r,true)}
+        <details><summary>追问参考 / ${MockDepth.followup(q).curated?"专用参考":"通用反思"}</summary><div class="mock-user-answer">${U.esc(MockDepth.followup(q).reference)}</div></details>
+        ${mockAIHtml(r.grade)}
+      </details>`).join("")}
+    </div>`;
+    const indent=s=>String(s||"（未填写）").split(/\r?\n/).map(x=>"    "+x).join("\n");
+    const md=`\n## 实战作答复盘（包含本机原回答，请勿随意转发）\n\n主回答 ${stats.answers}/${pool.length}，追问 ${stats.followups}/${pool.length}，精选题关键词覆盖 ${stats.total?stats.matched+"/"+stats.total:"无专用考点"}（并非评分），主动 AI 评卷 ${stats.ai} 题。\n\n${stats.rows.map(({q,r,main,extra})=>`### ${q.title}\n\n- 用时：${mockTime(r.ms)}\n- 主回答：\n\n${indent(r.draft)}\n\n- 追问：${MockDepth.followup(q,r.draft).prompt}\n${MockDepth.followup(q,r.draft).probe||""}\n\n${indent(r.follow)}\n\n- 追问参考：${MockDepth.followup(q).reference}\n${main?("- 主问题未检测到："+main.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${extra?("- 追问未检测到："+extra.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${r.grade?("- AI参考评分："+r.grade.score+"/100；"+r.grade.comment+"\n"):""}- 题目参考：${location.origin}/question/${q.id}\n`).join("\n")}`;
+    return {html:statsHtml,md};
+  }
+  function renderMockReview(record) {
+    const available=new Map(Services.published().map(q=>[q.id,q]));
+    const pool=record.ids.map(id=>available.get(id)).filter(Boolean);
+    const pos=Services.getPosition(record.posId);
+    const name=pos?Services.posFullName(pos):"历史岗位";
+    const report=mockDepthReport(pool,record);
+    setMain(`<div class="mock-page"><div class="breadcrumb"><a href="/mock">模拟面试</a><span class="sep">/</span><span>本机复盘</span></div>
+      <h1>${U.esc(name)} · 实战复盘</h1><p class="secondary">${U.fmtDate(record.completedAt)} · ${U.esc(record.years)}${pool.length<record.ids.length?" · 部分原题已不可用":""}</p>
+      ${report.html}<div class="pill-row"><button class="btn btn-primary" id="mock-review-export">导出含原回答的报告</button><button class="btn" id="mock-review-remove">删除本机复盘</button><a class="btn" href="/mock">再面一次</a></div></div>`);
+    $("#mock-review-export").onclick=()=>U.download("实战面试复盘.md","# "+name+" · 实战复盘\n"+report.md,"text/markdown");
+    $("#mock-review-remove").onclick=async()=>{
+      if(!(await U.confirm("删除这份本机实战作答和复盘？云端自评摘要不受影响。",{danger:true})))return;
+      if(!MockDepth.remove(record.id)){U.toast("删除本机复盘失败","error");return;}
+      App.go("/mock");
+    };
+  }
+  function mockDepthStage(q,r) {
+    if(!r.locked) return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">1/3 · 独立作答</span><span class="muted">建议先口述，再用自己的话写要点。</span></div>
+      <label class="field"><span>你的回答（10 字以上）</span><textarea id="mock-draft" rows="6" maxlength="${MockDepth.MAX_MAIN}" placeholder="先说判断，再写原理/证据、操作顺序、取舍和验证。不确定也可以写思路。">${U.esc(r.draft)}</textarea></label>
+      <div class="mock-privacy">作答自动保存在当前浏览器、当前账号的本机记录，不随面试成绩同步。请勿填写真实客户信息、密钥或内部日志。</div>
+      <div class="pill-row"><button class="btn btn-primary" id="mock-submit-main" disabled>提交作答，接受追问 →</button><button class="btn btn-ghost" id="mock-skip-main">不会，查看参考</button></div></div>`;
+    const follow=MockDepth.followup(q,r.draft);
+    if(!r.reviewed) return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">2/3 · 面试官追问</span><span class="tag tag-outline">${follow.curated?"本题专用追问":"通用进阶追问"}</span></div>
+      <details><summary>已提交主回答（锁定）</summary><div class="mock-user-answer">${U.esc(r.draft)}</div></details>
+      <p class="mock-follow-prompt">${U.esc(follow.prompt)}</p>
+      ${follow.probe?`<p class="mock-privacy">${U.esc(follow.probe)}</p>`:""}
+      <label class="field"><span>追问回答</span><textarea id="mock-follow" rows="5" maxlength="${MockDepth.MAX_FOLLOW}" placeholder="给出具体情境、依据和实际验证。">${U.esc(r.follow)}</textarea></label>
+      <div class="pill-row"><button class="btn btn-primary" id="mock-submit-follow">提交追问，查看参考 →</button><button class="btn btn-ghost" id="mock-skip-follow">跳过追问，查看参考</button></div></div>`;
+    return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">3/3 · 核对反馈</span><span class="muted">回顾自己讲过的内容，对照参考，再自评。</span></div>
+      <details open><summary>你的原回答${r.skipped?"（未作答）":""}</summary><div class="mock-user-answer">${U.esc(r.draft||"（未填写）")}</div></details>
+      ${mockCoverageHtml(q,r)}
+      <div class="mock-reference" id="mock-reference"><b>主问题参考答案</b><div id="mock-reference-body" class="qd-answer md">正在加载…</div></div>
+      <div class="mock-reference"><b>追问：${U.esc(follow.prompt)}</b><div class="mock-user-answer">${U.esc(r.follow||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r,true)}
+        <b>${follow.curated?"追问参考答案":"通用反思提示"}</b><p>${U.esc(follow.reference)}</p></div>
+      ${!r.skipped&&r.draft.trim().length>=10?`<div class="mock-privacy"><p>可选 AI 评卷：点击才会将主问题及你的回答发送至现有 AI 服务，评卷结果可能缓存。不要输入敏感资料。</p>
+        <button class="btn btn-sm" id="mock-deep-ai" disabled>AI 参考评卷（需登录）</button><div id="mock-deep-ai-result">${mockAIHtml(r.grade)}</div></div>`:""}
+    </div>`;
+  }
+
   const mockYears = ["校招/实习", "0-1年", "1-3年", "3-5年", "5年以上"];
   const mockUrl = s => `/mock?pos=${s.posId}&resume=${s.id}`;
   function savedMocks() {
@@ -7678,8 +9376,10 @@ window.Hub = (() => {
       return [{ ...s, ids, i, marks }];
     });
   }
-  function forgetMock(id) {
-    return writeSessions(mockKey, readSessions(mockKey).filter(s => s.id !== id));
+  function forgetMock(id, keepReview = false) {
+    const ok = writeSessions(mockKey, readSessions(mockKey).filter(s => s.id !== id));
+    if (ok && !keepReview && !MockDepth.load(id)?.completedAt) MockDepth.remove(id);
+    return ok;
   }
   function mockTime(ms) {
     const seconds = Math.floor(ms / 1000);
@@ -7705,6 +9405,14 @@ window.Hub = (() => {
     const profile = getProfile();
     const posId = url.searchParams.get("pos") || profile.posid;
     const pending = savedMocks();
+    const review = url.searchParams.get("review");
+    if (review) {
+      const record = MockDepth.load(review);
+      if (record?.completedAt) return renderMockReview(record);
+      history.replaceState(null,"","/mock");
+      U.toast("这份复盘仅保存在原浏览器，或已经删除","info");
+    }
+    const localReviews = MockDepth.recent();
     const resume = url.searchParams.get("resume");
     if (resume) {
       const session = pending.find(s => s.id === resume);
@@ -7714,7 +9422,7 @@ window.Hub = (() => {
     }
     const recent = pending.find(s => s.posId === Number(posId)) || pending[0];
     setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>模拟面试</span></div>
-      <h1>模拟面试</h1><p class="secondary">选择目标岗位与年限，系统按技术栈权重随机抽取题目，隐藏答案计时作答。</p>
+      <h1>模拟面试</h1><p class="secondary">像真实面试一样，先独立回答，再接受追问，最后按参考答案和明确考点复盘。</p>
       <!-- 两栏布局（2026-09-24 评审 P1-5）：表单原先固定 560px 靠左、右栏约 600px 全空。
            右侧放「面试流程说明」与热身入口，都是这张表单真正缺少的上下文。 -->
       <div class="page-form">
@@ -7722,7 +9430,7 @@ window.Hub = (() => {
       ${recent ? `<div class="card" style="margin-bottom:14px;overflow-wrap:anywhere">
         <div class="pf-card-head"><h2>未完成的面试</h2><a href="/practice">管理进度</a></div>
         <p class="pf-card-desc">${U.esc(Services.posFullName(Services.getPosition(recent.posId)))} · ${U.esc(recent.years)}
-          · 第 ${recent.i + 1}/${recent.ids.length} 题 · ${mockTime(recent.elapsed)}</p>
+          · 第 ${recent.i + 1}/${recent.ids.length} 题 · ${mockTime(recent.elapsed)} · ${MockDepth.load(recent.id)?"实战模拟":"快速自评（仅进度）"}</p>
         <a class="btn btn-sm" id="m-resume" href="${mockUrl(recent)}">${U.icon("play")} 继续面试</a>
       </div>` : ""}
       <div class="card">
@@ -7732,6 +9440,8 @@ window.Hub = (() => {
           <div id="m-pos-hint" class="muted" aria-live="polite" style="font-size:12px;margin-top:4px"></div>
         </label>
         <label class="field"><span>工作年限</span><select id="m-year" class="full">${years.map(y => `<option>${y}</option>`).join("")}</select></label>
+        <label class="field"><span>面试方式</span><select id="m-mode" class="full"><option value="deep">实战模拟 · 独立作答 + 追问 + 复盘（推荐）</option><option value="quick">快速自评 · 查看答案后自评</option></select></label>
+        <p class="muted mock-privacy">实战回答仅保存在本机浏览器；登录同步只包含进度和自评成绩。AI 参考评卷完全可选，点击时才发送主回答。</p>
         <label class="field"><span>题目数量</span><select id="m-num" class="full" disabled><option>请选择岗位</option></select></label>
         <button class="btn btn-primary btn-lg full" id="m-start">${U.icon("play")} ${recent ? "开始新面试" : "开始模拟面试"}</button>
       </div>
@@ -7740,15 +9450,21 @@ window.Hub = (() => {
         <div class="card">
           <div class="pf-card-head"><h2>这场面试怎么进行</h2></div>
           <ol class="pf-steps">
-            <li>按目标岗位的技术栈权重抽题，每轮最多 20 题。</li>
-            <li>逐题作答并计时，界面不直接显示答案，需要时再展开对照。</li>
-            <li>每题标记「掌握 / 不熟悉 / 不会」，结束后生成面试报告：用时、掌握度、技术覆盖、需加强的题目。登录后可存到云端并和历次对比。</li>
+            <li>按岗位技术栈与年限抽题，实战模式优先场景和故障排查，并尽量覆盖不同技能；每轮最多 20 题。</li>
+            <li>锁定自己的回答，再接受本题专用或通用进阶追问；不看参考答案也可以练。</li>
+            <li>核对参考答案、考点提及情况和改进建议。关键词覆盖不是评分；自评和可选 AI 建议分开。</li>
+            <li>结束后查看用时、实际作答、技术覆盖及薄弱项，再针对性补练。原回答只在本机复盘。</li>
           </ol>
         </div>
+        ${localReviews.length ? `<div class="card">
+          <div class="pf-card-head"><h2>本机实战复盘</h2><span class="tag">最近 ${localReviews.length} 场</span></div>
+          <div class="mock-local-reviews">${localReviews.slice(0,5).map(r=>`<a href="/mock?review=${r.id}">${U.esc(Services.posFullName(Services.getPosition(r.posId))||"历史岗位")} · ${U.fmtDate(r.completedAt)} · ${r.ids.length} 题 →</a>`).join("")}</div>
+          <p class="muted">只保存在此浏览器和账号下，保留最近8份完成复盘；请按需导出，清除浏览器数据会丢失。</p>
+        </div>` : ""}
         <div class="card">
           <div class="pf-card-head"><h2>先热身再来</h2></div>
           <div class="pf-card-actions">
-            <a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
+            <a class="btn btn-sm" href="/questions?quality=curated">精选实战题</a><a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
             <a class="btn btn-sm" href="/practice">${U.icon("refresh")} 刷题练习</a>
             <a class="btn btn-sm" href="/roadmap">${U.icon("map")} 刷题计划</a>
           </div>
@@ -7844,11 +9560,11 @@ window.Hub = (() => {
       const pos = resolve();
       if (!pos) { U.toast("请先选择一个目标岗位", "warn"); posInput.focus(); return; }
       select(pos);
-      startMock(pos.id, $("#m-year").value, parseInt($("#m-num").value));
+      startMock(pos.id, $("#m-year").value, parseInt($("#m-num").value), $("#m-mode").value);
     };
   }
 
-  async function startMock(posId, years, num) {
+  async function startMock(posId, years, num, mode = "deep") {
     const pos = Services.getPosition(posId);
     const skills = Services.skillsOf(posId).map(s => ({
       matches: Services.skillMatcher(s), weight: (Number(s.stars) || 1) * (s.required ? 2 : 1)
@@ -7856,18 +9572,12 @@ window.Hub = (() => {
     const matched = Services.positionPool(pos);
     if (!matched.length) { U.toast("该岗位暂无已发布题目，请更换岗位", "warn"); return; }
     const preferred = planPool({ posid: posId, years: years === "校招/实习" ? "0-1年" : years });
-    // 加权无放回抽样，题量不足时仅用本岗位其他难度补齐。
-    const draw = questions => questions.map(q => {
-      const weight = skills.reduce((sum, s) => sum + (s.matches(q) ? s.weight : 0), 1);
-      return { q, key: -Math.log(1 - Math.random()) / weight };
-    }).sort((a, b) => a.key - b.key).map(item => item.q);
-    const pool = draw(preferred).slice(0, num);
-    if (pool.length < num) {
-      const used = new Set(pool.map(q => q.id));
-      pool.push(...draw(matched.filter(q => !used.has(q.id))).slice(0, num - pool.length));
-    }
-    if (pool.length < num) U.toast(`该岗位共 ${pool.length} 道可用题目，本轮全部抽取`, "info");
+    // 实战模式优先场景与未覆盖技能；始终只在真实岗位题池内无放回抽取。
+    const pool=MockDepth.select(preferred,matched,skills,num,mode==="deep");
+    if(!pool.length){U.toast("请选择有效的题目数量","warn");return;}
+    if(pool.length<num)U.toast(`该岗位共 ${pool.length} 道可用题目，本轮全部抽取`,"info");
     const session = { id: sessionId(), posId, years, ids: pool.map(q => q.id), i: 0, marks: {}, elapsed: 0 };
+    if(mode==="deep"&&!MockDepth.create(session)){U.toast("本机作答存储不可用，请检查浏览器空间或使用快速自评","warn");return;}
     history.pushState(null, "", mockUrl(session));
     runMock(session);
   }
@@ -7877,22 +9587,40 @@ window.Hub = (() => {
     const pos = Services.getPosition(posId);
     const byId = new Map(Services.positionPool(pos).map(q => [q.id, q]));
     const pool = ids.map(id => byId.get(id));
+    if (!pool.length || pool.some(q=>!q)) { U.toast("题单已变化，请重新开始","warn");return pageMock(); }
+    let deep = MockDepth.load(session.id);
+    if(deep?.completedAt)deep=null;
+    if(deep){
+      // 跨设备只同步进度和自评；本机私有回答按题号保留，其他设备作答不会凭空显示。
+      deep.ids=ids.slice();deep.marks={...marks};
+      for(const id of ids)deep.rows[id]=MockDepth.cleanRow(deep.rows[id]);
+    }
     let i = session.i, elapsed = session.elapsed;
-    let since = document.hidden ? null : performance.now();
-    let stopped = false;
+    let since = document.hidden ? null : performance.now(), stopped = false;
     const duration = () => elapsed + (since === null ? 0 : performance.now() - since);
+    let phaseStart=duration(), phaseMs=deep?.rows?.[ids[i]]?.ms||0;
     let editedAt = Date.now();
+    const saveDepth = (quiet=false) => {
+      if (!deep) return true;
+      const row=deep.rows[ids[i]];
+      if(row)row.ms=Math.max(0,Math.round(phaseMs+duration()-phaseStart));
+      deep.marks={...marks};deep.at=Date.now();
+      const ok=MockDepth.save(deep);
+      const el=$("#mock-save-state");
+      if(el)el.textContent=ok?"作答已保存在本机":"本机存储不足或不可用，请复制回答并重试。";
+      if(!ok&&!quiet)U.toast("本机作答未保存，请先复制答案或清理浏览器存储","warn");
+      return ok;
+    };
     const persist = (tick = false) => {
-      if (stopped) return;
+      if (stopped) return false;
       if (!tick) editedAt = Date.now();
+      if(!saveDepth(tick))return false;
       const row = { ...session, i, elapsed: Math.round(duration()), at: editedAt };
       return writeSessions(mockKey, [row, ...readSessions(mockKey).filter(s => s.id !== session.id)]);
     };
     const pause = () => {
       if (since === null) return;
-      elapsed = duration();
-      since = null;
-      persist();
+      elapsed = duration(); since = null; persist();
     };
     const visibility = () => {
       if (document.hidden) pause();
@@ -7908,67 +9636,148 @@ window.Hub = (() => {
     window.addEventListener("pagehide", pause);
     window.addEventListener("pageshow", visibility);
     const stop = () => {
-      stopped = true;
-      clearInterval(tick);
+      stopped = true;clearInterval(tick);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", visibility);
       stopSessionTimer = null;
     };
     stopSessionTimer = (superseded = false) => { if (!superseded) pause(); stop(); };
+    const next = () => {
+      if (stopped) return false;
+      if(deep&&!deep.rows[ids[i]].reviewed){U.toast("先提交本题作答和追问，或选择跳过","warn");return false;}
+      if(!persist())return false;
+      if (i < pool.length - 1) {
+        i++;phaseStart=duration();phaseMs=deep?.rows?.[ids[i]]?.ms||0;show();
+      } else {
+        const ms = duration();
+        if(deep&&!MockDepth.complete(deep,ms,marks)){U.toast("本机复盘未保存，请重试","warn");return false;}
+        stop();forgetMock(session.id,true);
+        history.replaceState(null, "", `/mock?pos=${pos.id}`);
+        $$("#mark button, #next, #sa, #m-pause, #mock-deep-ai").forEach(b => b.disabled = true);
+        finishMock(pos, years, pool, ms, marks, session.id, deep);
+      }
+      return true;
+    };
     const show = () => {
-      const q = pool[i];
+      const q = pool[i], row=deep?.rows?.[q.id];
       persist();
-      setMain(`<div class="breadcrumb"><a href="/mock?pos=${pos.id}">模拟面试</a><span class="sep">/</span><span>${U.esc(Services.posFullName(pos))} · 第 ${i + 1}/${pool.length} 题</span></div>
-        <div class="card"><div class="row" style="justify-content:space-between"><span class="tag diff-${q.difficulty}">${q.difficulty}</span>
-          <span class="muted">${U.icon("clock")} <span id="timer">${mockTime(duration())}</span></span>
-          <button class="btn btn-sm" id="m-pause">暂停面试</button></div>
-          <div class="qd-body md" data-q="${q.id}" style="margin-top:10px"><b class="prompt-title" role="heading" aria-level="2">${U.esc(q.title)}</b><div id="mock-body">${U.md(q.body || "")}</div></div>
-          <div style="margin-top:12px"><button class="btn btn-primary" id="sa">${U.icon("eye")} 查看答案</button></div>
-          <div class="qd-answer md" id="ab" style="display:none"></div>
+      setMain(`<div class="mock-page"><div class="breadcrumb"><a href="/mock?pos=${pos.id}">模拟面试</a><span class="sep">/</span><span>${U.esc(Services.posFullName(pos))} · 第 ${i + 1}/${pool.length} 题</span></div>
+        <div class="card mock-question"><div class="mock-question-top"><span class="tag diff-${U.esc(q.difficulty)}">${U.esc(q.difficulty)}</span><span class="tag tag-outline">${U.esc(q.type||"面试题")}</span>
+          <span class="muted">${U.icon("clock")} <span id="timer">${mockTime(duration())}</span></span><button class="btn btn-sm" id="m-pause">暂停面试</button></div>
+          <div class="progress-bar mock-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${pool.length}" aria-valuenow="${i+1}" aria-label="面试题目进度"><span style="width:${Math.round((i+1)*100/pool.length)}%"></span></div>
+          <div class="qd-body md" data-q="${q.id}"><b class="prompt-title" role="heading" aria-level="2">${U.esc(q.title)}</b><div id="mock-body">${U.md(q.body || (deep?"正在加载题干…":""))}</div></div>
+          ${deep?mockDepthStage(q,row):`<div style="margin-top:12px"><button class="btn btn-primary" id="sa">${U.icon("eye")} 查看答案</button></div><div class="qd-answer md" id="ab" style="display:none"></div>`}
+          ${deep?'<div id="mock-save-state" class="muted" aria-live="polite">本机作答记录</div>':""}
           <div id="mark" style="display:none;margin-top:12px" class="pill-row">
+            ${deep?'<span class="muted">对照参考后自评：</span>':""}
             <button class="btn btn-success" data-m="master">${U.icon("check")} 掌握</button>
             <button class="btn btn-warning" data-m="familiar">不熟悉</button>
             <button class="btn btn-danger" data-m="unknown">不会</button>
           </div>
-          <div class="pill-row" style="margin-top:14px"><button class="btn btn-primary" id="next">${i === pool.length - 1 ? "提交面试" : "下一题 →"}</button></div>
-        </div>`);
+          <div class="pill-row" style="margin-top:14px"><button class="btn btn-primary" id="next" ${deep&&!row.reviewed?"hidden disabled":""}>${i === pool.length - 1 ? "提交面试" : "下一题 →"}${deep?"（不自评）":""}</button></div>
+        </div></div>`);
       U.highlightAll(main);
       $("#m-pause").dataset.learningKey = "mocks:" + session.id;
       $("#m-pause").onclick = () => {
         if (!persist()) return;
-        history.replaceState(null, "", `/mock?pos=${pos.id}`);
-        route();
+        history.replaceState(null, "", `/mock?pos=${pos.id}`); route();
       };
-      bindAnswer(q, $("#sa"), $("#mock-body"), $("#ab"), $("#mark"), "mock:" + session.id);
+      if (!deep) {
+        bindAnswer(q, $("#sa"), $("#mock-body"), $("#ab"), $("#mark"), "mock:" + session.id);
+      } else {
+        const body=$("#mock-body"), card=$(".mock-question");
+        saveDepth(true);
+        let full=null;
+        const bindInput=(selector,key)=>{
+          const el=$(selector);
+          if(el)el.oninput=()=>{row[key]=el.value;saveDepth(true);};
+        };
+        bindInput("#mock-draft","draft");bindInput("#mock-follow","follow");
+        const ready=async()=>{
+          if(!body.isConnected)return;
+          try{
+            full=q.answer ? q : await Cloud.ensureQuestionBody(q.id);
+            if(!full || !full.answer)throw new Error("题目正文暂不可用");
+            if(!body.isConnected)return;
+            body.innerHTML=U.md(full.body || "");U.highlightAll(body);
+            const submit=$("#mock-submit-main");if(submit)submit.disabled=false;
+            const reference=$("#mock-reference-body");
+            if(reference){reference.innerHTML=U.md(full.answer);U.highlightAll(reference);$("#mark").style.display="flex";}
+            const ai=$("#mock-deep-ai");if(ai)ai.disabled=false;
+          }catch(_){
+            if(!body.isConnected)return;
+            body.innerHTML='<p class="muted">题干或答案暂未加载。<button class="btn btn-sm" id="mock-load-retry">重试加载</button></p>';
+            $("#mock-load-retry").onclick=ready;
+            if($("#mock-reference-body"))$("#mock-reference-body").textContent="尚未加载参考答案，请重试。";
+          }
+        };
+        ready();
+        const advanceStage=(change)=>{
+          const backup={...row};
+          change();
+          if(!saveDepth()){Object.assign(row,backup);return;}
+          show();
+        };
+        const mainSubmit=$("#mock-submit-main");
+        if(mainSubmit)mainSubmit.onclick=()=>{
+          row.draft=$("#mock-draft").value.trim();
+          if(row.draft.length<10){U.toast("至少写10个字，或明确选择不会","warn");return;}
+          advanceStage(()=>{row.locked=true;row.skipped=false;});
+        };
+        const mainSkip=$("#mock-skip-main");
+        if(mainSkip)mainSkip.onclick=async()=>{
+          if(row.draft.trim()&&!(await U.confirm("放弃已输入的主回答，查看参考答案？",{danger:true})))return;
+          if(!card.isConnected)return;
+          advanceStage(()=>{row.draft="";row.locked=true;row.skipped=true;row.followSkipped=true;row.reviewed=true;});
+        };
+        const followSubmit=$("#mock-submit-follow");
+        if(followSubmit)followSubmit.onclick=()=>{
+          row.follow=$("#mock-follow").value.trim();
+          if(row.follow.length<5){U.toast("补充具体思路，或明确跳过追问","warn");return;}
+          advanceStage(()=>{row.reviewed=true;row.followSkipped=false;});
+        };
+        const followSkip=$("#mock-skip-follow");
+        if(followSkip)followSkip.onclick=async()=>{
+          if(row.follow.trim()&&!(await U.confirm("放弃已输入的追问回答？",{danger:true})))return;
+          if(!card.isConnected)return;
+          advanceStage(()=>{row.follow="";row.reviewed=true;row.followSkipped=true;});
+        };
+        const ai=$("#mock-deep-ai");
+        if(ai)ai.onclick=async()=>{
+          if(!card.isConnected||!full)return;
+          const res=$("#mock-deep-ai-result");
+          if(!window.Account||!Account.isLoggedIn()){
+            res.innerHTML='<p class="muted">AI 评卷需要登录。游客原回答不会自动迁移到其他账号；建议先完成并导出这次复盘，再登录。也可直接使用本机考点核对和自评。</p>';return;
+          }
+          ai.disabled=true;ai.textContent="AI 评卷中…";
+          try{
+            const data=await Account.call("POST","/ai/grade",{id:q.id,title:q.title,answer:full.answer,catName:q.catName,my:row.draft});
+            if(!card.isConnected||stopped)return;
+            const grade=MockDepth.sanitizeGrade(data);
+            if(!grade)throw new Error(data?.error||"评卷结果异常");
+            row.grade=grade;saveDepth();res.innerHTML=mockAIHtml(grade);
+          }catch(e){if(card.isConnected)res.innerHTML=`<p class="muted">${U.esc(e?.message||"AI 暂不可用，请使用参考答案自评。")}</p>`;}
+          finally{if(ai.isConnected){ai.disabled=false;ai.textContent="AI 参考评卷（主动提交）";}}
+        };
+      }
       const mk = async (m) => {
         const step = $("#next");
         const buttons = $$("#mark button, #next, #m-pause");
         buttons.forEach(b => b.disabled = true);
         try { await recordAssessments({ [q.id]: m }, pos.id); }
-        catch (_) { U.toast("自评未保存，请重试", "error"); buttons.forEach(b => b.disabled = false); return; }
+        catch (_) { U.toast("自评未保存，请重试", "error");buttons.forEach(b=>b.disabled=false);return; }
         if (stopped || !step.isConnected) return;
         marks[q.id] = m;
-        next();
+        if(!next())buttons.forEach(b=>b.disabled=false);
       };
       $$("#mark button").forEach(b => b.onclick = () => mk(b.dataset.m));
-      const next = () => {
-        if (stopped) return;
-        if (i < pool.length - 1) { i++; show(); }
-        else {
-          const ms = duration();
-          stop();
-          forgetMock(session.id);
-          history.replaceState(null, "", `/mock?pos=${pos.id}`);
-          $$("#mark button, #next, #sa, #m-pause").forEach(b => b.disabled = true);
-          finishMock(pos, years, pool, ms, marks, session.id);
-        }
-      };
       $("#next").onclick = next;
     };
     show();
   }
-  async function finishMock(pos, years, pool, ms, marks, id) {
+
+  async function finishMock(pos, years, pool, ms, marks, id, deep = null) {
     const screen = $("#next");
     const name = Services.posFullName(pos);
     const sec = Math.floor(ms / 1000);
@@ -7996,11 +9805,11 @@ window.Hub = (() => {
     const gaps = Services.skillsOf(pos.id).filter(s => s.required && !pool.some(Services.skillMatcher(s)));
     const missed = gaps.filter(s => rolePool.some(Services.skillMatcher(s)));
     const unavailable = gaps.filter(s => !missed.includes(s));
-    const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : "未作答";
+    const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : deep ? "未自评" : "未作答";
     const statusCls = m => m === "master" ? "tag-success" : m === "familiar" ? "tag-warning" : m === "unknown" ? "tag-danger" : "tag-outline";
     const weakLink = "/review";
     const recItems = [];
-    if (skipped.length) recItems.push(`<li>还有 ${skipped.length} 题未作答。<a id="mock-skipped" href="${retry(skipped)}">补练未作答题 →</a></li>`);
+    if (skipped.length) recItems.push(`<li>还有 ${skipped.length} 题${deep?"未标记自评":"未作答"}。<a id="mock-skipped" href="${retry(skipped)}">补练未作答题 →</a></li>`);
     if (weak.length) recItems.push(`<li>本次有 ${weak.length} 道薄弱题。<a id="mock-weak" href="${retry(weak)}">重练本次薄弱题 →</a></li>`);
     if (mastery.master === pool.length) recItems.push(`<li>本轮已全部掌握。<a href="/quiz?posid=${pos.id}&n=20">继续岗位小测 →</a></li>`);
     const topics = new Map();
@@ -8037,7 +9846,8 @@ window.Hub = (() => {
         <a href="/question/${r.q.id}">${U.esc(r.q.title)}</a>
       </div>`).join("")}
     </details>`;
-    const md = `# 模拟面试报告\n\n- 岗位：${name}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown} 未作答：${skipped.length}\n- 抽题范围：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
+    const depthReport=deep?mockDepthReport(pool,deep):null;
+    const md = `# 模拟面试报告\n\n- 岗位：${name}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown} ${deep?"未自评":"未作答"}：${skipped.length}\n- 抽题范围：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
     /* 云端保存：登录后写入，失败静默，绝不打断面试结果展示 */
     let saved = false;
     try {
@@ -8066,8 +9876,8 @@ window.Hub = (() => {
         const delta = pct(all[0]) - pct(all[all.length - 1]);
         histHtml = `<div style="max-width:520px;margin:20px auto 0;text-align:left">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-            <b style="font-size:17px">历次成绩趋势</b>
-            <span class="tag ${delta > 0 ? "tag-success" : delta < 0 ? "tag-danger" : "tag-warning"}">${delta > 0 ? "↑ 提升 " + delta + "%" : delta < 0 ? "↓ 下降 " + Math.abs(delta) + "%" : "持平"}</span>
+            <b style="font-size:17px">历次自评掌握趋势</b>
+            <span class="tag ${delta > 0 ? "tag-success" : delta < 0 ? "tag-danger" : "tag-warning"}">${delta > 0 ? "↑ 提升 " + delta + " 个百分点" : delta < 0 ? "↓ 下降 " + Math.abs(delta) + " 个百分点" : "持平"}</span>
           </div>
           ${rows}
           ${collapsed ? `<div id="hist-extra" style="display:none">${all.slice(6).map(rowHtml).join("")}</div>` : ""}
@@ -8081,7 +9891,7 @@ window.Hub = (() => {
       }
     } catch (e) {}
     if (!screen.isConnected) return;
-    if (skipped.length === pool.length) histHtml = `<p class="muted">本轮未作答，不计入学习打卡和成绩趋势。</p>`;
+    if (skipped.length === pool.length) histHtml = `<p class="muted">本轮未标记自评，不计入自评趋势；实战原回答仍可本机复盘。</p>`;
     else if (!saved && window.Account && Account.isLoggedIn()) histHtml = `<p class="muted">本轮报告未同步，可导出到本机。</p>`;
     setMain(`<div style="max-width:640px;margin:0 auto;text-align:left;overflow-wrap:anywhere">
       <h2>${U.icon("check")} ${U.esc(name)} · 面试报告</h2>
@@ -8091,7 +9901,7 @@ window.Hub = (() => {
         <div class="card"><div class="num" style="color:var(--c-success)">${mastery.master}</div><div class="label">掌握</div></div>
         <div class="card"><div class="num" style="color:var(--c-danger)">${mastery.unknown}</div><div class="label">不会</div></div>
         <div class="card"><div class="num" style="color:var(--c-warning)">${mastery.familiar}</div><div class="label">不熟悉</div></div>
-        <div class="card"><div class="num" id="mock-skip-count">${skipped.length}</div><div class="label">未作答</div></div>
+        <div class="card"><div class="num" id="mock-skip-count">${skipped.length}</div><div class="label">${deep?"未自评":"未作答"}</div></div>
       </div>
       <p class="secondary">${U.esc(years)} · 已自评 ${pool.length - skipped.length}/${pool.length} 题${skipped.length === pool.length ? "" : ` · 自评掌握率 ${Math.round(mastery.master / pool.length * 100)}%`}</p>
       <div class="card" style="max-width:640px;margin:12px auto;text-align:left">
@@ -8100,13 +9910,14 @@ window.Hub = (() => {
       </div>
       ${weak.length ? `<div class="note" style="max-width:640px;margin:0 auto 10px">已自动加入错题本 <b>${weak.length}</b> 题 · <a href="${weakLink}">去错题本复习 →</a></div>` : ""}
       ${resultHtml}
+      ${depthReport?.html || ""}
       <p class="secondary">抽题范围：${U.esc(covKeys.join("、") || "—")}</p>
       ${histHtml}
       <div class="pill-row" style="justify-content:center">
-        <button class="btn btn-primary" id="exp">${U.icon("download")} 导出报告(MD)</button>
+        <button class="btn btn-primary" id="exp">${U.icon("download")} ${deep?"导出报告（含原回答）":"导出报告(MD)"}</button>
         <a class="btn" href="/mock?pos=${pos.id}">${U.icon("refresh")} 再面一次</a>
       </div></div>`);
-    $("#exp").onclick = () => U.download("模拟面试报告.md", md, "text/markdown");
+    $("#exp").onclick = () => U.download("模拟面试报告.md", md+(depthReport?.md||""), "text/markdown");
     const histMore = $("#hist-more");
     if (histMore) histMore.onclick = (e) => {
       e.preventDefault();

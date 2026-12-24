@@ -1283,7 +1283,7 @@ window.createLearningSync = function (account) {
 
   // 这些值与账号一起切换，但不随学习记录上传。
   const privateKeys = ["last_question","iti_daily_extra","iti_weekly_log","grade_hist_v1","variant_stats_v1",
-    "search_history","iti_saved_filters_v1","local_stats", "iti_answer_view_v1", "iti_feedback_tickets", "iti_plan_budget_v1"];
+    "search_history","iti_saved_filters_v1","local_stats", "iti_answer_view_v1", "iti_feedback_tickets", "iti_plan_budget_v1", "iti_mock_depth_private_v1"];
   async function switchTo(session, includeGuest = false, erase = false) {
     if (switching || clearing || owner !== current()) throw new Error("账号状态已变更，请刷新");
     if (app.pendingWrites.size) throw new Error("请先重试保存本机记录");

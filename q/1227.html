@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>【故障排查】生产 Redis 出现「脑裂」（网络分区导致原主与新主并存、双写）或主从延迟过大，你如何定位根因并防御？ · IT面试题库</title>
-  <meta name="description" content="要点： 脑裂根因与危害：网络分区时，哨兵把原主判为下线并提升新主，但原主其实还活着（客户端仍在写它），形成「双主」，分区恢复后原主降级为从、丢弃自身写入，造成分区期间的数据丢失。这是异步复制 + 自动切换的固有风险。 定位手段：① 监控 master_link_status/master_sync_in_prog…">
+  <meta name="description" content="先说结论 Sentinel 发现故障并选出新主，但 Redis 默认异步复制，不能将 Sentinel 等同于强一致共识存储。分区期旧主可能继续接受写入，恢复后被置为新主副本，未复制的旧主写入可能丢失。 排查与证据 记录分区时间、客户端写路径、Sentinel 各节点 master/replicas 视图、fai…">
   <meta property="og:type" content="article">
   <meta property="og:title" content="【故障排查】生产 Redis 出现「脑裂」（网络分区导致原主与新主并存、双写）或主从延迟过大，你如何定位根因并防御？ · IT面试题库">
-  <meta property="og:description" content="要点： 脑裂根因与危害：网络分区时，哨兵把原主判为下线并提升新主，但原主其实还活着（客户端仍在写它），形成「双主」，分区恢复后原主降级为从、丢弃自身写入，造成分区期间的数据丢失。这是异步复制 + 自动切换的固有风险。 定位手段：① 监控 master_link_status/master_sync_in_prog…">
+  <meta property="og:description" content="先说结论 Sentinel 发现故障并选出新主，但 Redis 默认异步复制，不能将 Sentinel 等同于强一致共识存储。分区期旧主可能继续接受写入，恢复后被置为新主副本，未复制的旧主写入可能丢失。 排查与证据 记录分区时间、客户端写路径、Sentinel 各节点 master/replicas 视图、fai…">
   <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/1227.jpg">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="472">
@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="IT面试题库">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="【故障排查】生产 Redis 出现「脑裂」（网络分区导致原主与新主并存、双写）或主从延迟过大，你如何定位根因并防御？ · IT面试题库">
-  <meta name="twitter:description" content="要点： 脑裂根因与危害：网络分区时，哨兵把原主判为下线并提升新主，但原主其实还活着（客户端仍在写它），形成「双主」，分区恢复后原主降级为从、丢弃自身写入，造成分区期间的数据丢失。这是异步复制 + 自动切换的固有风险。 定位手段：① 监控 master_link_status/master_sync_in_prog…">
+  <meta name="twitter:description" content="先说结论 Sentinel 发现故障并选出新主，但 Redis 默认异步复制，不能将 Sentinel 等同于强一致共识存储。分区期旧主可能继续接受写入，恢复后被置为新主副本，未复制的旧主写入可能丢失。 排查与证据 记录分区时间、客户端写路径、Sentinel 各节点 master/replicas 视图、fai…">
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/1227.jpg">
   <meta name="twitter:image:alt" content="【故障排查】生产 Redis 出现「脑裂」（网络分区导致原主与新主并存、双写）或主从延迟过大，你如何定位根因并防御？ · IT面试题库">
   <link rel="canonical" href="https://itinterview.com.cn/q/1227">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"【故障排查】生产 Redis 出现「脑裂」（网络分区导致原主与新主并存、双写）或主从延迟过大，你如何定位根因并防御？","text":"追问链第 5 问：高可用架构自身的典型故障。","answerCount":1,"datePublished":"2026-09-21T02:33:12.554Z","dateModified":"2026-09-21T02:33:12.554Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"要点： 脑裂根因与危害：网络分区时，哨兵把原主判为下线并提升新主，但原主其实还活着（客户端仍在写它），形成「双主」，分区恢复后原主降级为从、丢弃自身写入，造成分区期间的数据丢失。这是异步复制 + 自动切换的固有风险。 定位手段：① 监控 master_link_status/master_sync_in_progress 看主从连接与同步状态；② 用 INFO replication 对比各节点 offset 是否持续拉大；③ 业务侧核对「双主期间写入冲突」导致的脏数据；④ 网络层排查分区（丢包、交换机故障）。 防御配置：① min-replicas-to-write N + min-replicas-max-lag M——主节点在「健康副本数 M」时拒绝写入，从源头遏制脑裂丢数；② 合理设置 quorum 与 down-after-milliseconds，避免过于敏感误切；③ 关键链路配合 WAIT 多副本确认；④ 网络层面做冗余（双网卡/独立心跳）。 事后止血：发现脑裂后比对原主与新主数据差异，必要时以新主为准做数据修复，并复盘网络。","url":"https://itinterview.com.cn/question/1227"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"【故障排查】生产 Redis 出现「脑裂」（网络分区导致原主与新主并存、双写）或主从延迟过大，你如何定位根因并防御？","text":"Redis Sentinel 架构发生网络分区，部分客户端仍向旧主写入，其他客户端切换到新主。如何确认双主、控制数据影响并设计预防？再讨论主从延迟。","answerCount":1,"datePublished":"2026-09-21T02:33:12.554Z","dateModified":"2026-12-24T06:18:58.295Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"先说结论 Sentinel 发现故障并选出新主，但 Redis 默认异步复制，不能将 Sentinel 等同于强一致共识存储。分区期旧主可能继续接受写入，恢复后被置为新主副本，未复制的旧主写入可能丢失。 排查与证据 记录分区时间、客户端写路径、Sentinel 各节点 master/replicas 视图、failover 日志以及 Redis ROLE、INFO replication 的 role、复制 ID、offset、连接状态。 确认哪一个主是 Sentinel 认可的新主，停止或隔离旧主的客户端写入；保留备份、执行按业务标识的对账，不能直接把两份数据粗暴合并。 延迟核查 offset 差距、链路 RTT/丢包、复制积压、full sync、CPU/磁盘压力与大命令。 处置、取舍与边界 客户端通过 Sentinel 发现主地址并在失败时重新发现；多故障域部署 Sentinel，合理设 min-replicas-to-write 与 min-replicas-max-lag 限制旧主孤岛写入，但以写可用性为代价，且只能降低风险。WAIT 是复制确认而非绝对不丢数据保证；需要强一致的业务要考虑其他设计。 如何验证 演练分区和主故障，检查只有预期主能接收写、已确认写的丢失/重复窗口、恢复时长、复制延迟与最终对账。 进阶追问 设置 min-replicas-to-write=1 是否保证切换时零数据丢失？ 不保证。该设置根据已连接副本和最近 ACK 延迟判断能否接受写，单次写仍可能尚未到新主副本。收紧阈值会减少风险但可能在副本故障时拒写；必须核对一致性目标与对账恢复策略。 题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。","url":"https://itinterview.com.cn/question/1227"}}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"数据库与数据存储","item":"https://itinterview.com.cn/category?cat=25"},{"@type":"ListItem","position":3,"name":"非关系型数据库","item":"https://itinterview.com.cn/category?cat=32"},{"@type":"ListItem","position":4,"name":"Redis","item":"https://itinterview.com.cn/category?cat=33"},{"@type":"ListItem","position":5,"name":"【故障排查】生产 Redis 出现「脑裂」（网络分区导致原主与新主并存、双写）或主从延迟过大，你如何定位根因并防御？","item":"https://itinterview.com.cn/q/1227"}]}</script>
   <style>
     :root { color-scheme: light; }
@@ -103,14 +103,23 @@
     <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
     <h1>【故障排查】生产 Redis 出现「脑裂」（网络分区导致原主与新主并存、双写）或主从延迟过大，你如何定位根因并防御？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">故障排查题</span><span class="chip">Java后端工程师</span><span class="chip">系统运维工程师</span><span class="chip">后端架构师</span><span class="chip tag">Redis</span><span class="chip tag">脑裂</span><span class="chip tag">split-brain</span><span class="chip tag">主从延迟</span><span class="chip tag">min-replicas-to-write</span></div>
-    <div class="card"><h2>题目</h2><p>追问链第 5 问：高可用架构自身的典型故障。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 81 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>题目</h2><p>Redis Sentinel 架构发生网络分区，部分客户端仍向旧主写入，其他客户端切换到新主。如何确认双主、控制数据影响并设计预防？再讨论主从延迟。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><h4>先说结论</h4>
+<p>Sentinel 发现故障并选出新主，但 Redis 默认异步复制，不能将 Sentinel 等同于强一致共识存储。分区期旧主可能继续接受写入，恢复后被置为新主副本，未复制的旧主写入可能丢失。</p>
+<h4>排查与证据</h4>
 <ul>
-<li><strong>脑裂根因与危害</strong>：网络分区时，哨兵把原主判为下线并提升新主，但原主其实还活着（客户端仍在写它），形成「双主」，分区恢复后原主降级为从、丢弃自身写入，造成<strong>分区期间的数据丢失</strong>。这是异步复制 + 自动切换的固有风险。</li>
-<li><strong>定位手段</strong>：① 监控 <code>master_link_status</code>/<code>master_sync_in_progress</code> 看主从连接与同步状态；② 用 <code>INFO replication</code> 对比各节点 offset 是否持续拉大；③ 业务侧核对「双主期间写入冲突」导致的脏数据；④ 网络层排查分区（丢包、交换机故障）。</li>
-<li><strong>防御配置</strong>：① <code>min-replicas-to-write N</code> + <code>min-replicas-max-lag M</code>——主节点在「健康副本数 &lt; N 或副本延迟 &gt; M」时拒绝写入，从源头遏制脑裂丢数；② 合理设置 <code>quorum</code> 与 <code>down-after-milliseconds</code>，避免过于敏感误切；③ 关键链路配合 <code>WAIT</code> 多副本确认；④ 网络层面做冗余（双网卡/独立心跳）。</li>
-<li><strong>事后止血</strong>：发现脑裂后比对原主与新主数据差异，必要时以新主为准做数据修复，并复盘网络。</li>
-</ul></div>
+<li>记录分区时间、客户端写路径、Sentinel 各节点 master/replicas 视图、failover 日志以及 Redis <code>ROLE</code>、<code>INFO replication</code> 的 role、复制 ID、offset、连接状态。</li>
+<li>确认哪一个主是 Sentinel 认可的新主，停止或隔离旧主的客户端写入；保留备份、执行按业务标识的对账，不能直接把两份数据粗暴合并。</li>
+<li>延迟核查 offset 差距、链路 RTT/丢包、复制积压、full sync、CPU/磁盘压力与大命令。</li>
+</ul>
+<h4>处置、取舍与边界</h4>
+<p>客户端通过 Sentinel 发现主地址并在失败时重新发现；多故障域部署 Sentinel，合理设 min-replicas-to-write 与 min-replicas-max-lag 限制旧主孤岛写入，但以写可用性为代价，且只能降低风险。WAIT 是复制确认而非绝对不丢数据保证；需要强一致的业务要考虑其他设计。</p>
+<h4>如何验证</h4>
+<p>演练分区和主故障，检查只有预期主能接收写、已确认写的丢失/重复窗口、恢复时长、复制延迟与最终对账。</p>
+<h4>进阶追问</h4>
+<p><strong>设置 min-replicas-to-write=1 是否保证切换时零数据丢失？</strong></p>
+<p>不保证。该设置根据已连接副本和最近 ACK 延迟判断能否接受写，单次写仍可能尚未到新主副本。收紧阈值会减少风险但可能在副本故障时拒写；必须核对一致性目标与对账恢复策略。</p>
+<p><em>题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。</em></p></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/1227">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>

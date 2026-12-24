@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Java 中 == 和 equals 的区别是什么？ · IT面试题库</title>
-  <meta name="description" content="== 比较的是值： 对于基本类型（int、double 等），比较的是字面量是否相等； 对于引用类型，比较的是对象的内存地址（是否为同一个对象）。 equals() 是 Object 类的方法，默认实现等价于 ==（比较地址）。但很多类（如 String、Integer、List）重写了它来比较逻辑内容。 为什么…">
+  <meta name="description" content="先说结论 基本类型的 == 按语言规范比较值，可能发生数值提升或拆箱；两个引用操作数比较是否指向同一个对象（或均为 null），不是可观察的物理内存地址。equals 默认来自 Object，类可以重写为逻辑相等。String 应比较内容。 排查与证据 a == b 为 false，a.equals(b) 为 t…">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Java 中 == 和 equals 的区别是什么？ · IT面试题库">
-  <meta property="og:description" content="== 比较的是值： 对于基本类型（int、double 等），比较的是字面量是否相等； 对于引用类型，比较的是对象的内存地址（是否为同一个对象）。 equals() 是 Object 类的方法，默认实现等价于 ==（比较地址）。但很多类（如 String、Integer、List）重写了它来比较逻辑内容。 为什么…">
+  <meta property="og:description" content="先说结论 基本类型的 == 按语言规范比较值，可能发生数值提升或拆箱；两个引用操作数比较是否指向同一个对象（或均为 null），不是可观察的物理内存地址。equals 默认来自 Object，类可以重写为逻辑相等。String 应比较内容。 排查与证据 a == b 为 false，a.equals(b) 为 t…">
   <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/1.jpg">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="472">
@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="IT面试题库">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Java 中 == 和 equals 的区别是什么？ · IT面试题库">
-  <meta name="twitter:description" content="== 比较的是值： 对于基本类型（int、double 等），比较的是字面量是否相等； 对于引用类型，比较的是对象的内存地址（是否为同一个对象）。 equals() 是 Object 类的方法，默认实现等价于 ==（比较地址）。但很多类（如 String、Integer、List）重写了它来比较逻辑内容。 为什么…">
+  <meta name="twitter:description" content="先说结论 基本类型的 == 按语言规范比较值，可能发生数值提升或拆箱；两个引用操作数比较是否指向同一个对象（或均为 null），不是可观察的物理内存地址。equals 默认来自 Object，类可以重写为逻辑相等。String 应比较内容。 排查与证据 a == b 为 false，a.equals(b) 为 t…">
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/1.jpg">
   <meta name="twitter:image:alt" content="Java 中 == 和 equals 的区别是什么？ · IT面试题库">
   <link rel="canonical" href="https://itinterview.com.cn/q/1">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"Java 中 == 和 equals 的区别是什么？","text":"请说明基本类型与引用类型在使用 == 与 equals() 时的行为差异，并解释为什么 String 的等值比较要用 equals。","answerCount":1,"datePublished":"2026-08-22T12:47:38.021Z","dateModified":"2026-08-22T12:47:38.021Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"== 比较的是值： 对于基本类型（int、double 等），比较的是字面量是否相等； 对于引用类型，比较的是对象的内存地址（是否为同一个对象）。 equals() 是 Object 类的方法，默认实现等价于 ==（比较地址）。但很多类（如 String、Integer、List）重写了它来比较逻辑内容。 为什么 String 用 equals：字符串常量池会导致不同方式创建的字符串地址不同，但内容可能相同。例如 new String(\"a\") == \"a\" 为 false，而 .equals(\"a\") 为 true。因此判断字符串内容相等必须用 equals()，且建议写为 \"常量\".equals(变量) 以规避空指针。","url":"https://itinterview.com.cn/question/1"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"Java 中 == 和 equals 的区别是什么？","text":"团队代码审查发现：String a = new String(\"ok\")，String b = \"ok\"，有人用 a == b 判断状态。解释两个运算的区别、null 场景、包装类型拆箱和自定义实体放进 HashSet 时的注意点。","answerCount":1,"datePublished":"2026-08-22T12:47:38.021Z","dateModified":"2026-12-24T06:18:58.295Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"先说结论 基本类型的 == 按语言规范比较值，可能发生数值提升或拆箱；两个引用操作数比较是否指向同一个对象（或均为 null），不是可观察的物理内存地址。equals 默认来自 Object，类可以重写为逻辑相等。String 应比较内容。 排查与证据 a == b 为 false，a.equals(b) 为 true。字符串池会共享部分引用，不能依赖共享判断内容。 Objects.equals(a,b) 同时处理 null；对可能为空的 Boolean、Integer 与基本类型比较需意识到拆箱可抛出空指针。 自定义值对象重写 equals 应满足自反、对称、传递、一致及对 null 为 false；相等对象必须有相同 hashCode。 处置、取舍与边界 排序或缓存不要把 == 用作业务主键相等；可变字段不宜作为 HashMap/HashSet 键的相等性组成。浮点 NaN 和正负零的基本类型比较还有特殊规则，不应将所有 == 简化为字符串字面量比较。 如何验证 写单测覆盖不同 String 实例、null、相等但不同实体、HashSet 去重和键变更；不要只测试常量池中的字符串。 进阶追问 两个业务 ID 相同但不同对象进入 HashSet，为什么可能出现重复？ 若只重写 equals 没有重写 hashCode，对象可能被分配到不同哈希桶；集合不保证对所有桶逐个比较。让 equals 与 hashCode 基于相同的稳定业务键并测试一致性。 题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。","url":"https://itinterview.com.cn/question/1"}}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"编程语言与编程基础","item":"https://itinterview.com.cn/category?cat=9"},{"@type":"ListItem","position":3,"name":"Java","item":"https://itinterview.com.cn/category?cat=12"},{"@type":"ListItem","position":4,"name":"Java 中 == 和 equals 的区别是什么？","item":"https://itinterview.com.cn/q/1"}]}</script>
   <style>
     :root { color-scheme: light; }
@@ -103,14 +103,23 @@
     <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
     <h1>Java 中 == 和 equals 的区别是什么？</h1>
     <div class="chips"><span class="chip diff">初级</span><span class="chip">简答题</span><span class="chip">Java开发工程师</span><span class="chip">Java后端工程师</span><span class="chip tag">Java基础</span><span class="chip tag">equals</span><span class="chip tag">对象</span></div>
-    <div class="card"><h2>题目</h2><p>请说明基本类型与引用类型在使用 <code>==</code> 与 <code>equals()</code> 时的行为差异，并解释为什么 String 的等值比较要用 equals。</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：种子题库 · 未复核 · 111 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong><code>==</code></strong> 比较的是<strong>值</strong>：</p>
+    <div class="card"><h2>题目</h2><p>团队代码审查发现：String a = new String(&quot;ok&quot;)，String b = &quot;ok&quot;，有人用 a == b 判断状态。解释两个运算的区别、null 场景、包装类型拆箱和自定义实体放进 HashSet 时的注意点。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><h4>先说结论</h4>
+<p>基本类型的 == 按语言规范比较值，可能发生数值提升或拆箱；两个引用操作数比较是否指向同一个对象（或均为 null），不是可观察的物理内存地址。equals 默认来自 Object，类可以重写为逻辑相等。String 应比较内容。</p>
+<h4>排查与证据</h4>
 <ul>
-<li>对于基本类型（int、double 等），比较的是字面量是否相等；</li>
-<li>对于引用类型，比较的是<strong>对象的内存地址</strong>（是否为同一个对象）。</li>
+<li><code>a == b</code> 为 false，<code>a.equals(b)</code> 为 true。字符串池会共享部分引用，不能依赖共享判断内容。</li>
+<li><code>Objects.equals(a,b)</code> 同时处理 null；对可能为空的 Boolean、Integer 与基本类型比较需意识到拆箱可抛出空指针。</li>
+<li>自定义值对象重写 equals 应满足自反、对称、传递、一致及对 null 为 false；相等对象必须有相同 hashCode。</li>
 </ul>
-<p><strong><code>equals()</code></strong> 是 Object 类的方法，默认实现等价于 <code>==</code>（比较地址）。但很多类（如 <code>String</code>、<code>Integer</code>、<code>List</code>）重写了它来比较<strong>逻辑内容</strong>。</p>
-<p><strong>为什么 String 用 equals</strong>：字符串常量池会导致不同方式创建的字符串地址不同，但内容可能相同。例如 <code>new String(&quot;a&quot;) == &quot;a&quot;</code> 为 false，而 <code>.equals(&quot;a&quot;)</code> 为 true。因此判断字符串内容相等必须用 <code>equals()</code>，且建议写为 <code>&quot;常量&quot;.equals(变量)</code> 以规避空指针。</p></div>
+<h4>处置、取舍与边界</h4>
+<p>排序或缓存不要把 == 用作业务主键相等；可变字段不宜作为 HashMap/HashSet 键的相等性组成。浮点 NaN 和正负零的基本类型比较还有特殊规则，不应将所有 == 简化为字符串字面量比较。</p>
+<h4>如何验证</h4>
+<p>写单测覆盖不同 String 实例、null、相等但不同实体、HashSet 去重和键变更；不要只测试常量池中的字符串。</p>
+<h4>进阶追问</h4>
+<p><strong>两个业务 ID 相同但不同对象进入 HashSet，为什么可能出现重复？</strong></p>
+<p>若只重写 equals 没有重写 hashCode，对象可能被分配到不同哈希桶；集合不保证对所有桶逐个比较。让 equals 与 hashCode 基于相同的稳定业务键并测试一致性。</p>
+<p><em>题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。</em></p></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/1">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>

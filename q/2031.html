@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？ · IT面试题库</title>
-  <meta name="description" content="要点： 集群 red 的含义与定位：red 表示『有主分片未分配』，数据可能不可读。先看 GET _cluster/allocation/explain 找出未分配原因（常见：节点磁盘 watermark 触发只读、分片数不足、节点离线）。磁盘满会触发 index.blocks.read_only_allow_d…">
+  <meta name="description" content="先说结论 red 是存在未分配主分片，部分数据操作可能失败；yellow 是仅副本未分配。OOM 与线程池拒绝是独立症状，可能进一步造成节点退出或分片不可用，但不能只凭 red 判定根因。 排查与证据 GET _cluster/health、GET _cat/shards?v 定位受影响分片；GET _clust…">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？ · IT面试题库">
-  <meta property="og:description" content="要点： 集群 red 的含义与定位：red 表示『有主分片未分配』，数据可能不可读。先看 GET _cluster/allocation/explain 找出未分配原因（常见：节点磁盘 watermark 触发只读、分片数不足、节点离线）。磁盘满会触发 index.blocks.read_only_allow_d…">
+  <meta property="og:description" content="先说结论 red 是存在未分配主分片，部分数据操作可能失败；yellow 是仅副本未分配。OOM 与线程池拒绝是独立症状，可能进一步造成节点退出或分片不可用，但不能只凭 red 判定根因。 排查与证据 GET _cluster/health、GET _cat/shards?v 定位受影响分片；GET _clust…">
   <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/2031.jpg">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="472">
@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="IT面试题库">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？ · IT面试题库">
-  <meta name="twitter:description" content="要点： 集群 red 的含义与定位：red 表示『有主分片未分配』，数据可能不可读。先看 GET _cluster/allocation/explain 找出未分配原因（常见：节点磁盘 watermark 触发只读、分片数不足、节点离线）。磁盘满会触发 index.blocks.read_only_allow_d…">
+  <meta name="twitter:description" content="先说结论 red 是存在未分配主分片，部分数据操作可能失败；yellow 是仅副本未分配。OOM 与线程池拒绝是独立症状，可能进一步造成节点退出或分片不可用，但不能只凭 red 判定根因。 排查与证据 GET _cluster/health、GET _cat/shards?v 定位受影响分片；GET _clust…">
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/2031.jpg">
   <meta name="twitter:image:alt" content="Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？ · IT面试题库">
   <link rel="canonical" href="https://itinterview.com.cn/q/2031">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？","text":"Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？","answerCount":1,"datePublished":"2026-10-27T02:29:13.571Z","dateModified":"2026-10-27T02:29:13.571Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"要点： 集群 red 的含义与定位：red 表示『有主分片未分配』，数据可能不可读。先看 GET _cluster/allocation/explain 找出未分配原因（常见：节点磁盘 watermark 触发只读、分片数不足、节点离线）。磁盘满会触发 index.blocks.read_only_allow_delete，需清理空间后手动解除。 OOM / 写入拒绝（es_rejected_execution_exception）：本质是『写入速度 > 集群处理能力』或『JVM 堆压力过大』。调优方向：① 批量（bulk）写 + 调大 refresh_interval（如 30s） 减少段合并与刷新开销；② JVM 堆不超过 50% 物理内存且 ≤31GB（留一半给 OS 文件缓存，对 Lucene 至关重要）；③ 增加 write queue 容量（thread_pool.write.queue_size）并限制单批大小；④ 合理设置分片数（单分片 10~50GB 为宜），避免分片过多导致元数据与堆压力。 兜底：先用 _cat/indices?v、热线程 GET _nodes/hot_threads、慢查询日志定位瓶颈，必要时临时限流上游写入（如 Kafka 消费限速）。 补充：ES 的『只读水位线』是自我保护机制，盲目调大阈值而不解决根因（容量/分片规划）只会把问题推向 OOM。","url":"https://itinterview.com.cn/question/2031"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？","text":"日志检索集群扩容后部分索引变 red，并伴随持续写入拒绝与 JVM 内存升高。请分别说明这三类症状如何取证和恢复，避免误删数据。","answerCount":1,"datePublished":"2026-10-27T02:29:13.571Z","dateModified":"2026-12-24T06:18:58.295Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"先说结论 red 是存在未分配主分片，部分数据操作可能失败；yellow 是仅副本未分配。OOM 与线程池拒绝是独立症状，可能进一步造成节点退出或分片不可用，但不能只凭 red 判定根因。 排查与证据 GET _cluster/health、GET _cat/shards?v 定位受影响分片；GET _cluster/allocation/explain 看 NO 决策、磁盘水位、分配规则、节点丢失等；保留节点日志。 看 _nodes/stats/jvm,thread_pool,fs、GC、heap pressure、写入队列与 rejected 增量；结合 indexing rate、bulk 大小、hot shards、磁盘延迟和流量分布。 磁盘水位过高时核查空间与索引写块，不要先关闭水位保护；主分片无有效副本时检查快照与可恢复数据源。 处置、取舍与边界 先减慢或暂停非关键写入、调整批次与退避，恢复节点/磁盘空间，修正规则后观察分片分配；经审批、备份和明确数据损失边界才考虑特殊恢复。禁止盲 force allocate empty primary、删索引或单纯放大写线程池队列。 如何验证 观察 unassigned/shard recovery、集群 health、真实查询与索引写入成功率、延迟、heap/GC 和被拒绝请求趋势；恢复后安排容量与 ILM 治理。 进阶追问 allocation explain 显示没有有效主分片副本，能直接分配空主分片让集群变绿吗？ 这可能永久丢失原分片数据，只能在确认无可恢复副本与快照、明确业务影响、授权并备份现状后作为最后手段；先恢复原节点、验证快照和重建索引来源。 题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。","url":"https://itinterview.com.cn/question/2031"}}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"云原生与DevOps","item":"https://itinterview.com.cn/category?cat=135"},{"@type":"ListItem","position":3,"name":"ELK日志体系","item":"https://itinterview.com.cn/category?cat=145"},{"@type":"ListItem","position":4,"name":"Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？","item":"https://itinterview.com.cn/q/2031"}]}</script>
   <style>
     :root { color-scheme: light; }
@@ -103,14 +103,23 @@
     <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
     <h1>Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？</h1>
     <div class="chips"><span class="chip diff">高级</span><span class="chip">故障排查题</span><span class="chip">DevOps工程师</span><span class="chip">后端开发工程师</span><span class="chip">SRE站点可靠性工程师</span><span class="chip tag">ELK</span><span class="chip tag">Elasticsearch</span><span class="chip tag">排障</span><span class="chip tag">OOM</span><span class="chip tag">集群调优</span><span class="chip tag">分片</span></div>
-    <div class="card"><h2>题目</h2><p>Elasticsearch 集群变红（red）、出现 OOM 或写入拒绝（write rejected），应如何排查与调优？</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 45 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong>要点</strong>：</p>
+    <div class="card"><h2>题目</h2><p>日志检索集群扩容后部分索引变 red，并伴随持续写入拒绝与 JVM 内存升高。请分别说明这三类症状如何取证和恢复，避免误删数据。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><h4>先说结论</h4>
+<p>red 是存在未分配主分片，部分数据操作可能失败；yellow 是仅副本未分配。OOM 与线程池拒绝是独立症状，可能进一步造成节点退出或分片不可用，但不能只凭 red 判定根因。</p>
+<h4>排查与证据</h4>
 <ul>
-<li><strong>集群 red 的含义与定位</strong>：red 表示『有主分片未分配』，数据可能不可读。先看 <code>GET _cluster/allocation/explain</code> 找出未分配原因（常见：节点磁盘 watermark 触发只读、分片数不足、节点离线）。磁盘满会触发 <code>index.blocks.read_only_allow_delete</code>，需清理空间后手动解除。</li>
-<li><strong>OOM / 写入拒绝（es_rejected_execution_exception）</strong>：本质是『写入速度 &gt; 集群处理能力』或『JVM 堆压力过大』。调优方向：① <strong>批量（bulk）写 + 调大 <code>refresh_interval</code>（如 30s）</strong> 减少段合并与刷新开销；② <strong>JVM 堆不超过 50% 物理内存且 ≤31GB</strong>（留一半给 OS 文件缓存，对 Lucene 至关重要）；③ 增加 <code>write queue</code> 容量（<code>thread_pool.write.queue_size</code>）并限制单批大小；④ 合理设置分片数（单分片 10~50GB 为宜），避免分片过多导致元数据与堆压力。</li>
-<li><strong>兜底</strong>：先用 <code>_cat/indices?v</code>、热线程 <code>GET _nodes/hot_threads</code>、慢查询日志定位瓶颈，必要时临时限流上游写入（如 Kafka 消费限速）。</li>
+<li><code>GET _cluster/health</code>、<code>GET _cat/shards?v</code> 定位受影响分片；<code>GET _cluster/allocation/explain</code> 看 NO 决策、磁盘水位、分配规则、节点丢失等；保留节点日志。</li>
+<li>看 <code>_nodes/stats/jvm,thread_pool,fs</code>、GC、heap pressure、写入队列与 rejected 增量；结合 indexing rate、bulk 大小、hot shards、磁盘延迟和流量分布。</li>
+<li>磁盘水位过高时核查空间与索引写块，不要先关闭水位保护；主分片无有效副本时检查快照与可恢复数据源。</li>
 </ul>
-<p><strong>补充</strong>：ES 的『只读水位线』是自我保护机制，盲目调大阈值而不解决根因（容量/分片规划）只会把问题推向 OOM。</p></div>
+<h4>处置、取舍与边界</h4>
+<p>先减慢或暂停非关键写入、调整批次与退避，恢复节点/磁盘空间，修正规则后观察分片分配；经审批、备份和明确数据损失边界才考虑特殊恢复。禁止盲 force allocate empty primary、删索引或单纯放大写线程池队列。</p>
+<h4>如何验证</h4>
+<p>观察 unassigned/shard recovery、集群 health、真实查询与索引写入成功率、延迟、heap/GC 和被拒绝请求趋势；恢复后安排容量与 ILM 治理。</p>
+<h4>进阶追问</h4>
+<p><strong>allocation explain 显示没有有效主分片副本，能直接分配空主分片让集群变绿吗？</strong></p>
+<p>这可能永久丢失原分片数据，只能在确认无可恢复副本与快照、明确业务影响、授权并备份现状后作为最后手段；先恢复原节点、验证快照和重建索引来源。</p>
+<p><em>题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。</em></p></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/2031">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>

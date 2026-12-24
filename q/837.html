@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>top 里的 load average 和 %CPU 怎么读？load 很高但 CPU 空闲说明什么？ · IT面试题库</title>
-  <meta name="description" content="要点：load average 是「可运行 + 不可中断睡眠」进程数的指数滑动平均，不只反映 CPU。 %us / %sy / %wa：us=用户态、sy=内核态、wa=CPU 等待 IO 的时间（计入 idle 前的等待）；sy 异常高往往意味着系统调用 / 锁 / 中断过多。 load 高但 CPU 空闲：典…">
+  <meta name="description" content="先说结论 Linux load average 大致反映可运行任务和不可中断等待任务的平均数量，并不是 CPU 使用率百分比。CPU idle 较高而 load 高，常需排查 D 状态等待、存储/网络文件系统或容器资源限制。 排查与证据 用 top/uptime 看 1/5/15 分钟趋势、vmstat 1 看 …">
   <meta property="og:type" content="article">
   <meta property="og:title" content="top 里的 load average 和 %CPU 怎么读？load 很高但 CPU 空闲说明什么？ · IT面试题库">
-  <meta property="og:description" content="要点：load average 是「可运行 + 不可中断睡眠」进程数的指数滑动平均，不只反映 CPU。 %us / %sy / %wa：us=用户态、sy=内核态、wa=CPU 等待 IO 的时间（计入 idle 前的等待）；sy 异常高往往意味着系统调用 / 锁 / 中断过多。 load 高但 CPU 空闲：典…">
+  <meta property="og:description" content="先说结论 Linux load average 大致反映可运行任务和不可中断等待任务的平均数量，并不是 CPU 使用率百分比。CPU idle 较高而 load 高，常需排查 D 状态等待、存储/网络文件系统或容器资源限制。 排查与证据 用 top/uptime 看 1/5/15 分钟趋势、vmstat 1 看 …">
   <meta property="og:image" content="https://itinterview.com.cn/assets/og/q/837.jpg">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="472">
@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="IT面试题库">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="top 里的 load average 和 %CPU 怎么读？load 很高但 CPU 空闲说明什么？ · IT面试题库">
-  <meta name="twitter:description" content="要点：load average 是「可运行 + 不可中断睡眠」进程数的指数滑动平均，不只反映 CPU。 %us / %sy / %wa：us=用户态、sy=内核态、wa=CPU 等待 IO 的时间（计入 idle 前的等待）；sy 异常高往往意味着系统调用 / 锁 / 中断过多。 load 高但 CPU 空闲：典…">
+  <meta name="twitter:description" content="先说结论 Linux load average 大致反映可运行任务和不可中断等待任务的平均数量，并不是 CPU 使用率百分比。CPU idle 较高而 load 高，常需排查 D 状态等待、存储/网络文件系统或容器资源限制。 排查与证据 用 top/uptime 看 1/5/15 分钟趋势、vmstat 1 看 …">
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/og/q/837.jpg">
   <meta name="twitter:image:alt" content="top 里的 load average 和 %CPU 怎么读？load 很高但 CPU 空闲说明什么？ · IT面试题库">
   <link rel="canonical" href="https://itinterview.com.cn/q/837">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"top 里的 load average 和 %CPU 怎么读？load 很高但 CPU 空闲说明什么？","text":"考察点：是否真正理解 load average 含义（含 D 状态不可中断睡眠），以及 us / sy / wa 的区分。追问：load 高但 %id 也高，该往哪个方向查？","answerCount":1,"datePublished":"2026-09-08T14:04:08.273Z","dateModified":"2026-09-08T14:04:08.273Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"要点：load average 是「可运行 + 不可中断睡眠」进程数的指数滑动平均，不只反映 CPU。 %us / %sy / %wa：us=用户态、sy=内核态、wa=CPU 等待 IO 的时间（计入 idle 前的等待）；sy 异常高往往意味着系统调用 / 锁 / 中断过多。 load 高但 CPU 空闲：典型是大量进程卡在 D 状态（不可中断睡眠，通常等 IO / 锁 / 网络存储），它们不占 CPU 却塞满运行队列，于是 load 飙升而 %id 很高；也可能是 CPU 运行队列（r 列）排队、或进程数远超核数。 进程状态列：R=可运行、S=可中断睡眠、D=不可中断睡眠（危险信号）、Z=僵尸。 判据：vmstat 1 看 r（运行队列）与 b（阻塞等 IO）两列即可区分——r 大 = CPU 不够，b 大 = IO / 锁阻塞。load 高先看成因是 b 与 D 状态，再决定往 IO 还是 CPU 方向深入。","url":"https://itinterview.com.cn/question/837"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"QAPage","mainEntity":{"@type":"Question","name":"top 里的 load average 和 %CPU 怎么读？load 很高但 CPU 空闲说明什么？","text":"Linux 16 核服务器 load average 1 分钟值为 28，top 显示 CPU idle 约 55%，接口延迟升高。请说明这两个数字为何不矛盾，并给出定位资源阻塞的路径。","answerCount":1,"datePublished":"2026-09-08T14:04:08.273Z","dateModified":"2026-12-24T06:18:58.295Z","author":{"@type":"Organization","name":"IT面试题库"},"acceptedAnswer":{"@type":"Answer","text":"先说结论 Linux load average 大致反映可运行任务和不可中断等待任务的平均数量，并不是 CPU 使用率百分比。CPU idle 较高而 load 高，常需排查 D 状态等待、存储/网络文件系统或容器资源限制。 排查与证据 用 top/uptime 看 1/5/15 分钟趋势、vmstat 1 看 r/b、wa、si/so，ps -eo pid,stat,wchan:32,comm 查看长期 D 状态进程；不要仅凭单次读数判定根因。 iostat -xz 1 看设备 await、队列与吞吐，pidstat -d 1 看进程 I/O，核对文件系统与 NFS 等等待。检查 /proc/pressure/cpu、memory、io（内核支持 PSI 时）及 cgroup 指标。 PSI some 表示部分任务受资源阻塞；full 表示非空闲任务同时受阻的时间比例（系统级 CPU full 等细节随版本不同）。 处置、取舍与边界 如果存储延迟与队列异常且 D 状态任务增多，优先协调存储故障、暂停非关键批任务、限流和分流。避免把高 load 直接归咎 CPU 或随意 kill 正在写关键数据的进程。容器核对自身配额与宿主情况。 如何验证 同采样窗口比较 PSI、I/O 延迟、D 状态任务、用户请求 P95/P99；业务恢复后再做容量或存储根因复盘。 进阶追问 iostat 显示某 NVMe 的 %util 约 100%，能否直接认定磁盘带宽已用尽？ 不能。%util 近似反映设备 I/O 请求活动时间；并行设备可能在高 util 下仍有吞吐余量。必须结合 await、队列、读写吞吐、设备能力与业务延迟判定。 题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。","url":"https://itinterview.com.cn/question/837"}}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://itinterview.com.cn/"},{"@type":"ListItem","position":2,"name":"操作系统与系统运维","item":"https://itinterview.com.cn/category?cat=42"},{"@type":"ListItem","position":3,"name":"系统调优","item":"https://itinterview.com.cn/category?cat=46"},{"@type":"ListItem","position":4,"name":"top 里的 load average 和 %CPU 怎么读？load 很高但 CPU 空闲说明什么？","item":"https://itinterview.com.cn/q/837"}]}</script>
   <style>
     :root { color-scheme: light; }
@@ -103,19 +103,28 @@
     <a class="brand" href="https://itinterview.com.cn/"><span class="logo">I</span> IT 面试题库</a>
     <h1>top 里的 load average 和 %CPU 怎么读？load 很高但 CPU 空闲说明什么？</h1>
     <div class="chips"><span class="chip diff">中级</span><span class="chip">简答题</span><span class="chip">系统运维工程师</span><span class="chip">DevOps工程师</span><span class="chip tag">top</span><span class="chip tag">load average</span><span class="chip tag">vmstat</span><span class="chip tag">性能排查</span></div>
-    <div class="card"><h2>题目</h2><p>考察点：是否真正理解 load average 含义（含 D 状态不可中断睡眠），以及 us / sy / wa 的区分。追问：load 高但 %id 也高，该往哪个方向查？</p></div>
-    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：适中 · 无代码示例 · 来源：外部链接 · 未复核 · 94 天前更新 · 技术内容可能随版本变化，建议结合官方文档理解</div><p><strong>要点</strong>：load average 是「可运行 + 不可中断睡眠」进程数的指数滑动平均，不只反映 CPU。</p>
+    <div class="card"><h2>题目</h2><p>Linux 16 核服务器 load average 1 分钟值为 28，top 显示 CPU idle 约 55%，接口延迟升高。请说明这两个数字为何不矛盾，并给出定位资源阻塞的路径。</p></div>
+    <div class="card"><h2>参考答案</h2><div style="font-size:12px;color:#64748b;margin-bottom:10px">内容深度：详细 · 无代码示例 · 来源：外部链接 · 未复核 · 近 7 天更新</div><h4>先说结论</h4>
+<p>Linux load average 大致反映可运行任务和不可中断等待任务的平均数量，并不是 CPU 使用率百分比。CPU idle 较高而 load 高，常需排查 D 状态等待、存储/网络文件系统或容器资源限制。</p>
+<h4>排查与证据</h4>
 <ul>
-<li><strong>%us / %sy / %wa</strong>：us=用户态、sy=内核态、wa=CPU 等待 IO 的时间（计入 idle 前的等待）；sy 异常高往往意味着系统调用 / 锁 / 中断过多。</li>
-<li><strong>load 高但 CPU 空闲</strong>：典型是大量进程卡在 <strong>D 状态（不可中断睡眠，通常等 IO / 锁 / 网络存储）</strong>，它们不占 CPU 却塞满运行队列，于是 load 飙升而 %id 很高；也可能是 CPU 运行队列（r 列）排队、或进程数远超核数。</li>
-<li><strong>进程状态列</strong>：R=可运行、S=可中断睡眠、D=不可中断睡眠（危险信号）、Z=僵尸。</li>
+<li>用 <code>top</code>/<code>uptime</code> 看 1/5/15 分钟趋势、<code>vmstat 1</code> 看 r/b、wa、si/so，<code>ps -eo pid,stat,wchan:32,comm</code> 查看长期 D 状态进程；不要仅凭单次读数判定根因。</li>
+<li><code>iostat -xz 1</code> 看设备 await、队列与吞吐，<code>pidstat -d 1</code> 看进程 I/O，核对文件系统与 NFS 等等待。检查 <code>/proc/pressure/cpu</code>、memory、io（内核支持 PSI 时）及 cgroup 指标。</li>
+<li>PSI some 表示部分任务受资源阻塞；full 表示非空闲任务同时受阻的时间比例（系统级 CPU full 等细节随版本不同）。</li>
 </ul>
-<p><strong>判据</strong>：<code>vmstat 1</code> 看 r（运行队列）与 b（阻塞等 IO）两列即可区分——r 大 = CPU 不够，b 大 = IO / 锁阻塞。load 高先看成因是 b 与 D 状态，再决定往 IO 还是 CPU 方向深入。</p></div>
+<h4>处置、取舍与边界</h4>
+<p>如果存储延迟与队列异常且 D 状态任务增多，优先协调存储故障、暂停非关键批任务、限流和分流。避免把高 load 直接归咎 CPU 或随意 kill 正在写关键数据的进程。容器核对自身配额与宿主情况。</p>
+<h4>如何验证</h4>
+<p>同采样窗口比较 PSI、I/O 延迟、D 状态任务、用户请求 P95/P99；业务恢复后再做容量或存储根因复盘。</p>
+<h4>进阶追问</h4>
+<p><strong>iostat 显示某 NVMe 的 %util 约 100%，能否直接认定磁盘带宽已用尽？</strong></p>
+<p>不能。%util 近似反映设备 I/O 请求活动时间；并行设备可能在高 util 下仍有吞吐余量。必须结合 await、队列、读写吞吐、设备能力与业务延迟判定。</p>
+<p><em>题源说明：参考公开岗位技能要求原创整理，非企业实际面试原题。技术依据见来源。</em></p></div>
     <div class="cta-row">
       <a class="cta" href="https://itinterview.com.cn/question/837">练这道题</a>
       <button class="cta alt" id="copy-link" type="button">复制链接</button>
     </div>
-    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/418">高级：给定一个完整的「接口变慢 → CPU 高 → OOM」线上故障，请给出一套标准化的应急排查 SOP（监控告警、保留现场、定位、止血、根因、复盘），并说明每一步的注意点。</a><span class="rel-n">1 次浏览</span></li><li><a href="https://itinterview.com.cn/q/413">线上 Java 服务 CPU 使用率突然飙到 100%，如何用 top -Hp / jstack / 火焰图 一步步定位到具体线程和代码行？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/414">Java 应用出现内存泄漏（堆内存持续上涨、老年代回收不掉），如何用 jstat / jmap / MAT 定位泄漏对象和引用链？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/415">服务频繁 Full GC 甚至抛出 OutOfMemoryError，如何区分是「堆溢出」「元空间溢出」还是「直接内存/堆外溢出」？各自的排查手段是什么？</a><span class="rel-n">新题</span></li></ul></div>
+    <div class="card"><h2>同分类 · 高频题</h2><ul class="rel"><li><a href="https://itinterview.com.cn/q/418">高级：给定一个完整的「接口变慢 → CPU 高 → OOM」线上故障，请给出一套标准化的应急排查 SOP（监控告警、保留现场、定位、止血、根因、复盘），并说明每一步的注意点。</a><span class="rel-n">1 次浏览</span></li><li><a href="https://itinterview.com.cn/q/821">接到告警：核心服务 P99 延迟突增，给你 10 分钟，如何系统性定位是 CPU、内存、IO 还是网络瓶颈？</a><span class="rel-n">1 次浏览</span></li><li><a href="https://itinterview.com.cn/q/413">线上 Java 服务 CPU 使用率突然飙到 100%，如何用 top -Hp / jstack / 火焰图 一步步定位到具体线程和代码行？</a><span class="rel-n">新题</span></li><li><a href="https://itinterview.com.cn/q/414">Java 应用出现内存泄漏（堆内存持续上涨、老年代回收不掉），如何用 jstat / jmap / MAT 定位泄漏对象和引用链？</a><span class="rel-n">新题</span></li></ul></div>
     <p class="jumpnote">题目与答案就在本页；收藏、批注和错题重练在应用内</p>
   </div>
   <div class="guide" id="guide">
