@@ -30,6 +30,23 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
  const base="http://127.0.0.1:4398";
  await page.route("**/*",route=>{const u=route.request().url();return u.startsWith(base)||u.startsWith("about:")||u.startsWith("data:")||u.startsWith("blob:")?route.continue():route.abort();});
+ const glossary=async()=>{
+   await page.goto(base+"/docs/glossary");await page.waitForSelector("#docs-query");
+   check(new URL(page.url()).pathname==="/docs","旧术语索引地址回到统一教程");
+   check(await page.locator("a[href='/docs/glossary']").count()===0,"不再显示重复术语索引入口");
+   for(const [id,lesson] of [[2081,"ai/adv/ai-gpu-lab"],[2075,"ops/adv/k8s-ops"],[2076,"support/mid/cloud-network"],[573,"testing/mid/ts-orders-lab"]]){
+     await page.goto(base+"/docs/"+lesson);await page.waitForSelector(".doc-body");
+     const link=page.locator("#doc-qs-body a[href='/question/"+id+"']");
+     await link.waitFor({timeout:60000});
+     const q=manifest.questions.find(q=>q.id===id&&q.status==="published");
+     check(!!q,"教程关联真实已发布题目 "+id);
+     await link.click();await page.waitForSelector(".qd-head",{timeout:60000});
+     check(new URL(page.url()).pathname==="/question/"+id && (await page.locator(".qd-head").innerText()).includes(q.title),"教程点击进入题目内容 "+id);
+   }
+   check(errors.length===0,"教程与旧入口无页面异常");
+ };
+ await glossary();
+ if(process.env.ITI_GLOSSARY_ONLY==="1"){console.log("GLOSSARY_QA_OK "+passed);return;}
  await page.goto(base+"/");
  await page.waitForSelector(".hub-three");
  check(await page.locator(".hub-three .hub-entry").count()===3,"三大核心入口");

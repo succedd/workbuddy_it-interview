@@ -5433,7 +5433,7 @@ async function pageHelp() {
     const dirs=(window.DOCS.dirs||[]).filter(Boolean), entries=dirs.flatMap(d=>flat(d).filter(x=>x.ch.body).map(x=>({d,...x,group:groupOf(d.id),search:[d.name,d.desc,x.lv.name,x.ch.title,...(x.ch.tags||[]),...(x.ch.terms||[]),x.ch.applies,x.ch.body].join(" ").toLowerCase()})));
     setMain('<div class="docs-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a> › <a href="/learn">IT 学习</a> › 技术教程</nav><header class="docs-hero"><span class="learn-chip">统一技术知识库</span><h1>从零基础到能独立解决问题</h1><p>按技术系统学习，按岗位组合课程。每个知识点只维护一份教程，已有 '+dirs.length+' 个方向、'+entries.length+' 篇可读内容。</p><div class="learn-actions"><a class="learn-action" href="/docs/it-foundation">零基础从这里开始</a><a href="/learn">选择目标岗位 →</a><a href="/?view=study">继续我的学习 →</a></div></header>'+
       '<div class="docs-search-panel"><label for="docs-query">搜教程、命令或报错信息</label><input id="docs-query" type="search" maxlength="120" autocomplete="off" placeholder="例如：Kafka 积压、401、PowerShell、Windows Server 2022"><div class="docs-controls"><label>技术分类 <select id="docs-group"><option value="all">全部分类</option>'+groups.map(g=>'<option value="'+g[0]+'">'+g[1]+'</option>').join("")+'<option value="other">其它</option></select></label><label>学习阶段 <select id="docs-level"><option value="all">全部阶段</option><option value="basic">初级</option><option value="mid">中级</option><option value="adv">高级</option></select></label><label>学习目的 <select id="docs-focus"><option value="all">全部内容</option><option value="project">项目实战 / 验收</option><option value="fault">故障案例 / 排障</option></select></label><label>时长 <select id="docs-time"><option value="all">不限</option><option value="20">20分钟以内</option><option value="40">40分钟以内</option></select></label><button class="btn btn-sm" id="docs-reset" type="button">清除筛选</button></div><p id="docs-result-count" role="status"></p></div>'+
-      '<div id="docs-results"></div><div class="docs-footer"><a href="/docs/glossary">实战术语索引</a> · <a href="/learn?section=practice">项目与故障模拟练习</a> · <a href="/feedback">纠错反馈</a> <span>教程进度为本机手动标记；适用版本见各章。</span></div></div>');
+      '<div id="docs-results"></div><div class="docs-footer"><a href="/learn?section=practice">项目与故障模拟练习</a> · <a href="/feedback">纠错反馈</a> <span>教程进度为本机手动标记；适用版本见各章。</span></div></div>');
     const query=$("#docs-query"), group=$("#docs-group"), level=$("#docs-level"), time=$("#docs-time"), focus=$("#docs-focus"), out=$("#docs-results"), status=$("#docs-result-count");
     function draw(){
       const q=query.value.trim().toLowerCase(), terms=q.split(/\s+/).filter(Boolean), g=group.value,l=level.value,t=time.value,f=focus.value;
@@ -5457,33 +5457,7 @@ async function pageHelp() {
     ensureCss();
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
     const ok=await ensureDocs(true); if(!onDocsRoute("/"+dirId))return; if (!ok) { setMain(docsLoadFailHtml(`#/docs/${dirId}`)); return; }
-    if (dirId === "glossary") {
-      const groups = [
-        ["GPU 与训练", "ai/adv/ai-gpu-lab", 2081, [
-          ["显存", "GPU 上用于存放模型参数、梯度和中间结果的内存。分配失败时先看失败步骤的峰值。"],
-          ["CUDA", "在 NVIDIA GPU 上执行计算的平台。用一次张量运算核对驱动、运行时和设备。"],
-          ["NCCL", "GPU 集合通信库。多卡同步梯度时，可按 rank 对齐日志定位最先停住的进程。"],
-          ["RDMA", "支持远程直接内存访问的传输机制。跨节点训练应分别确认网卡、路由和实际选用的通信后端。"]]],
-        ["Kubernetes", "ops/adv/k8s-ops", 2075, [
-          ["Pod", "共同调度到一台节点的一组容器。排查时把 Pod 条件和每个容器的状态放在同一时间线。"],
-          ["Pending", "Pod 已被接受，至少一个容器尚未就绪运行。先看 PodScheduled，再查镜像和挂载事件。"],
-          ["Allocatable", "节点可供 Pod 使用的资源上限。估算剩余容量时还要扣除已分配请求。"]]],
-        ["云网络", "network/basic/tcp-ip-model", 2076, [
-          ["VPC", "云上的逻辑隔离网络。跨网访问要核对两端路由和访问规则。"],
-          ["VIP", "服务暴露的虚拟地址。测试内网负载均衡时应从实际客户端测试接入端口。"],
-          ["BGP", "在网络之间交换路由信息的协议。收到路由后还要核对选路与回程。"]]],
-        ["软件测试", "testing/mid/ts-orders-lab", 573, [
-          ["断言", "把预期结果写成可执行判断，例如第二页必须包含第三和第四笔订单。"],
-          ["回归测试", "重新检查改动前应继续成立的行为。保留缺陷样本可以防止同一错误再次上线。"],
-          ["端到端测试", "从用户入口完成业务流程并核对结果。例如点击下一页后验证页面实际显示的订单。"]]]
-      ];
-      document.title = "实战术语索引 · 技术教程";
-      setMain(`<nav><a href="/docs">技术教程</a> / 实战术语索引</nav><h1>实战术语索引</h1>
-        <p><a href="/docs/ai/basic/ai-glossary">AI 大模型术语速查</a></p>${groups.map(([title, lesson, question, rows]) =>
-          `<section><h2>${title}</h2><dl>${rows.map(([term, text]) => `<dt><strong>${term}</strong></dt><dd>${text}</dd>`).join("")}</dl><p><a href="/docs/${lesson}">读配套教程</a> · <a href="/q/${question}">练相关面试题</a></p></section>`
-        ).join("")}`);
-      return;
-    }
+    if (dirId === "glossary") { history.replaceState(null,"","/docs"); return pageDocs(); }
     if (dirId === "paths") { history.replaceState(null,"","/learn"); return App._internals.route(); }
     const dir = findDir(dirId);
     if (!dir) { setMain(`<div class="empty">未找到该方向</div>`); return; }
@@ -5591,7 +5565,6 @@ async function pageHelp() {
             <div class="docs-reader-tools"><button class="btn btn-sm" id="doc-bookmark" type="button" aria-pressed="${!!saved[href]}">${saved[href]?"已收藏 · 取消":"收藏教程"}</button><a class="btn btn-sm" href="/?view=study">我的学习</a></div>
             ${bodyHtml}
             <section class="docs-notes"><label for="doc-note">我的笔记（仅本机）</label><textarea rows="3" maxlength="8000" id="doc-note" placeholder="记录理解、实验结果或待解决的问题"></textarea><div class="learn-actions"><button class="btn btn-sm" id="doc-note-save" type="button">保存笔记</button><span id="doc-note-status" role="status"></span></div></section>
-            <p><a href="/docs/glossary">查阅实战术语</a></p>
             <div class="doc-done-bar">
               <button class="btn ${done ? "" : "btn-primary"}" id="doc-done">${done ? "✓ 已学完（点击取消）" : "标记本章已学完"}</button>
               ${next ? `<a class="btn" href="/docs/${dir.id}/${next.lv.id}/${next.ch.id}">继续下一章 →</a>` : `<span class="muted" style="font-size:13px">🎉 本方向已读到最后一章</span>`}
@@ -5650,7 +5623,10 @@ async function pageHelp() {
       if (!window.DB || !DB.db || !DB.db.questions) throw new Error("no db");
       const all = window.Services?.fuse ? Services.published() : (await DB.db.questions.toArray()).filter(q=>q.status==="published");
       const terms = (ch.terms || []).filter(Boolean).map(t=>t.toLowerCase());
-      const hits = all.map(q=>({q,score:terms.filter(k=>(q.title||"").toLowerCase().includes(k)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,6).map(x=>x.q);
+      // Previously featured practice questions now live in the corresponding lesson.
+      const curated={"ai-gpu-lab":[2081],"k8s-ops":[2075],"cloud-network":[2076],"ts-orders-lab":[573]}[ch.id]||[];
+      const pinned=curated.map(id=>all.find(q=>Number(q.id)===id)).filter(Boolean);
+      const hits = pinned.concat(all.filter(q=>!pinned.some(p=>Number(p.id)===Number(q.id))).map(q=>({q,score:terms.filter(k=>(q.title||"").toLowerCase().includes(k)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.q)).slice(0,6);
       if(!box.isConnected)return;
       if (!hits.length) {
         box.innerHTML = `<div class="muted" style="font-size:13px">题库中暂无本章相关的题，可到「技术体系」里按分类浏览。</div>`;
