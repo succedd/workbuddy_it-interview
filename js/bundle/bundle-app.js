@@ -1,13 +1,14 @@
 /* =========================================================================
  *  js/bundle/bundle-app.js  —— **自动生成，请勿直接编辑**
  * =========================================================================
- *  由 tools/bundle-js.py 按依赖顺序拼接以下 10 个文件（应用主体：路由 / 首屏页面）：
+ *  由 tools/bundle-js.py 按依赖顺序拼接以下 11 个文件（应用主体：路由 / 首屏页面）：
  *    · js/daily-quote.js
  *    · js/docs-loader.js
  *    · js/sharecard.js
  *    · js/learning-data.js
  *    · js/qingjian.js
  *    · js/html-runner.js
+ *    · js/learn-hub.js
  *    · js/hub.js
  *    · js/mock-rubrics.js
  *    · js/mock-depth.js
@@ -1991,6 +1992,168 @@ window.HtmlRunner = (() => {
 
 ;/* ===== << js/html-runner.js ===== */
 
+;/* ===== >> js/learn-hub.js ===== */
+/* IT智汇学习中心：公开招聘样本归纳、教程深链、模拟情景与本机进度。 */
+window.LearningHub = (() => {
+  "use strict";
+  const { qs: $, qsa: $$, icon, esc } = U;
+  const KEY = "iti_learn_hub_v1";
+  const date = "2026-12-24";
+  // 招聘样本来自公开搜索索引；不抓取登录后资料、不保留招聘者信息、不宣称实时在招。
+  const paths = [
+    { id:"devops", name:"运维 / DevOps 工程师", pos:86, ic:"layers", color:"teal", desc:"部署服务、监控告警、故障排查与自动化交付",
+      skills:["Linux","Shell / Python","Docker","Kubernetes","CI/CD","监控与排障"],
+      sources:[["高级运维开发工程师招聘样本","https://m.zhipin.com/zhaopin/bf0aface0dfa680d0nB53d-8Fg~~/"],["运维开发与容器平台岗位样本","https://m.zhipin.com/zhaopin/e43c8b9bc08432411Hd50965FA~~/"]],
+      stages:[
+        ["基础 · 系统与网络","理解 Linux、进程权限、网络、Git，用 Shell 完成巡检。",[["Linux 文件与目录","ops/basic/fs-basics"],["进程资源","ops/basic/process-basics"],["Linux 与网络排障","devops/basic/devops-basic-4"],["Git 协作","devops/basic/devops-basic-2"]],"交付一份服务巡检记录，解释 CPU、内存、磁盘及端口状态。"],
+        ["实战 · 容器与交付","把服务装进容器，搭建 CI/CD，学会 K8s 发布和回滚。",[["Docker 基础","devops/basic/devops-basic-1"],["镜像制作","devops/mid/devops-mid-1"],["CI/CD","devops/mid/devops-mid-2"],["K8s 生产实战","devops/mid/devops-mid-6"]],"部署一个测试应用，配置健康检查，演示一次可验证的回滚。"],
+        ["进阶 · 稳定性与面试","学习可观测性、日志、容量、应急与复盘，按证据解释故障。",[["日志排障","ops/mid/log-system"],["SRE 与可观测性","devops/adv/devops-adv-4"],["发布策略","devops/adv/devops-adv-3"],["复盘与变更","ops/adv/incident-review"]],"复盘一个模拟 502 事件，提交时间线、定位证据和恢复验证。"]
+      ]},
+    { id:"java", name:"Java 后端开发工程师", pos:42, ic:"database", color:"blue", desc:"业务接口、数据库、中间件与服务稳定性",
+      skills:["Java","Spring Boot","MySQL","Redis","消息队列","性能与并发"],
+      sources:[["Java 后端开发招聘样本","https://www.zhipin.com/zhaopin/2fbd05cf715be1d51H17290~/"],["Java 开发工程师招聘样本","https://m.zhipin.com/zhaopin/84bfbd65404448b80nx40965/"]],
+      stages:[
+        ["基础 · 编程与接口","Java、集合、异常、SQL、Git 与 Spring Boot。",[["Java 与集合","java/basic/syntax-collection"],["SQL","java/basic/mysql-basic"],["Spring Boot","java/basic/springboot-first"],["Git","java/basic/git-flow"]],"开发带参数校验、分页和异常处理的订单查询接口。"],
+        ["实战 · 业务服务","事务、索引、Redis、消息队列、幂等。",[["Spring 事务","java/mid/spring-principle"],["索引","java/mid/mysql-index"],["Redis","java/mid/redis-cache"],["幂等","java/mid/distributed-lock-idempotent"]],"实现订单创建与重复请求防护，写出数据库索引验证和测试用例。"],
+        ["进阶 · 高并发与稳定性","线程池、JVM、微服务治理与性能优化。",[["并发","java/mid/concurrency"],["JVM 排障","java/adv/jvm-troubleshoot"],["高并发设计","java/adv/high-concurrency"],["微服务治理","java/adv/microservice-governance"]],"用压测数据分析瓶颈，说明限流、回滚与监控方案。"]
+      ]},
+    { id:"frontend", name:"Web 前端开发工程师", pos:37, ic:"monitor", color:"purple", desc:"交互界面、组件化、接口联调与多端适配",
+      skills:["HTML / CSS","JavaScript","Vue / React","TypeScript","Git / 构建","性能"],
+      sources:[["前端研发工程师岗位样本","https://www.zhipin.com/zhaopin/5139c710b4894e510nR_3Ny-EQ~~/"],["前端开发工程师岗位样本","https://m.zhipin.com/zhaopin/1a6188fd9a3e20c203Ry2N2_FA~~/"]],
+      stages:[
+        ["基础 · 网页与交互","HTML、CSS、JavaScript、DOM、HTTP 和响应式。",[["HTML 与布局","frontend/basic/html-css-layout"],["JS 核心","frontend/basic/js-core"],["DOM 事件","frontend/basic/dom-event"],["移动端适配","frontend/basic/responsive"]],"使用 HTML 运行器制作适配手机的表单页面。"],
+        ["实战 · 组件与工程化","选 Vue 或 React 深入学习，配合 TypeScript 和构建工具。",[["框架原理","frontend/mid/framework-principle"],["组件与状态","frontend/mid/component-state"],["TypeScript","frontend/mid/typescript"],["工程化","frontend/mid/build-tooling"]],"制作带加载、空态和错误态的后台数据列表，完成接口联调。"],
+        ["进阶 · 体验与稳定性","性能、异常监控、安全、可维护性。",[["渲染性能","frontend/adv/render-perf"],["前端监控","frontend/adv/fe-monitor"],["安全","frontend/adv/fe-security"]],"检查移动端布局与性能，提交优化前后的证据。"]
+      ]},
+    { id:"ai", name:"AI 大模型应用开发工程师", pos:108, ic:"sparkles", color:"blue", desc:"大模型 API、知识库、Agent 与评测上线",
+      skills:["Python","LLM API","Prompt","RAG","Agent","评测与部署"],
+      sources:[["AI 应用研发工程师招聘样本","https://www.zhipin.com/zhaopin/412851ba074609580nBy29m1Fg~~/"],["企业知识库研发岗位样本","https://m.zhipin.com/zhaopin/807b5bd2cf2ee72b1HV53Ni-/"],["RAG / Agent 招聘样本","https://www.zhipin.com/gongsi/job/31902674e23d967a1HN_2Ni_GVM~.html"]],
+      stages:[
+        ["基础 · 编程与模型调用","掌握 Python 基础、Token、Prompt、API 与 JSON。",[["Python 教程","python"],["大模型原理","ai/basic/ai-llm-basics"],["提示词工程","ai/basic/ai-prompt"],["模型 API","ai/basic/ai-api"]],"编写一个结构化输出助手，处理超时、失败和输入边界。"],
+        ["实战 · RAG 与 Agent","Embedding、切块、检索、引用、工具调用和工作流。",[["向量检索","ai/mid/ai-embedding"],["RAG","ai/mid/ai-rag"],["Agent","ai/mid/ai-agent"],["MCP 与框架","ai/mid/ai-mcp"]],"建立小型知识库，能给出引用；无证据时拒答，验证工具授权。"],
+        ["进阶 · 评估与部署","设计回归样本，测延迟与成本，理解推理部署和安全。",[["评测与安全","ai/adv/ai-eval-safety"],["推理部署","ai/adv/ai-serving"],["发布实战","ai/adv/ai-release-lab"],["进阶面试","ai/adv/ai-interview-advanced"]],"维护一套可复现的评测集和发布门槛，说明失败样本改进过程。"]
+      ]},
+    { id:"dba", name:"数据库工程师 / DBA", pos:24, ic:"database", color:"amber", desc:"数据库管理、备份恢复、性能调优与高可用",
+      skills:["SQL","MySQL / PostgreSQL","备份恢复","索引与锁","复制","高可用"],
+      sources:[["数据库运维岗位样本","https://www.zhipin.com/zhaopin/a0745ed5c2e1f7931nV-09q0Eg~~/"],["数据库工程师招聘样本","https://m.zhipin.com/zhaopin/6b104c3a10097bba1HB929W1Eg~~/"]],
+      stages:[
+        ["基础 · 数据管理","SQL、库表设计、权限、备份与恢复。",[["SQL","dba/basic/sql-basics"],["库表设计","dba/basic/schema-normalization"],["权限","dba/basic/user-privilege"],["备份恢复","dba/basic/backup-restore"]],"在测试库完成备份和恢复并验证行数及样本数据。"],
+        ["实战 · 性能与复制","执行计划、慢 SQL、锁、连接和主从复制。",[["执行计划","dba/mid/index-execplan"],["锁与隔离","dba/mid/tx-isolation-lock"],["慢查询","dba/mid/slow-query"],["复制","dba/mid/replication"]],"对慢查询完成定位、改进和前后对比，不直接操作生产库。"],
+        ["进阶 · 容灾与变更","高可用、容量规划、迁移和一致性校验。",[["高可用容灾","dba/adv/ha-dr"],["容量压测","dba/adv/capacity-bench"],["迁移","dba/adv/migration-doublewrite"],["一致性","dba/adv/consistency-check"]],"设计演练方案，明确 RPO/RTO、回滚条件与数据校验。"]
+      ]},
+    { id:"testing", name:"软件测试 / 测试开发工程师", pos:27, ic:"check", color:"teal", desc:"需求评审、用例、接口与自动化质量保障",
+      skills:["测试设计","HTTP / SQL","Python / Java","接口测试","自动化","CI/CD"],
+      sources:[["接口自动化测试招聘样本","https://m.zhipin.com/zhaopin/d8456c289929678403J43966FQ~~/"],["自动化测试岗位样本","https://m.zhipin.com/zhaopin/8969ddecf24787180nR83Nm4Ew~~/"],["软件测试开发样本","https://m.zhipin.com/zhaopin/f86eed69cc7ebeae0nB509m4Fg~~/"]],
+      stages:[
+        ["基础 · 测试思维","需求、测试用例、边界值、缺陷管理、HTTP 与 SQL。",[["测试基础","testing/basic/ts-basics"],["用例设计","testing/basic/ts-case-design"],["缺陷管理","testing/basic/ts-defect"],["接口测试","testing/basic/ts-api"]],"为登录或订单功能设计正常、异常、边界用例，写一份缺陷报告。"],
+        ["实战 · 自动化","选择 Python 或 Java，编写接口和 UI 自动化，接入 CI。",[["Python 教程","python"],["单元测试","testing/mid/ts-unit"],["UI 自动化","testing/mid/ts-ui-auto"],["持续集成","testing/mid/ts-pyramid-ci"]],"在模拟项目中实现接口及浏览器回归，提交报告和失败截图。"],
+        ["进阶 · 质量与性能","性能、契约测试、风险策略、质量指标。",[["性能测试","testing/mid/ts-perf"],["订单验收实战","testing/mid/ts-orders-lab"],["质量策略","testing/adv/ts-strategy"],["契约测试","testing/adv/ts-contract"]],"从业务风险选取自动化覆盖对象，演示一次版本验收与发布判断。"]
+      ]}
+  ];
+  const labs = [
+    { id:"linux", tag:"Linux / 运维", name:"磁盘满但文件删不掉空间", prompt:"模拟环境中根目录使用率 99%，删除应用日志后使用率仍未下降。以下是只读检查结果。", evidence:"df -h /  →  99%\nlsof +L1  →  java  PID 3124  /var/log/app.log (deleted)  SIZE 9.4G", options:["继续随意删除其他目录","确认进程仍占用已删除文件，评估服务影响并按变更流程释放文件描述符","直接重启整台生产服务器"], answer:1, explain:"删除目录项不代表释放被打开文件的磁盘块。先确认服务和文件描述符，采用经批准的日志重开或受控重启，再用 df/lsof 验证。", href:"/docs/ops/mid/log-system"},
+    { id:"sql", tag:"SQL / DBA", name:"订单查询突然变慢", prompt:"模拟订单表有 200 万行，查询指定 user_id，执行计划出现以下信息。", evidence:"SELECT * FROM orders WHERE user_id = 42;\nEXPLAIN: type = ALL, key = NULL, rows ≈ 2000000", options:["按已知查询模式评估 user_id 索引，在测试库验证执行计划与写入代价","直接删除历史订单","无条件增加数据库连接数"], answer:0, explain:"证据指向全表扫描，索引是待验证方案；应比较选择性、现有索引、执行计划和性能，写入也有成本。", href:"/docs/dba/mid/index-execplan"},
+    { id:"docker", tag:"Docker / 发布", name:"新容器启动后无法访问应用", prompt:"模拟服务日志显示应用已监听容器 8080，宿主机访问 localhost:8080 失败。", evidence:"docker ps  →  PORTS: 8080/tcp\n容器内 curl 127.0.0.1:8080  →  200 OK\n宿主机 curl 127.0.0.1:8080  →  Connection refused", options:["给应用增加 CPU","检查容器端口映射和目标访问方式，再按部署方案在测试环境验证","先禁用所有防火墙"], answer:1, explain:"容器内可访问、宿主机不可访问，且 PORTS 只有 8080/tcp，首先核对宿主端口发布和绑定方式；不应直接关闭防火墙。", href:"/docs/devops/basic/devops-basic-1"},
+    { id:"k8s", tag:"Kubernetes", name:"Pod 一直处于 Pending", prompt:"模拟集群事件如下。这时应优先核对什么？", evidence:"kubectl get pods  →  api-7b8  Pending\nEvents: FailedScheduling\n0/3 nodes are available: 3 Insufficient cpu", options:["增加副本数","删除命名空间","核对 Pod CPU requests、节点可分配 CPU 和已申请资源，再评估容量或申请量"], answer:2, explain:"调度根据请求量与节点可分配资源判断，而不是仅看实时 CPU 使用率；先用描述与资源数据验证，再经过审批调整。", href:"/docs/devops/mid/devops-mid-6"}
+  ];
+  function read() {
+    try { const d=JSON.parse(localStorage.getItem(KEY)||"{}"); return { done:Array.isArray(d?.done)?d.done.filter(x=>paths.some(p=>[0,1,2].some(i=>x===p.id+":"+i))):[], labs:Array.isArray(d?.labs)?d.labs.filter(x=>labs.some(l=>l.id===x)):[] }; }
+    catch (_) { return {done:[],labs:[]}; }
+  }
+  function save(d) {
+    try { localStorage.setItem(KEY,JSON.stringify(d)); return true; }
+    catch (_) { return false; }
+  }
+  const link=(href,text,cls="")=>'<a class="'+cls+'" href="'+href+'">'+text+'</a>';
+  const section=(title,more,href)=>'<div class="hub-heading"><h2>'+title+'</h2>'+link(href,more+icon("chevronRight"))+'</div>';
+  const listLinks=()=>'<div class="learn-quick">'+[["/roadmap","map","岗位刷题计划","按周掌握岗位题目"],["/docs","bookOpen","技术教程","系统阅读与动手项目"],["/practice","refresh","题库练习","自由选题、错题复习"],["/mock","play","模拟面试","练习回答与追问"]].map(([href,ic,title,sub])=>link(href,icon(ic)+'<span><b>'+title+'</b><small>'+sub+'</small></span>'+icon("chevronRight"),"learn-quick-link")).join("")+'</div>';
+  function dailyHtml() {
+    const day = new Date();
+    const month=String(day.getMonth()+1).padStart(2,"0"), dayNum=String(day.getDate()).padStart(2,"0");
+    const pool = Services.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):[];
+    const n=Math.floor(Date.UTC(day.getFullYear(),day.getMonth(),day.getDate())/86400000);
+    const q=pool.length?pool[n%pool.length]:null;
+    return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · 每日轮换</small></div>'+
+      (q?'<h3>'+esc(q.title)+'</h3><p>'+esc(q.difficulty||"实战")+' · '+esc(q.type||"面试题")+' · 独立思考后查看解析与专用追问</p>'+link('/question/'+Number(q.id),'开始今日一题 '+icon("chevronRight"),"learn-action"): '<h3>今天，积累一个实战知识点</h3><p>精选实战题随题库加载后显示，含专用追问。</p>'+link("/questions?quality=curated","查看精选实战题 "+icon("chevronRight"),"learn-action"));
+  }
+  function progressHtml() {
+    const d=read();
+    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+' 我的学习</span><small>学习路线与模拟练习记录本机保存</small></div><h3 id="learn-recent-title">从你的下一步开始</h3><p id="learn-recent-caption">已完成路线阶段 '+new Set(d.done).size+' / '+paths.length*3+'，模拟练习 '+new Set(d.labs).size+' / '+labs.length+'</p><div class="learn-actions">'+link("/?view=study","学习进度","learn-action")+'<a id="learn-resume" href="/roadmap">继续学习 '+icon("chevronRight")+'</a>'+link("/favorites","收藏") + link("/review","错题")+'</div>';
+  }
+  function homePanels() {
+    return '<section class="learn-home-panel"><div class="learn-card" id="learn-daily">'+dailyHtml()+'</div><div class="learn-card" id="learn-progress">'+progressHtml()+'</div></section>';
+  }
+  async function refresh() {
+    const daily=$("#learn-daily"), progress=$("#learn-progress");
+    if (daily) daily.innerHTML=dailyHtml();
+    if (!progress || !Services.fuse) return;
+    try {
+      const history=await Services.getHistories();
+      if (!progress.isConnected) return;
+      const recent=history.find(row=>row.q?.status==="published" && Number.isSafeInteger(Number(row.q.id)));
+      if (recent) {
+        $("#learn-recent-title",progress).textContent="最近学习："+recent.q.title;
+        $("#learn-resume",progress).href="/question/"+Number(recent.q.id);
+        $("#learn-resume",progress).textContent="继续查看最近一题 →";
+      }
+    } catch (_) {}
+  }
+  function updates() {
+    return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
+    '<div class="learn-updates-list">'+[
+      ["12.24","学习中心","根据招聘样本整理的岗位路线、每日精选和模拟练习","/learn"],
+      ["12.24","HTML 在线运行","本地 HTML/CSS/JS 运行、实时预览和控制台","/tools/html-runner"],
+      ["12.24","清鉴 1.6.1","公开测试版，Windows 电脑维护与检查更新","/tools/qingjian"],
+      ["12.24","精选实战面试题","结合公开岗位技能与官方资料，专用追问和复盘","/questions?quality=curated"]
+    ].map(([dt,title,desc,href])=>link(href,'<time>'+dt+'</time><span><b>'+title+'</b><small>'+desc+'</small></span>'+icon("chevronRight"))).join("")+'</div><div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
+  }
+  function routeCards() {
+    return '<div class="learn-path-grid">'+paths.map(p=>'<a class="learn-path" href="/learn?role='+p.id+'"><span class="learn-path-icon learn-'+p.color+'">'+icon(p.ic)+'</span><h3>'+p.name+'</h3><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.slice(0,4).map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-path-foot"><span>'+new Set(read().done.filter(x=>x.startsWith(p.id+":"))).size+' / 3 阶段完成</span><b>查看路线 '+icon("chevronRight")+'</b></div></a>').join("")+'</div>';
+  }
+  function roleView(p) {
+    const d=read();
+    return '<div class="learn-role-head"><a href="/learn">‹ 全部岗位路线</a><h2>'+p.name+'</h2><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-actions">'+link("/position/"+p.pos,"岗位题单","learn-action")+link("/roadmap/"+p.pos,"岗位刷题计划")+link("/mock?pos="+p.pos,"模拟面试")+'</div></div>'+
+      '<div class="learn-sources"><b>招聘样本依据</b><p>检索日期：'+date+'。根据 BOSS 直聘公开索引的岗位描述归纳技能，不是实时招聘列表或全市场统计；学习顺序及项目为本站原创建议。职业要求因公司与资历而异。</p><div>'+p.sources.map(([name,url])=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+name+' ↗</a>').join("")+'</div></div>'+
+      '<div class="learn-stages">'+p.stages.map(([name,desc,lessons,task],i)=>'<article class="learn-stage"><div class="learn-stage-number">0'+(i+1)+'</div><div class="learn-stage-main"><h3>'+name+'</h3><p>'+desc+'</p><div class="learn-lesson-links">'+lessons.map(([label,slug])=>link("/docs/"+slug,label+" "+icon("chevronRight"))).join("")+'</div><div class="learn-outcome"><b>验收项目</b><p>'+task+'</p><label><input type="checkbox" data-learn-stage="'+p.id+':'+i+'" '+(d.done.includes(p.id+":"+i)?"checked":"")+'/> 我已完成本阶段（自我记录）</label></div></div></article>').join("")+'</div><p class="learn-status" role="status" id="learn-stage-status"></p>';
+  }
+  function labCards() {
+    const done=read().labs;
+    return '<div class="learn-lab-grid">'+labs.map(l=>'<a class="learn-lab-link" href="/learn?lab='+l.id+'"><span class="learn-chip">'+l.tag+'</span><b>'+l.name+'</b><small>'+ (done.includes(l.id)?"已完成 · 可重练":"模拟情景 · 证据判断")+'</small>'+icon("chevronRight")+'</a>').join("")+'</div>';
+  }
+  function labView(l) {
+    return '<article class="learn-lab"><div class="learn-card-top"><span class="learn-chip">'+l.tag+' · 模拟</span><a href="/learn?section=practice">全部情景</a></div><h3>'+l.name+'</h3><p>'+l.prompt+'</p><pre>'+esc(l.evidence)+'</pre><fieldset><legend>你会怎样处理？</legend>'+l.options.map((opt,i)=>'<button class="learn-choice" type="button" data-answer="'+i+'">'+(i+1)+'. '+opt+'</button>').join("")+'</fieldset><p class="learn-lab-result" id="learn-lab-result" role="status">请选择一个判断。此练习仅使用模拟数据，不执行任何命令。</p><div class="learn-actions">'+link(l.href,"阅读关联教程")+link("/questions?quality=curated","更多实战题")+'</div></article>';
+  }
+  function mount(query={}) {
+    const p=paths.find(x=>x.id===query.role), l=labs.find(x=>x.id===query.lab);
+    document.title=(p?p.name+" · 学习路线":l?l.name+" · 模拟练习":"IT学习 · 岗位成长路线")+" · IT智汇";
+    setMain('<div id="hub-content" class="learn-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<a href="/learn">IT 学习</a></nav><header class="learn-hero"><span class="learn-chip">岗位能力路线 · 从学到会</span><h1>从真实岗位要求出发，学会实际工作</h1><p>选择目标岗位，循序渐进学习知识、完成项目、练习面试。</p><div class="learn-actions">'+link("/learn","选择岗位","learn-action")+link("/docs","全部技术教程")+link("/?view=study","我的学习")+'</div></header>'+
+      homePanels()+'<section id="learn-routes">'+section("岗位学习路线","岗位题库","/position")+(p?roleView(p):'<p class="learn-intro">首批六大方向。技能来自招聘样本，路线和验收任务由本站整理；不是对学历或录用结果的承诺。</p>'+routeCards())+'</section>'+
+      '<section id="learn-practice">'+section("实战情景练习","精选实战题","/questions?quality=curated")+'<p class="learn-intro">根据模拟现场证据选择合理操作，得到解释与关联教程。真实系统实践须在自己的测试环境进行。</p>'+(l?labView(l):labCards())+'</section>'+
+      '<section>'+section("更多学习资源","全部技术教程","/docs")+listLinks()+'</section>'+updates()+'</div>');
+    $$("[data-learn-stage]").forEach(box=>box.onchange=()=>{
+      const d=read(), key=box.dataset.learnStage;
+      d.done=d.done.filter(x=>x!==key); if(box.checked)d.done.push(key);
+      const ok=save(d); if(!ok)box.checked=!box.checked;
+      $("#learn-stage-status").textContent=ok?"本机进度已更新":"本机存储不可用，进度未保存。";
+      $("#learn-progress").innerHTML=progressHtml(); refresh();
+    });
+    $$("[data-answer]").forEach(btn=>btn.onclick=()=>{
+      const correct=Number(btn.dataset.answer)===l.answer;
+      $$("[data-answer]").forEach(b=>b.classList.remove("learn-wrong","learn-right"));
+      btn.classList.add(correct?"learn-right":"learn-wrong");
+      const out=$("#learn-lab-result"); out.className="learn-lab-result "+(correct?"learn-right":"learn-wrong");
+      if(correct) {const d=read(); if(!d.labs.includes(l.id))d.labs.push(l.id); const ok=save(d); out.textContent="判断合理。"+l.explain+(ok?" 已记录本机完成进度。":" 本机记录保存失败。"); $("#learn-progress").innerHTML=progressHtml();refresh();}
+      else {out.textContent="这个操作缺少证据或可能带来风险。再看一下模拟检查结果，重新判断。";}
+    });
+    refresh();
+    if(l || query.section==="practice") requestAnimationFrame(()=>$("#learn-practice")?.scrollIntoView({block:"start"}));
+    else if(p) requestAnimationFrame(()=>$("#learn-routes")?.scrollIntoView({block:"start"}));
+  }
+  return { homePanels, updates, refresh, mount };
+})();
+
+;/* ===== << js/learn-hub.js ===== */
+
 ;/* ===== >> js/hub.js ===== */
 /* IT智汇：总入口和本地工具。只读已发布的面试数据，不保存工具输入。 */
 window.Hub = (() => {
@@ -2010,6 +2173,7 @@ window.Hub = (() => {
     return `<nav class="hub-nav" aria-label="主导航">
       <a href="/" data-nav="portal">首页</a>
       <a href="/interview">IT 面试</a>
+      <a href="/learn" data-nav="learn">IT 学习</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
     </nav>`;
   }
@@ -2025,33 +2189,44 @@ window.Hub = (() => {
 
   function home(getRoles) {
     setMain(`<div id="hub-content">
-      <h1 class="hub-sr">IT智汇</h1>
+      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
         <input type="search" name="q" aria-label="搜索面试题、岗位或工具" placeholder="搜索面试题、岗位或工具" autocomplete="off" maxlength="100" required>
         <button type="submit">搜索</button>
         <div id="hub-results" hidden></div>
       </form>
-      <div class="hub-entries">
-        <a class="hub-entry" href="/interview"><h2>IT 面试</h2>
+      <div class="hub-entries hub-three">
+        <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
           <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
-        <a class="hub-entry" href="/tools"><h2>IT 工具</h2>
-          <p>电脑维护、开发工具与文本处理</p><span>打开工具箱${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
+          <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
+          <p>电脑维护、开发预览与实用工具</p><span>打开工具箱${icon("chevronRight")}</span></a>
       </div>
-      <section>${heading("常用工具", "全部工具", "/tools")}
-        <div class="hub-tools">${toolLinks(catalog)}</div>
+      ${LearningHub.homePanels()}
+      <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
+        <div class="learn-home-paths">${[
+          ["devops","layers","运维 / DevOps"],["java","database","Java 后端"],["frontend","monitor","Web 前端"],
+          ["ai","sparkles","AI 大模型应用"],["dba","database","数据库 / DBA"],["testing","check","测试开发"]
+        ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
+      </section>
+      <section>${heading("特色工具", "全部工具", "/tools")}
+        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","json"].includes(t.id)))}</div>
       </section>
       <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
         <div class="hub-roles"></div>
       </section>
+      ${LearningHub.updates()}
     </div>`);
     bindSearch();
-    if (Services.fuse) refresh(getRoles);
+    refresh(getRoles);
   }
 
   function refresh(getRoles) {
+    LearningHub.refresh();
     const section = $("#hub-positions");
-    if (!section) return;
+    if (!section || !Services.fuse) return;
     const roles = getRoles();
     section.hidden = !roles.length;
     $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
@@ -2070,6 +2245,7 @@ window.Hub = (() => {
       if (!term) return close();
       const list = catalog.filter(t => matches(t, term)).slice(0, 3)
         .map(t => row("工具", "/tools/" + t.id, t.title));
+      if (["学习","学习路线","教程","实战练习","岗位路线"].some(s=>s.includes(term) || term.includes(s))) list.push(row("学习", "/learn", "IT学习 · 岗位成长路线"));
       if (Services.fuse) {
         const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
           Services.posFullName(p).toLowerCase().includes(term)).slice(0, 2);
@@ -2105,6 +2281,7 @@ window.Hub = (() => {
       if (!input.value.trim()) return input.focus();
       suggest();
       const results = $$("a", box);
+      if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { App.go("/learn"); return; }
       const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
       const first = input.value.trim().length > 1 && tool.length === 1 ? results[0] : results[results.length - 1];
       first.click();
@@ -3985,7 +4162,7 @@ window.MockDepth = (() => {
     return { path, parts, q };
   }
 
-  const isHubPage = r => ["portal", "tools"].includes(r.parts[0]);
+  const isHubPage = r => ["portal", "tools", "learn"].includes(r.parts[0]);
   const hubNav = r => isHubPage(r) || ["about", "terms", "privacy"].includes(r.parts[0]);
 
   App.go = function (hash) {
@@ -4168,8 +4345,12 @@ window.MockDepth = (() => {
     }
     switch (r.parts[0]) {
       case "portal":
-        document.title = "IT智汇 · IT面试与实用工具";
+        document.title = "IT智汇 · IT学习、面试与实用工具";
         return Hub.home(homeRoles);
+      case "learn":
+        if (r.parts.length !== 1) return page404(r.parts.join("/"));
+        setCanonical("/learn");
+        return LearningHub.mount(r.q);
       case "tools":
         if (r.parts.length > 2 || !Hub.tools(r.parts[1])) return page404(r.parts.join("/"));
         setCanonical("/tools" + (r.parts[1] ? "/" + r.parts[1] : ""));
@@ -4276,7 +4457,7 @@ window.MockDepth = (() => {
       ${link("home", "面试首页", "/interview")}
       ${link("questions", "题库", "/questions")}
       ${link("position", "岗位题单", "/position")}
-      ${group("tech", "技术学习", [["/category", "layers", "技术体系"], ["/docs", "bookOpen", "技术教程"], ["/panorama?view=all", "grid", "题库全景"]])}
+      ${group("tech", "技术学习", [["/learn", "map", "岗位学习路线"], ["/category", "layers", "技术体系"], ["/docs", "bookOpen", "技术教程"], ["/panorama?view=all", "grid", "题库全景"]])}
       ${group("practice", "刷题练习", [["/practice", "refresh", "自由练习"], ["/practice/interviews", "fileText", "面试实录"], ["/quiz", "clock", "限时小测"], ["/random", "dice", "随机一题"]])}
       ${link("mock", "模拟面试", "/mock")}
       ${group("study", "我的学习", [["/?view=study", "barChart", "学习进度"], ["/roadmap", "map", "刷题计划"], ["/review", "alert", "错题重练"], ["/favorites", "bookmark", "收藏夹"], ["/history", "history", "浏览历史"], ["/submit", "plus", "投稿题目"], ...(window.Account?.isLoggedIn() ? [["/me/submissions", "fileText", "我的投稿"]] : [])])}
@@ -12186,6 +12367,7 @@ window.MockDepth = (() => {
         <div class="f-bottom">
           <a href="/">IT智汇</a>
           <a href="/interview">IT面试</a>
+          <a href="/learn">IT学习</a>
           <a href="/tools">IT工具</a>
           <a href="/about">关于本站</a>
           <a href="/help">使用指南</a>
@@ -12572,7 +12754,7 @@ window.MockDepth = (() => {
         <div class="about-hero">
           <span class="about-hero-chip">${U.icon("sparkles")} ABOUT · 关于本站</span>
           <h1 class="about-hero-title">IT智汇</h1>
-          <p class="about-hero-sub"><a href="/interview">IT 面试</a> 提供岗位题单、在线练习和模拟面试。<a href="/tools">IT 工具</a> 收录开发、文本处理和电脑维护工具。</p>
+          <p class="about-hero-sub"><a href="/interview">IT 面试</a> 提供岗位题单、在线练习和模拟面试。<a href="/learn">IT 学习</a> 提供招聘导向的岗位路线及模拟练习。<a href="/tools">IT 工具</a> 收录开发、文本处理和电脑维护工具。</p>
         </div>
 
         <div class="about-stats">

@@ -16,6 +16,7 @@ window.Hub = (() => {
     return `<nav class="hub-nav" aria-label="主导航">
       <a href="/" data-nav="portal">首页</a>
       <a href="/interview">IT 面试</a>
+      <a href="/learn" data-nav="learn">IT 学习</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
     </nav>`;
   }
@@ -31,33 +32,44 @@ window.Hub = (() => {
 
   function home(getRoles) {
     setMain(`<div id="hub-content">
-      <h1 class="hub-sr">IT智汇</h1>
+      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
         <input type="search" name="q" aria-label="搜索面试题、岗位或工具" placeholder="搜索面试题、岗位或工具" autocomplete="off" maxlength="100" required>
         <button type="submit">搜索</button>
         <div id="hub-results" hidden></div>
       </form>
-      <div class="hub-entries">
-        <a class="hub-entry" href="/interview"><h2>IT 面试</h2>
+      <div class="hub-entries hub-three">
+        <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
           <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
-        <a class="hub-entry" href="/tools"><h2>IT 工具</h2>
-          <p>电脑维护、开发工具与文本处理</p><span>打开工具箱${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
+          <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
+          <p>电脑维护、开发预览与实用工具</p><span>打开工具箱${icon("chevronRight")}</span></a>
       </div>
-      <section>${heading("常用工具", "全部工具", "/tools")}
-        <div class="hub-tools">${toolLinks(catalog)}</div>
+      ${LearningHub.homePanels()}
+      <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
+        <div class="learn-home-paths">${[
+          ["devops","layers","运维 / DevOps"],["java","database","Java 后端"],["frontend","monitor","Web 前端"],
+          ["ai","sparkles","AI 大模型应用"],["dba","database","数据库 / DBA"],["testing","check","测试开发"]
+        ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
+      </section>
+      <section>${heading("特色工具", "全部工具", "/tools")}
+        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","json"].includes(t.id)))}</div>
       </section>
       <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
         <div class="hub-roles"></div>
       </section>
+      ${LearningHub.updates()}
     </div>`);
     bindSearch();
-    if (Services.fuse) refresh(getRoles);
+    refresh(getRoles);
   }
 
   function refresh(getRoles) {
+    LearningHub.refresh();
     const section = $("#hub-positions");
-    if (!section) return;
+    if (!section || !Services.fuse) return;
     const roles = getRoles();
     section.hidden = !roles.length;
     $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
@@ -76,6 +88,7 @@ window.Hub = (() => {
       if (!term) return close();
       const list = catalog.filter(t => matches(t, term)).slice(0, 3)
         .map(t => row("工具", "/tools/" + t.id, t.title));
+      if (["学习","学习路线","教程","实战练习","岗位路线"].some(s=>s.includes(term) || term.includes(s))) list.push(row("学习", "/learn", "IT学习 · 岗位成长路线"));
       if (Services.fuse) {
         const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
           Services.posFullName(p).toLowerCase().includes(term)).slice(0, 2);
@@ -111,6 +124,7 @@ window.Hub = (() => {
       if (!input.value.trim()) return input.focus();
       suggest();
       const results = $$("a", box);
+      if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { App.go("/learn"); return; }
       const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
       const first = input.value.trim().length > 1 && tool.length === 1 ? results[0] : results[results.length - 1];
       first.click();

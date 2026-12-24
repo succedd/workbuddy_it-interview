@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>IT智汇 · IT面试与实用工具</title>
-  <meta name="description" content="IT智汇提供各岗位面试题库、刷题练习和模拟面试，以及 JSON 格式化、时间戳转换、编码转换和电脑维护工具。" />
+  <title>IT智汇 · IT学习、面试与实用工具</title>
+  <meta name="description" content="IT智汇提供招聘导向的岗位学习路线、技术教程、实战练习、面试题库、模拟面试以及实用工具。" />
   <link rel="canonical" href="https://itinterview.com.cn/" />
   <!-- 站点级结构化数据（2026-12-07 补）。q/c/p 页早已有 QAPage + BreadcrumbList，
        但首页一直是裸的 —— 搜索引擎只能从 og 标签猜品牌名。
@@ -26,13 +26,13 @@
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/hub/sections.png" />
   <meta name="theme-color" content="#2563EB" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0F172A" />
-  <link rel="manifest" href="/manifest.json?v=20261224g" />
+  <link rel="manifest" href="/manifest.json?v=20261224h" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563EB'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='monospace' font-weight='bold'%3EI%3C/text%3E%3C/svg%3E" />
   <!-- iOS 添加到主屏幕图标（apple-touch-icon 不支持 SVG data URI，需真实 PNG） -->
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
   <!-- 样式表加载期间并行下载关键脚本，正文就位后按依赖顺序执行。 -->
   <script>
-  window.PAGE_VER = "20261224g";
+  window.PAGE_VER = "20261224h";
   (function () {
     var V = window.PAGE_VER;
     var pending = new Map();
@@ -114,7 +114,7 @@
   <link id="hljs-dark" rel="stylesheet" href="/vendor/github-dark.min.css" disabled />
   <!-- App styles -->
   <!-- 首屏 CSS 合并为 1 个请求（2026-10-22 性能优化；源文件仍保留） -->
-  <link rel="stylesheet" href="/css/bundle.css?v=20261224g" fetchpriority="high" />
+  <link rel="stylesheet" href="/css/bundle.css?v=20261224h" fetchpriority="high" />
   <!-- 注：百度统计已于 2026-09-23 按用户要求整体移除（含 hm.js 上报脚本与后台配置入口）。
        站内访问统计仍由「本地计数（localStorage）+ Cloudflare Worker」两条通道提供，未受影响。 -->
   <link rel="preconnect" href="https://iti-api.netlify.app" crossorigin>
@@ -362,14 +362,14 @@
   </script>
   <script>
     if ("serviceWorker" in navigator) {
-      window.PAGE_VER = "20261224g";   // 本页构建版本：报错文案带上它，远程诊断一眼定位旧标签页
+      window.PAGE_VER = "20261224h";   // 本页构建版本：报错文案带上它，远程诊断一眼定位旧标签页
       window.addEventListener("load", function registerOffline() {
         // 启动请求完成后再安装离线包，避免首访重复下载。
         if (!window.App) {
           window.addEventListener("iti:boot-loaded", registerOffline, { once: true });
           return;
         }
-        var SWV = "20261224g";
+        var SWV = "20261224h";
         function showUpdatePill(onClick) {
           if (document.getElementById("sw-update-pill")) return;
           var pill = document.createElement("button");

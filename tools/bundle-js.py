@@ -68,6 +68,7 @@ GROUPS = [
         "js/learning-data.js",
         "js/qingjian.js",
         "js/html-runner.js",
+        "js/learn-hub.js",
         "js/hub.js",
         "js/mock-rubrics.js",
         "js/mock-depth.js",

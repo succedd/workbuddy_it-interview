@@ -586,6 +586,7 @@ async function main() {
   const today = new Date().toISOString().slice(0, 10);
   const sitemapUrls = [
     { loc: `${SITE}/`, priority: "1.0", freq: "daily" },
+    { loc: `${SITE}/learn`, priority: "0.8", freq: "weekly" },
     { loc: `${SITE}/category`, priority: "0.8", freq: "weekly" },
     { loc: `${SITE}/position`, priority: "0.8", freq: "weekly" },
     { loc: `${SITE}/questions`, priority: "0.8", freq: "daily" },

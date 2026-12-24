@@ -69,7 +69,7 @@
     return { path, parts, q };
   }
 
-  const isHubPage = r => ["portal", "tools"].includes(r.parts[0]);
+  const isHubPage = r => ["portal", "tools", "learn"].includes(r.parts[0]);
   const hubNav = r => isHubPage(r) || ["about", "terms", "privacy"].includes(r.parts[0]);
 
   App.go = function (hash) {
@@ -252,8 +252,12 @@
     }
     switch (r.parts[0]) {
       case "portal":
-        document.title = "IT智汇 · IT面试与实用工具";
+        document.title = "IT智汇 · IT学习、面试与实用工具";
         return Hub.home(homeRoles);
+      case "learn":
+        if (r.parts.length !== 1) return page404(r.parts.join("/"));
+        setCanonical("/learn");
+        return LearningHub.mount(r.q);
       case "tools":
         if (r.parts.length > 2 || !Hub.tools(r.parts[1])) return page404(r.parts.join("/"));
         setCanonical("/tools" + (r.parts[1] ? "/" + r.parts[1] : ""));
@@ -360,7 +364,7 @@
       ${link("home", "面试首页", "/interview")}
       ${link("questions", "题库", "/questions")}
       ${link("position", "岗位题单", "/position")}
-      ${group("tech", "技术学习", [["/category", "layers", "技术体系"], ["/docs", "bookOpen", "技术教程"], ["/panorama?view=all", "grid", "题库全景"]])}
+      ${group("tech", "技术学习", [["/learn", "map", "岗位学习路线"], ["/category", "layers", "技术体系"], ["/docs", "bookOpen", "技术教程"], ["/panorama?view=all", "grid", "题库全景"]])}
       ${group("practice", "刷题练习", [["/practice", "refresh", "自由练习"], ["/practice/interviews", "fileText", "面试实录"], ["/quiz", "clock", "限时小测"], ["/random", "dice", "随机一题"]])}
       ${link("mock", "模拟面试", "/mock")}
       ${group("study", "我的学习", [["/?view=study", "barChart", "学习进度"], ["/roadmap", "map", "刷题计划"], ["/review", "alert", "错题重练"], ["/favorites", "bookmark", "收藏夹"], ["/history", "history", "浏览历史"], ["/submit", "plus", "投稿题目"], ...(window.Account?.isLoggedIn() ? [["/me/submissions", "fileText", "我的投稿"]] : [])])}
@@ -8270,6 +8274,7 @@
         <div class="f-bottom">
           <a href="/">IT智汇</a>
           <a href="/interview">IT面试</a>
+          <a href="/learn">IT学习</a>
           <a href="/tools">IT工具</a>
           <a href="/about">关于本站</a>
           <a href="/help">使用指南</a>
@@ -8656,7 +8661,7 @@
         <div class="about-hero">
           <span class="about-hero-chip">${U.icon("sparkles")} ABOUT · 关于本站</span>
           <h1 class="about-hero-title">IT智汇</h1>
-          <p class="about-hero-sub"><a href="/interview">IT 面试</a> 提供岗位题单、在线练习和模拟面试。<a href="/tools">IT 工具</a> 收录开发、文本处理和电脑维护工具。</p>
+          <p class="about-hero-sub"><a href="/interview">IT 面试</a> 提供岗位题单、在线练习和模拟面试。<a href="/learn">IT 学习</a> 提供招聘导向的岗位路线及模拟练习。<a href="/tools">IT 工具</a> 收录开发、文本处理和电脑维护工具。</p>
         </div>
 
         <div class="about-stats">
