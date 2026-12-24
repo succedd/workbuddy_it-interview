@@ -1588,7 +1588,7 @@ window.QingJianGuide = (() => {
             <a class="qj-link" href="${base}/guide.html" target="_blank" rel="noopener">${icon("bookOpen")}新版图文指南</a>
             <a class="qj-link" href="/about?to=contact">反馈问题${icon("chevronRight")}</a>
           </div>
-          <p class="qj-notice"><b>内测候选版，程序未进行 Windows 商业代码签名。</b>请先校验文件，勿关闭安全防护。首次使用建议只读体检。清理可先核验备份副本，再删除原文件；不备份的删除无法撤销。仅主文件内容可恢复，同盘备份不释放净空间。</p>
+          <p class="qj-notice"><b>公开测试版，程序未进行 Windows 商业代码签名。</b>请先校验文件，勿关闭安全防护。首次使用建议只读体检。清理可先核验备份副本，再删除原文件；不备份的删除无法撤销。仅主文件内容可恢复，同盘备份不释放净空间。</p>
           <details class="qj-hashes">
             <summary>查看 SHA-256 校验值和核对方法</summary>
             <p>在文件所在文件夹打开 PowerShell，分别核对下载包和解压后的程序。校验值不符、来源不明或出现安全告警时，请勿运行。校验值不能代替数字签名。</p>
@@ -1665,7 +1665,7 @@ window.QingJianGuide = (() => {
         <dl class="qj-benefits">${advantages.map(([glyph, title, text]) => `<div>
           <dt>${icon(glyph)}${title}</dt><dd>${text}</dd>
         </div>`).join("")}</dl>
-        <h2 id="qj-roadmap" tabindex="-1">1.4 新增功能<span>内测候选版</span></h2>
+        <h2 id="qj-roadmap" tabindex="-1">1.4 新增功能<span>公开测试版</span></h2>
         <p><b>1.4：</b>老用户首次从 1.3 手动解压 1.4，之后可使用一键升级。用户主动检查更新，核验签名与文件，确认后才下载；旧版和报告保留，新版启动失败时可继续旧版，不会强制升级。</p><p><b>1.3：</b>按优先程度展示体检结论、可解释的依据及处理建议；恢复中心可分批选择副本；系统盘趋势仅显示可比历史；主动检查更新不会自动安装。</p><p><b>1.2：</b>普通/专业模式、一次点击只读体检、清理风险分级、清理预览与授权、备份核验、恢复时不覆盖已有文件，以及官网版本、教程和反馈入口。</p><p>想知道清完之后哪里又在增长？在清理前后各完成一次全盘深查，再对比记录。对比和脱敏需要 1.1 生成的 .qjr 文件，旧版 HTML 仍可阅读。</p>
         ${table(["新增功能", "从哪里打开", "使用范围与限制"], features)}
         <button class="qj-link qj-web" data-jump="cases">看这些需求来自哪些真实案例${icon("chevronRight")}</button>
@@ -1691,7 +1691,7 @@ window.QingJianGuide = (() => {
       </section>
       ${modules.map((m, i) => `<section class="qj-sheet qj-print">
         <h2>${m.name}</h2><img src="${image(i)}" alt="${alt(i)}">
-        <small>清鉴 1.4 内测候选版 · 界面为演示数据</small>${moduleText(m, i)}
+        <small>清鉴 1.4 公开测试版 · 界面为演示数据</small>${moduleText(m, i)}
       </section>`).join("")}
       <section id="qj-scope" class="qj-sheet" tabindex="-1">
         <h2>C 盘清理范围与确认规则</h2>
@@ -1768,7 +1768,7 @@ window.Hub = (() => {
   const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${icon(t.icon) || t.icon}</span>`;
   const toolLinks = tools => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t)}
-      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.4 内测候选</small>` : ""}</b>
+      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.4 公测下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -1902,7 +1902,7 @@ window.Hub = (() => {
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
       <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>
-        <span>${id === "qingjian" ? "Windows · 1.4 内测候选版" : "浏览器本地处理"}</span>
+        <span>${id === "qingjian" ? "Windows · 1.4 公开测试版" : "浏览器本地处理"}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);
