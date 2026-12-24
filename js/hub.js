@@ -3,7 +3,7 @@ window.Hub = (() => {
   "use strict";
   const { qs: $, qsa: $$, icon, esc } = U;
   const catalog = [
-    { id: "qingjian", title: "清鉴", description: "查 C 盘占用、软件残留，逐项核对清理结果", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
+    { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
     { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
@@ -19,10 +19,10 @@ window.Hub = (() => {
     </nav>`;
   }
 
-  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${icon(t.icon) || t.icon}</span>`;
+  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
   const toolLinks = tools => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t)}
-      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.4 公测下载</small>` : ""}</b>
+      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.6 公测下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -156,7 +156,7 @@ window.Hub = (() => {
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
       <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>
-        <span>${id === "qingjian" ? "Windows · 1.4 公开测试版" : "浏览器本地处理"}</span>
+        <span>${id === "qingjian" ? "Windows · 1.6 公开测试版" : "浏览器本地处理"}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);

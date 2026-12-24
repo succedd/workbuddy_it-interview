@@ -9,6 +9,10 @@ html[data-theme="dark"] .qj {
 .qj-print { display: none; }
 .hub-head .qj-download { min-height: 38px; padding: 7px 14px; }
 .qj p, .qj figure { margin: 0; }
+.hub-icon.hub-qingjian { background: transparent; }
+.hub-icon .qj-brand { display:block; width:100%; height:100%; object-fit:contain; border-radius:10px; }
+.qj .qj-first-screen { margin: 20px 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
+.qj .qj-first-screen img { width:100%; height:auto; display:block; border-radius:10px; }
 .qj .qj-lead { color: var(--text); font-size: 24px; line-height: 1.5; font-weight: 700; margin-bottom: 7px; }
 .qj-trust, .qj-trust li, .qj-examples article > div, .qj-invite { display: flex; align-items: center; gap: 6px; }
 .qj-trust { list-style: none; padding: 0; margin: 12px 0 19px; flex-wrap: wrap; gap: 4px 26px; font-size: 14px; }
