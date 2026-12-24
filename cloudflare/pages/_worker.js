@@ -354,7 +354,14 @@ const CSP_APP = [
  * SPA 壳及其哈希路由（/#/question/1 等在服务端表现为 /）用宽松版；
  * 其余（/q/* /c/* /p/* 分享页、/privacy、/terms、/offline、404 等）用严格版。
  */
+// Only the two local AI worker entrypoints need WebAssembly compilation.
+const CSP_VIDEO_AI_WORKER = [
+  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'",
+  "connect-src 'self'", "worker-src 'self'", "img-src 'self' data: blob:",
+  "object-src 'none'", "base-uri 'none'"
+].join("; ");
 function cspFor(path) {
+  if (path === "/vendor/video-ai/vision-worker.js" || path === "/vendor/video-ai/tesseract/worker.min.js") return CSP_VIDEO_AI_WORKER;
   return path === "/" || path === "/index.html" ? CSP_APP : CSP_STATIC;
 }
 

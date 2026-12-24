@@ -199,6 +199,22 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
   }
 }
 
+// AI Worker only: WebAssembly compilation is scoped to two worker resources.
+{
+  const paths=["/vendor/video-ai/vision-worker.js","/vendor/video-ai/tesseract/worker.min.js"];
+  for(const p of paths){
+    const res=await worker.fetch(makeRequest(p,{ua:CHROME}),env);
+    const csp=res.headers.get("content-security-policy")||"";
+    if(res.status===200&&csp.includes("'wasm-unsafe-eval'")&&csp.includes("connect-src 'self'")&&!csp.includes("https:")&&!csp.includes("'unsafe-eval'")){pass++;console.log("  ok   AI Worker · scoped WASM, same-origin only "+p);}
+    else{fails.push("AI Worker CSP scope failed: "+p);console.log("  FAIL AI Worker CSP "+p);}
+  }
+  for(const p of ["/","/tools/video-ratio","/tools/html-runner","/vendor/mediabunny-1.66.8.js"]){
+    const res=await worker.fetch(makeRequest(p,{ua:CHROME}),env);
+    if(!(res.headers.get("content-security-policy")||"").includes("wasm-unsafe-eval")){pass++;console.log("  ok   普通页面/资源 CSP 不放宽 "+p);}
+    else{fails.push("普通页面/资源 CSP 放宽 "+p);}
+  }
+}
+
 // 额外：http 必须 301 到 https（pages.dev 备用域与将来新增的域靠这层兜底）
 {
   const h = new Map([["user-agent", CHROME]]);

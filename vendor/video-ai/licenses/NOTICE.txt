@@ -1,0 +1,20 @@
+IT智汇本地AI智能适配，开源组件及模型说明
+
+MediaPipe Tasks Vision 0.10.21 (Apache-2.0)
+Source / release: https://github.com/google-ai-edge/mediapipe/tree/v0.10.21
+Package: https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.21.tgz
+License: mediapipe-LICENSE.txt
+BlazeFace Short Range (FP16), EfficientDet-Lite0 (INT8) model cards and SHA-256:
+https://huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range
+https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0
+Google upstream weights, Apache-2.0, unmodified.
+Tesseract.js 6.0.1 + tesseract.js-core 6.0.0 (Apache-2.0)
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+tessdata_fast 4.1.0 simplified Chinese and English, Apache-2.0
+https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0
+Language data gzip compressed without modifying uncompressed bytes.
+License files and upstream bundled NOTICE files are in this directory.
+Assets SHA-256/size manifest: ASSETS.json.
+Only model resources are fetched from this site; no inference API is called.
+Recognition is not a guarantee of accurate scene understanding. No face recognition or identity inference.

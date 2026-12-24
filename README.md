@@ -1744,3 +1744,10 @@ MIT License — 开源可自由使用与修改。
 
 - 入口 /tools/video-ratio。选取本地视频文件、按发布场景选择 9:16 / 16:9 / 3:4 / 4:5 / 1:1 / 4:3 / 21:9 或自定义，模糊及纯色补边、可调裁切、保守安全区参考、画面缩进保护。安全区不是平台精确 UI，不会输出到成片，也不能自动重排视频内原有字幕。
 - 使用本地 Blob URL、Canvas + WebCodecs（Mediabunny 1.66.8）和原音轨，不发视频至服务器、不获取麦克风。MP4 H.264/AAC 需要浏览器支持，WebM 为备用；按帧处理、转换时间视设备性能而定。上限 500 MB / 10 分钟，支持文件和输出取决于浏览器。平台尺寸为推荐构图，非强制上传要求；官方文档见页面平台表。媒体引擎原始源码与许可证：https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz ，vendor/mediabunny-LICENSE.txt（MPL-2.0）。
+
+
+### 本地AI智能画面适配（测试版）
+- 普通页面和比例工具不加载AI代码/模型；点击“开始AI分析”后才加载同源 js/video-smart.js、MediaPipe 0.10.21（BlazeFace FP16 与 EfficientDet-Lite0 INT8）及 Tesseract.js 6.0.1 + core 6.0.0、tessdata_fast 4.1.0 中英文模型。模型权重与包摘要见 vendor/video-ai/licenses/ASSETS.json，许可与来源见 NOTICE.txt。
+- 使用有时长限制的关键帧本地识别、只记录当次归一化边界框，不存储原文或原片；不获取摄像头、不识别身份、不上传视频、不调用付费API。模型由浏览器普通HTTP缓存管理，Service Worker 不预缓存及持久缓存模型，OCR 禁用 IndexedDB 语言缓存。只有 AI Worker 两个入口允许 WASM 编译、同源请求，普通站点 CSP 不放宽。
+- 识别冲突、主体未检出、模型失败或轨迹不平滑时只保留原画面和安全区补边；只有检测框均可安全容纳且手动勾选允许裁切时，才用平滑取景路径。关键帧是抽样参考，不代表逐帧准确；已合成的文字无法重新排版，也不保证无损画质。
+- 验证：node tools/video-ai-model-test.cjs（需要本地经授权的 private fixture），node tools/video-ai-ui-test.cjs，node tools/pages-guard-test.mjs。测试素材和输出不提交、不发布。

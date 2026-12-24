@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版首页和关键资源全部就绪，才接管并清理旧缓存。
  */
-const VERSION = "20261224l";
+const VERSION = "20261224m";
 const CACHE = "iti-pwa-v" + VERSION;
 const SHELL_HASHES = {};
 const HOME_TIMEOUT = 2500;
@@ -147,6 +147,8 @@ self.addEventListener("fetch", (event) => {
   // 跨域（CDN / 统计 / 帐号 API）不拦截
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/api/visit-regions") return;
+  // Large local AI models use ordinary HTTP caching; never pre-cache or retain in CacheStorage.
+  if (url.pathname.startsWith("/vendor/video-ai/")) return;
 
   if (req.mode === "navigate") {
     if (url.searchParams.get("resetCache") === "1") return;

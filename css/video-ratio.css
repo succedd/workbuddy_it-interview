@@ -53,3 +53,15 @@
 @media(max-width:800px){.vr-workspace{grid-template-columns:minmax(0,1fr)}.vr-card{padding:16px}.vr-intro{align-items:flex-start;flex-direction:column;padding:16px}.vr-frame{width:min(100%,calc(350px * var(--vr-aspect,.5625)));max-height:350px}}
 @media(max-width:400px){.vr-presets{grid-template-columns:repeat(4,minmax(0,1fr))}.vr-stage{padding:8px}.vr-options{grid-template-columns:1fr}.vr-options label:last-child{grid-column:auto}.vr-playbar{gap:5px}.vr-playbar span{font-size:10px}}
 html[data-theme=dark] .hub-video-ratio{background:#412966;color:#e2c8ff}
+
+.vr-ai-choice em{font-size:10px;font-style:normal;color:#076750;border-radius:6px;padding:2px 5px;background:#e0f7ee;margin-left:4px}
+.vr-ai-panel{margin:9px 0 14px;padding:13px;border:1px solid var(--border);border-radius:10px;background:var(--bg-subtle)}
+.vr-ai-top{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--text)}
+.vr-ai-top span{font-size:11px;color:#087e72}
+.vr-ai-panel .btn{width:100%;margin:4px 0}.vr-ai-panel progress{width:100%;accent-color:var(--c-primary)}
+.vr-ai-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:10px}
+.vr-ai-stats span{border:1px solid var(--border);border-radius:6px;background:var(--bg-elevated);padding:6px 4px;text-align:center;font-size:11px;white-space:nowrap}
+.vr-ai-recommend{font-size:12px;line-height:1.65;border-radius:7px;background:#fff2d0;color:#875100;padding:9px}
+.vr-ai-recommend.safe{color:#076750;background:#e2f6ef}
+#vr-ai-overlay{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#vr-ai-overlay[hidden]{display:none!important}

@@ -1,0 +1,98 @@
+{
+  "licenses/mediapipe-LICENSE.txt": {
+    "size": 12331,
+    "sha256": "8707eef0533987efc5b155d64761eeb6e20793f50b9bd1a68dad1cf4719d0ed8"
+  },
+  "licenses/mediapipe-package.json": {
+    "size": 592,
+    "sha256": "18e96c370b666f1f6b096c96255f19a4750522d207cff5dc721aeb4c4e4da701"
+  },
+  "licenses/tessdata-fast-LICENSE.txt": {
+    "size": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "licenses/tesseract-core-LICENSE.txt": {
+    "size": 11358,
+    "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+  },
+  "licenses/tesseract-core-package.json": {
+    "size": 1576,
+    "sha256": "b60deb039e4d86ee25d67efc842e6df8e10014df43bff1f6ef09e69788fd82b3"
+  },
+  "licenses/tesseract-js.NOTICE.txt": {
+    "size": 149,
+    "sha256": "cdf963ced7d25a0f98901a547647b4d6e2dbe0197fd78c87a059a87b0e542fe2"
+  },
+  "licenses/tesseract-LICENSE.txt": {
+    "size": 11357,
+    "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+  },
+  "licenses/tesseract-package.json": {
+    "size": 2915,
+    "sha256": "b5c3e647996bca7619fa248ed36b85492ef8b6e9342dd46c824f811173e92b85"
+  },
+  "licenses/tesseract-worker.NOTICE.txt": {
+    "size": 466,
+    "sha256": "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"
+  },
+  "mediapipe/vision_bundle.js": {
+    "size": 137735,
+    "sha256": "40f4123dfcd75cfa58add046919cc6f52fde66f009ff582997c09ba54c6ba27c"
+  },
+  "models/face.tflite": {
+    "size": 229746,
+    "sha256": "b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f"
+  },
+  "models/object.tflite": {
+    "size": 4602795,
+    "sha256": "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb"
+  },
+  "tesseract/tesseract.min.js": {
+    "size": 62961,
+    "sha256": "10fff78484067759c43028a02a72d76d0b90eb17302bb23b58a9ec5410bc928b"
+  },
+  "tesseract/worker.min.js": {
+    "size": 111162,
+    "sha256": "38645599043239c0eb6db08a6504a92dcdc292200535f3e9339cd77c4443b842"
+  },
+  "tesseract/core/tesseract-core-lstm.wasm": {
+    "size": 2871085,
+    "sha256": "220e2e87551edccb85519796a170469f8ab2a8055216789e3b8b1ada18b7bc2b"
+  },
+  "tesseract/core/tesseract-core-lstm.wasm.js": {
+    "size": 3954181,
+    "sha256": "775a35df6f2ae100e02609443e6bd5cafcd07983dd6175454ca4a432a7730687"
+  },
+  "tesseract/core/tesseract-core-simd-lstm.wasm": {
+    "size": 2871377,
+    "sha256": "187d76742dfc0d8929f0b49a619f145bb6370730776c7bd0d3e20c6b2098808d"
+  },
+  "tesseract/core/tesseract-core-simd-lstm.wasm.js": {
+    "size": 3954569,
+    "sha256": "9d7c43fb206dc9f48475228b46bf35f888fa9e6259da2e67d5a75c77049f2dc7"
+  },
+  "tesseract/lang/chi_sim.traineddata.gz": {
+    "size": 1730158,
+    "sha256": "0f8af8263d6cf49e0a6412ff486295b0167f1e5cfc86c84564b00fe744246bc3"
+  },
+  "tesseract/lang/eng.traineddata.gz": {
+    "size": 1977247,
+    "sha256": "a067abf9165de9014fb7a16ce168bbb0b275732596148cddeb8030344f8a9eeb"
+  },
+  "mediapipe/wasm/vision_wasm_internal.js": {
+    "size": 204284,
+    "sha256": "4a97e2520ba506c680ecd6ba6acfb146888afa0e2746d57f205352bc6ebb82eb"
+  },
+  "mediapipe/wasm/vision_wasm_internal.wasm": {
+    "size": 9574032,
+    "sha256": "f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7"
+  },
+  "mediapipe/wasm/vision_wasm_nosimd_internal.js": {
+    "size": 204137,
+    "sha256": "927def7b465c51b86e4b3060f93646aca4e27121f4b8fc0483786e407ea9cf1f"
+  },
+  "mediapipe/wasm/vision_wasm_nosimd_internal.wasm": {
+    "size": 9448638,
+    "sha256": "3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4"
+  }
+}

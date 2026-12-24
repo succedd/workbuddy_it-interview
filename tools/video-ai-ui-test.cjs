@@ -1,0 +1,74 @@
+const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict"),vm=require("node:vm");
+const root=path.resolve(__dirname,".."),qa=path.resolve(root,"..","video-ratio-ai-qa");
+const {chromium}=require(path.resolve(root,"..","node_modules","playwright-core"));
+const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".txt":"text/plain",".wasm":"application/wasm",".tflite":"application/octet-stream",".gz":"application/octet-stream"};
+const mainCsp="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+const workerCsp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'";
+const special=new Set(["/vendor/video-ai/vision-worker.js","/vendor/video-ai/tesseract/worker.min.js"]);
+const server=http.createServer((req,res)=>{
+ let u;try{u=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname)}catch{return res.writeHead(404).end()}
+ if(/(^|\/)\.|\\|:|\x00/.test(u))return res.writeHead(404).end();
+ const name=path.extname(u)?u.slice(1):"index.html";
+ if(!/^(?:index\.html|sw\.js|manifest\.json|privacy\.html|terms\.html|offline\.html|api-endpoints\.json|(?:assets|css|js|vendor)\/.+|data\/(?:shards\/.+\.json|manifest\.json|version\.json|published\.json|tech-maps\.json|seed\.js))$/.test(name))return res.writeHead(404).end();
+ const file=path.resolve(root,name);if(!file.startsWith(root+path.sep)||!mime[path.extname(file)])return res.writeHead(404).end();
+ fs.readFile(file,(err,b)=>{if(err)return res.writeHead(404).end();res.writeHead(200,{"Content-Type":mime[path.extname(file)]+(path.extname(file)===".wasm"?"":"; charset=utf-8"),"Cache-Control":"no-store","Content-Security-Policy":special.has(u)?workerCsp:mainCsp});res.end(b);});
+});
+let pass=0;const check=(v,m)=>{assert.ok(v,m);console.log("PASS",++pass,m)};
+const context={window:{}};vm.runInNewContext(fs.readFileSync(path.join(root,"js/video-smart.js"),"utf8"),context);const S=context.window.VideoSmart;
+const frame=(t,boxes)=>({t,boxes,faceOK:true,objectOK:true,ocrOK:true});const box=(x,y,r,b,kind="object")=>({x,y,r,b,kind,score:.9});
+const data=frames=>({engines:{face:true,object:true,ocr:true},frames});
+const d=data([frame(0,[box(.43,.3,.50,.6)]),frame(1,[box(.48,.3,.55,.6)]),frame(2,[box(.53,.3,.60,.6)])]);
+const plan=S.plan(d,1920,1080,1080,1920,[.06,.08,.08,.08]);
+check(plan.kind==="crop"&&plan.positions.length===3,"可行主体轨迹生成真实自动取景");
+check(S.position(plan,.5).x>=Math.min(plan.positions[0].x,plan.positions[1].x)&&S.position(plan,.5).x<=Math.max(plan.positions[0].x,plan.positions[1].x),"位置插值连续");
+check(S.plan(data([frame(0,[box(.2,.2,.8,.8),box(.02,.9,.98,.98,"text")])]),1080,1920,1920,1080,[.06,.10,.10,.15]).kind==="protect","字幕边缘冲突安全回退");
+check(S.plan(data([frame(0,[])]),1920,1080,1080,1920,[.06,.08,.08,.08]).kind==="protect","未检测到主体时不裁切");
+check(S.plan({...d,engines:{face:true,object:true,ocr:false}},1920,1080,1080,1920,[.06,.08,.08,.08]).kind==="protect","模型失败回退");
+(async()=>{
+ await new Promise(r=>server.listen(4405,"127.0.0.1",r));
+ const browser=await chromium.launch({channel:"chrome",headless:true,args:["--disable-background-timer-throttling"]});
+ try{
+ const page=await browser.newPage({locale:"zh-CN",serviceWorkers:"block",viewport:{width:1440,height:960},acceptDownloads:true});page.setDefaultTimeout(120000);
+ const requests=[],errors=[];
+ page.on("request",r=>requests.push({url:r.url(),method:r.method()}));page.on("pageerror",e=>errors.push(e.message));page.on("console",m=>{if(m.type()==="error")console.log("BROWSER",m.text().slice(0,350))});
+ await page.route("**/*",r=>/^http:\/\/127\.0\.0\.1:4405\/|^(blob:|data:|about:)/.test(r.request().url())?r.continue():r.abort());
+ await page.goto("http://127.0.0.1:4405/tools/video-ratio");await page.waitForSelector("#vr-canvas");
+ check(!requests.some(r=>(r.url.includes("/vendor/video-ai/")||r.url.includes("/js/video-smart.js"))),"普通入口不加载任何AI模型资产");
+ await page.evaluate(()=>{const file=document.createElement("input");file.type="file";file.id="qa-private";file.hidden=true;document.body.append(file);});
+ await page.locator("#qa-private").setInputFiles(path.resolve(root,"..","video-ratio-qa","private-original-test.mp4"));
+ const sample=Buffer.from(await page.evaluate(async()=>{
+  const M=await import("/vendor/mediabunny-1.66.8.js"),file=document.querySelector("#qa-private").files[0],input=new M.Input({formats:[M.MP4],source:new M.BlobSource(file)}),output=new M.Output({format:new M.Mp4OutputFormat({fastStart:"in-memory"}),target:new M.BufferTarget()});
+  const c=await M.Conversion.init({input,output,trim:{start:0,end:3.1},video:{codec:"avc"},audio:{codec:"aac"}});if(!c.isValid||c.discardedTracks.length)throw Error("fixture failed");await c.execute();input.dispose();document.querySelector("#qa-private").remove();return Array.from(new Uint8Array(output.target.buffer));
+ }));
+ await page.locator("#vr-file").setInputFiles({name:"private-ai002-short.mp4",mimeType:"video/mp4",buffer:sample});
+ await page.waitForFunction(()=>!document.querySelector("#vr-export").disabled);
+ await page.locator("#vr-platform").selectOption("4");await page.locator('[name=vr-mode][value=smart]').check();
+ check(!requests.some(r=>(r.url.includes("/vendor/video-ai/")||r.url.includes("/js/video-smart.js"))),"选中智能模式也不加载，点击分析才加载");
+ check(await page.locator("#vr-export").isDisabled(),"智能模式未分析不能假装工作");
+ await page.locator("#vr-ai-analyze").click();
+ await page.waitForSelector("#vr-ai-info:visible",{timeout:180000});
+ const aiStatus=await page.locator("#vr-ai-status").innerText(),rec=await page.locator("#vr-ai-recommend").innerText(),texts=await page.locator("#vr-ai-text").innerText();
+ console.log(aiStatus,rec,texts);
+ check(/完成：抽样/.test(aiStatus)&&Number(texts.match(/\d+/)?.[0])>0,"实际OCR检测到第002期文字框");
+ check(await page.locator("#vr-ai-allow").isDisabled()&&/完整保留|保守回退/.test(rec),"真实竖屏课件转横屏自动拒绝破坏性裁切");
+ check(requests.some(r=>r.url.includes("/vendor/video-ai/models/face.tflite"))&&requests.some(r=>r.url.includes("/vendor/video-ai/models/object.tflite"))&&requests.some(r=>r.url.includes("chi_sim.traineddata.gz")),"全部真实模型来自本站，不请求第三方");
+ await page.locator("#vr-seek").fill("1.2");await page.waitForFunction(()=>!document.querySelector("#vr-source").seeking);
+ check(await page.locator("#vr-ai-overlay").isVisible(),"可视识别框为独立预览层");
+ const before=await page.locator("#vr-ai-overlay").evaluate(c=>{const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i])return true;return false});check(before,"确有检测框，而非空占位");
+ await page.screenshot({path:path.join(qa,"ai-adapt-preview.png"),fullPage:false});
+ await page.locator("#vr-ai-boxes").uncheck();check(await page.locator("#vr-ai-overlay").isHidden(),"可关闭识别框，成片不叠加");
+ await page.locator("#vr-quality").selectOption("720");await page.locator("#vr-format").selectOption("mp4");
+ await page.locator("#vr-export").click();await page.waitForSelector("#vr-download:visible",{timeout:120000});await page.waitForFunction(()=>document.querySelector("#vr-output").readyState>=1);
+ const actual=await page.locator("#vr-output").evaluate(v=>({w:v.videoWidth,h:v.videoHeight,duration:v.duration}));console.log("actual",actual);
+ check(actual.w===1280&&actual.h===720&&actual.duration>2.8&&actual.duration<3.4,"真实智能适配导出1280x720并保留时长");
+ check((await page.locator("#vr-result-info").innerText()).includes("原音轨已保留"),"原音轨校验成功");
+ const dl=page.waitForEvent("download");await page.locator("#vr-download").click();const f=await dl;await f.saveAs(path.join(qa,"private-ai-result-test.mp4"));
+ const buf=fs.readFileSync(path.join(qa,"private-ai-result-test.mp4"));check(buf.subarray(4,8).toString()==="ftyp"&&buf.includes(Buffer.from("avc1"))&&buf.includes(Buffer.from("mp4a")),"实际MP4容器H.264/AAC完整");
+ await page.locator("#vr-ai-analyze").click();await page.waitForSelector("#vr-ai-stop:visible");await page.locator("#vr-ai-stop").click();check((await page.locator("#vr-ai-status").innerText()).includes("已取消"),"可取消AI分析");
+ await page.locator('[name=vr-mode][value=blur]').check();check(!(await page.locator("#vr-export").isDisabled()),"取消后普通模式仍可用");
+ await page.setViewportSize({width:390,height:844});check(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),"移动端无外溢");
+ check(!requests.some(q=>q.method!=="GET"&&q.url.startsWith("http://127.0.0.1:4405")),"没有视频上传或识别结果上传");
+ check(!errors.length,"无未捕获的脚本错误："+errors.join(";"));
+ console.log("AI UI VERIFIED",pass);
+ }finally{await browser.close();server.close();}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1});
