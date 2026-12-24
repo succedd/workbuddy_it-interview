@@ -1,0 +1,11 @@
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),path=require("node:path");
+const root=path.resolve(__dirname,"..");
+const c={window:{},U:{qs:()=>null,qsa:()=>[],icon:()=>"",esc:String}};
+vm.runInNewContext(fs.readFileSync(path.join(root,"js/learn-hub.js"),"utf8"),c);
+const h=c.window.LearningHub.updates(),list=h.split('class="learn-updates-list">')[1];
+assert.ok(list.startsWith('<a class="" href="/tools/video-ratio"><time>12.24</time><span><b>AI 智能适配（公开测试版）</b>'),"最新AI更新必须置顶且直达工具");
+assert.ok(list.includes('无需上传视频'),"明确本地隐私");
+assert.ok(list.includes('<b>视频比例转换</b>')&&list.includes('<b>HTML 在线运行</b>')&&list.includes('<b>清鉴 1.6.1</b>'),"保留既有更新记录");
+const b=fs.readFileSync(path.join(root,"js/bundle/bundle-app.js"),"utf8");
+assert.ok(b.includes('AI 智能适配（公开测试版）'),"实际发布 bundle 也包含更新记录");
+console.log("RECENT_UPDATES_PASS 4");

@@ -2389,11 +2389,13 @@ window.LearningHub = (() => {
       }
     } catch (_) {}
   }
+  // User-facing release notes: newest first. Every public feature release must add a verified entry here.
   function updates() {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
-      ["12.24","学习中心","根据招聘样本整理的岗位路线、每日精选和模拟练习","/learn"],
+      ["12.24","AI 智能适配（公开测试版）","本地AI关键帧识别、人物与字幕保护、平滑取景和安全补边；无需上传视频","/tools/video-ratio"],
       ["12.24","视频比例转换","多平台视频适配、安全区域预览和本地导出","/tools/video-ratio"],
+      ["12.24","学习中心 · 技术教程","根据招聘样本整理的岗位路线、实战练习及完善技术教程","/learn"],
       ["12.24","HTML 在线运行","本地 HTML/CSS/JS 运行、实时预览和控制台","/tools/html-runner"],
       ["12.24","清鉴 1.6.1","公开测试版，Windows 电脑维护与检查更新","/tools/qingjian"],
       ["12.24","精选实战面试题","结合公开岗位技能与官方资料，专用追问和复盘","/questions?quality=curated"]
