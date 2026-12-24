@@ -4,6 +4,7 @@ window.Hub = (() => {
   const { qs: $, qsa: $$, icon, esc } = U;
   const catalog = [
     { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
+    { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
     { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
@@ -162,6 +163,7 @@ window.Hub = (() => {
     </div>`);
     const work = $("#hub-work");
     if (id === "qingjian") window.QingJianGuide(work);
+    else if (id === "html-runner") window.HtmlRunner.mount(work);
     else if (id === "timestamp") timestamp(work);
     else editor(work, id);
     return true;

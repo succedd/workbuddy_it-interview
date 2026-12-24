@@ -159,7 +159,7 @@ const INTERNAL_RE =
   /^\/(tools|cloudflare|netlify|functions|\.git|\.github)(\/|$)|^\/(HANDOVER\.md|README\.md|netlify\.toml|package\.json|package-lock\.json|wrangler\.(toml|jsonc|json))$|^\/\./i;
 
 // 只把确切的公开页面映射到首页壳，绝不按 /tools 下的文件路径读取资源。
-const HUB_RE = /^\/(?:interview|tools(?:\/(?:qingjian|json|base64|url|timestamp|text))?)\/?$/;
+const HUB_RE = /^\/(?:interview|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner))?)\/?$/;
 
 // SPA history 路由：这些路径没有对应静态文件，资源 404 时回退到首页壳。
 const SPA_ROUTE_RE =

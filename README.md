@@ -394,6 +394,8 @@ node tools/gen-published.js
 - `/` 改为 IT智汇。原面试首页在 `/interview`，`/home`、`/?view=study`、`/?to=week-report` 及旧哈希地址继续可用。
 - `/tools` 提供本地开发与文本工具。`/tools/qingjian` 只展示演示截图，不分发可执行文件。
 - 新工具需同时登记在 `js/hub.js` 和 Pages Worker 的 `HUB_RE`，并在 `tools/pages-guard-test.mjs` 补充直达测试。内部 `tools/` 目录不得发布。
+- HTML 在线运行器：/tools/html-runner。代码在本机浏览器内处理，三栏、实时/手动运行、手机/平板视口、控制台、本地导入/下载。使用 CodeMirror 6（MIT）本地懒加载；失败时降级为 textarea。iframe 仅允许脚本，不允许同源、表单或外部网络资源；用户脚本不在父页执行。禁止外链的目的是保护本地预览，下载文件需自行审查，仅运行可信代码。
+- 编辑器依赖锁定在 tools/html-runner-editor-package.json 和 tools/html-runner-editor-lock.json，入口 tools/html-runner-editor.mjs。在独立构建目录复制为 package.json/package-lock.json/entry.mjs 后运行 npm ci --ignore-scripts，再用本地 esbuild bundle minify iife 输出 vendor/html-runner-editor.js，保留 LICENSE。验证：node tools/html-runner-browser-test.cjs。
 
 ### 2026-12-15 · 20261215h（本地预览）
 

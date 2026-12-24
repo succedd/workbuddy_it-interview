@@ -67,6 +67,7 @@ GROUPS = [
         "js/sharecard.js",     # 分享卡是题目详情的核心操作，不能等 extra 才可用
         "js/learning-data.js",
         "js/qingjian.js",
+        "js/html-runner.js",
         "js/hub.js",
         "js/mock-rubrics.js",
         "js/mock-depth.js",

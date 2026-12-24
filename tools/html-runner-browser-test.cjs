@@ -1,0 +1,106 @@
+const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+const root=path.resolve(__dirname,"..");
+const assetRoot=process.env.ITI_HTML_QA_DIST==="1"?path.join(root,"dist"):root;
+const {chromium}=require(path.join(root,"..","node_modules","playwright-core"));
+const output=path.resolve(root,"..","html-runner-qa");fs.mkdirSync(output,{recursive:true});
+const events=[];const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".txt":"text/plain"};
+const csp="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://loremflickr.com; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+const server=http.createServer((req,res)=>{
+ let p;try{p=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname)}catch{return res.writeHead(404).end()};
+ if(p.startsWith("/qa-forbidden")){events.push(p);return res.writeHead(200).end("unexpected request");}
+ if(/(^|\/)\.|\\|:|\x00/.test(p))return res.writeHead(404).end();
+ const name=path.extname(p)?p.slice(1):"index.html";
+ if(!/^(?:index\.html|sw\.js|manifest\.json|privacy\.html|terms\.html|offline\.html|api-endpoints\.json|(?:assets|css|js|vendor)\/.+|data\/(?:shards\/.+\.json|manifest\.json|version\.json|published\.json|tech-maps\.json|seed\.js))$/.test(name))return res.writeHead(404).end();
+ const file=path.resolve(assetRoot,name);if(!file.startsWith(assetRoot+path.sep)||!types[path.extname(file)])return res.writeHead(404).end();
+ fs.readFile(file,(err,b)=>{if(err)return res.writeHead(404).end();res.writeHead(200,{"Content-Type":types[path.extname(file)]+"; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":csp});res.end(b);});
+});
+let passed=0;const check=(flag,msg)=>{assert.ok(flag,msg);passed++;console.log("PASS",msg);};
+(async()=>{
+ await new Promise(r=>server.listen(4397,"127.0.0.1",r));
+ const browser=await chromium.launch({channel:"chrome",headless:true});
+ try{
+ const page=await browser.newPage({locale:"zh-CN",serviceWorkers:"block",viewport:{width:1440,height:960},acceptDownloads:true});
+ page.setDefaultTimeout(15000);
+ page.on("dialog",d=>d.accept());
+ const errors=[],external=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("**/*",route=>{const u=route.request().url();if(!u.startsWith("http://127.0.0.1:4397")&&!u.startsWith("about:")&&!u.startsWith("data:")&&!u.startsWith("blob:")) {external.push(u);return route.abort();}return route.continue();});
+ const base="http://127.0.0.1:4397";
+ await page.goto(base+"/tools");await page.waitForSelector('a[href="/tools/html-runner"]');
+ await page.getByRole("searchbox",{name:"搜索工具"}).fill("HTML");
+ check(await page.locator('.hub-tool[href="/tools/html-runner"]').count()===1,"工具目录可搜索 HTML");
+ await page.locator('.hub-tool[href="/tools/html-runner"]').click();
+ await page.waitForSelector('#hr-grid');
+ await page.waitForFunction(()=>document.querySelector("#hr-status")?.textContent.includes("运行完成"));
+ const frame=()=>page.frameLocator("iframe.hr-frame");
+ check(await frame().locator("h1").textContent()==="你好，IT智汇！","默认示例成功渲染");
+ await frame().locator("button").click();
+ check(await frame().locator("#count").textContent()==="已点击 1 次","真实 JavaScript 交互成功");
+ await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("点击次数"));
+ check(true,"控制台接收实际 JS 日志");
+ check(await page.locator("iframe").getAttribute("sandbox")==="allow-scripts","sandbox 不启用 allow-same-origin");
+ await page.waitForFunction(()=>!!window.ITIHtmlCodeEditor&&document.querySelectorAll(".hr-cm .cm-editor").length===3);
+ check(true,"本地 CodeMirror 三种语法编辑器已加载");
+ await page.screenshot({path:path.join(output,"desktop-1440.png"),fullPage:false});
+ async function set(k,code){await page.locator("#hr-tab-"+k).click();const cm=page.locator("#hr-cm-"+k+" .cm-content");await cm.click();await page.keyboard.press("Control+a");await page.keyboard.insertText(code);await page.waitForFunction(([k,v])=>document.querySelector("#hr-"+k).value===v,[k,code]);}
+ await set("html",'<main id="qa"><h1>自定义页面</h1><button id="action">点</button></main>');
+ await set("css",'#qa { color: rgb(1, 2, 3); }');
+ await set("js",'document.querySelector("#action").onclick=()=>{document.querySelector("h1").textContent="交互通过";console.log("<img src=x onerror=alert(1)>");};');
+ await page.locator("#hr-run").click();await frame().locator("#action").click();
+ check(await frame().locator("h1").textContent()==="交互通过","分栏 HTML/CSS/JS 共用预览");
+ check(await frame().locator("#qa").evaluate(el=>getComputedStyle(el).color)==="rgb(1, 2, 3)","CSS 生效");
+ await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("<img src=x"));
+ check(!(await page.locator("#hr-console img").count()),"控制台内容以纯文本显示，不能注入父页面");
+ await page.locator('.hr-devices [data-width="375"]').click();
+ check(await frame().locator("html").evaluate(el=>window.innerWidth)===375,"手机 375px 实际视口");
+ await page.locator('.hr-devices [data-width="768"]').click();
+ check(await frame().locator("html").evaluate(el=>window.innerWidth)===768,"平板 768px 实际视口");
+ await page.locator('.hr-devices [data-width="full"]').click();
+ await page.locator("#hr-layout").click();
+ check(await page.locator(".hr-lang:visible").count()===3,"三栏布局");
+ await page.locator("#hr-layout").click();
+ check(await page.locator(".hr-lang:visible").count()===1,"恢复工作台布局");
+ await page.locator("#hr-expand").click();check(await page.locator(".hr-edit").isHidden(),"放大预览");
+ await page.locator("#hr-expand").click();
+ const complete='<!doctype html><html lang="zh-CN"><head><style>body{background:rgb(11,22,33)}</style></head><body><h2 id="whole">完整文档</h2><script>console.log("full-document-ok")</script></body></html>';
+ await page.locator("#hr-file").setInputFiles({name:"qa.html",mimeType:"text/html",buffer:Buffer.from(complete)});
+ await page.waitForFunction(v=>document.querySelector("#hr-html").value===v,complete);
+ await page.locator("#hr-run").click();
+ check(await frame().locator("#whole").textContent()==="完整文档","导入完整 HTML 并运行");
+ check(await frame().locator("body").evaluate(el=>getComputedStyle(el).backgroundColor)==="rgb(11, 22, 33)","完整文档内置 style 生效");
+ await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("full-document-ok"));
+ check(true,"完整文档中的内联 JS 已执行");
+ await set("js",'document.addEventListener("DOMContentLoaded",()=>console.log("dom-ready-ok"));');await page.locator("#hr-run").click();await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("dom-ready-ok"));check(true,"独立 JS 编辑栏 DOMContentLoaded 兼容");
+ const payload='try{parent.document.body.dataset.qaEscaped="yes";console.log("PARENT_FAIL")}catch(e){console.log("PARENT_BLOCKED")};try{localStorage.setItem("QA_ESCAPE","1");console.log("STORAGE_FAIL")}catch(e){console.log("STORAGE_BLOCKED")};fetch("/qa-forbidden-fetch").then(()=>console.log("FETCH_FAIL")).catch(()=>console.log("FETCH_BLOCKED"));let i=new Image();i.src="http://127.0.0.1:4397/qa-forbidden-img";document.body.append(i);console.warn("W");console.error("E");';
+ await set("js",payload);await page.locator("#hr-run").click();
+ await page.waitForFunction(()=>{const s=document.querySelector("#hr-console").textContent;return s.includes("PARENT_BLOCKED")&&s.includes("STORAGE_BLOCKED")&&s.includes("FETCH_BLOCKED")&&s.includes("安全预览已阻止外部资源");});
+ check(!(await page.evaluate(()=>document.body.dataset.qaEscaped)),"运行代码不能操作父页面");
+ check(!(await page.evaluate(()=>localStorage.getItem("QA_ESCAPE"))),"沙箱不能读取写入网站存储");
+ check(events.length===0,"CSP 实际阻止网络请求和远程图片");
+ check((await page.locator("#hr-console").innerText()).includes("ERROR"),"真实错误和警告可见");
+ await page.locator("#hr-stop").click();check(await page.locator("iframe.hr-frame").count()===0,"停止预览销毁 iframe");
+ // Ensure local draft only saves with explicit user selection, and never auto-executes recovered content.
+ check(await page.evaluate(()=>localStorage.getItem("iti_html_runner_draft_v1")===null),"默认不自动保存源码");
+ await page.locator("#hr-remember").check();await page.waitForFunction(()=>!!localStorage.getItem("iti_html_runner_draft_v1"));
+ await page.reload();await page.waitForSelector("#hr-grid");
+ check(await page.locator("iframe.hr-frame").count()===0,"恢复草稿不自动执行");
+ check((await page.locator("#hr-status").innerText()).includes("草稿"),"提示已恢复草稿");
+ await page.locator("#hr-remember").uncheck();
+ await page.locator("#hr-auto").check();await set("js",'console.log("live-edit-ok");');await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("live-edit-ok"));check(true,"实时编辑自动重渲染");await page.locator("#hr-auto").uncheck();await set("js",'console.log("keyboard-run-ok");');await page.locator("#hr-cm-js .cm-content").press("Control+Enter");await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("keyboard-run-ok"));check(true,"Ctrl+Enter 快捷运行");
+ check(await page.evaluate(()=>localStorage.getItem("iti_html_runner_draft_v1")===null),"取消保存立即清除本地草稿");
+ await page.locator("#hr-example-select").selectOption("hello");await page.locator("#hr-example").click();
+ await page.waitForFunction(()=>document.querySelector("#hr-status")?.textContent.includes("运行完成"));
+ const dl=page.waitForEvent("download");await page.locator("#hr-download").click();const d=await dl;const exported=path.join(output,"example-export.html");await d.saveAs(exported);
+ const content=fs.readFileSync(exported,"utf8");
+ check(content.includes("你好，IT智汇！")&&content.includes("已点击"),"下载真实合并 HTML 文件");
+ for(const w of [1440,1024,768,390,320]){
+   await page.setViewportSize({width:w,height:900});await page.waitForTimeout(150);
+   const a=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
+   check(a[1]<=a[0]+2,"响应式无页面横向溢出 "+w+" ("+a.join("/")+")");
+   await page.screenshot({path:path.join(output,"runner-"+w+".png"),fullPage:false});
+ }
+ await page.evaluate(()=>document.documentElement.dataset.theme="dark");await page.waitForTimeout(150);await page.screenshot({path:path.join(output,"runner-dark-mobile.png")});
+ await page.goto(base+"/tools/json");await page.waitForSelector("#example");await page.click("#example");
+ check((await page.locator("#tool-output").inputValue()).includes("1234567890123456789"),"JSON 工具保留长整型无回归");
+ console.log("BROWSER_QA_PASS",passed,"checks",JSON.stringify({pageErrors:errors.slice(0,8),blockedExternalRequests:external.length}));
+ } finally {await browser.close();server.close();}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1;});
