@@ -70,7 +70,8 @@
   }
 
   const isHubPage = r => ["portal", "tools", "learn"].includes(r.parts[0]);
-  const hubNav = r => isHubPage(r) || ["about", "terms", "privacy"].includes(r.parts[0]);
+  const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
+  const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
 
   App.go = function (hash) {
     const path = String(hash || "/").replace(/^#/, "");
@@ -143,7 +144,7 @@
   }
   function typingInField(e) {
     const t = e.target;
-    return !!(t && (t.closest?.("#topbar, #interview-subnav, #sidebar, summary") || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable));
+    return !!(t && (t.closest?.("#topbar, #interview-subnav, #learning-subnav, #sidebar, summary") || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable));
   }
 
   function deferredPage(label) {
@@ -196,7 +197,7 @@
     closeDrawer();
     closeNavMenus();
     if (topbar.dataset.workspace !== String(r.parts[0] === "admin") ||
-        topbar.dataset.hub !== String(hubNav(r))) renderTopbar();
+        topbar.dataset.hub !== String(hubNav(r)) || topbar.dataset.learning !== String(learningSection(r))) renderTopbar();
     renderSidebar(r);
     bindSwipeNav();          // 手势监听挂在 #main 上，幂等绑定（路由切换只需确保已挂）
     /* 动态 document.title：浏览器标签/历史/收藏可区分页面（404 与详情页会再覆盖） */
@@ -273,6 +274,7 @@
       /* 「学」版块：技术教程（方向 × 初级/中级/高级），
          #/docs | #/docs/<dir> | #/docs/<dir>/<level>/<chapter> */
       case "docs":
+        if (r.parts[1] === "paths" && r.parts.length === 2) { history.replaceState(null, "", "/learn"); return route(); }
         if (!window.pageDocs) return deferredPage("技术教程");
         if (!r.parts[1]) return window.pageDocs();
         if (r.parts[2] && r.parts[3]) return window.pageDocsChapter(r.parts[1], r.parts[2], r.parts[3]);
@@ -364,7 +366,7 @@
       ${link("home", "面试首页", "/interview")}
       ${link("questions", "题库", "/questions")}
       ${link("position", "岗位题单", "/position")}
-      ${group("tech", "技术学习", [["/learn", "map", "岗位学习路线"], ["/category", "layers", "技术体系"], ["/docs", "bookOpen", "技术教程"], ["/panorama?view=all", "grid", "题库全景"]])}
+      ${group("tech", "知识点题库", [["/category", "layers", "按技术分类"], ["/panorama?view=all", "grid", "题库全景"]])}
       ${group("practice", "刷题练习", [["/practice", "refresh", "自由练习"], ["/practice/interviews", "fileText", "面试实录"], ["/quiz", "clock", "限时小测"], ["/random", "dice", "随机一题"]])}
       ${link("mock", "模拟面试", "/mock")}
       ${group("study", "我的学习", [["/?view=study", "barChart", "学习进度"], ["/roadmap", "map", "刷题计划"], ["/review", "alert", "错题重练"], ["/favorites", "bookmark", "收藏夹"], ["/history", "history", "浏览历史"], ["/submit", "plus", "投稿题目"], ...(window.Account?.isLoggedIn() ? [["/me/submissions", "fileText", "我的投稿"]] : [])])}
@@ -387,6 +389,7 @@
     const workspace = r.parts[0] === "admin";
     const hub = hubNav(r);
     topbar.dataset.hub = String(hub);
+    topbar.dataset.learning = String(learningSection(r));
     topbar.dataset.workspace = String(workspace);
     const staff = Auth.isAdmin() || window.Account?.isReviewer();
     const staffUrl = Auth.isAdmin() ? "/admin/dashboard" : "/admin/submissions";
@@ -405,7 +408,17 @@
         ${hub ? "" : accountLink()}
       </div>`;
     document.getElementById("interview-subnav")?.remove();
-    if (!workspace && !hub) {
+    document.getElementById("learning-subnav")?.remove();
+    if (!workspace && learningSection(r)) {
+      topbar.insertAdjacentHTML("afterend", '<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><a href="/?view=study" data-learn-nav="study">我的学习</a><div class="interview-actions"></div></nav></div>');
+      const sub = document.getElementById("learning-subnav");
+      if (!hub) {
+        sub.querySelector("nav").prepend(topbar.querySelector("#menu-toggle"));
+        const actions = sub.querySelector(".interview-actions");
+        [...topbar.querySelector(".topbar-actions").children].filter(el => !["theme-btn","net-chip","top-search-btn"].includes(el.id)).forEach(el => actions.append(el));
+        topbar.querySelector("#top-search-btn")?.remove();
+      }
+    } else if (!workspace && !hub) {
       topbar.insertAdjacentHTML("afterend", '<div id="interview-subnav"><div class="interview-subnav-inner"><div class="interview-mobile-links"><a href="/questions" data-nav="questions">题库</a><a href="/position" data-nav="position">岗位题单</a><a href="/mock" data-nav="mock">模拟面试</a></div>' + learningNav() + '<div class="interview-actions"></div></div></div>');
       const sub = document.getElementById("interview-subnav");
       sub.querySelector(".interview-subnav-inner").prepend(topbar.querySelector("#menu-toggle"));
@@ -439,7 +452,9 @@
     document.body.classList.toggle("hub-site", hubNav(r));
     document.body.classList.toggle("public-site", page !== "admin");
     document.body.dataset.page = isStudyView(r) ? "study" : page;
-    const primary = ["portal", "learn", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    const primary = learningSection(r) ? "learn" : ["portal", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    const activeLearning = page === "docs" ? "docs" : page === "learn" ? (r.q.lab || r.q.section === "practice" ? "practice" : "routes") : "study";
+    document.querySelectorAll("#learning-subnav [data-learn-nav]").forEach(a => { if (a.dataset.learnNav === activeLearning) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
     document.querySelectorAll("#topbar [data-nav], #interview-subnav [data-nav]").forEach(item => {
       if (item.dataset.nav === (topbar.contains(item) ? primary : section)) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
@@ -1796,10 +1811,11 @@
         <a class="btn btn-sm" href="/review">${U.icon("alert")}错题重练</a><a class="btn btn-sm" href="/roadmap">${U.icon("map")}刷题计划</a>
         <a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a>
       </nav>
+      ${LearningHub.studyPanel()}
       <section class="home-learning">
         ${resumeHtml}
         ${dueBannerHtml}
-        <div class="grid grid-cols-2">${fiveHtml}${streakHtml}</div>
+        <div class="grid grid-cols-2"><div class="card"><h2>今日面试练习</h2><p>继续今日题单、JD 练习或模拟面试。</p><a class="btn btn-primary" href="/interview">前往 IT 面试 →</a></div>${streakHtml}</div>
         <div class="muted">学习进度 · <a href="/account" data-learning-status>${window.Account?.learningStatus() || "登录后自动同步"}</a></div>
       </section>
       ${weekHtml}
@@ -1807,7 +1823,7 @@
       <div id="daily-quote-mount"></div>
     ` : `
       <section class="hero home-search">
-        <h1>${returning ? "今日学习" : "IT 面试题库"}</h1>
+        <h1>${returning ? "今日面试练习" : "IT 面试题库"}</h1>
         ${returning ? `<a class="study-progress" href="/?view=study">${progress || "我的学习"} ${U.icon("chevronRight")}</a>` : ""}
         <div class="hero-search" role="search">
           <input id="hero-search" type="search" autocomplete="off" aria-label="搜索题库" placeholder="搜索 ${published.length.toLocaleString("zh-CN")} 道面试题" />

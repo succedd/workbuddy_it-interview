@@ -5298,9 +5298,31 @@ async function pageHelp() {
 .q-mini{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border);font-size:13.5px;text-decoration:none;color:inherit}
 .q-mini:hover{background:var(--bg-hover)}
 .q-mini:last-child{border-bottom:none}
+
+.docs-center{max-width:1180px;margin:auto}
+.docs-hero{border:1px solid var(--border);background:var(--bg-elevated);border-radius:12px;padding:26px;margin-bottom:18px}
+.docs-hero h1{margin:10px 0;font-size:28px;line-height:1.25}
+.docs-hero p{color:var(--text-secondary);line-height:1.7;max-width:810px}
+.docs-search-panel{background:var(--bg-elevated);border:1px solid var(--border);padding:17px;border-radius:10px;margin:16px 0}
+.docs-search-panel label{font-weight:600;font-size:14px}
+#docs-query{display:block;width:100%;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:13px;border-radius:7px;margin:8px 0 12px;font-size:15px}
+.docs-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.docs-controls select{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:7px;margin:3px}
+#docs-result-count{font-size:13px;color:var(--text-secondary);margin:10px 0 0}
+.docs-group{margin:24px 0}.docs-group h2{font-size:20px}.docs-group .docs-dir-grid{margin-top:8px}
+.docs-footer{padding:20px 0;color:var(--text-secondary);font-size:13px;line-height:1.8}.docs-footer span{display:block}
+.docs-hit-list{display:grid;gap:9px}.docs-hit{padding:15px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--text)}
+.docs-hit p{margin:5px 0;color:var(--text-secondary)}.docs-hit small{color:var(--text-muted)}.docs-hit:hover{border-color:var(--c-primary);text-decoration:none}
+.docs-reader-tools{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.docs-notes{border-top:1px solid var(--border);padding-top:14px;margin-top:20px}
+.docs-notes label{font-weight:600;display:block;margin-bottom:8px}
+.docs-notes textarea{width:100%;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:12px}
+.docs-toc-toggle{display:none}
+@media(max-width:600px){.docs-hero{padding:20px}.docs-hero h1{font-size:24px}.docs-dir-grid{grid-template-columns:1fr}.docs-controls{gap:6px}.docs-controls label{font-size:12px}.docs-search-panel{padding:12px}.docs-dir-card{min-width:0}}
 @media (max-width:900px){
   .docs-wrap{flex-direction:column}
   .docs-toc{width:100%;position:static;max-height:none}
+  .docs-toc-toggle{display:inline-flex;margin-bottom:4px}.docs-toc.toc-collapsed .docs-toc-items{display:none}
   .docs-body{width:100%}
 }`;
 
@@ -5380,54 +5402,61 @@ async function pageHelp() {
   }
 
   /* pageDocsDir / pageDocsChapter 会修改学习进度（写 IndexedDB），故仍要保留 async 签名 */
+  function getLocal(key, fallback={}) {
+    try { const data=JSON.parse(localStorage.getItem(key)||"null"); return data && typeof data==="object" && !Array.isArray(data) ? data : fallback; } catch (_) { return fallback; }
+  }
+  function putLocal(key, value) {
+    try { localStorage.setItem(key,JSON.stringify(value)); return true; } catch (_) { return false; }
+  }
+  function onDocsRoute(suffix="") {
+    const path = location.hash.startsWith("#/docs") ? location.hash.slice(1).split("?")[0] : location.pathname;
+    return path.replace(/\/$/,"") === "/docs"+suffix;
+  }
+  const groups = [
+    ["foundation","零基础与编程",["it-foundation","python","golang","algo","aicoding"]],
+    ["infra","系统、云计算与运维",["ops","windows","network","devops","support","security"]],
+    ["development","软件开发与质量",["java","frontend","testing","sysdesign"]],
+    ["data","数据库与大数据",["dba","bigdata","bigdata-support"]],
+    ["ai","人工智能与数据评测",["ai","ai-support","annotation"]]
+  ];
+  function groupOf(id){ return groups.find(g=>g[2].includes(id))?.[0]||"other"; }
+  function docsCard(d) {
+    const st=dirStat(d), ready=flat(d).filter(x=>x.ch.body).length, pct=st.total?Math.round(st.done/st.total*100):0;
+    return '<a class="docs-dir-card" href="/docs/'+U.esc(d.id)+'"><h3>'+U.esc(d.name)+'</h3><p>'+U.esc(d.desc||"")+'</p><div class="doc-meta"><span class="tag">'+st.total+' 章</span>'+(ready<st.total?'<span class="tag">'+ready+' 章可读</span>':'')+'</div><div class="docs-bar"><i style="width:'+pct+'%"></i></div><small class="muted">已学完 '+st.done+'/'+st.total+'</small></a>';
+  }
   async function pageDocs() {
     ensureCss();
-    document.title = "技术教程 · IT面试题库";
+    document.title = "技术教程 · IT学习 · IT智汇";
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
-    if (!(await ensureDocs(true))) { setMain(docsLoadFailHtml()); return; }
-    const dirs = (window.DOCS.dirs || []).filter(Boolean);
-    /* 页脚的方向数/篇数从数据实时统计，避免增删章节后文案不同步 */
-    const allChapters = dirs.reduce((a, d) => a + dirStat(d).total, 0);
-    const allDirs = dirs;
-    setMain(`
-      <div class="hero" style="padding:26px 16px 18px">
-        <h1 style="font-size:22px">📘 技术教程</h1>
-        <p>按「技术方向 × 初级 / 中级 / 高级」组织的成套文档，<b>目录骨架取自官方文档</b>（OWASP、RFC、Docker / K8s / Terraform 官方文档、MySQL / Redis 手册、MDN、Oracle / Spring 参考、Python / Go 官方文档、Spark / Flink 文档、《Hello 算法》、《System Design Interview》等），按官方目录逐节展开讲解。
-           每篇开头的「官方文档基线」告诉你可以对照哪份权威文档；实战案例与踩坑记录来自真实现场，读完记得做章末的练习题巩固。</p>
-      </div>
-      <p><a href="/docs/paths">按目标选择学习路线 →</a> · <a href="/docs/glossary">实战术语索引</a></p>
-      <div class="docs-dir-grid">
-        ${dirs.map(d => {
-          const st = dirStat(d);
-          const pct = st.total ? Math.round(st.done / st.total * 100) : 0;
-          const chs = flat(d).filter(x => x.ch.body);
-          return `
-          <a class="docs-dir-card" href="/docs/${d.id}">
-            <h3>${d.icon || "📄"} ${U.esc(d.name)}${d.skeleton ? ' <span class="tag" style="font-size:11px">建设中</span>' : ""}</h3>
-            <p>${U.esc(d.desc || "")}</p>
-            <div class="doc-meta" style="margin-top:10px">
-              <span class="tag">${d.levels.length} 个级别</span>
-              <span class="tag">${st.total} 章</span>
-              <!-- 「N 篇已上线」只在尚未全部上线时才有信息量（2026-09-24 评审 P2-17）：
-                   全部上线时它会和「N 章」完全同值，同一张卡上写两遍同一个数字。 -->
-              ${chs.length < st.total ? `<span class="tag">${chs.length} 篇已上线</span>` : ""}
-            </div>
-            <div class="docs-bar"><i style="width:${pct}%"></i></div>
-            <div class="muted" style="font-size:12px;margin-top:6px">学习进度 ${st.done}/${st.total}${pct ? `（${pct}%）` : ""}</div>
-          </a>`;
-        }).join("")}
-      </div>
-      <div class="muted" style="text-align:center;font-size:12px;margin-top:20px">
-        文档最近更新：${U.esc(window.DOCS.updated || "")} · 当前 ${allDirs.length} 个技术方向、${allChapters} 篇教程已全部上线；学习进度会随阅读自动累积
-      </div>
-    `);
+    const ok=await ensureDocs(true); if(!onDocsRoute())return;
+    if(!ok){setMain(docsLoadFailHtml());return;}
+    const dirs=(window.DOCS.dirs||[]).filter(Boolean), entries=dirs.flatMap(d=>flat(d).filter(x=>x.ch.body).map(x=>({d,...x,group:groupOf(d.id),search:[d.name,d.desc,x.lv.name,x.ch.title,...(x.ch.tags||[]),...(x.ch.terms||[]),x.ch.applies,x.ch.body].join(" ").toLowerCase()})));
+    setMain('<div class="docs-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a> › <a href="/learn">IT 学习</a> › 技术教程</nav><header class="docs-hero"><span class="learn-chip">统一技术知识库</span><h1>从零基础到能独立解决问题</h1><p>按技术系统学习，按岗位组合课程。每个知识点只维护一份教程，已有 '+dirs.length+' 个方向、'+entries.length+' 篇可读内容。</p><div class="learn-actions"><a class="learn-action" href="/docs/it-foundation">零基础从这里开始</a><a href="/learn">选择目标岗位 →</a><a href="/?view=study">继续我的学习 →</a></div></header>'+
+      '<div class="docs-search-panel"><label for="docs-query">搜教程、命令或报错信息</label><input id="docs-query" type="search" maxlength="120" autocomplete="off" placeholder="例如：Kafka 积压、401、PowerShell、Windows Server 2022"><div class="docs-controls"><label>技术分类 <select id="docs-group"><option value="all">全部分类</option>'+groups.map(g=>'<option value="'+g[0]+'">'+g[1]+'</option>').join("")+'<option value="other">其它</option></select></label><label>学习阶段 <select id="docs-level"><option value="all">全部阶段</option><option value="basic">初级</option><option value="mid">中级</option><option value="adv">高级</option></select></label><label>学习目的 <select id="docs-focus"><option value="all">全部内容</option><option value="project">项目实战 / 验收</option><option value="fault">故障案例 / 排障</option></select></label><label>时长 <select id="docs-time"><option value="all">不限</option><option value="20">20分钟以内</option><option value="40">40分钟以内</option></select></label><button class="btn btn-sm" id="docs-reset" type="button">清除筛选</button></div><p id="docs-result-count" role="status"></p></div>'+
+      '<div id="docs-results"></div><div class="docs-footer"><a href="/docs/glossary">实战术语索引</a> · <a href="/learn?section=practice">项目与故障模拟练习</a> · <a href="/feedback">纠错反馈</a> <span>教程进度为本机手动标记；适用版本见各章。</span></div></div>');
+    const query=$("#docs-query"), group=$("#docs-group"), level=$("#docs-level"), time=$("#docs-time"), focus=$("#docs-focus"), out=$("#docs-results"), status=$("#docs-result-count");
+    function draw(){
+      const q=query.value.trim().toLowerCase(), terms=q.split(/\s+/).filter(Boolean), g=group.value,l=level.value,t=time.value,f=focus.value;
+      if(!q&&l==="all"&&t==="all"&&f==="all"){
+        const selected=dirs.filter(d=>g==="all"||groupOf(d.id)===g);
+        status.textContent="共 "+selected.length+" 个技术专题";
+        out.innerHTML=[...groups,["other","其它方向",[]]].filter(x=>g==="all"||g===x[0]).map(x=>{const rows=selected.filter(d=>groupOf(d.id)===x[0]).sort((a,b)=>x[2].indexOf(a.id)-x[2].indexOf(b.id));return rows.length?'<section class="docs-group"><h2>'+x[1]+'</h2><div class="docs-dir-grid">'+rows.map(docsCard).join("")+'</div></section>':"";}).join("")||'<div class="empty">暂无对应课程。</div>';
+        return;
+      }
+      const matches=entries.filter(e=>(g==="all"||e.group===g)&&(l==="all"||e.lv.id===l)&&(t==="all"||(Number(e.ch.minutes)>0&&Number(e.ch.minutes)<=Number(t)))&&(f==="all"||(f==="project"?/实战|实践|验收|交付|项目|部署/:/故障|排障|诊断|积压|异常|中断|慢查询|调优/).test([e.ch.title,...(e.ch.tags||[])].join(" ")))&&terms.every(word=>e.search.includes(word))).sort((a,b)=>{const score=e=>terms.reduce((n,w)=>n+(e.ch.title.toLowerCase().includes(w)?10:0)+(e.d.name.toLowerCase().includes(w)?3:0),0);return score(b)-score(a);});
+      const max=60; status.textContent="找到 "+matches.length+" 篇教程"+(matches.length>max?"，显示前 "+max+" 篇，请继续缩小范围":"");
+      out.innerHTML=matches.length?'<div class="docs-hit-list">'+matches.slice(0,max).map(({d,lv,ch})=>'<a class="docs-hit" href="/docs/'+U.esc(d.id)+'/'+U.esc(lv.id)+'/'+U.esc(ch.id)+'"><div><b>'+U.esc(ch.title)+'</b><p>'+U.esc(d.name)+' · '+U.esc(lv.name)+' · '+(ch.minutes?"约 "+Number(ch.minutes)+" 分钟":"时长未标注")+'</p><small>'+U.esc(ch.applies||"")+'</small></div>'+U.icon("chevronRight")+'</a>').join("")+'</div>':'<div class="empty">没有匹配的教程，尝试缩短关键词或清除筛选。</div>';
+    }
+    query.oninput=draw;group.onchange=level.onchange=time.onchange=focus.onchange=draw;
+    $("#docs-reset").onclick=()=>{query.value="";group.value=level.value=time.value=focus.value="all";draw();query.focus();};
+    draw();
   }
 
   /* ============================ 页面二：方向页（分级目录） ============================ */
   async function pageDocsDir(dirId) {
     ensureCss();
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
-    if (!(await ensureDocs(true))) { setMain(docsLoadFailHtml(`#/docs/${dirId}`)); return; }
+    const ok=await ensureDocs(true); if(!onDocsRoute("/"+dirId))return; if (!ok) { setMain(docsLoadFailHtml(`#/docs/${dirId}`)); return; }
     if (dirId === "glossary") {
       const groups = [
         ["GPU 与训练", "ai/adv/ai-gpu-lab", 2081, [
@@ -5455,26 +5484,7 @@ async function pageHelp() {
         ).join("")}`);
       return;
     }
-    if (dirId === "paths") {
-      const routes = [
-        ["零基础入门", "从零开始", ["py-syntax", "algo-complexity", "sql-basics"], "用 Python 统计订单，再用 SQL 分组核对结果。", 529],
-        ["后端开发", "有基本编程经验", ["syntax-collection", "index-execplan", "sd-method"], "设计订单分页接口，说明查询计划与索引选择。", 137],
-        ["测试开发", "能运行 Python", ["ts-case-design", "ts-unit", "ts-orders-lab"], "交付可分页的订单列表，通过接口、浏览器和持续集成验收。", 573],
-        ["云计算与运维", "熟悉命令行", ["fs-basics", "tcp-ip-model", "k8s-ops"], "根据 Pod 事件画出从调度到容器启动的时间线。", 2075],
-        ["AI 应用开发", "掌握 Python 基础", ["ai-api", "ai-embedding", "ai-rag"], "为三份文档做问答，检查每条回答的引用是否命中原文。", 622],
-        ["大模型生产实践", "了解 RAG 和推理接口", ["ai-serving", "ai-eval-safety", "ai-release-lab"], "交付一份带回归样本、延迟和发布决定的评测报告。", 623],
-        ["GPU / MLOps 实战", "认识 Pod 和 GPU 资源请求", ["ai-infra-terms", "k8s-ops", "ai-gpu-lab"], "对照事件与节点账本，解释为什么有四张空闲卡仍无法调度。", 2081]
-      ];
-      const chapters = new Map();
-      for (const d of window.DOCS.dirs) for (const lv of d.levels) for (const c of lv.chapters) {
-        chapters.set(c.id, `<a href="/docs/${d.id}/${lv.id}/${c.id}">${U.esc(c.title)}</a>`);
-      }
-      document.title = "学习路线 · 技术教程";
-      setMain(`<nav><a href="/docs">技术教程</a> / 学习路线</nav><h1>按目标学习</h1>${routes.map(([name, prerequisite, steps, project, question]) =>
-        `<section><h2>${name}</h2><p>起点：${prerequisite}</p><ol>${steps.map(id => `<li>${chapters.get(id)}</li>`).join("")}</ol><p><strong>实战任务</strong>　${project}</p><p><a href="/q/${question}">练习相关面试题 →</a></p></section>`
-      ).join("")}`);
-      return;
-    }
+    if (dirId === "paths") { history.replaceState(null,"","/learn"); return App._internals.route(); }
     const dir = findDir(dirId);
     if (!dir) { setMain(`<div class="empty">未找到该方向</div>`); return; }
     document.title = dir.name + " · 技术教程";
@@ -5518,7 +5528,7 @@ async function pageHelp() {
   async function pageDocsChapter(dirId, lvId, chId) {
     ensureCss();
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
-    if (!(await ensureDocs(true))) { setMain(docsLoadFailHtml(`#/docs/${dirId}/${lvId}/${chId}`)); return; }
+    const ok=await ensureDocs(true); if(!onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))return; if (!ok) { setMain(docsLoadFailHtml(`#/docs/${dirId}/${lvId}/${chId}`)); return; }
     const dir = findDir(dirId);
     if (!dir) { setMain(`<div class="empty">未找到该方向</div>`); return; }
     const hit = findChapter(dir, lvId, chId);
@@ -5531,9 +5541,14 @@ async function pageHelp() {
     const next = idx < list.length - 1 ? list[idx + 1] : null;
     const done = isDone(dirId, lvId, chId);
     document.title = ch.title + " · " + dir.name;
+    const href="/docs/"+dir.id+"/"+lv.id+"/"+ch.id;
+    const savedKey="iti_doc_saved_v1", notesKey="iti_doc_notes_v1", saved=getLocal(savedKey), notes=getLocal(notesKey);
+    if(ch.body) putLocal("iti_doc_last_v1",{href,title:ch.title});
+
 
     const toc = `
-      <div class="docs-toc">
+      <div class="docs-toc toc-collapsed">
+        <button class="btn btn-sm docs-toc-toggle" type="button" aria-expanded="false">展开课程目录</button><div class="docs-toc-items">
         <div class="dt-dir">${dir.icon || "📄"} ${U.esc(dir.name)}</div>
         ${dir.levels.map(l => `
           <div class="dt-level"><span>${U.esc(l.name)}</span><span class="dt-cnt">${l.chapters.filter(c => isDone(dir.id, l.id, c.id)).length}/${l.chapters.length}</span></div>
@@ -5543,7 +5558,7 @@ async function pageHelp() {
             return `<a class="dt-item${active ? " active" : ""}${d ? " done" : ""}" href="/docs/${dir.id}/${l.id}/${c.id}">${d ? "✓ " : ""}${U.esc(c.title)}</a>`;
           }).join("")}
         `).join("")}
-      </div>`;
+      </div></div>`;
 
     const bodyHtml = ch.body
       ? `<div class="doc-body">${U.md(ch.body)}</div>`
@@ -5573,7 +5588,9 @@ async function pageHelp() {
               <dt>验证结果</dt><dd>${U.esc((ch.body.split(/## [^\n]*(?:自检清单|验收标准)[^\n]*\n/)[1] || "").match(/^- (.+)$/m)?.[1] || "按正文示例逐步核对输入、输出与最终状态。")}</dd>
               <dt>失败记录</dt><dd>保留最早失败的步骤、版本和实际输出，对照正文的排错说明。</dd>
               </dl></details>` : ""}
+            <div class="docs-reader-tools"><button class="btn btn-sm" id="doc-bookmark" type="button" aria-pressed="${!!saved[href]}">${saved[href]?"已收藏 · 取消":"收藏教程"}</button><a class="btn btn-sm" href="/?view=study">我的学习</a></div>
             ${bodyHtml}
+            <section class="docs-notes"><label for="doc-note">我的笔记（仅本机）</label><textarea rows="3" maxlength="8000" id="doc-note" placeholder="记录理解、实验结果或待解决的问题"></textarea><div class="learn-actions"><button class="btn btn-sm" id="doc-note-save" type="button">保存笔记</button><span id="doc-note-status" role="status"></span></div></section>
             <p><a href="/docs/glossary">查阅实战术语</a></p>
             <div class="doc-done-bar">
               <button class="btn ${done ? "" : "btn-primary"}" id="doc-done">${done ? "✓ 已学完（点击取消）" : "标记本章已学完"}</button>
@@ -5594,6 +5611,12 @@ async function pageHelp() {
       </div>
     `);
 
+    const bookmark=$("#doc-bookmark");
+    if(bookmark)bookmark.onclick=()=>{const next=getLocal(savedKey);if(next[href])delete next[href];else next[href]=ch.title;if(putLocal(savedKey,next)){bookmark.setAttribute("aria-pressed",String(!!next[href]));bookmark.textContent=next[href]?"已收藏 · 取消":"收藏教程";}else U.toast("本机存储不可用","warn");};
+    const note=$("#doc-note");
+    if(note){note.value=typeof notes[href]==="string"?notes[href]:"";$("#doc-note-save").onclick=()=>{const n=getLocal(notesKey);if(note.value.trim())n[href]=note.value;else delete n[href];$("#doc-note-status").textContent=putLocal(notesKey,n)?"已保存到本机":"保存失败，请复制笔记备份";};}
+    const toggle=$(".docs-toc-toggle");
+    if(toggle)toggle.onclick=()=>{const toc=toggle.closest(".docs-toc"),closed=toc.classList.toggle("toc-collapsed");toggle.setAttribute("aria-expanded",String(!closed));toggle.textContent=closed?"展开课程目录":"收起课程目录";};
     /* 标记已学完 */
     const btn = $("#doc-done");
     if (btn) btn.onclick = () => {
@@ -5605,7 +5628,7 @@ async function pageHelp() {
       const tocEl = document.querySelector(".docs-toc");
       if (tocEl) {
         tocEl.querySelectorAll(".dt-item").forEach(a => {
-          const m = a.getAttribute("href").match(/^#\/docs\/[^/]+\/[^/]+\/(.+)$/);
+          const m = a.getAttribute("href").match(/^\/docs\/[^/]+\/[^/]+\/(.+)$/);
           if (m && m[1] === chId) { a.classList.toggle("done", now); a.textContent = (now ? "✓ " : "") + ch.title; }
         });
         dir.levels.forEach(l => {
@@ -5617,7 +5640,7 @@ async function pageHelp() {
     };
 
     /* 章末挂题：按关键词匹配题库标题 */
-    if (ch.body && (ch.terms || []).length) await renderQuestions(ch);
+    if (ch.body && (ch.terms || []).length) await renderQuestions(ch); else if($("#doc-qs-body"))$("#doc-qs-body").textContent="请完成本章自测与项目验收。";
   }
 
   async function renderQuestions(ch) {
@@ -5625,12 +5648,10 @@ async function pageHelp() {
     if (!box) return;
     try {
       if (!window.DB || !DB.db || !DB.db.questions) throw new Error("no db");
-      const all = await DB.db.questions.toArray();
-      const terms = (ch.terms || []).filter(Boolean);
-      const hits = all.filter(q => {
-        const t = (q.title || "");
-        return terms.some(k => t.indexOf(k) >= 0);
-      }).slice(0, 6);
+      const all = window.Services?.fuse ? Services.published() : (await DB.db.questions.toArray()).filter(q=>q.status==="published");
+      const terms = (ch.terms || []).filter(Boolean).map(t=>t.toLowerCase());
+      const hits = all.map(q=>({q,score:terms.filter(k=>(q.title||"").toLowerCase().includes(k)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,6).map(x=>x.q);
+      if(!box.isConnected)return;
       if (!hits.length) {
         box.innerHTML = `<div class="muted" style="font-size:13px">题库中暂无本章相关的题，可到「技术体系」里按分类浏览。</div>`;
         return;

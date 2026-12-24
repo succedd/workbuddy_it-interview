@@ -2099,8 +2099,8 @@ ${C}${C}${C}
   };
 
   window.DOCS = {
-    version: "1.3",
-    updated: "2026-12-03",
+    version: "1.4",
+    updated: "2026-12-24",
     // 侧栏顺序：运维/SRE → Java 后端 → 网络与操作系统 → 数据库/DBA → 前端 Web
     //           → 云原生/DevOps → 安全
     //           （安全方向正文在 js/docs/security.js、云原生/DevOps 方向在 js/docs/devops.js 中定义，
@@ -2113,7 +2113,7 @@ ${C}${C}${C}
       window.JAVA, window.NETWORK, window.DBA, window.FRONTEND,
       window.DEVOPS, window.SECURITY,
       window.AI, window.PYTHON, window.GOLANG, window.BIGDATA, window.ALGO, window.SYSDESIGN,
-      window.AICODING, window.TESTING
+      window.AICODING, window.TESTING, ...(window.CAREER_DOCS || [])
     ]
   };
 })();

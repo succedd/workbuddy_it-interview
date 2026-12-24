@@ -63,6 +63,7 @@
     "/js/docs/sysdesign.js",
     "/js/docs/aicoding.js",
     "/js/docs/testing.js",
+    "/js/docs/career.js",
     "/js/docs-data.js"
   ];
   function fileUrls() {

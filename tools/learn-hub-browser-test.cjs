@@ -120,6 +120,58 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
  await page.goto(base+"/docs/ops/basic/fs-basics");
  await page.waitForFunction(()=>document.querySelector("#main")?.innerText.includes("Linux 目录结构与文件操作"),{},{timeout:60000});
  check(true,"真实技术教程可打开");
+ check(await page.locator(".hub-nav a[href='/learn']").getAttribute("aria-current")==="page","技术教程归属 IT 学习");
+ check(await page.locator("#interview-subnav").count()===0,"教程不重复显示面试子导航");
+ await page.goto(base+"/docs");await page.waitForSelector("#docs-query");
+ check(await page.locator(".docs-dir-card").count()===21,"统一课程库21个技术方向");
+ check(await page.locator(".docs-dir-card").first().getAttribute("href")==="/docs/it-foundation","零基础方向在最前");
+ check((await page.locator(".docs-hero").textContent()).includes("224 篇"),"课程数按实际可读内容统计");
+ await page.locator("#docs-query").fill("Get-WinEvent");
+ await page.waitForSelector(".docs-hit");
+ check(await page.locator(".docs-hit[href='/docs/windows/basic/powershell-inspect']").count()===1,"搜索命令能找到新 Windows 教程");
+ await page.locator("#docs-reset").click();
+ await page.locator("#docs-group").selectOption("ai");
+ check(await page.locator(".docs-dir-card").count()===3,"技术筛选只显示 AI 方向");
+ await page.locator("#docs-focus").selectOption("fault");check(await page.locator(".docs-hit").count()>0,"故障案例筛选复用原章节");
+ await page.locator("#docs-focus").selectOption("all");await page.locator("#docs-level").selectOption("mid");
+ check(await page.locator(".docs-hit").count()>0,"学习阶段筛选返回章节");
+ await page.locator("#docs-reset").click();await page.locator("#docs-query").fill("不存在的词-itti-qa");
+ check(await page.locator(".docs-hit").count()===0,"无结果提示");
+ await page.goto(base+"/docs/paths");await page.waitForSelector(".learn-center");
+ check(new URL(page.url()).pathname==="/learn","旧学习路线地址兼容但统一到唯一入口");
+ check(await page.locator("#learn-daily").count()===0,"学习中心不重复每日面试题");
+ const newDirs=docs.filter(d=>["it-foundation","windows","support","ai-support","bigdata-support","annotation"].includes(d.id));
+ for(const d of newDirs)for(const lv of d.levels)for(const ch of lv.chapters){
+   const href="/docs/"+d.id+"/"+lv.id+"/"+ch.id;
+   for(const match of ch.body.matchAll(/\]\((\/docs\/[^)]+)\)/g))check(goodDoc(match[1]),"新教程关联真实章节 "+match[1]);
+   await page.goto(base+href);await page.waitForSelector(".doc-body");
+   const content=await page.locator(".doc-body").innerText();
+   check(content.includes("动手实践")&&content.includes("预期结果与验收")&&content.includes("参考答案")&&content.length>300,"真实可读实战章节 "+href);
+ }
+ const booked="/docs/annotation/mid/rubric-review";
+ await page.goto(base+booked);await page.waitForSelector("#doc-bookmark");
+ await page.locator("#doc-bookmark").click();check(await page.locator("#doc-bookmark").getAttribute("aria-pressed")==="true","收藏教程可操作");
+ await page.locator("#doc-note").fill("QA 本机笔记");
+ await page.locator("#doc-note-save").click();check((await page.locator("#doc-note-status").textContent()).includes("已保存"),"教程笔记保存");
+ await page.locator("#doc-done").click();check((await page.locator(".docs-toc .dt-item.active").textContent()).includes("✓"),"标记学完立即更新目录");
+ await page.reload();await page.waitForSelector("#doc-note");
+ check(await page.locator("#doc-note").inputValue()==="QA 本机笔记","笔记刷新后保留");
+ await page.goto(base+"/?view=study");await page.waitForSelector(".study-desk");
+ check(await page.locator(".study-desk a[href='"+booked+"']").count()>=2,"我的学习提供继续阅读及收藏");
+ check((await page.locator(".study-desk").textContent()).includes("QA 本机笔记"),"我的学习归集本机笔记");
+ check((await page.locator(".study-desk").textContent()).includes("已标记学完 1 章"),"统一学习档案显示章节进度");
+ check(await page.locator(".hub-nav a[href='/learn']").getAttribute("aria-current")==="page","我的学习归属 IT 学习");
+ for(const width of [1440,1024,768,390,320]){
+   await page.setViewportSize({width,height:900});
+   for(const [url,sel] of [["/docs","#docs-query"],[booked,".doc-body"],["/?view=study",".study-desk"]]){
+      await page.goto(base+url);await page.waitForSelector(sel);
+      check(!(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+2)),"教程板块无水平溢出 "+width+" "+url);
+      if(width===390&&url===booked){await page.locator(".docs-toc-toggle").click();check(await page.locator(".docs-toc .dt-item.active").isVisible(),"手机可展开目录");}
+      if((width===390||width===1440)&&url==="/docs")await page.screenshot({path:path.join(output,"docs-center-"+width+".png"),fullPage:true});
+   }
+ }
+ await page.setViewportSize({width:1440,height:960});
+
  await page.goto(base+"/");
  await page.waitForSelector(".hub-three");
  await page.locator("#learn-daily .learn-action").waitFor();
