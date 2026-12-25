@@ -9,9 +9,36 @@ window.createLearningSync = function (account) {
   const uint = n => typeof n === "string" && /^(0|[1-9][0-9]{0,15})$/.test(n) &&
     Number.isSafeInteger(Number(n)) && String(Number(n)) === n ? Number(n) : n;
   const nat = n => Number.isSafeInteger(n) && n >= 0;
-  function cleanRow(kind, row) {
-    // Older versions stored question IDs as decimal strings in histories (see repairHistoryIds).
-    // Other record types, text, timestamps and keys remain untouched.
+  // The retired /me/data endpoint accepted arbitrary "marked" strings and parsed loose numbers;
+  // the incremental endpoint allowed these field names without checking their values.
+  // Canonical decimal integers and the retired marker contract (strings up to 32 code units)
+  // have lossless compatibility. The original legacy marker is preserved, not reinterpreted.
+  // Unknown fields, ambiguous IDs and unsupported value types are never dropped to make a row valid.
+  const weakNumbers = ["questionId","createdAt","updatedAt","box","dueAt","lastOkAt"];
+  const weakFields = new Set(["questionId","createdAt","updatedAt","marked","title","box","dueAt","lastOkAt"]);
+  const weakIssues = new Set(["SHAPE","FIELDS","ID","CREATED","MARKED","BOX","DUE","UPDATED","LASTOK","TITLE","FORMAT","LOCAL"]);
+  const weakKey = key => typeof key === "string" && /^weakBank:[1-9][0-9]{0,15}$/.test(key) &&
+    Number.isSafeInteger(Number(key.slice(9)));
+  function weakError(issue) { const error = new Error("错题记录需核对"); error.weakIssue = issue; throw error; }
+  const weakIssue = error => weakIssues.has(error?.weakIssue) ? error.weakIssue : "FORMAT";
+  function cleanWeak(row, cloud) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) weakError("SHAPE");
+    if (Object.keys(row).some(k => !weakFields.has(k) && (cloud || k !== "id"))) weakError("FIELDS");
+    const value = { ...row };
+    for (const name of weakNumbers)
+      value[name] = uint(value[name]);
+    if (!nat(value.questionId) || value.questionId === 0) weakError("ID");
+    if (!nat(value.createdAt) || value.createdAt === 0) weakError("CREATED");
+    if (value.marked != null && (typeof value.marked !== "string" || value.marked.length > 32)) weakError("MARKED");
+    if (value.box != null && (!nat(value.box) || value.box >= Services.EBBS.length)) weakError("BOX");
+    for (const [name,issue] of [["dueAt","DUE"],["updatedAt","UPDATED"],["lastOkAt","LASTOK"]])
+      if (value[name] != null && !nat(value[name])) weakError(issue);
+    if (value.title != null && typeof value.title !== "string") weakError("TITLE");
+    return data.clean("weakBank", value);
+  }
+  function cleanRow(kind, row, cloud = false) {
+    if (kind === "weakBank") return cleanWeak(row, cloud);
+    // Older versions stored question IDs as decimal strings in histories.
     if (kind === "histories" && row && typeof row.questionId === "string")
       return data.clean(kind, { ...row, questionId: uint(row.questionId) });
     return data.clean(kind, row);
@@ -143,7 +170,13 @@ window.createLearningSync = function (account) {
   }
   // 下载后重新读取本机，不能用网络请求发出时的旧快照覆盖用户刚输入的内容。
   async function pull(state, token) {
-    const updates = new Map();
+    // Previously quarantined rows are retried from the account's own local checkpoint.
+    // A newer cloud revision always replaces that checkpoint. The raw row stays intact.
+    const oldQuarantine = state.weakQuarantine || [];
+    if (!Array.isArray(oldQuarantine) || oldQuarantine.some(r => !r || !weakKey(r.key) ||
+        !Object.hasOwn(r, "value") || !weakIssues.has(r.issue))) fail("LOCAL-STATE");
+    const updates = new Map(oldQuarantine.map(r => [r.key, r.value]));
+    const quarantine = new Map();
     let cursor = state.cursor, epoch = state.epoch;
     for (;;) {
       guard(token);
@@ -181,8 +214,14 @@ window.createLearningSync = function (account) {
       const kind = key.split(":")[0];
       if (!Object.hasOwn(result, kind) || !kinds.has(kind)) fail("READ-KIND");
       let remote;
-      try { remote = value === null ? null : cleanRow(kind, value); }
-      catch (_) { fail("CLOUD-ROW-" + kindCode(kind)); }
+      try { remote = value === null ? null : cleanRow(kind, value, true); }
+      catch (error) {
+        // Isolate a bad row only if its authenticated protocol key is valid. Never
+        // infer a deletion, sanitize away an unknown field, or advance its baseline.
+        if (!weakKey(key)) fail("CLOUD-ROW-" + kindCode(kind));
+        quarantine.set(key, { key, value, issue: weakIssue(error) });
+        continue;
+      }
       if (remote && keyOf(kind, remote) !== key) fail("READ-KEY-" + kindCode(kind));
       if (!groups.has(kind)) {
         const entries = new Map(local[kind].map(r => [keyOf(kind, r), r]));
@@ -191,12 +230,19 @@ window.createLearningSync = function (account) {
       }
       const rows = groups.get(kind), old = rows.get(key);
       if (old) {
-        try { encode(kind, old); } catch (_) { fail("LOCAL-ROW-" + kindCode(kind)); }
+        try { encode(kind, old); } catch (error) {
+          if (!weakKey(key)) fail("LOCAL-ROW-" + kindCode(kind));
+          // Keep this local row and the remote revision intact, even for a tombstone.
+          quarantine.set(key, { key, value, issue: "LOCAL" });
+          continue;
+        }
       }
       const text = remote && JSON.stringify(remote);
       // 请求已落库但响应丢失时，保留此后本机发生的修改或删除。
       const next = state.pending?.[key] === text ? old : reconcile(kind, old, remote, state.base[key]);
-      if ((old ? encode(kind, old) : null) !== (next ? encode(kind, next) : null)) changedKeys.add(key);
+      if ((old ? encode(kind, old) : null) !== (next ? encode(kind, next) : null) ||
+          (kind === "weakBank" && old && next && weakNumbers.some(k => old[k] !== uint(old[k]))))
+        changedKeys.add(key);
       if (next) rows.set(key, data.tables.includes(kind) && old ? { ...next, id: old.id } : next);
       else rows.delete(key);
       if (remote) state.base[key] = text;
@@ -204,8 +250,10 @@ window.createLearningSync = function (account) {
     }
     for (const [kind, rows] of groups) result[kind] = [...rows.values()];
     const changed = changedKeys.size > 0;
-    const advance = state.epoch !== epoch || state.cursor !== cursor || state.pending;
-    Object.assign(state, { cursor, epoch });
+    const weakQuarantine = [...quarantine.values()];
+    const advance = state.epoch !== epoch || state.cursor !== cursor || state.pending ||
+      JSON.stringify(oldQuarantine) !== JSON.stringify(weakQuarantine);
+    Object.assign(state, { cursor, epoch, weakQuarantine });
     delete state.pending;
     if (changed) {
       data.order(result);
@@ -222,11 +270,32 @@ window.createLearningSync = function (account) {
     return true;
   }
   async function push(state, token) {
-    const local = await data.snapshot();
+    let local = await data.snapshot();
     guard(token);
+    // Normalize valid local-only legacy rows as well, so numeric question IDs remain
+    // searchable in IndexedDB. Unknown fields, held rows and invalid values stay untouched.
+    const held = new Set((state.weakQuarantine || []).map(r => r.key));
+    const normalized = local.weakBank.map(row => {
+      try {
+        if (held.has(keyOf("weakBank", row))) return row;
+        cleanWeak(row, false);
+        if (!weakNumbers.some(k => row[k] !== uint(row[k]))) return row;
+        return { ...row, ...Object.fromEntries(weakNumbers.filter(k => Object.hasOwn(row,k)).map(k => [k,uint(row[k])])) };
+      } catch (_) { return row; }
+    });
+    const weakIds = normalized.map(r => keyOf("weakBank",r));
+    if (new Set(weakIds).size !== weakIds.length) fail("LOCAL-DUP-WEAKBANK");
+    if (normalized.some((row,i) => row !== local.weakBank[i])) {
+      const result = { ...local, weakBank: normalized };
+      await data.replace(local, result, async () => guard(token));
+      guard(token);
+      await app.refreshLearning(true, ["weakBank"], new Set(weakIds));
+      local = await data.snapshot();
+      guard(token);
+    }
     const remaining = new Set(Object.keys(state.base));
     const changes = [];
-    let invalid = false, incomplete = false;
+    let invalid = false, incomplete = false, weakLocal = null;
     for (const [kind, rows] of Object.entries(local)) {
       const keysSeen = new Set();
       for (const row of rows) {
@@ -234,15 +303,20 @@ window.createLearningSync = function (account) {
         try {
           key = keyOf(kind, row);
           remaining.delete(key);
+          if (held.has(key)) continue;
           if (keysSeen.has(key)) fail("LOCAL-DUP-" + kindCode(kind));
           keysSeen.add(key);
           const value = cleanRow(kind, row);
           if (JSON.stringify(value) !== state.base[key]) changes.push({ key, value });
-        } catch (error) { if (error.syncCode) throw error; invalid = true; incomplete = true; }
+        } catch (error) {
+          if (error.syncCode) throw error;
+          invalid = true; incomplete = true;
+          if (kind === "weakBank") weakLocal = weakIssue(error);
+        }
       }
     }
     // 无法完整解析本机快照时，不能推断未找到的云端条目已被用户删除。
-    if (!incomplete) for (const key of remaining) changes.push({ key, value: null });
+    if (!incomplete) for (const key of remaining) if (!held.has(key)) changes.push({ key, value: null });
     const encoder = new TextEncoder();
     for (let i = 0; i < changes.length;) {
       const batch = [];
@@ -272,6 +346,10 @@ window.createLearningSync = function (account) {
       delete state.pending;
       await store.put(state);
     }
+    // The successful batches above do not prove quarantined rows are synchronized.
+    // Never update the global last-sync stamp until every row is confirmed.
+    if (held.size) fail("WEAK-REMOTE-" + state.weakQuarantine[0].issue);
+    if (weakLocal) fail("WEAK-LOCAL-" + weakLocal);
     if (invalid) throw new Error("部分学习记录格式异常");
   }
 
@@ -306,6 +384,9 @@ window.createLearningSync = function (account) {
     if (error?.message === "部分学习记录格式异常") return "有学习记录格式不兼容，已留在本机；其余记录已同步";
     if (code === 400) return "云端未接受这批记录（400），本机记录保留";
     const diagnostic = error?.syncCode;
+    if (typeof diagnostic === "string" && /^WEAK-(REMOTE|LOCAL)-[A-Z]+$/.test(diagnostic) &&
+        weakIssues.has(diagnostic.split("-")[2]))
+      return "部分同步完成，个别错题保留原记录、待核对（" + diagnostic + "）";
     if (typeof diagnostic === "string" && /^(READ|WRITE|CLOUD|LOCAL)-[A-Z]+(-[A-Z]+)?$/.test(diagnostic)) {
       const hint = diagnostic.endsWith("-ACCOUNT") ? "返回的账号与当前账号不符，已停止合并" :
         diagnostic.startsWith("WRITE-") ? "未收到有效的上传回执，稍后核对" :

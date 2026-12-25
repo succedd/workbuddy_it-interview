@@ -323,6 +323,18 @@ for (const d of ROOT_DIRS) {
   }
 }
 
+// Dedicated recorder boot: two small parallel assets, no global bundle or
+// third-party dependency. Source modules remain editable; trim is loaded separately.
+for (const [dest, inputs] of [
+  ["js/recorder-runtime.js", ["js/recorder-format.js","js/recorder-writer.js","js/recorder-region.js","js/screen-recorder.js"]],
+  ["css/recorder-runtime.css", ["css/screen-recorder.css","css/recorder-tools.css"]]
+]) {
+  const separator = dest.endsWith(".js") ? "\n;\n" : "\n";
+  const data=inputs.map(file=>fs.readFileSync(path.join(DIST,file),"utf8")).join(separator);
+  fs.writeFileSync(path.join(DIST,dest),data);files+=1;
+  console.log("[OK] recorder runtime "+dest+" "+Buffer.byteLength(data)+" B (not in homepage shell)");
+}
+
 // 部署环境按锁文件安装构建工具，依赖留在 tools/，不发布到站点。
 const minifierDir = path.join(HERE, "minify");
 if (!fs.existsSync(path.join(minifierDir, "node_modules", "terser", "package.json"))) {

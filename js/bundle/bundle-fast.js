@@ -606,6 +606,7 @@ window.LearningHub = (() => {
   function updates(beforeFooter = "") {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
+      ["12.25","在线录屏体验升级","新增区域录制、声音电平、定时停止、本机文件直写与录后头尾裁剪；保持独立轻量页面和本地处理","/tools/screen-recorder"],
       ["12.25","在线录屏","直接录制屏幕、窗口或标签页，可选声音、暂停继续、原生格式本地下载；独立轻量页面，不占用其他工具加载资源","/tools/screen-recorder"],
       ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
       ["12.25","全站访问分布","面试页专注刷题，访问地图移至首页底部；展开后才读取统计，不影响首屏加载","#site-visits"],
@@ -683,6 +684,36 @@ window.Hub = (() => {
     { id: "url", title: "URL 编解码", description: "网址参数编码与解码", group: "开发工具", icon: "link", keys: "链接 百分号" },
     { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
   ];
+
+  // Only explicit pointer/keyboard intent warms the standalone recorder. A
+  // fetch downloads bytes; it never executes its script or requests sharing.
+  if (!window.__itiRecorderIntentBound) {
+    window.__itiRecorderIntentBound = true;
+    let warmedVersion = "";
+    const recorderLink = e => {
+      const a=e.target.closest?.('a[href^="/tools/screen-recorder"]');
+      return a && /^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(a.getAttribute("href")) ? a : null;
+    };
+    function warmRecorder(e) {
+      if (!e.isTrusted || !recorderLink(e) || !navigator.onLine || navigator.connection?.saveData) return;
+      const v=String(window.PAGE_VER||"");
+      if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
+      warmedVersion=v;const query="?v="+encodeURIComponent(v);
+      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(p=>
+        fetch(p+query,{credentials:"same-origin",cache:"default"})
+      )).then(results=>{if(results.some(r=>r.status==="rejected"||!r.value?.ok))warmedVersion="";});
+    }
+    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,warmRecorder,{passive:true});
+    document.addEventListener("click", e=>{
+      const a=recorderLink(e);
+      if (!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==="_blank"||a.hasAttribute("download"))return;
+      const v=String(window.PAGE_VER||"");
+      if (!/^\d{8}[a-z]$/.test(v))return;
+      e.preventDefault();
+      const url="/tools/screen-recorder?v="+encodeURIComponent(v);
+      if(window.App?.go)window.App.go(url);else location.assign(url);
+    });
+  }
 
   function nav() {
     return `<nav class="hub-nav" aria-label="主导航">

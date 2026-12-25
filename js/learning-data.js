@@ -138,7 +138,7 @@
           check(natural(r.views ?? 0) && natural(r.viewedAt ?? 0));
           return pick(r, "questionId createdAt views viewedAt");
         }
-        check((r.marked == null || ["unknown","familiar"].includes(r.marked)) && natural(r.box ?? 0) && !(r.box >= Services.EBBS.length) &&
+        check((r.marked == null || (typeof r.marked === "string" && r.marked.length <= 32)) && natural(r.box ?? 0) && !(r.box >= Services.EBBS.length) &&
           [r.dueAt, r.updatedAt, r.lastOkAt].every(t => t == null || natural(t)) && typeof (r.title ?? "") === "string");
         return pick(r, "questionId createdAt updatedAt marked title box dueAt lastOkAt");
       }

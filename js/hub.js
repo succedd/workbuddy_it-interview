@@ -14,6 +14,36 @@ window.Hub = (() => {
     { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
   ];
 
+  // Only explicit pointer/keyboard intent warms the standalone recorder. A
+  // fetch downloads bytes; it never executes its script or requests sharing.
+  if (!window.__itiRecorderIntentBound) {
+    window.__itiRecorderIntentBound = true;
+    let warmedVersion = "";
+    const recorderLink = e => {
+      const a=e.target.closest?.('a[href^="/tools/screen-recorder"]');
+      return a && /^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(a.getAttribute("href")) ? a : null;
+    };
+    function warmRecorder(e) {
+      if (!e.isTrusted || !recorderLink(e) || !navigator.onLine || navigator.connection?.saveData) return;
+      const v=String(window.PAGE_VER||"");
+      if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
+      warmedVersion=v;const query="?v="+encodeURIComponent(v);
+      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(p=>
+        fetch(p+query,{credentials:"same-origin",cache:"default"})
+      )).then(results=>{if(results.some(r=>r.status==="rejected"||!r.value?.ok))warmedVersion="";});
+    }
+    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,warmRecorder,{passive:true});
+    document.addEventListener("click", e=>{
+      const a=recorderLink(e);
+      if (!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==="_blank"||a.hasAttribute("download"))return;
+      const v=String(window.PAGE_VER||"");
+      if (!/^\d{8}[a-z]$/.test(v))return;
+      e.preventDefault();
+      const url="/tools/screen-recorder?v="+encodeURIComponent(v);
+      if(window.App?.go)window.App.go(url);else location.assign(url);
+    });
+  }
+
   function nav() {
     return `<nav class="hub-nav" aria-label="主导航">
       <a href="/" data-nav="portal">首页</a>
