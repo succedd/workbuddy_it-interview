@@ -5,6 +5,7 @@ window.Hub = (() => {
   const catalog = [
     { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
+    { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
     { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
@@ -57,7 +58,7 @@ window.Hub = (() => {
         ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
       </section>
       <section>${heading("特色工具", "全部工具", "/tools")}
-        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","video-ratio"].includes(t.id)))}</div>
+        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","screen-recorder","video-ratio"].includes(t.id)))}</div>
       </section>
       <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
         <div class="hub-roles"></div>

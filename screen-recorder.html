@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="iti-recorder-version" content="20261225j">
+<meta name="description" content="免费的浏览器在线录屏，录制屏幕、窗口或标签页，可选系统声音与麦克风，本地保存，无需上传。">
+<title>在线录屏 · IT工具 · IT智汇</title>
+<link rel="canonical" href="https://itinterview.com.cn/tools/screen-recorder">
+<link rel="stylesheet" href="/css/screen-recorder.css?v=20261225j">
+<script src="/js/screen-recorder.js?v=20261225j" defer></script>
+</head>
+<body>
+<header class="sr-nav">
+  <div class="sr-nav-inner">
+    <a class="sr-brand" href="/" aria-label="IT智汇首页"><span>IT</span> IT智汇</a>
+    <nav aria-label="主导航">
+      <a href="/">首页</a><a href="/learn">IT 学习</a><a href="/interview">IT 面试</a><a href="/tools" aria-current="page">IT 工具</a>
+    </nav>
+  </div>
+</header>
+<main class="sr-page" id="main">
+  <div class="sr-breadcrumb"><a href="/">首页</a><span>›</span><a href="/tools">IT 工具</a><span>›</span> 在线录屏</div>
+  <div class="sr-heading">
+    <div class="sr-heading-left"><span class="sr-app-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5.5" width="25" height="18" rx="3"/><path d="M12 28h8M16 23.5V28"/><circle cx="16" cy="14.5" r="4" fill="currentColor" stroke="none"/></svg></span><div><h1>在线录屏</h1><p>打开即用，录完就下载。教程讲解、问题复现、工作演示都适合。</p></div></div>
+    <span class="sr-pill">无需安装 · 浏览器本地处理</span>
+  </div>
+  <div class="sr-work">
+    <section class="sr-card sr-settings" aria-labelledby="sr-settings-title">
+      <h2 id="sr-settings-title">录制设置</h2>
+      <div class="sr-field"><label for="sr-quality">画面质量</label><select id="sr-quality"><option value="720">720P · 轻量</option><option value="1080" selected>1080P · 推荐</option><option value="native">原始尺寸 · 更大文件</option></select><small>根据共享窗口与浏览器实际能力调整，不强制放大画面。</small></div>
+      <div class="sr-field"><label for="sr-fps">帧率</label><select id="sr-fps"><option value="15">15 FPS · 文档演示</option><option value="30" selected>30 FPS · 推荐</option><option value="60">60 FPS · 快速运动</option></select></div>
+      <div class="sr-field"><label for="sr-format">保存格式</label><select id="sr-format" aria-describedby="sr-format-note"><option value="auto">检测浏览器支持…</option></select><small id="sr-format-note">浏览器支持的格式才会出现，可直接保存，无需转换。</small></div>
+      <div class="sr-audio">
+        <h3>录制声音</h3>
+        <label class="sr-check"><input id="sr-system" type="checkbox" checked><span>系统 / 标签页声音<small>浏览器共享窗口中仍需允许共享音频。</small></span></label>
+        <label class="sr-check"><input id="sr-mic" type="checkbox"><span>麦克风<small>用于讲解，默认关闭。</small></span></label>
+      </div>
+      <div class="sr-note" id="sr-estimate">文件大小随实际画面复杂度改变。</div>
+      <p id="sr-support" class="sr-support" role="status"></p>
+    </section>
+    <section class="sr-card sr-studio" aria-labelledby="sr-studio-title">
+      <div class="sr-studio-head"><h2 id="sr-studio-title">录制预览</h2><span class="sr-state" data-phase="idle" id="sr-state">准备就绪</span></div>
+      <div class="sr-stage" id="sr-stage">
+        <div class="sr-empty" id="sr-placeholder"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="10" width="46" height="32" rx="5"/><path d="M23 52h18M32 42v10"/><circle cx="32" cy="26" r="8"/><circle cx="32" cy="26" r="3" fill="currentColor" stroke="none"/></svg><strong>从选择要录制的画面开始</strong><span>整个屏幕、应用窗口或浏览器标签页</span></div>
+        <video id="sr-preview" playsinline muted controls hidden></video>
+      </div>
+      <div class="sr-stats"><div><span>已录制</span><strong id="sr-timer">00:00</strong></div><div><span>数据大小</span><strong id="sr-size">0 MB</strong></div><div><span>实际画面 / 格式</span><strong id="sr-details">录制后显示</strong></div></div>
+      <p id="sr-status" class="sr-status" role="status" aria-live="polite">点击开始录制后，浏览器才会询问录制范围。</p>
+      <p id="sr-warnings" class="sr-warning" hidden role="alert"></p>
+      <div class="sr-actions" aria-label="录制控制">
+        <button type="button" class="sr-primary" id="sr-start"><span class="sr-dot" aria-hidden="true"></span> 开始录制</button>
+        <button type="button" class="sr-button" id="sr-cancel" hidden>取消请求</button>
+        <button type="button" class="sr-button" id="sr-pause" hidden>暂停</button>
+        <button type="button" class="sr-button" id="sr-resume" hidden>继续</button>
+        <button type="button" class="sr-danger" id="sr-stop" hidden>■ 停止录制</button>
+        <a id="sr-download" class="sr-primary" download hidden>↓ 下载录屏</a>
+      </div>
+      <p class="sr-help">录制期间可以切换到其他应用或标签页。请保留本页面，录完及时下载；刷新或关闭页面可能丢失尚未下载的录制。</p>
+    </section>
+  </div>
+  <section class="sr-card sr-guide" aria-label="使用说明">
+    <h2>三步完成录屏</h2>
+    <ol><li><span>1</span><div><b>选好画质与声音</b><p>办公教程用 1080P / 30 FPS，文档演示可用更轻量的档位。</p></div></li>
+    <li><span>2</span><div><b>点击开始，允许共享</b><p>浏览器弹窗决定录制的屏幕、窗口或标签。如果不想录入通知和隐私，优先选单个窗口。</p></div></li>
+    <li><span>3</span><div><b>停止并保存到电脑</b><p>预览确认后下载。可用格式由浏览器决定，录入的声音会在状态里明确显示。</p></div></li></ol>
+    <details><summary>声音为什么没录到？手机能录吗？</summary><p>共享标签页通常可录其声音；共享整个屏幕或应用窗口时，系统声音是否可用取决于操作系统、浏览器与共享选项。麦克风需单独允许。推荐电脑端 Chrome / Edge；手机及部分浏览器可能没有屏幕共享授权接口，请使用系统自带的录屏功能。</p></details>
+    <details><summary>长时间录制与隐私说明</summary><p>录制数据暂存在当前页面内存，不上传、不自动保存到网站账号，也不读取你未选中的画面。请分段录制并及时下载，预计 256 MB 提醒、约 512 MB 自动收尾，以减轻浏览器内存压力。浏览器意外退出、系统休眠或内存不足仍可能使当前段丢失。请避免录入个人敏感内容。</p></details>
+  </section>
+  <footer class="sr-footer"><span>IT智汇 · 专注学习与实用工具</span><a href="/tools">返回全部工具</a><a href="/privacy">隐私政策</a></footer>
+</main>
+<noscript>在线录屏需要启用 JavaScript。</noscript>
+</body>
+</html>

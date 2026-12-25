@@ -97,6 +97,12 @@
   }
   App.go = function (hash) {
     const path = String(hash || "/").replace(/^#/, "");
+    // The recorder has an isolated document with a narrowly scoped permission
+    // policy. Never leave its navigation in the general SPA shell.
+    if (/^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(path)) {
+      if (mayLeaveVideo()) location.assign(path);
+      return;
+    }
     // An isolated startup has no question bank; only the local tool directory and video
     // route may switch in its document. Other sections still start a complete application.
     if (videoToolOnly && !isVideoShell(path)) { location.assign(path); return; }
@@ -295,6 +301,10 @@
         setCanonical("/learn");
         return LearningHub.mount(r.q);
       case "tools":
+        if (r.parts[1] === "screen-recorder" && r.parts.length === 2) {
+          if (location.hash.startsWith("#/")) { location.replace("/tools/screen-recorder"); return; }
+          return setMain('<div class="empty"><h3>录屏工具尚未加载</h3><p>请联网后打开独立录屏工具，以便获得浏览器共享权限。</p><a class="btn btn-primary" href="/tools/screen-recorder?resetCache=1">重新打开录屏</a></div>');
+        }
         if (r.parts.length > 2 || !Hub.tools(r.parts[1])) return page404(r.parts.join("/"));
         setCanonical("/tools" + (r.parts[1] ? "/" + r.parts[1] : ""));
         return;

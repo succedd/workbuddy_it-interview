@@ -36,6 +36,7 @@ const DIST = path.join(ROOT, "dist");
 // 站点必需：根目录散装文件
 const ROOT_FILES = [
   "index.html",
+  "screen-recorder.html",
   "manifest.json",
   "sw.js",
   "robots.txt",

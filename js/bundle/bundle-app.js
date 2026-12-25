@@ -2521,6 +2521,7 @@ window.LearningHub = (() => {
   function updates(beforeFooter = "") {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
+      ["12.25","在线录屏","直接录制屏幕、窗口或标签页，可选声音、暂停继续、原生格式本地下载；独立轻量页面，不占用其他工具加载资源","/tools/screen-recorder"],
       ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
       ["12.25","全站访问分布","面试页专注刷题，访问地图移至首页底部；展开后才读取统计，不影响首屏加载","#site-visits"],
       ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
@@ -2589,6 +2590,7 @@ window.Hub = (() => {
   const catalog = [
     { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
+    { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
     { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
@@ -2641,7 +2643,7 @@ window.Hub = (() => {
         ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
       </section>
       <section>${heading("特色工具", "全部工具", "/tools")}
-        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","video-ratio"].includes(t.id)))}</div>
+        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","screen-recorder","video-ratio"].includes(t.id)))}</div>
       </section>
       <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
         <div class="hub-roles"></div>
@@ -4687,6 +4689,12 @@ window.MockDepth = (() => {
   }
   App.go = function (hash) {
     const path = String(hash || "/").replace(/^#/, "");
+    // The recorder has an isolated document with a narrowly scoped permission
+    // policy. Never leave its navigation in the general SPA shell.
+    if (/^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(path)) {
+      if (mayLeaveVideo()) location.assign(path);
+      return;
+    }
     // An isolated startup has no question bank; only the local tool directory and video
     // route may switch in its document. Other sections still start a complete application.
     if (videoToolOnly && !isVideoShell(path)) { location.assign(path); return; }
@@ -4885,6 +4893,10 @@ window.MockDepth = (() => {
         setCanonical("/learn");
         return LearningHub.mount(r.q);
       case "tools":
+        if (r.parts[1] === "screen-recorder" && r.parts.length === 2) {
+          if (location.hash.startsWith("#/")) { location.replace("/tools/screen-recorder"); return; }
+          return setMain('<div class="empty"><h3>录屏工具尚未加载</h3><p>请联网后打开独立录屏工具，以便获得浏览器共享权限。</p><a class="btn btn-primary" href="/tools/screen-recorder?resetCache=1">重新打开录屏</a></div>');
+        }
         if (r.parts.length > 2 || !Hub.tools(r.parts[1])) return page404(r.parts.join("/"));
         setCanonical("/tools" + (r.parts[1] ? "/" + r.parts[1] : ""));
         return;

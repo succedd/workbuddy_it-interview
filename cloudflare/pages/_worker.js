@@ -159,6 +159,7 @@ const INTERNAL_RE =
   /^\/(tools|cloudflare|netlify|functions|\.git|\.github)(\/|$)|^\/(HANDOVER\.md|README\.md|netlify\.toml|package\.json|package-lock\.json|wrangler\.(toml|jsonc|json))$|^\/\./i;
 
 // 只把确切的公开页面映射到首页壳，绝不按 /tools 下的文件路径读取资源。
+const RECORDER_RE = /^\/tools\/screen-recorder\/?$/;
 const HUB_RE = /^\/(?:interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?)\/?$/;
 
 // SPA history 路由：这些路径没有对应静态文件，资源 404 时回退到首页壳。
@@ -360,7 +361,11 @@ const CSP_VIDEO_AI_WORKER = [
   "connect-src 'self'", "worker-src 'self'", "img-src 'self' data: blob:",
   "object-src 'none'", "base-uri 'none'"
 ].join("; ");
+// The isolated recording document has no API, third-party script, iframe or network
+// connection. Only that page needs the browser's display/microphone permissions.
+const CSP_RECORDER = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob: 'self'; connect-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function cspFor(path) {
+  if (RECORDER_RE.test(path)) return CSP_RECORDER;
   // Vision worker decompresses only verified binary Wasm into its own local Blob URL. No blob scripts or external connections.
   if (path === "/vendor/video-ai/vision-worker.js") return CSP_VIDEO_AI_WORKER.replace("connect-src 'self'", "connect-src 'self' blob:");
   if (path === "/vendor/video-ai/tesseract/worker.min.js" || path === "/vendor/video-ai/tesseract/worker-local.min.js") return CSP_VIDEO_AI_WORKER;
@@ -436,6 +441,13 @@ function harden(res, path) {
   if (!out.headers.has("content-security-policy")) {
     out.headers.set("content-security-policy", cspFor(path));
   }
+  if (RECORDER_RE.test(path) && (res.status === 304 || (res.status === 200 &&
+      /^text\/html\b/i.test(out.headers.get("content-type") || "")))) {
+    out.headers.set("permissions-policy", PERMISSIONS_POLICY
+      .replace("display-capture=()", "display-capture=(self)").replace("microphone=()", "microphone=(self)"));
+    out.headers.set("content-security-policy", CSP_RECORDER);
+    out.headers.set("x-frame-options", "DENY");
+  }
   return out;
 }
 
@@ -490,6 +502,7 @@ function applyStaticCache(res, path, url) {
     statusText: res.statusText,
     headers: new Headers(res.headers)
   });
+  if (RECORDER_RE.test(path)) { out.headers.set("cache-control", "no-cache"); return out; }
   if (url.searchParams.has("v")) {
     out.headers.set("cache-control", "public, max-age=31536000, immutable");
     return out;
@@ -648,8 +661,8 @@ export default {
     }
 
     // ① 仓库内部文件一律不出面
-    const hub = HUB_RE.test(path);
-    if (!hub && INTERNAL_RE.test(path)) return harden(notFound(), path);
+    const hub = HUB_RE.test(path), recorder = RECORDER_RE.test(path);
+    if (!hub && !recorder && INTERNAL_RE.test(path)) return harden(notFound(), path);
 
     const isData = path === "/data" || path.indexOf("/data/") === 0;
     /* 静态图片（含逐题 OG 封面）不参与 UA 过滤：微信/QQ 的图片抓取代理
@@ -692,7 +705,12 @@ export default {
 
     // ④ /q/* 分享页不需要单独判断：搜索引擎已在 ② 放行（SEO 不受影响），
     //    其余爬虫已在 ② 拦掉，人类访客用的普通浏览器 UA 本来就不在 BOT_RE 里。
-    let res = await env.ASSETS.fetch(hub ? new Request(new URL("/", url), request) : request);
+    // Exact canonical route only; no path concatenation or wildcard access to /tools/.
+    if (path === "/screen-recorder.html" || path === "/screen-recorder") {
+      return harden(new Response(null, {status: 308, headers: {Location: new URL("/tools/screen-recorder", url).toString()}}), path);
+    }
+    let res = await env.ASSETS.fetch(recorder ? new Request(new URL("/screen-recorder", url), request) :
+      hub ? new Request(new URL("/", url), request) : request);
 
     /* ⚠️ 2026-12-04 修：/q/* 下不存在的题号会被 Pages 用「目录级 404.html」兜底，
        而 q/404.html 恰好是一道**真实题目**的分享页（题号 404 = 观察者模式）。

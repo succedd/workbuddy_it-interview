@@ -5,7 +5,21 @@ window.createLearningSync = function (account) {
   const current = () => account.isLoggedIn() ? String(account.getUser().id) : "guest";
   const initial = owner => ({ owner, cursor: 0, epoch: null, base: {} });
   const keyOf = (kind, row) => kind + ":" + data.identity(kind, row);
-  const encode = (kind, row) => JSON.stringify(data.clean(kind, row));
+  // Only lossless, canonical decimal integers. Never coerce null, floats, booleans or leading zeros.
+  const uint = n => typeof n === "string" && /^(0|[1-9][0-9]{0,15})$/.test(n) &&
+    Number.isSafeInteger(Number(n)) && String(Number(n)) === n ? Number(n) : n;
+  const nat = n => Number.isSafeInteger(n) && n >= 0;
+  function cleanRow(kind, row) {
+    // Older versions stored question IDs as decimal strings in histories (see repairHistoryIds).
+    // Other record types, text, timestamps and keys remain untouched.
+    if (kind === "histories" && row && typeof row.questionId === "string")
+      return data.clean(kind, { ...row, questionId: uint(row.questionId) });
+    return data.clean(kind, row);
+  }
+  const encode = (kind, row) => JSON.stringify(cleanRow(kind, row));
+  const fail = code => { const error = new Error("同步未获确认"); error.syncCode = code; throw error; };
+  const kinds = new Set(Object.keys(data.empty()));
+  const kindCode = kind => kinds.has(kind) ? kind.toUpperCase() : "UNKNOWN";
   const app = App._internals;
   let owner = current(), timer, running, runningToken, retry = 0, dirty = false, paused = false, switching = false, clearing = false;
   let message = owner === "guest" ? "仅保存在本机" : "等待同步";
@@ -135,18 +149,27 @@ window.createLearningSync = function (account) {
       guard(token);
       const page = await account.call("GET", "/me/learning?since=" + cursor);
       guard(token);
-      if (String(page?.uid) !== owner || !Number.isSafeInteger(page.epoch) || !Number.isSafeInteger(page.cursor) ||
-          page.cursor < 0 || !Array.isArray(page.changes)) throw new Error("同步版本无效");
-      if (epoch !== null && page.epoch !== epoch) {
-        await store.put({ owner, paused: true, epoch: page.epoch, cursor: 0, base: {} });
+      if (!page || typeof page !== "object" || Array.isArray(page) ||
+          !Object.hasOwn(page, "uid")) fail("READ-SHAPE");
+      if (String(page.uid) !== owner || !Number.isSafeInteger(uint(page.uid)) || uint(page.uid) <= 0) fail("READ-ACCOUNT");
+      if (!nat(uint(page.epoch)) || !nat(uint(page.cursor)) ||
+          !Array.isArray(page.changes) || typeof page.more !== "boolean") fail("READ-META");
+      const nextEpoch = uint(page.epoch), nextCursor = uint(page.cursor);
+      if (epoch !== null && nextEpoch !== epoch) {
+        await store.put({ owner, paused: true, epoch: nextEpoch, cursor: 0, base: {} });
         paused = true;
         status("云端已清空，同步已暂停");
         return false;
       }
-      if (page.cursor < cursor || (page.more && page.cursor === cursor)) throw new Error("同步版本无效");
-      epoch = page.epoch;
-      cursor = page.cursor;
-      for (const change of page.changes) updates.set(change.key, change.value);
+      if (nextCursor < cursor || ((page.more || page.changes.length) && nextCursor === cursor) ||
+          (!page.changes.length && (page.more || nextCursor !== cursor))) fail("READ-CURSOR");
+      epoch = nextEpoch;
+      cursor = nextCursor;
+      for (const change of page.changes) {
+        if (!change || typeof change.key !== "string" || !/^[A-Za-z]+:.+/.test(change.key) ||
+            !Object.hasOwn(change, "value") || change.value === undefined) fail("READ-ITEM");
+        updates.set(change.key, change.value);
+      }
       if (!page.more) break;
     }
     if (!updates.size && state.epoch === epoch && state.cursor === cursor && !state.pending) return true;
@@ -156,11 +179,20 @@ window.createLearningSync = function (account) {
     const changedKeys = new Set();
     for (const [key, value] of updates) {
       const kind = key.split(":")[0];
-      if (!Object.hasOwn(result, kind)) throw new Error("请刷新后同步");
-      const remote = value === null ? null : data.clean(kind, value);
-      if (remote && keyOf(kind, remote) !== key) throw new Error("学习记录不匹配");
-      if (!groups.has(kind)) groups.set(kind, new Map(local[kind].map(r => [keyOf(kind, r), r])));
+      if (!Object.hasOwn(result, kind) || !kinds.has(kind)) fail("READ-KIND");
+      let remote;
+      try { remote = value === null ? null : cleanRow(kind, value); }
+      catch (_) { fail("CLOUD-ROW-" + kindCode(kind)); }
+      if (remote && keyOf(kind, remote) !== key) fail("READ-KEY-" + kindCode(kind));
+      if (!groups.has(kind)) {
+        const entries = new Map(local[kind].map(r => [keyOf(kind, r), r]));
+        if (entries.size !== local[kind].length) fail("LOCAL-DUP-" + kindCode(kind));
+        groups.set(kind, entries);
+      }
       const rows = groups.get(kind), old = rows.get(key);
+      if (old) {
+        try { encode(kind, old); } catch (_) { fail("LOCAL-ROW-" + kindCode(kind)); }
+      }
       const text = remote && JSON.stringify(remote);
       // 请求已落库但响应丢失时，保留此后本机发生的修改或删除。
       const next = state.pending?.[key] === text ? old : reconcile(kind, old, remote, state.base[key]);
@@ -196,14 +228,17 @@ window.createLearningSync = function (account) {
     const changes = [];
     let invalid = false, incomplete = false;
     for (const [kind, rows] of Object.entries(local)) {
+      const keysSeen = new Set();
       for (const row of rows) {
         let key;
         try {
           key = keyOf(kind, row);
           remaining.delete(key);
-          const value = data.clean(kind, row);
+          if (keysSeen.has(key)) fail("LOCAL-DUP-" + kindCode(kind));
+          keysSeen.add(key);
+          const value = cleanRow(kind, row);
           if (JSON.stringify(value) !== state.base[key]) changes.push({ key, value });
-        } catch (_) { invalid = true; incomplete = true; }
+        } catch (error) { if (error.syncCode) throw error; invalid = true; incomplete = true; }
       }
     }
     // 无法完整解析本机快照时，不能推断未找到的云端条目已被用户删除。
@@ -225,9 +260,11 @@ window.createLearningSync = function (account) {
         uid: Number(owner), epoch: state.epoch, cursor: state.cursor, changes: batch
       });
       guard(token);
-      if (String(reply?.uid) !== owner || reply.epoch !== state.epoch || !Number.isSafeInteger(reply.cursor) ||
-          reply.cursor <= state.cursor) throw new Error("云端未确认");
-      state.cursor = reply.cursor;
+      if (!reply || typeof reply !== "object" || !Object.hasOwn(reply, "uid")) fail("WRITE-SHAPE");
+      if (String(reply.uid) !== owner || !Number.isSafeInteger(uint(reply.uid)) || uint(reply.uid) <= 0) fail("WRITE-ACCOUNT");
+      if (uint(reply.epoch) !== state.epoch || !nat(uint(reply.cursor)) ||
+          uint(reply.cursor) <= state.cursor) fail("WRITE-VERSION");
+      state.cursor = uint(reply.cursor);
       for (const [key, value] of Object.entries(state.pending)) {
         if (value == null) delete state.base[key];
         else state.base[key] = value;
@@ -242,6 +279,8 @@ window.createLearningSync = function (account) {
     guard(token);
     const state = await store.get(owner) || initial(owner);
     guard(token);
+    if (state.owner !== owner || !nat(state.cursor) || (state.epoch !== null && !nat(state.epoch)) ||
+        !state.base || typeof state.base !== "object" || Array.isArray(state.base)) fail("LOCAL-STATE");
     if (state.paused) {
       paused = true;
       status("云端已清空，同步已暂停");
@@ -266,6 +305,15 @@ window.createLearningSync = function (account) {
     if (code === 413) return "单次学习记录过大，暂未上传";
     if (error?.message === "部分学习记录格式异常") return "有学习记录格式不兼容，已留在本机；其余记录已同步";
     if (code === 400) return "云端未接受这批记录（400），本机记录保留";
+    const diagnostic = error?.syncCode;
+    if (typeof diagnostic === "string" && /^(READ|WRITE|CLOUD|LOCAL)-[A-Z]+(-[A-Z]+)?$/.test(diagnostic)) {
+      const hint = diagnostic.endsWith("-ACCOUNT") ? "返回的账号与当前账号不符，已停止合并" :
+        diagnostic.startsWith("WRITE-") ? "未收到有效的上传回执，稍后核对" :
+        diagnostic.startsWith("LOCAL-") ? "本机记录需要核对，未覆盖原记录" :
+        diagnostic.startsWith("CLOUD-ROW") || diagnostic.startsWith("READ-KEY") ? "云端有一条记录格式不兼容，未覆盖本机" :
+        diagnostic === "READ-KIND" ? "遇到新版记录，暂未合并" : "云端返回的同步格式不符，本机记录保留";
+      return hint + "（" + diagnostic + "）";
+    }
     if (error?.network) return "暂时连不上同步服务，稍后自动重试";
     if (error?.message === "本机有未保存的学习记录") return "本机仍有未保存记录，请先重试保存";
     if (["同步版本无效", "云端未确认", "学习记录不匹配", "请刷新后同步", "记录格式不正确"].includes(error?.message)) return "同步数据未通过校验，未确认的更改不会标为已同步";

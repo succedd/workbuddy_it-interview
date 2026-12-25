@@ -215,6 +215,33 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
   }
 }
 
+// Recording permissions must be document-specific, not relaxed on the SPA.
+{
+ const recorderEnv={ASSETS:{fetch:async req=>new URL(req.url).pathname==="/screen-recorder"
+   ?new Response('<meta name="iti-recorder-version" content="fixture">',{status:200,headers:{"content-type":"text/html; charset=utf-8"}})
+   :new Response("not found",{status:404})}};
+ for(const route of ["/tools/screen-recorder","/tools/screen-recorder/","/tools/screen-recorder?v=fixture"]){
+   const res=await worker.fetch(makeRequest(route,{ua:CHROME}),recorderEnv),policy=res.headers.get("permissions-policy")||"",csp=res.headers.get("content-security-policy")||"";
+   if(res.status===200&&policy.includes("display-capture=(self)")&&policy.includes("microphone=(self)")&&policy.includes("camera=()")&&
+      csp.includes("connect-src 'none'")&&csp.includes("frame-ancestors 'none'")&&res.headers.get("x-frame-options")==="DENY"&&res.headers.get("cache-control")==="no-cache"){
+     pass++;console.log("  ok   录屏独立页面 · scoped capture permission "+route);
+   }else{fails.push("录屏独立页面权限异常 "+route);}
+ }
+ for(const route of ["/","/tools","/tools/video-ratio","/tools/html-runner","/js/screen-recorder.js","/account","/tools/screen-recorder/not-real"]){
+   const res=await worker.fetch(makeRequest(route,{ua:CHROME}),env);
+   const policy=res.headers.get("permissions-policy")||"";
+   if(policy.includes("display-capture=()")&&policy.includes("microphone=()")&&policy.includes("camera=()")){
+     pass++;console.log("  ok   非录屏文档禁止捕获 "+route);
+   }else{fails.push("捕获权限越界 "+route);}
+ }
+ const bot=await worker.fetch(makeRequest("/tools/screen-recorder",{ua:"curl/8.0"}),recorderEnv);
+ if(bot.status===403&&(bot.headers.get("permissions-policy")||"").includes("display-capture=()")){
+   pass++;console.log("  ok   录屏页保留反爬 / 错误页禁捕获");
+ }else{fails.push("录屏页反爬回归");}
+ const missing=await worker.fetch(makeRequest("/tools/screen-recorder/invalid",{ua:CHROME}),recorderEnv);
+ if(missing.status===404){pass++;console.log("  ok   录屏未知子路径不开放");}else{fails.push("录屏未知子路径异常");}
+}
+
 // Model payload caching only: immutable versioned worker, longer ordinary HTTP caching for fixed OCR files.
 {
  const checks=[

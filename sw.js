@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版首页和关键资源全部就绪，才接管并清理旧缓存。
  */
-const VERSION = "20261225i";
+const VERSION = "20261225j";
 const CACHE = "iti-pwa-v" + VERSION;
 const SHELL_HASHES = {};
 const HOME_TIMEOUT = 2500;
@@ -151,6 +151,27 @@ self.addEventListener("fetch", (event) => {
   // Large local AI models use ordinary HTTP caching; never pre-cache or retain in CacheStorage.
   if (url.pathname.startsWith("/vendor/video-ai/")) return;
 
+  if (req.mode === "navigate" && /^\/tools\/screen-recorder\/?$/.test(url.pathname)) {
+    if (url.searchParams.get("resetCache") === "1") return;
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE).catch(() => null);
+      const key = "/tools/screen-recorder";
+      const valid = async res => !!res && res.ok &&
+        (res.headers.get("content-type") || "").includes("text/html") &&
+        (res.headers.get("permissions-policy") || "").includes("display-capture=(self)") &&
+        (await res.clone().text()).includes('<meta name="iti-recorder-version" content="' + VERSION + '">');
+      try {
+        const res = await fetch(req, {cache:"reload"});
+        if (cache && await valid(res)) await cache.put(key, res.clone()).catch(() => {});
+        return res;
+      } catch (_) {
+        const hit = cache && await cache.match(key);
+        if (await valid(hit)) return hit;
+        return (cache && await cache.match("/offline.html")) || Response.error();
+      }
+    })());
+    return;
+  }
   if (req.mode === "navigate") {
     if (url.searchParams.get("resetCache") === "1") return;
     const home = isHome(url.pathname);

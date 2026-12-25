@@ -209,7 +209,7 @@
     const eps = learningPath
       ? dedup([manual, pick].concat(readCfg() || LEARNING_DEFAULTS, BUILTIN_ENDPOINTS))
       : A.endpoints();
-    let r = null, usedEp = null;
+    let r = null, usedEp = null, learningReply;
     for (let i = 0; i < eps.length; i++) {
       const base = eps[i];
       try {
@@ -219,11 +219,25 @@
         // 用户自选入口和写操作不因 HTTP 错误改走其他地址。
         if (learningPath && method === "GET" && !manual && LEARNING_DEFAULTS.includes(base) &&
             LEARNING_DEFAULTS.includes(eps[i+1]) && [502,503,504].includes(r.status)) continue;
+        // HTTP 200 may be an HTML landing page, blank body, or unrelated JSON.
+        // Only read requests may try another official endpoint; never replay an ambiguous write.
+        if (learningPath && r.ok) {
+          try { learningReply = await r.json(); } catch (_) { learningReply = null; }
+          if (!learningReply || typeof learningReply !== "object" || Array.isArray(learningReply) ||
+              !Object.hasOwn(learningReply, "uid")) {
+            if (method === "GET" && !manual && LEARNING_DEFAULTS.includes(base) &&
+                LEARNING_DEFAULTS.includes(eps[i+1])) { r = null; continue; }
+            const error = new Error("同步服务响应格式不符");
+            error.syncCode = method === "PUT" ? "WRITE-SHAPE" : "READ-SHAPE";
+            throw error;
+          }
+        }
         break;                                   // 拿到响应（含 4xx/5xx）即停止换入口
       } catch (e1) {
+        if (e1?.syncCode) throw e1;
         // 学习写入可能已经被服务器接受：不立即重放。下轮先拉取版本再判断。
         if (learningPath && method === "PUT") break;
-        if (i < eps.length - 1) { await new Promise(res => setTimeout(res, 300)); continue; }
+        if (i < eps.length - 1) { r = null; usedEp = null; await new Promise(res => setTimeout(res, 300)); continue; }
         try { r = await once(base, callLim(base, i)); usedEp = base; } catch (e2) { /* 最后入口也失败 */ }
       }
     }
@@ -241,8 +255,14 @@
       err.network = true;
       throw err;
     }
-    if (usedEp && (!learningPath || r.ok)) markPick(usedEp);
-    let j = null; try { j = await r.json(); } catch (_) {}
+    let j = learningReply;
+    if (j === undefined || !r.ok) { try { j = await r.json(); } catch (_) { j = null; } }
+    if (learningPath && r.ok && (!j || typeof j !== "object" || Array.isArray(j) || !Object.hasOwn(j, "uid"))) {
+      const e = new Error("同步服务响应格式不符");
+      e.syncCode = method === "PUT" ? "WRITE-SHAPE" : "READ-SHAPE";
+      throw e;
+    }
+    if (usedEp && (!learningPath || (r.ok && String(j.uid) === String(A.getUser()?.id)))) markPick(usedEp);
     if (!r.ok) { const e = new Error((j && j.error) || ("HTTP " + r.status)); e.status = r.status; throw e; }
     return j;
   }
