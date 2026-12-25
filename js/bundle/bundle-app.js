@@ -2177,7 +2177,7 @@ function mount(root){
  const formats=codecs();
  root.innerHTML='<div class="vr-intro"><div><span class="vr-eyebrow">创作者工具 · 本地处理</span><h2>一条视频，适配不同平台</h2><p>选平台、看构图、再导出。默认完整保留画面，不拉伸、不裁掉人物和字幕。</p></div><span class="vr-privacy">🔒 不上传 · 无水印</span></div>'
  +'<div class="vr-workspace"><section class="vr-card vr-config"><h3>① 选择视频</h3><label class="vr-drop" id="vr-drop" tabindex="0"><input id="vr-file" type="file" accept="video/*,.mp4,.mov,.webm,.m4v" hidden><strong>＋ 点击或拖入视频文件</strong><small>MP4 / WebM / MOV（取决于浏览器解码能力）</small></label><p class="vr-fileinfo" id="vr-fileinfo">还没有选择视频</p><h3>② 选择平台 / 比例</h3><label class="vr-field">快速选择发布平台<select id="vr-platform"><option value="">按比例自选</option>'+platforms.map((p,i)=>'<option value="'+i+'">'+p[0]+' · '+p[1]+'（'+p[2]+'）</option>').join("")+'</select></label><p id="vr-platform-note" class="vr-note">点击下方比例，或选择具体发布场景。</p><div class="vr-presets" role="group" aria-label="输出比例">'+PRESETS.map(p=>'<button class="vr-preset" type="button" data-ratio="'+p[0]+'" aria-pressed="'+(p[0]===ratio)+'"><span class="vr-shape" style="aspect-ratio:'+p[0].replace(":","/")+'"></span><b>'+p[0]+'</b><small>'+p[1]+'</small></button>').join("")+'<button type="button" class="vr-preset" data-ratio="custom" aria-pressed="false"><b>自定义</b><small>宽 : 高</small></button></div><div id="vr-custom" class="vr-custom" hidden><label>宽 <input id="vr-rw" type="number" min="1" max="100" value="6"></label><label>高 <input id="vr-rh" type="number" min="1" max="100" value="7"></label></div><p id="vr-ratio-note" class="vr-note"></p>'
- +'<h3>③ 画面如何适配</h3><div class="vr-modes" role="group" aria-label="画面适配方式"><label><input name="vr-mode" type="radio" value="blur" checked><span><b>模糊背景补齐</b><small>推荐 · 不裁掉原画面</small></span></label><label><input name="vr-mode" type="radio" value="solid"><span><b>纯色补边</b><small>适合字幕及课件</small></span></label><label><input name="vr-mode" type="radio" value="crop"><span><b>铺满裁切</b><small>可调整取景，会裁掉边缘</small></span></label><label class="vr-ai-choice"><input name="vr-mode" type="radio" value="smart"><span><b>AI 智能适配 <em>测试</em></b><small>本地识别人物、主体、文字 · 安全回退</small></span></label></div><div id="vr-ai-panel" class="vr-ai-panel" hidden><div class="vr-ai-top"><b>AI构图助手</b><span>本地免费</span></div><p class="vr-note">首次模型资源约14 MiB（现代浏览器；实际网络量受压缩及浏览器缓存影响），只在点击分析后读取。弱网可能需数分钟；无需裁切时，直接安全补边即可，不下载模型。AI是关键帧抽样，不保证每帧准确；不能重排已合成字幕。</p><button type="button" class="btn btn-primary" id="vr-ai-analyze" disabled>开始AI分析</button><button type="button" class="btn" id="vr-ai-stop" hidden>取消分析</button><button type="button" class="btn" id="vr-ai-safe" disabled>立即安全补边（无需AI）</button><progress id="vr-ai-progress" max="100" value="0" hidden></progress><p id="vr-ai-status" class="vr-note" role="status" aria-live="polite">选好视频后，点击分析。</p><div id="vr-ai-info" hidden><div class="vr-ai-stats"><span id="vr-ai-face"></span><span id="vr-ai-object"></span><span id="vr-ai-text"></span></div><p id="vr-ai-recommend" class="vr-ai-recommend"></p><label class="vr-check"><input type="checkbox" id="vr-ai-allow">允许AI跟随裁切（仍可能遗漏未检测内容）</label><label class="vr-check"><input type="checkbox" id="vr-ai-boxes" checked>显示最近抽样识别框（不写入成片）</label></div></div><label id="vr-bg-field" class="vr-inline" hidden>补边颜色 <input type="color" id="vr-bg" value="#101827"></label><div id="vr-position" hidden><label class="vr-field">水平取景位置 <input type="range" id="vr-x" min="0" max="100" value="50"></label><label class="vr-field">垂直取景位置 <input type="range" id="vr-y" min="0" max="100" value="50"></label><button class="btn btn-sm" id="vr-center" type="button">恢复居中</button></div><label class="vr-check"><input type="checkbox" id="vr-safe" checked>显示安全区域参考线（不写入成片）</label><label class="vr-check"><input type="checkbox" id="vr-protect" checked>将完整画面缩进安全区域（可避免边缘字幕受遮挡）</label><p class="vr-note">安全区域是保守参考，不是各平台精确 UI。实际遮挡随设备、评论、标题长度及版本而变化。</p></section>'
+ +'<h3>③ 画面如何适配</h3><div class="vr-modes" role="group" aria-label="画面适配方式"><label><input name="vr-mode" type="radio" value="blur" checked><span><b>模糊背景补齐</b><small>推荐 · 不裁掉原画面</small></span></label><label><input name="vr-mode" type="radio" value="solid"><span><b>纯色补边</b><small>适合字幕及课件</small></span></label><label><input name="vr-mode" type="radio" value="crop"><span><b>铺满裁切</b><small>可调整取景，会裁掉边缘</small></span></label><label class="vr-ai-choice"><input name="vr-mode" type="radio" value="smart"><span><b>AI 智能适配 <em>测试</em></b><small>本地识别人物、主体、文字 · 安全回退</small></span></label></div><div id="vr-ai-panel" class="vr-ai-panel" hidden><div class="vr-ai-top"><b>AI构图助手</b><span>本地免费</span></div><p class="vr-note">同一比例不下载模型。快速判断先查人物和主体（约6.2 MiB）；若已确定应保留全画面，就不下载文字模型。需要裁切时才检查字幕。也可直接完整识别（约14 MiB）。所有分析仅在本机进行。AI是关键帧抽样，不保证每帧准确；不能重排已合成字幕。</p><button type="button" class="btn btn-primary" id="vr-ai-analyze" disabled>快速判断能否裁切</button><button type="button" class="btn" id="vr-ai-full" disabled>完整识别（含字幕）</button><button type="button" class="btn" id="vr-ai-stop" hidden>取消分析</button><button type="button" class="btn" id="vr-ai-safe" disabled>立即安全补边（无需AI）</button><progress id="vr-ai-progress" max="100" value="0" hidden></progress><p id="vr-ai-status" class="vr-note" role="status" aria-live="polite">选好视频后，点击分析。</p><div id="vr-ai-info" hidden><div class="vr-ai-stats"><span id="vr-ai-face"></span><span id="vr-ai-object"></span><span id="vr-ai-text"></span></div><p id="vr-ai-recommend" class="vr-ai-recommend"></p><label class="vr-check"><input type="checkbox" id="vr-ai-allow">允许AI跟随裁切（仍可能遗漏未检测内容）</label><label class="vr-check"><input type="checkbox" id="vr-ai-boxes" checked>显示最近抽样识别框（不写入成片）</label></div></div><label id="vr-bg-field" class="vr-inline" hidden>补边颜色 <input type="color" id="vr-bg" value="#101827"></label><div id="vr-position" hidden><label class="vr-field">水平取景位置 <input type="range" id="vr-x" min="0" max="100" value="50"></label><label class="vr-field">垂直取景位置 <input type="range" id="vr-y" min="0" max="100" value="50"></label><button class="btn btn-sm" id="vr-center" type="button">恢复居中</button></div><label class="vr-check"><input type="checkbox" id="vr-safe" checked>显示安全区域参考线（不写入成片）</label><label class="vr-check"><input type="checkbox" id="vr-protect" checked>将完整画面缩进安全区域（可避免边缘字幕受遮挡）</label><p class="vr-note">安全区域是保守参考，不是各平台精确 UI。实际遮挡随设备、评论、标题长度及版本而变化。</p></section>'
  +'<section class="vr-card vr-preview"><div class="vr-preview-head"><h3>实时预览</h3><span id="vr-size">1080 × 1920</span></div><div class="vr-stage"><div id="vr-frame" class="vr-frame"><canvas id="vr-canvas" width="1080" height="1920" aria-label="输出画面预览"></canvas><canvas id="vr-ai-overlay" aria-hidden="true" hidden></canvas><div id="vr-guide" class="vr-guide"><span>建议内容安全区</span></div><div id="vr-placeholder" class="vr-placeholder"><b>选择视频后预览</b><small>预览比例与导出一致</small></div></div></div><video id="vr-source" preload="auto" playsinline aria-hidden="true" tabindex="-1"></video><div class="vr-playbar"><button class="btn" id="vr-play" type="button" disabled>▶ 播放</button><input id="vr-seek" type="range" min="0" max="1" step=".01" value="0" aria-label="视频进度" disabled><span id="vr-time">00:00 / 00:00</span></div><div id="vr-impact" class="vr-impact">原视频信息将显示在这里。</div><div class="vr-export"><h3>④ 导出视频</h3><div class="vr-options"><label class="vr-field">清晰度<select id="vr-quality"><option value="1080">高清 1080 档（推荐）</option><option value="720">标准 720 档</option><option value="480">轻量 480 档</option></select></label><label class="vr-field">帧率<select id="vr-fps"><option value="30">30 帧/秒</option><option value="24">24 帧/秒</option><option value="25">25 帧/秒</option></select></label><label class="vr-field">格式<select id="vr-format">'+formats.map(f=>'<option value="'+f.ext+'">'+f.label+'</option>').join("")+'</select></label></div><p class="vr-note" id="vr-format-note"></p><button id="vr-export" class="btn btn-primary" type="button" disabled>开始转换</button><button id="vr-cancel" class="btn" type="button" hidden>取消转换</button><progress id="vr-progress" max="100" value="0" hidden></progress><p id="vr-status" role="status" aria-live="polite">等待选择视频。</p><div id="vr-result" hidden><video id="vr-output" controls playsinline preload="metadata"></video><a id="vr-download" class="btn btn-primary" download>下载成片</a><p id="vr-result-info"></p></div><p class="vr-note">转换采用浏览器本地逐帧编码，耗时取决于视频时长、尺寸和设备性能，无需播放录屏。输出会重新编码，画质、帧率与原片可能不同。建议电脑端新版 Chrome / Edge；若 MP4 编码不受支持，可尝试 WebM，但需核对平台格式要求。</p></div></section></div>'
  +'<section class="vr-card vr-platforms"><h3>各平台比例参考 · 2026-12-24</h3><p class="vr-note">以下是视频画面比例与发布场景建议，并非封面尺寸。仅 YouTube 和西瓜横屏注明已核实的官方场景；其余为构图建议，非强制上传标准。实际规格以投稿端提示为准。</p><div class="vr-table-wrap"><table><thead><tr><th>平台</th><th>推荐比例</th><th>适合场景与注意事项</th><th>选择</th></tr></thead><tbody>'+platforms.map((p,i)=>'<tr><td><a href="'+p[4]+'" target="_blank" rel="noopener noreferrer">'+p[0]+'</a></td><td><b>'+p[1]+'</b><small>'+dimensions(p[1],1080).join(" × ")+'</small></td><td><b>'+p[2]+'</b><small>'+p[3]+'</small></td><td><button class="btn btn-sm" data-platform="'+i+'" type="button">使用</button></td></tr>').join("")+'</tbody></table></div><p class="vr-note">视频号 6:7 等可能是封面或特定展示裁切，不将其误写成视频强制规格。需要任意比例时可自定义；AI测试模式可以检测人脸、常见主体和文字位置，但不会自动重排原视频中的文字。</p><p class="vr-note">媒体引擎：<a href="https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz" target="_blank" rel="noopener noreferrer">Mediabunny 1.66.8（对应源代码）</a> · <a href="/vendor/mediabunny-LICENSE.txt" target="_blank" rel="noopener">MPL-2.0 许可</a>。本地AI模型及许可：<a href="/vendor/video-ai/licenses/NOTICE.txt" target="_blank" rel="noopener">开源组件与模型说明</a>。</p></section>';
  const video=$("#vr-source");video.style.cssText="position:absolute;width:1px;height:1px;clip-path:inset(100%);pointer-events:none;opacity:0";const canvas=$("#vr-canvas"),ctx=canvas.getContext("2d",{alpha:false});
@@ -2189,6 +2189,7 @@ function mount(root){
  const message=(m,bad=false)=>{status.textContent=m;status.classList.toggle("vr-error",bad);};
  function getRatio(){return ratio==="custom"?$("#vr-rw").value+":"+$("#vr-rh").value:ratio;}
  function clearResult(){result.hidden=true;$("#vr-output").pause();$("#vr-output").removeAttribute("src");$("#vr-output").load();if(resultUrl)URL.revokeObjectURL(resultUrl);resultUrl=null;$("#vr-download").removeAttribute("href");}
+ function sameAspect(){return !!(file&&video.videoWidth&&video.videoHeight&&video.videoWidth*canvas.height===video.videoHeight*canvas.width);}
  function options(w,h){return {m:mode(),bg:$("#vr-bg").value,protect:$("#vr-protect").checked&&mode()!=="crop",x:Number($("#vr-x").value)/100,y:Number($("#vr-y").value)/100,margins:safeMargins(),w,h,smartPlan,allowSmart:$("#vr-ai-allow").checked};}
  function paint(context,sw,sh,o,blit,t=0){
   const {w,h,bg,margins}=o;let {m,protect,x,y}=o;
@@ -2210,7 +2211,7 @@ function mount(root){
   if(!file||video.readyState<2||!video.videoWidth){$("#vr-ai-overlay").hidden=true;return;}
   const r=paint(ctx,video.videoWidth,video.videoHeight,o,r=>ctx.drawImage(video,r.x,r.y,r.w,r.h),video.currentTime);
   const overlay=$("#vr-ai-overlay"),frame=scanResult&&window.VideoSmart?VideoSmart.nearest(scanResult,video.currentTime):null;
-  overlay.hidden=!(mode()==="smart"&&$("#vr-ai-boxes").checked&&frame);
+  overlay.hidden=!(mode()==="smart"&&$("#vr-ai-boxes").checked&&frame&&(!scanResult.shortCircuit||Math.abs(frame.t-video.currentTime)<.24));
   if(!overlay.hidden){if(overlay.width!==canvas.width||overlay.height!==canvas.height){overlay.width=canvas.width;overlay.height=canvas.height;}
    const oc=overlay.getContext("2d");oc.clearRect(0,0,overlay.width,overlay.height);oc.lineWidth=Math.max(2,Math.min(o.w,o.h)/240);
    for(const b of frame.boxes){oc.strokeStyle=b.kind==="text"?"#ffd36b":b.kind==="face"?"#75eabf":"#50bfff";oc.strokeRect(r.x+b.x*r.w,r.y+b.y*r.h,(b.r-b.x)*r.w,(b.b-b.y)*r.h);}
@@ -2224,16 +2225,16 @@ function mount(root){
   const m=mode();$("#vr-bg-field").hidden=m!=="solid";$("#vr-position").hidden=m!=="crop";$("#vr-protect").disabled=!!active||m==="crop"||m==="smart";
   guide.hidden=!$("#vr-safe").checked;
   $("#vr-ai-panel").hidden=m!=="smart";
-  $("#vr-ai-analyze").disabled=!file||!!analysis||!!active||!formats.length;$("#vr-ai-safe").disabled=!file||!!active||!formats.length;
+  $("#vr-ai-analyze").disabled=!file||!!analysis||!!active||!formats.length;$("#vr-ai-safe").disabled=!file||!!active||!formats.length;$("#vr-ai-full").disabled=$("#vr-ai-analyze").disabled;
   $("#vr-ai-stop").hidden=!analysis;$("#vr-ai-progress").hidden=!analysis;
   fileInput.disabled=!!analysis||!!active;
-  $("#vr-ai-status").textContent=smartMessage;
+  $("#vr-ai-status").textContent=!analysis&&!scanResult&&sameAspect()?"原视频与目标比例一致，不需要裁切；不用下载模型，可直接开始转换。":smartMessage;
   $("#vr-ai-info").hidden=!scanResult;
   smartPlan=scanResult&&file&&valid?VideoSmart.plan(scanResult,video.videoWidth,video.videoHeight,canvas.width,canvas.height,safeMargins()):null;
   if(scanResult){
    $("#vr-ai-face").textContent="人脸框 "+scanResult.counts.face;
    $("#vr-ai-object").textContent="主体框 "+scanResult.counts.object;
-   $("#vr-ai-text").textContent="文字框 "+scanResult.counts.text;
+   $("#vr-ai-text").textContent=scanResult.shortCircuit?"文字：未检查":"文字框 "+scanResult.counts.text;
    $("#vr-ai-recommend").textContent=smartPlan?.reason||"调整比例后查看建议";
    $("#vr-ai-recommend").classList.toggle("safe",smartPlan?.kind==="crop");
   }
@@ -2245,11 +2246,11 @@ function mount(root){
    const a=video.videoWidth/video.videoHeight, d=canvas.width/canvas.height, keep=Math.min(a/d,d/a);
    $("#vr-impact").textContent=m==="crop"?(keep<.999?"⚠ 裁切将舍弃约 "+Math.round((1-keep)*100)+"% 原始画面面积，请检查人物与字幕。":"原始与目标比例一致，无需裁切。"):"✓ 完整保留原始画面"+($("#vr-protect").checked?"，缩进建议安全区。":"，空白区域使用背景填充。");
    if(m==="smart"){
-    $("#vr-impact").textContent=smartPlan?.kind==="crop"&&$("#vr-ai-allow").checked?"⚠ AI关键帧跟随裁切已启用；检查全片，未识别内容仍可能裁掉。":smartPlan?"✓ AI智能适配：完整画面 + 安全区补边":"AI模式待分析，先预览完整画面。";
+    $("#vr-impact").textContent=smartPlan?.kind==="crop"&&$("#vr-ai-allow").checked?"⚠ AI关键帧跟随裁切已启用；检查全片，未识别内容仍可能裁掉。":smartPlan?"✓ AI智能适配：完整画面 + 安全区补边":sameAspect()?"✓ 比例一致，无需AI裁切，可直接转换。":"AI模式待分析，先预览完整画面。";
    }
    $("#vr-impact").classList.toggle("warning",(m==="crop"&&keep<.999)||(m==="smart"&&!!$("#vr-ai-allow").checked));
   }
-  $("#vr-export").disabled=!valid||!file||video.readyState<2||!!active||!!analysis||!formats.length||(m==="smart"&&!scanResult);
+  $("#vr-export").disabled=!valid||!file||video.readyState<2||!!active||!!analysis||!formats.length||(m==="smart"&&!scanResult&&!sameAspect());
   const f=formats.find(x=>x.ext===$("#vr-format").value);
   $("#vr-format-note").textContent=f?(f.ext==="mp4"?"MP4（H.264/AAC），常见平台兼容性更好；实际编码能力由设备决定。":"当前选择 WebM；部分国内平台可能不支持，请先确认。"):"当前浏览器不支持本工具需要的编码格式。请使用新版 Chrome 或 Edge。";
   draw();
@@ -2276,23 +2277,25 @@ function mount(root){
   const j=analysis;if(!j)return;analysis=null;j.cancelled=true;j.cancel?.();smartMessage=reason;
   if(!disposed)refresh();
  }
- async function beginAnalysis(){
+ async function beginAnalysis(full=false){
   if(!file||active||analysis)return;
+  if(!full&&sameAspect()){scanResult=null;smartPlan=null;$("#vr-ai-allow").checked=false;refresh();return;}
+  const composition=full?null:{sw:video.videoWidth,sh:video.videoHeight,w:canvas.width,h:canvas.height,margins:safeMargins().slice()};
   const j={cancelled:false};analysis=j;clearResult();scanResult=null;smartPlan=null;$("#vr-ai-allow").checked=false;video.pause();
   smartMessage="加载本地解码组件和AI代码…";$("#vr-ai-progress").removeAttribute("value");refresh();
   try{
    const [M,Smart]=await Promise.all([loadEngine(),loadSmart()]);if(analysis!==j)return;
-   const scan=await Smart.scan(file,M,{duration:video.duration,job:j,progress:p=>{
+   const scan=await Smart.scan(file,M,{duration:video.duration,job:j,composition,progress:p=>{
     if(analysis!==j)return;smartMessage=p.text;$("#vr-ai-status").textContent=smartMessage;
     if(p.total)$("#vr-ai-progress").value=Math.round(p.done/p.total*100);else $("#vr-ai-progress").removeAttribute("value");
    }});
-   if(analysis!==j)return;scanResult=scan;smartMessage="完成：抽样 "+scan.frames.length+" 帧（"+scan.decoded+" 帧解码成功）。识别框是抽样参考，不是逐帧准确结果。"+(scan.errors.length?" 部分模型未成功初始化，已自动保守回退。可重试AI分析。":"");
+   if(analysis!==j)return;scanResult=scan;smartMessage=scan.shortCircuit?("快速判断完成：已检查 "+scan.frames.length+" 处关键帧，无需等待文字模型。可直接完整补边转换，或选“完整识别”查看文字框。"):"完成：抽样 "+scan.frames.length+" 帧（"+scan.decoded+" 帧解码成功）。识别框是抽样参考，不是逐帧准确结果。"+(scan.errors.length?" 部分模型未成功初始化，已自动保守回退。可重试AI分析。":"");
   }catch(e){if(analysis===j){smartMessage="AI分析未完成："+e.message+"。请切换普通补边，或重新尝试。";}}
   finally{if(analysis===j){analysis=null;refresh();}}
  }
  function lock(on){
   $$("input,select,.vr-preset,[data-platform],#vr-center,#vr-play").forEach(e=>e.disabled=on||(!file&&(e===seek||e.id==="vr-play")));
-  $("#vr-ai-analyze").disabled=on;$("#vr-export").disabled=on;$("#vr-cancel").hidden=!on;$("#vr-progress").hidden=!on;$("#vr-drop").classList.toggle("disabled",on);
+  $("#vr-ai-analyze").disabled=on;$("#vr-ai-full").disabled=on;$("#vr-export").disabled=on;$("#vr-cancel").hidden=!on;$("#vr-progress").hidden=!on;$("#vr-drop").classList.toggle("disabled",on);
   if(!on)refresh();
  }
  function stop(reason){
@@ -2302,7 +2305,7 @@ function mount(root){
   if(!disposed){lock(false);message(reason||"已取消，未生成文件。",false);}
  }
  async function start(){
-  if(active||analysis||!file||(mode()==="smart"&&!scanResult))return;
+  if(active||analysis||!file||(mode()==="smart"&&!scanResult&&!sameAspect()))return;
   const f=formats.find(x=>x.ext===$("#vr-format").value);if(!f)return;
   clearResult();video.pause();
   const job={f,w:canvas.width,h:canvas.height,cancelled:false};
@@ -2356,7 +2359,7 @@ function mount(root){
  video.onpause=()=>{$("#vr-play").textContent="▶ 播放";cancelAnimationFrame(raf);if(!video.ended)draw();};
  video.onended=()=>{draw();updateTime();};
  
- $("#vr-export").onclick=start;$("#vr-cancel").onclick=()=>stop("已取消，未生成文件。");$("#vr-ai-analyze").onclick=beginAnalysis;$("#vr-ai-stop").onclick=()=>cancelAnalysis();$("#vr-ai-safe").onclick=()=>{if(active||!file)return;$('[name=vr-mode][value=solid]').checked=true;$("#vr-protect").checked=true;if(analysis)cancelAnalysis("已停止AI下载/分析，完整画面可直接转换。");else refresh();message("已选择安全补边，保留完整人物、字幕和原音轨；可开始转换。 ");};
+ $("#vr-export").onclick=start;$("#vr-cancel").onclick=()=>stop("已取消，未生成文件。");$("#vr-ai-analyze").onclick=()=>beginAnalysis(false);$("#vr-ai-full").onclick=()=>beginAnalysis(true);$("#vr-ai-stop").onclick=()=>cancelAnalysis();$("#vr-ai-safe").onclick=()=>{if(active||!file)return;$('[name=vr-mode][value=solid]').checked=true;$("#vr-protect").checked=true;if(analysis)cancelAnalysis("已停止AI下载/分析，完整画面可直接转换。");else refresh();message("已选择安全补边，保留完整人物、字幕和原音轨；可开始转换。 ");};
  
  const beforeUnload=e=>{if(active||analysis){e.preventDefault();e.returnValue="";}};window.addEventListener("beforeunload",beforeUnload);
  const ob=new MutationObserver(()=>{if(root.isConnected)return;disposed=true;if(analysis)cancelAnalysis("已离开工具");if(active)stop("已离开工具");video.pause();cancelAnimationFrame(raf);clearResult();if(srcUrl)URL.revokeObjectURL(srcUrl);window.removeEventListener("beforeunload",beforeUnload);ob.disconnect();});ob.observe(document.body,{childList:true,subtree:true});
@@ -2518,7 +2521,7 @@ window.LearningHub = (() => {
   function updates() {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
-      ["12.25","AI 构图下载与安全补边优化","模型资源累计进度、OCR语言文件去重复下载、弱网错峰；可立即安全补边，无需下载AI","/tools/video-ratio"],
+      ["12.25","AI 构图下载与安全补边优化","同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
       ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
       ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
       ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],

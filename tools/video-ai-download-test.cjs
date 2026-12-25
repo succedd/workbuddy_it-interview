@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {chromium}=require(path.resolve(__dirname,'..','..','node_modules','playwright-core'));
 const root=path.resolve(__dirname,'..'),fixture=process.env.ITI_VIDEO_FIXTURE;
 assert.ok(fixture&&fs.existsSync(fixture),'Authorized local video fixture required');
-const limit=Number(process.env.ITI_AI_RATE_BPS||2000000)/8, latency=250;
+const limit=Number(process.env.ITI_AI_RATE_BPS||2000000)/8, latency=Number(process.env.ITI_AI_LATENCY_MS||250);
 const baseline=process.env.ITI_AI_BASE||'ac8332d30cf6e316a43118816e4f76d9faf6280e';
 const policy="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self'; object-src 'none'";
 const workerPolicy="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'";
@@ -50,23 +50,26 @@ async function run(browser,version,cacheMode='no-store'){
  await page.addInitScript(fast=>{Object.defineProperty(navigator,'connection',{value:{effectiveType:fast?'4g':'3g',downlink:fast?20:2,saveData:false},configurable:true});},process.env.ITI_AI_FAST_HINT==='1');
  try{
   await page.goto(origin);await page.locator('#video').setInputFiles(fixture);
-  const data=await page.evaluate(async()=>{
+  const quick=version==="candidate"&&process.env.ITI_AI_QUICK==="1", near=process.env.ITI_AI_NEAR_ASPECT==="1";
+  const data=await page.evaluate(async ({quick,near})=>{
    const M=await import('/vendor/mediabunny-1.66.8.js'),file=document.querySelector('#video').files[0],t=performance.now(),phases=[];let firstScan=null;
-   const r=await VideoSmart.scan(file,M,{maxSamples:3,progress:p=>{
+   const geo={sw:1080,sh:1920,w:near?1082:1600,h:near?1920:1000,margins:near?[0,0,0,0]:[.06,.10,.10,.15]};
+   const r=await VideoSmart.scan(file,M,{maxSamples:3,composition:quick?geo:null,progress:p=>{
     const ms=Math.round(performance.now()-t);
     if(p.stage==='models'){if(phases.length<500)phases.push({ms,done:p.done,total:p.total,text:p.text});}
     if(p.stage==='scan'&&firstScan===null)firstScan=ms;
    }});
-   return {modelMs:firstScan,completeMs:Math.round(performance.now()-t),engines:r.engines,counts:r.counts,errors:r.errors,frames:r.frames.map(f=>({faceOK:f.faceOK,objectOK:f.objectOK,ocrOK:f.ocrOK})),phases};
-  });
+   return {shortCircuit:r.shortCircuit||null,plan:VideoSmart.plan(r,geo.sw,geo.sh,geo.w,geo.h,geo.margins).kind,modelMs:firstScan,completeMs:Math.round(performance.now()-t),engines:r.engines,counts:r.counts,errors:r.errors,frames:r.frames.map(f=>({faceOK:f.faceOK,objectOK:f.objectOK,ocrOK:f.ocrOK})),phases};
+  },{quick,near});
+  if(quick&&data.shortCircuit){assert.equal(data.plan,'protect');assert.ok(data.engines.face&&data.engines.object&&!data.engines.ocr);assert.ok(data.frames.every(f=>f.faceOK&&f.objectOK&&!f.ocrOK));}else{
   assert.ok(data.engines.face&&data.engines.object&&data.engines.ocr,version+' requires all three actual engines: '+JSON.stringify(data.errors));
-  assert.ok(data.counts.text>0&&data.frames.every(f=>f.faceOK&&f.objectOK&&f.ocrOK),version+' real Chinese OCR and vision required');
+  assert.ok(data.counts.text>0&&data.frames.every(f=>f.faceOK&&f.objectOK&&f.ocrOK),version+' real Chinese OCR and vision required');}
   assert.equal(external.length,0,'No external requests or posts');
   assert.equal(errors.length,0,'No uncaught page errors');
   const langs=Object.fromEntries(['chi_sim','eng'].map(c=>[c,record.filter(r=>r.p.endsWith('/'+c+'.traineddata.gz')).length]));
-  if(version==='candidate')assert.deepEqual(langs,{chi_sim:1,eng:1},'No repeated OCR language transfer');
+  if(version==='candidate')assert.deepEqual(langs,data.shortCircuit?{chi_sim:0,eng:0}:{chi_sim:1,eng:1},'No repeated OCR language transfer');
   const sum=record.reduce((a,r)=>a+r.bytes,0);
-  return {version,cacheMode,limitBps:limit*8,latencyMs:latency,modelMs:data.modelMs,completeMs:data.completeMs,wireBytes:sum,wireRequests:record.length,langs,engines:data.engines,counts:data.counts,frames:data.frames,progressSamples:data.phases.filter((p,i)=>i===0||i===data.phases.length-1||i%8===0),records:record};
+  return {version,cacheMode,shortCircuit:data.shortCircuit,plan:data.plan,limitBps:limit*8,latencyMs:latency,modelMs:data.modelMs,completeMs:data.completeMs,wireBytes:sum,wireRequests:record.length,langs,engines:data.engines,counts:data.counts,frames:data.frames,progressSamples:data.phases.filter((p,i)=>i===0||i===data.phases.length-1||i%8===0),records:record};
  }finally{await context.close();clearInterval(timer);await new Promise(r=>server.close(r));}
 }
 (async()=>{

@@ -1,7 +1,7 @@
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=path.resolve(__dirname,".."),assetRoot=process.env.ITI_VIDEO_QA_DIST==="1"?path.join(root,"dist"):root;
 const {chromium}=require(path.join(root,"..","node_modules","playwright-core"));
-const output=path.resolve(root,"..","video-ratio-qa");fs.mkdirSync(output,{recursive:true});
+const output=process.env.ITI_VIDEO_QA_OUTPUT||path.resolve(root,"..","video-ratio-qa");fs.mkdirSync(output,{recursive:true});
 const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".txt":"text/plain"};
 const csp="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 const server=http.createServer((req,res)=>{

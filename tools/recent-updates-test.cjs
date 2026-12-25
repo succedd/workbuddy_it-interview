@@ -3,7 +3,7 @@ const root=path.resolve(__dirname,"..");
 const c={window:{},U:{qs:()=>null,qsa:()=>[],icon:()=>"",esc:String}};
 vm.runInNewContext(fs.readFileSync(path.join(root,"js/learn-hub.js"),"utf8"),c);
 const h=c.window.LearningHub.updates(),list=h.split('class="learn-updates-list">')[1];
-assert.ok(list.startsWith('<a class="" href="/tools/video-ratio"><time>12.25</time><span><b>AI 构图下载与安全补边优化</b>')&&list.includes('<b>首屏加载与弱网体验优化</b>'),"AI下载优化置顶并保留首屏优化");
+assert.ok(list.startsWith('<a class="" href="/tools/video-ratio"><time>12.25</time><span><b>AI 构图下载与安全补边优化</b>')&&list.includes('<b>首屏加载与弱网体验优化</b>')&&list.includes("必要时再查字幕"),"AI下载优化置顶并保留首屏优化");
 assert.ok(list.includes('HTML 在线运行体验修复')&&list.includes('AI 智能适配弱网修复')&&list.includes('AI 智能适配（公开测试版）')&&list.includes('无需上传视频'),"明确本地隐私");
 assert.ok(list.includes('<b>视频比例转换</b>')&&list.includes('<b>HTML 在线运行</b>')&&list.includes('<b>清鉴 1.6.1</b>'),"保留既有更新记录");
 const bundles=["app","fast"].map(part=>fs.readFileSync(path.join(root,"js/bundle/bundle-"+part+".js"),"utf8"));

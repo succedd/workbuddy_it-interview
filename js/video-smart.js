@@ -15,7 +15,7 @@ function loadOCR(){
  return ocrScript;
 }
 function connectWorker(){
- const worker=new Worker(BASE+"vision-worker.js?v=3");let seq=0,closed=false;const pending=new Map();
+ const worker=new Worker(BASE+"vision-worker.js?v=4");let seq=0,closed=false;const pending=new Map();
  function close(reason=Error("检测已停止")){if(closed)return;closed=true;worker.terminate();for(const p of pending.values()){clearTimeout(p.timer);p.reject(reason);}pending.clear();}
  worker.onmessage=e=>{const p=pending.get(e.data?.id);if(!p)return;if(e.data.progress){p.onProgress?.(e.data.progress);return;}pending.delete(e.data.id);clearTimeout(p.timer);e.data.error?p.reject(Error(e.data.error)):p.resolve(e.data.result);};
  worker.onerror=e=>close(Error("本地视觉引擎无法运行："+(e.message||"请使用新版Chrome或Edge")));
@@ -41,19 +41,20 @@ function times(duration,limit=24){
  const n=Math.max(3,Math.min(limit,Math.ceil(duration/2.5)+1)),first=Math.min(.15,duration*.08),last=Math.max(first,duration-Math.min(.15,duration*.08));
  return Array.from({length:n},(_,i)=>first+(last-first)*i/(n-1));
 }
-async function scan(file,M,{duration,progress=()=>{},job={},maxSamples=24}={}){
+async function scan(file,M,{duration,progress=()=>{},job={},maxSamples=24,composition=null}={}){
  let client=null,ocr=null,input=null,vision={face:false,object:false,errors:[]},ocrReady=false,frames=[],cancelled=false;
  const controller=new AbortController(),ocrErrors=[];
  const state={vision:"等待",ocr:"等待"},packed=typeof DecompressionStream==="function";
  // Progress counts verified resource bytes consumed, not wire bytes (HTTP compression/cache may reduce traffic).
  const resources={vision:{"视觉运行库":packed?2913102:9574032,"人脸模型":packed?198779:229746,"主体模型":packed?3390778:4602795},ocr:{"OCR工作线程":111308,"OCR运行库":3954569,"中文文字模型":1730158,"英文文字模型":1977247}};
+ const quick=!!composition;let needsOCR=!quick,shortCircuit=null;
  const got={vision:{},ocr:{}},mb=n=>(n/1048576).toFixed(1);
  function update(k,v,p){
   if(cancelled)return;state[k]=v;
   if(p?.resources)resources[k]=p.resources;
   if(p?.label&&p.total){resources[k][p.label]=p.total;got[k][p.label]=Math.min(p.total,Math.max(0,p.loaded||0));}
-  let done=0,total=0;for(const engine of ["vision","ocr"])for(const [name,size] of Object.entries(resources[engine])){total+=size;done+=Math.min(size,got[engine][name]||0);}
-  progress({stage:"models",done,total,text:"模型资源 "+mb(done)+" / "+mb(total)+" MiB（缓存或网络读取，非实际流量） · 视觉："+state.vision+"；文字："+state.ocr+"。仅处理本地视频，可随时取消或切换安全补边。"});
+  let done=0,total=0;for(const engine of (needsOCR?["vision","ocr"]:["vision"]))for(const [name,size] of Object.entries(resources[engine])){total+=size;done+=Math.min(size,got[engine][name]||0);}
+  progress({stage:"models",done,total,text:(needsOCR?"模型资源 ":"第一步 · 人物和主体模型 ")+mb(done)+" / "+mb(total)+" MiB（缓存或网络读取，非实际流量） · 视觉："+state.vision+"；文字："+state.ocr+"。仅处理本地视频，可随时取消或切换安全补边。"});
  }
  job.cancel=()=>{cancelled=true;controller.abort();client?.close();ocr?.terminate().catch(()=>{});input?.dispose();};
  const check=()=>{if(cancelled)throw Error("AI分析已取消");};
@@ -69,7 +70,7 @@ async function scan(file,M,{duration,progress=()=>{},job={},maxSamples=24}={}){
    let abandon=false,creating=null;
    try{
     update("ocr","连接OCR引擎");
-    const [T,{fetchAsset}]=await Promise.all([loadOCR(),import(BASE+"resource-loader.js?v=3")]);check();
+    const [T,{fetchAsset}]=await Promise.all([loadOCR(),import(BASE+"resource-loader.js?v=4")]);check();
     // SIMD feature probe from GoogleChromeLabs/wasm-feature-detect (Apache-2.0-compatible published test).
     let simd=false;try{simd=WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,10,9,1,7,0,65,0,253,15,26,11]));}catch(_){}
     const core=BASE+"tesseract/core/tesseract-core-"+(simd?"simd-":"")+"lstm.wasm.js";
@@ -78,7 +79,9 @@ async function scan(file,M,{duration,progress=()=>{},job={},maxSamples=24}={}){
     // Warm worker/core script HTTP cache (no persistent application DB). Pass language bytes directly
     // to the pinned Apache-licensed local worker so cache-miss browsers cannot download them twice.
     const langs=[];
-    for(const item of warm){resources.ocr[item.label]=item.total;check();const data=await fetchAsset(item.path,{...item,keep:!!item.code,signal:controller.signal,progress:p=>update("ocr",p.text,p)});if(item.code){const sha=[...new Uint8Array(await crypto.subtle.digest("SHA-256",data))].map(b=>b.toString(16).padStart(2,"0")).join("");if(sha!==item.sha)throw Error(item.label+"完整性校验失败");langs.push({code:item.code,data});}}
+    const readOne=async item=>{resources.ocr[item.label]=item.total;check();const data=await fetchAsset(item.path,{...item,keep:!!item.code,signal:controller.signal,progress:p=>update("ocr",p.text,p)});if(item.code){const sha=[...new Uint8Array(await crypto.subtle.digest("SHA-256",data))].map(b=>b.toString(16).padStart(2,"0")).join("");if(sha!==item.sha)throw Error(item.label+"完整性校验失败");return {code:item.code,data};}};
+    // Two reads cover TTFB gaps without opening all large streams at once.
+    for(let i=0;i<warm.length;i+=2){const pair=await Promise.all(warm.slice(i,i+2).map(readOne));langs.push(...pair.filter(Boolean));}
     check();update("ocr","主要资源已读取，正在启动OCR（可能补读运行库）");
     let rejectInit;
     const failed=new Promise((_,reject)=>{rejectInit=reject;});
@@ -89,30 +92,45 @@ async function scan(file,M,{duration,progress=()=>{},job={},maxSamples=24}={}){
     ocr=await deadline(Promise.race([creating,failed]),300000,"OCR本地初始化");if(cancelled){await ocr.terminate();check();}ocrReady=true;update("ocr","已就绪");
    }catch(e){abandon=true;ocrReady=false;if(!cancelled){ocrErrors.push("OCR："+String(e.message||e));update("ocr","未就绪："+String(e.message||e));}}
   };
-  if(parallel)await Promise.all([visionLoad(),ocrLoad()]);
+  if(quick){update("ocr","仅在视觉判断仍可能裁切时读取");await visionLoad();}
+  else if(parallel)await Promise.all([visionLoad(),ocrLoad()]);
   else {update("ocr","等待视觉模型（分阶段准备）");await visionLoad();check();await ocrLoad();}
   check();
-  if(!vision.face&&!vision.object&&!ocrReady)throw Error("本地AI引擎初始化失败；保留普通模式。"+[...vision.errors,...ocrErrors].join("；"));
+  if(!quick&&!vision.face&&!vision.object&&!ocrReady)throw Error("本地AI引擎初始化失败；保留普通模式。"+[...vision.errors,...ocrErrors].join("；"));
   input=new M.Input({source:new M.BlobSource(file),formats:[M.MP4,M.QTFF,M.WEBM,M.MATROSKA]});
   const track=await input.getPrimaryVideoTrack();if(!track)throw Error("未找到视频轨");
   duration=duration||await input.computeDuration();
   const sink=new M.VideoSampleSink(track),sampleTimes=times(duration,maxSamples);
+  const readFrames=async(phase)=>{
   for(let i=0;i<sampleTimes.length;i++){
-   check();const t=sampleTimes[i];progress({stage:"scan",done:i,total:sampleTimes.length,text:"分析关键帧 "+(i+1)+"/"+sampleTimes.length+" · "+t.toFixed(1)+"秒"});
+   check();const t=sampleTimes[i];progress({stage:"scan",done:i,total:sampleTimes.length,text:(phase==="text"?"检查文字安全区 ":phase==="vision"?"检查人物和主体 ":"分析关键帧 ")+(i+1)+"/"+sampleTimes.length+" · "+t.toFixed(1)+"秒"});
    let sample=null;
    try{
     sample=await sink.getSample(t);check();if(!sample)throw Error("无法解码采样帧");
     const sw=sample.displayWidth,sh=sample.displayHeight,scale=Math.min(1,960/Math.max(sw,sh));
     const c=document.createElement("canvas");c.width=Math.max(2,Math.round(sw*scale));c.height=Math.max(2,Math.round(sh*scale));sample.draw(c.getContext("2d",{alpha:false}),0,0,c.width,c.height);sample.close();sample=null;
-    const visualPromise=(async()=>{if(!client)return {boxes:[],faceOK:false,objectOK:false};try{return await client.call("detect",await createImageBitmap(c),20000);}catch(e){client?.close();client=null;return {boxes:[],faceOK:false,objectOK:false};}})();
+    const visualPromise=(async()=>{if(phase==="text"){const prev=frames[i];return {boxes:prev.boxes,faceOK:prev.faceOK,objectOK:prev.objectOK};}if(!client)return {boxes:[],faceOK:false,objectOK:false};try{return await client.call("detect",await createImageBitmap(c),20000);}catch(e){client?.close();client=null;return {boxes:[],faceOK:false,objectOK:false};}})();
     const ocrPromise=(async()=>{if(!ocrReady)return {boxes:[],ocrOK:false};try{const out=await deadline(ocr.recognize(c,{}, {blocks:true,text:false}),30000,"文字检测");return {ocrOK:true,boxes:normalizeOCR(out.data,c.width,c.height)};}catch(e){ocrReady=false;ocr?.terminate().catch(()=>{});return {boxes:[],ocrOK:false};}})();
-    const [v,o]=await Promise.all([visualPromise,ocrPromise]);check();frames.push({t,boxes:[...v.boxes,...o.boxes],faceOK:v.faceOK,objectOK:v.objectOK,ocrOK:o.ocrOK});
-   }catch(e){check();frames.push({t,boxes:[],faceOK:false,objectOK:false,ocrOK:false,error:e.message});}
+    const [v,o]=await Promise.all([visualPromise,ocrPromise]);check();frames[i]={t,boxes:[...v.boxes,...o.boxes],faceOK:v.faceOK,objectOK:v.objectOK,ocrOK:o.ocrOK};
+   }catch(e){check();frames[i]={t,boxes:[],faceOK:false,objectOK:false,ocrOK:false,error:e.message};}
    finally{sample?.close();}
+   if(phase==="vision"){
+    const f=frames[i];
+    if(!f.faceOK||!f.objectOK){shortCircuit="有关键帧未能可靠完成人脸和主体检测";break;}
+    if(!f.boxes.length){shortCircuit="这处关键帧没有检测到可放心跟随的主体";break;}
+    const g=composition,probe=geometryPlan(frames,g.sw,g.sh,g.w,g.h,g.margins);
+    // Adding OCR boxes can only shrink the allowed crop range. A geometric impossibility
+    // found in a prefix cannot be fixed by later frames. Never authorise crop from this pass.
+    if(probe.kind!=="crop"){shortCircuit="已检测到的人脸或主体无法在目标安全区内完整保留";break;}
+   }
    await new Promise(r=>setTimeout(r,0));
-  }
+  }};
+  if(quick){
+   await readFrames("vision");check();
+   if(!shortCircuit){needsOCR=true;await ocrLoad();check();if(ocrReady)await readFrames("text");}
+  }else await readFrames("full");
   const count=k=>frames.reduce((n,f)=>n+f.boxes.filter(b=>b.kind===k).length,0);
-  const result={duration,frames,engines:{face:vision.face,object:vision.object,ocr:ocrReady},errors:[...vision.errors,...ocrErrors],counts:{face:count("face"),object:count("object"),text:count("text")},decoded:frames.filter(f=>!f.error).length};
+  const result={duration,frames,shortCircuit,checkedTarget:shortCircuit?{w:composition.w,h:composition.h,margins:composition.margins.slice()}:null,engines:{face:vision.face,object:vision.object,ocr:ocrReady},errors:[...vision.errors,...ocrErrors],counts:{face:count("face"),object:count("object"),text:count("text")},decoded:frames.filter(f=>!f.error).length};
   progress({stage:"done",done:frames.length,total:frames.length,text:"分析完成"});return result;
  }finally{controller.abort();client?.close();if(ocr)ocr.terminate().catch(()=>{});input?.dispose();job.cancel=null;}
 }
@@ -129,10 +147,20 @@ function union(boxes){
 function plan(scanResult,sw,sh,w,h,margins){
  const fallback=reason=>({kind:"protect",reason,positions:[]});
  if(!scanResult?.frames?.length||!sw||!sh)return fallback("请先分析视频。");
- const a=sw/sh,d=w/h,cw=Math.min(1,d/a),ch=Math.min(1,a/d);
- if(cw>.999&&ch>.999)return fallback("原比例与目标一致，无需AI裁切，可以保留完整画面。");
- const [left,top,right,bottom]=margins,fs=scanResult.frames;
+ const a=sw/sh,d=w/h;
+ if(Math.min(a/d,d/a)>.999)return fallback("原比例与目标一致，无需AI裁切，可以保留完整画面。");
+ if(scanResult.shortCircuit){
+  const g=scanResult.checkedTarget;
+  if(!g||Math.abs(g.w/g.h-w/h)>1e-8||g.margins.some((n,i)=>Math.abs(n-margins[i])>1e-8))return fallback("目标比例或安全区已改变，请重新判断。未复查前保留完整画面。");
+  return fallback(scanResult.shortCircuit+"；保留完整画面。未运行文字识别。");
+ }
+ const fs=scanResult.frames;
  if(!scanResult.engines.face||!scanResult.engines.object||!scanResult.engines.ocr||fs.some(f=>!f.faceOK||!f.objectOK||!f.ocrOK))return fallback("部分模型或关键帧检测失败，自动使用完整画面补边。");
+ return geometryPlan(fs,sw,sh,w,h,margins);
+}
+function geometryPlan(fs,sw,sh,w,h,margins){
+ const fallback=reason=>({kind:"protect",reason,positions:[]});
+ const a=sw/sh,d=w/h,cw=Math.min(1,d/a),ch=Math.min(1,a/d),[left,top,right,bottom]=margins;
  if(fs.some(f=>!f.boxes.some(b=>b.kind!=="text")))return fallback("至少一处关键帧未可靠检测到主体，完整保留画面更安全。");
  const ranges=fs.map(f=>{
   const b=union(f.boxes);

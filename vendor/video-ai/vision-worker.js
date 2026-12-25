@@ -17,26 +17,36 @@ const norm=(d,w,h,kind)=>{
 async function init(id){
  const progress=p=>self.postMessage({id,progress:p});
  progress({text:"加载本地视觉引擎…"});
- const [V,{packedAsset}]=await Promise.all([import(base+"mediapipe/vision_bundle.js"),import(base+"resource-loader.js?v=3")]);
+ const [V,{packedAsset}]=await Promise.all([import(base+"mediapipe/vision_bundle.js"),import(base+"resource-loader.js?v=4")]);
  const vision=await V.FilesetResolver.forVisionTasks(base+"mediapipe/wasm");
  const binary=await V.FilesetResolver.isSimdSupported()?"mediapipe/wasm/vision_wasm_internal.wasm":"mediapipe/wasm/vision_wasm_nosimd_internal.wasm";
  const packed=typeof DecompressionStream==="function";const resources={["视觉运行库"]:specs[binary][packed?"packed":"raw"],["人脸模型"]:specs["models/face.tflite"][packed?"packed":"raw"],["主体模型"]:specs["models/object.tflite"][packed?"packed":"raw"]};
  progress({text:"已确认视觉资源大小",resources});
- const bytes=await packedAsset(binary,specs[binary],"视觉运行库",progress);
- wasmURL=URL.createObjectURL(new Blob([bytes],{type:"application/wasm"}));
- const fileset={...vision,wasmBinaryPath:wasmURL};
- const errors=[];
+ // Hide independent request latency, sharing at most two major model streams.
+ // Settle promises immediately: a fast failure must not surface as an unhandled rejection
+ // while the other verified file is still being read. No speculative model is fetched.
+ const ac=new AbortController(),errors=[];
+ const read=(path,label)=>packedAsset(path,specs[path],label,progress,ac.signal)
+  .then(value=>({value}),error=>({error}));
+ const runtime=read(binary,"视觉运行库"),faceFile=read("models/face.tflite","人脸模型");
+ const objectFile=Promise.race([runtime,faceFile]).then(()=>read("models/object.tflite","主体模型"));
  try{
-  const model=await packedAsset("models/face.tflite",specs["models/face.tflite"],"人脸模型",progress);
-  progress({text:"人脸模型本地初始化…"});
-  face=await V.FaceDetector.createFromOptions(fileset,{baseOptions:{modelAssetBuffer:model,delegate:"CPU"},canvas:new OffscreenCanvas(1,1),runningMode:"IMAGE",minDetectionConfidence:.55});
- }catch(e){errors.push("人脸："+e.message);}
- try{
-  const model=await packedAsset("models/object.tflite",specs["models/object.tflite"],"主体模型",progress);
-  progress({text:"主体模型本地初始化…"});
-  object=await V.ObjectDetector.createFromOptions(fileset,{baseOptions:{modelAssetBuffer:model,delegate:"CPU"},canvas:new OffscreenCanvas(1,1),runningMode:"IMAGE",scoreThreshold:.48,maxResults:8});
- }catch(e){errors.push("主体："+e.message);}
- if(wasmURL){URL.revokeObjectURL(wasmURL);wasmURL=null;}
+  const w=await runtime;if(w.error)throw w.error;
+  wasmURL=URL.createObjectURL(new Blob([w.value],{type:"application/wasm"}));
+  const fileset={...vision,wasmBinaryPath:wasmURL};
+  try{
+   const m=await faceFile;if(m.error)throw m.error;
+   progress({text:"人脸模型本地初始化…"});
+   face=await V.FaceDetector.createFromOptions(fileset,{baseOptions:{modelAssetBuffer:m.value,delegate:"CPU"},canvas:new OffscreenCanvas(1,1),runningMode:"IMAGE",minDetectionConfidence:.55});
+  }catch(e){errors.push("人脸："+e.message);}
+  try{
+   const m=await objectFile;if(m.error)throw m.error;
+   progress({text:"主体模型本地初始化…"});
+   object=await V.ObjectDetector.createFromOptions(fileset,{baseOptions:{modelAssetBuffer:m.value,delegate:"CPU"},canvas:new OffscreenCanvas(1,1),runningMode:"IMAGE",scoreThreshold:.48,maxResults:8});
+  }catch(e){errors.push("主体："+e.message);}
+ }finally{
+  ac.abort();if(wasmURL){URL.revokeObjectURL(wasmURL);wasmURL=null;}
+ }
  return {face:!!face,object:!!object,errors};
 }
 self.onmessage=async e=>{
