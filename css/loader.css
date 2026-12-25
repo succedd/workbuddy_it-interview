@@ -109,7 +109,8 @@
   color: #6b8299;
   min-height: 16px;
 }
-.boot-skip {
+/* The root html also uses boot-skip to hide the loader; never fade the root page. */
+#boot-skip {
   margin-top: 16px;
   font-size: 12px;
   color: #4b6175;

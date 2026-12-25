@@ -35,7 +35,7 @@ const server=http.createServer((req,res)=>{
 });
 let passed=0;
 const check=(ok,msg)=>{assert.ok(ok,msg);passed++;console.log("PASS",msg);};
-const visible=page=>page.waitForFunction(()=>document.querySelector("#hub-content h1")&&getComputedStyle(document.querySelector("#boot-loader")).display==="none",{},{timeout:30000});
+const visible=page=>page.waitForFunction(()=>document.querySelector("#hub-content h1")&&getComputedStyle(document.querySelector("#boot-loader")).display==="none"&&Number(getComputedStyle(document.documentElement).opacity)===1&&Number(getComputedStyle(document.body).opacity)===1&&Number(getComputedStyle(document.getElementById("app")).opacity)===1,{},{timeout:30000});
 const bank=page=>page.waitForFunction(()=>!!window.Services?.fuse,{},{timeout:60000});
 const release=()=>{mode="normal";for(const f of pending)f();pending=[];};
 (async()=>{
@@ -48,6 +48,7 @@ const release=()=>{mode="normal";for(const f of pending)f();pending=[];};
   mode="stall-app";requests=[];
   await page.goto(base+"/learn?lab=linux",{waitUntil:"commit"});await visible(page);
   check(await page.evaluate(()=>!!window.__ITI_FAST_HUB__&&!window.App),"应用包挂起时先显示真实学习页");
+  check(await page.evaluate(()=>document.documentElement.classList.contains("boot-skip")&&getComputedStyle(document.documentElement).opacity==="1"&&getComputedStyle(document.body).opacity==="1"),"隐藏加载屏不导致根文档透明");
   check(!requests.includes("/data/manifest.json"),"轻量首屏不争抢题库 manifest");
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"移动端轻量首屏无横向溢出");
   await page.locator("[data-answer='1']").click();
