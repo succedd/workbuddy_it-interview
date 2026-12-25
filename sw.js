@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版首页和关键资源全部就绪，才接管并清理旧缓存。
  */
-const VERSION = "20261225a";
+const VERSION = "20261225b";
 const CACHE = "iti-pwa-v" + VERSION;
 const SHELL_HASHES = {};
 const HOME_TIMEOUT = 2500;
@@ -46,6 +46,7 @@ const APP_SHELL = [
      预缓存清单同步换成这 4 个 —— 否则会去缓存一批 index.html 根本不再引用的文件，
      既浪费安装期带宽，又让离线清单名不副实。
      bundle-extra 虽然由加载器延迟加载，但也要缓存：离线时点进教程/指南同样要用。 */
+  "/js/bundle/bundle-fast.js?v=" + VERSION,
   "/js/bundle/bundle-vendor.js?v=" + VERSION,
   "/js/bundle/bundle-core.js?v=" + VERSION,
   "/js/bundle/bundle-app.js?v=" + VERSION,

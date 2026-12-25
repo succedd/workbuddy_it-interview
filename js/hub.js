@@ -71,7 +71,7 @@ window.Hub = (() => {
   function refresh(getRoles) {
     LearningHub.refresh();
     const section = $("#hub-positions");
-    if (!section || !Services.fuse) return;
+    if (!section || !window.Services?.fuse) return;
     const roles = getRoles();
     section.hidden = !roles.length;
     $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
@@ -91,7 +91,7 @@ window.Hub = (() => {
       const list = catalog.filter(t => matches(t, term)).slice(0, 3)
         .map(t => row("工具", "/tools/" + t.id, t.title));
       if (["学习","学习路线","教程","实战练习","岗位路线"].some(s=>s.includes(term) || term.includes(s))) list.push(row("学习", "/learn", "IT学习 · 岗位成长路线"));
-      if (Services.fuse) {
+      if (window.Services?.fuse) {
         const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
           Services.posFullName(p).toLowerCase().includes(term)).slice(0, 2);
         for (const p of positions) list.push(row("岗位", "/position/" + p.id, Services.posFullName(p)));
@@ -126,7 +126,7 @@ window.Hub = (() => {
       if (!input.value.trim()) return input.focus();
       suggest();
       const results = $$("a", box);
-      if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { App.go("/learn"); return; }
+      if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { if(window.App?.go) App.go("/learn");else location.assign("/learn"); return; }
       const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
       const first = input.value.trim().length > 1 && tool.length === 1 ? results[0] : results[results.length - 1];
       first.click();

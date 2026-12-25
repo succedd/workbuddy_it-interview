@@ -3528,6 +3528,10 @@ html[data-theme="dark"] .hub-site :is(.hub-nav, .hub-heading, .hub-filters) :is(
 @media(max-width:720px){.learning-subnav-inner{gap:8px 12px; padding-inline:12px;}.learning-subnav-inner>a{font-size:12px;padding:12px 2px;}.learning-subnav-inner .interview-actions{margin-left:auto;}}
 @media print{#learning-subnav{display:none;}}
 
+.fast-bank-status{margin:0 0 12px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elevated);font-size:13px;color:var(--text-secondary);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.fast-bank-status[hidden]{display:none!important}
+.fast-bank-status #boot-script-retry{margin-top:0!important}
+
 /* ===== html-runner.css ===== */
 /* HTML runner: only loaded UI inside tool route; editor engine is lazy-loaded. */
 .hub-html-runner { color:#075b50; background:#d9f6ef; font:800 17px/1 var(--font-mono, monospace); }

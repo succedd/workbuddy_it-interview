@@ -5,7 +5,7 @@ import { Script } from "node:vm";
 
 // 仅压缩发布目录。保留源码和独立文件，供弱网降级及源码同步检查使用。
 export async function minifyBundles(dist) {
-  for (const part of ["core", "app", "extra"]) {
+  for (const part of ["fast", "core", "app", "extra"]) {
     const file = path.join(dist, "js", "bundle", "bundle-" + part + ".js");
     const input = fs.readFileSync(file, "utf8");
     const { code } = await minify(input, {

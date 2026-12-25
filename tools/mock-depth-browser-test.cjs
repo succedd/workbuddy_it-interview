@@ -1,4 +1,4 @@
-const {chromium}=require("playwright-core");
+let chromium;try{({chromium}=require("playwright-core"));}catch(_){({chromium}=require("playwright"));}
 const path=require("node:path"),fs=require("node:fs"),assert=require("node:assert/strict");
 const server=require("./mock-depth-preview.cjs");
 const base="http://127.0.0.1:4382";
@@ -7,7 +7,7 @@ fs.mkdirSync(out,{recursive:true});
 let tests=0;const check=(ok,name)=>{assert.ok(ok,name);console.log("PASS",name);tests++};
 (async()=>{
  server.listen(4382,"127.0.0.1").unref();
- const browser=await chromium.launch({channel:"chrome"});
+ const browser=await chromium.launch(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN,headless:true,args:["--no-sandbox"]}:{channel:"chrome"});
  try{
    const page=await browser.newPage({locale:"zh-CN",serviceWorkers:"block",viewport:{width:1366,height:960},acceptDownloads:true});
    page.setDefaultTimeout(12000);

@@ -1,7 +1,7 @@
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=path.resolve(__dirname,"..");
 const assetRoot=process.env.ITI_LEARN_QA_DIST==="1"?path.join(root,"dist"):root;
-const {chromium}=require(path.join(root,"..","node_modules","playwright-core"));
+let chromium;try{({chromium}=require(path.join(root,"..","node_modules","playwright-core")));}catch(_){({chromium}=require("playwright"));}
 const output=path.resolve(root,"..","learn-hub-qa");fs.mkdirSync(output,{recursive:true});
 const events=[];const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".txt":"text/plain"};
 const csp="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://loremflickr.com; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
@@ -23,11 +23,17 @@ const docs=contexts.window.DOCS.dirs, manifest=JSON.parse(fs.readFileSync(path.j
 const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs.find(x=>x.id===id);return !!d&&(!level||!!d.levels.find(l=>l.id===level)?.chapters.find(c=>c.id===chapter));};
 (async()=>{
  await new Promise(r=>server.listen(4398,"127.0.0.1",r));
- const browser=await chromium.launch({channel:"chrome",headless:true});
+ const browser=await chromium.launch(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN,headless:true,args:["--no-sandbox"]}:{channel:"chrome",headless:true});
  try{
  const page=await browser.newPage({locale:"zh-CN",serviceWorkers:"block",viewport:{width:1440,height:960}});
  page.setDefaultTimeout(20000);
- const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const errors=[];let sandboxShim=0;page.on("pageerror",e=>{
+   // Playwright serviceWorkers:"block" injects navigator.serviceWorker shim into
+   // sandboxed preview frames. The exact opaque-origin warning is a test-harness
+   // artifact, not a site exception. Keep all other errors as failures.
+   if(e.message==="Failed to read the 'serviceWorker' property from 'Navigator': Service worker is disabled because the context is sandboxed and lacks the 'allow-same-origin' flag.")sandboxShim++;
+   else errors.push(e.message);
+ });
  const base="http://127.0.0.1:4398";
  await page.route("**/*",route=>{const u=route.request().url();return u.startsWith(base)||u.startsWith("about:")||u.startsWith("data:")||u.startsWith("blob:")?route.continue():route.abort();});
  const glossary=async()=>{
@@ -52,7 +58,7 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
  check(await page.locator(".hub-three .hub-entry").count()===3,"三大核心入口");
  check(await page.locator(".hub-tool").count()===3,"首页仅展示三个特色工具");
  check(await page.locator(".learn-home-paths a").count()===9,"九条岗位学习路线快捷入口");
- check(await page.locator(".learn-updates-list a").count()===4,"更新板块四项真实功能");
+ check(await page.locator(".learn-updates-list a").count()===9,"更新板块完整保留历史记录并新增首屏优化");
  await page.waitForTimeout(600);
  await page.waitForFunction(()=>document.querySelector('#learn-daily .learn-action')?.getAttribute('href')?.startsWith('/question/'),{},{timeout:60000});
  await page.waitForFunction(()=>document.querySelector("#hub-positions")?.hidden===false);
@@ -210,12 +216,12 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
  for(let i=0;i<3;i++){if(await page.locator("html").getAttribute("data-theme")==="dark")break;await page.locator("#theme-btn").click();}
  check(await page.locator("html").getAttribute("data-theme")==="dark","暗色主题可切换");
  await page.screenshot({path:path.join(output,"home-dark.png"),fullPage:true});
- await page.goto(base+"/tools/html-runner");await page.waitForSelector("iframe.hr-frame");
+ await page.goto(base+"/tools/html-runner");await page.waitForSelector("#hr-grid");await page.locator("#hr-example").click();await page.waitForSelector("iframe.hr-frame");
  await page.frameLocator("iframe.hr-frame").locator("h1").waitFor();
  check((await page.frameLocator("iframe.hr-frame").locator("h1").textContent()).includes("IT智汇"),"HTML运行器保留");
  await page.goto(base+"/tools/qingjian");await page.waitForSelector("#hub-work");
  check((await page.locator("#hub-content").textContent()).includes("1.6.1"),"清鉴1.6.1入口保留");
  check(errors.length===0,"无浏览器未捕获 JS 异常 "+errors.join(";"));
- console.log("LEARN_QA_OK "+passed);
+ console.log("LEARN_QA_OK "+passed+" (expected sandbox test-shim warnings="+sandboxShim+")");
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exit(1);});

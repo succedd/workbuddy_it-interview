@@ -2473,7 +2473,7 @@ window.LearningHub = (() => {
   function dailyHtml() {
     const day = new Date();
     const month=String(day.getMonth()+1).padStart(2,"0"), dayNum=String(day.getDate()).padStart(2,"0");
-    const pool = Services.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):[];
+    const pool = window.Services?.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):[];
     const n=Math.floor(Date.UTC(day.getFullYear(),day.getMonth(),day.getDate())/86400000);
     const q=pool.length?pool[n%pool.length]:null;
     return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · 每日轮换</small></div>'+
@@ -2502,7 +2502,7 @@ window.LearningHub = (() => {
   async function refresh() {
     const daily=$("#learn-daily"), progress=$("#learn-progress");
     if (daily) daily.innerHTML=dailyHtml();
-    if (!progress || !Services.fuse) return;
+    if (!progress || !window.Services?.fuse) return;
     try {
       const history=await Services.getHistories();
       if (!progress.isConnected) return;
@@ -2518,6 +2518,7 @@ window.LearningHub = (() => {
   function updates() {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
+      ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
       ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
       ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],
       ["12.24","AI 智能适配（公开测试版）","本地AI关键帧识别、人物与字幕保护、平滑取景和安全补边；无需上传视频","/tools/video-ratio"],
@@ -2649,7 +2650,7 @@ window.Hub = (() => {
   function refresh(getRoles) {
     LearningHub.refresh();
     const section = $("#hub-positions");
-    if (!section || !Services.fuse) return;
+    if (!section || !window.Services?.fuse) return;
     const roles = getRoles();
     section.hidden = !roles.length;
     $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
@@ -2669,7 +2670,7 @@ window.Hub = (() => {
       const list = catalog.filter(t => matches(t, term)).slice(0, 3)
         .map(t => row("工具", "/tools/" + t.id, t.title));
       if (["学习","学习路线","教程","实战练习","岗位路线"].some(s=>s.includes(term) || term.includes(s))) list.push(row("学习", "/learn", "IT学习 · 岗位成长路线"));
-      if (Services.fuse) {
+      if (window.Services?.fuse) {
         const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
           Services.posFullName(p).toLowerCase().includes(term)).slice(0, 2);
         for (const p of positions) list.push(row("岗位", "/position/" + p.id, Services.posFullName(p)));
@@ -2704,7 +2705,7 @@ window.Hub = (() => {
       if (!input.value.trim()) return input.focus();
       suggest();
       const results = $$("a", box);
-      if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { App.go("/learn"); return; }
+      if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { if(window.App?.go) App.go("/learn");else location.assign("/learn"); return; }
       const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
       const first = input.value.trim().length > 1 && tool.length === 1 ? results[0] : results[results.length - 1];
       first.click();
@@ -12851,7 +12852,14 @@ window.MockDepth = (() => {
     }
     // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
     if (isHubPage(first)) {
-      await route();
+      // Fast hub already rendered and bound its real interactions. Preserve search
+      // text, local stage state and lab answers entered while full scripts downloaded.
+      const fast = window.__ITI_FAST_HUB__;
+      if (fast && fast.url === location.pathname + location.search + location.hash && main.querySelector("#hub-content")) {
+        renderSidebar(first);
+        bindSwipeNav();
+        setCanonical(first.parts[0] === "portal" ? "/" : "/" + first.parts[0]);
+      } else await route();
       if (!window.indexedDB) return;
     }
     let cloudPending = null;

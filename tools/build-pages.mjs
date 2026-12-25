@@ -404,7 +404,7 @@ if (leaked.length) fail("dist/ 里出现内部文件：" + leaked.join(", "));
     hashes[entry] = createHash("sha256").update(fs.readFileSync(path.join(DIST, entry))).digest("hex");
   }
   const marker = "const SHELL_HASHES = {};";
-  if (Object.keys(hashes).length !== 5 || !swText.includes(marker)) fail("离线关键资源指纹生成失败");
+  if (Object.keys(hashes).length !== 6 || !swText.includes(marker)) fail("离线关键资源指纹生成失败");
   fs.writeFileSync(path.join(DIST, "sw.js"), swText.replace(marker, "const SHELL_HASHES = " + JSON.stringify(hashes) + ";"));
   console.log("[OK] sw.js APP_SHELL 的 " + entries.length + " 个条目全部存在于 dist/");
 })();

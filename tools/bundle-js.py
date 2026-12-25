@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-tools/bundle-js.py —— 把 27 个 JS 按依赖顺序合并成 4 个 bundle
+tools/bundle-js.py —— 按依赖顺序生成启动 bundle（含仅 Hub 首屏使用的 fast 包）
 
 为什么合并（2026-10-07 实测驱动）
 --------------------------------
@@ -42,6 +42,10 @@ OUT_DIR = os.path.join(ROOT, "js", "bundle")
 #
 # 关键路径请求数 = 3 → 配 5 次尝试（0.5⁵=3.1% 失败）后全成功概率约 91%。
 GROUPS = [
+    # Optional real lightweight hub; existing full app remains a complete fallback.
+    ("fast", "首页 / 学习中心 / 工具目录可交互首屏", [
+        "js/utils.js", "js/learn-hub.js", "js/hub.js", "js/fast-hub.js",
+    ]),
     ("vendor", "第三方库（全部为首屏立即需要）", [
         "vendor/dexie.min.js",
         "vendor/purify.min.js",
@@ -177,11 +181,11 @@ def main():
             io.open(out_path, "w", encoding="utf-8", newline="").write(text)
 
     print("")
-    print("合计：%d 个源文件 → 4 个 bundle（%.1f KB 源码 → %.1f KB 产物，无压缩）"
-          % (total_src, total_src and sum(
+    print("合计：%d 个源文件 → %d 个 bundle（%.1f KB 源码 → %.1f KB 产物，无压缩）"
+          % (total_src, len(GROUPS), total_src and sum(
               os.path.getsize(os.path.join(ROOT, f.replace("/", os.sep)))
               for _, _, fs in GROUPS for f in fs) / 1024.0, total_out / 1024.0))
-    print("请求数：27 → 4")
+    print("普通启动：3 个关键 bundle + 1 个延迟 bundle；Hub 先加载 fast")
     print("")
 
     if write:

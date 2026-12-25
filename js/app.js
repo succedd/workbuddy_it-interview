@@ -8334,7 +8334,14 @@
     }
     // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
     if (isHubPage(first)) {
-      await route();
+      // Fast hub already rendered and bound its real interactions. Preserve search
+      // text, local stage state and lab answers entered while full scripts downloaded.
+      const fast = window.__ITI_FAST_HUB__;
+      if (fast && fast.url === location.pathname + location.search + location.hash && main.querySelector("#hub-content")) {
+        renderSidebar(first);
+        bindSwipeNav();
+        setCanonical(first.parts[0] === "portal" ? "/" : "/" + first.parts[0]);
+      } else await route();
       if (!window.indexedDB) return;
     }
     let cloudPending = null;
