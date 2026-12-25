@@ -2521,7 +2521,7 @@ window.LearningHub = (() => {
   function updates() {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
-      ["12.25","AI 构图下载与安全补边优化","同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
+      ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
       ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
       ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
       ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],
@@ -4597,10 +4597,33 @@ window.MockDepth = (() => {
 
   let videoToolOnly = false;
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
+  const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
+  const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
+  const videoActive = () => isVideoTool(parseHash());
+  function mayLeaveVideo() {
+    const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
+    if (!busy) return true;
+    if (!window.confirm("视频仍在分析或转换，离开将取消当前任务。确定离开？")) return false;
+    busy.click(); return true;
+  }
+  const pausedForVideo = new Set();
+  function deferForVideo(fn) {
+    if (!videoActive()) return false;
+    pausedForVideo.add(fn);
+    return true;
+  }
+  function resumeAfterVideo() {
+    if (!pausedForVideo.size) return;
+    const work = [...pausedForVideo]; pausedForVideo.clear();
+    work.forEach(fn => setTimeout(fn, 0));
+  }
   App.go = function (hash) {
     const path = String(hash || "/").replace(/^#/, "");
-    // Enter/leave the independent video tool via document navigation to stop unrelated data work.
-    if (videoToolOnly || /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path)) { location.assign(path); return; }
+    // An isolated startup has no question bank; only the local tool directory and video
+    // route may switch in its document. Other sections still start a complete application.
+    if (videoToolOnly && !isVideoShell(path)) { location.assign(path); return; }
+    if (isVideoPath(path) && videoActive() && main?.querySelector("#vr-canvas")) return;
+    if (!isVideoPath(path) && !mayLeaveVideo()) return;
     try {
       history.pushState(null, "", path);
       route();
@@ -4713,6 +4736,14 @@ window.MockDepth = (() => {
 
   let stopSessionTimer = null;
   async function route() {
+    // Recovery or delayed startup must not remount the existing local file input.
+    if (videoActive() && main?.querySelector("#vr-canvas")) return;
+    if (!videoActive()) {
+      // A browser Back/Forward event has already changed the URL. Keep the video alive
+      // if the visitor declines leaving an unfinished analysis or encode.
+      if (!mayLeaveVideo()) { history.pushState(null, "", "/tools/video-ratio"); return; }
+      resumeAfterVideo();
+    }
     document.querySelector("#lightbox[open]")?.close();
     App._deferredRoute = null;
     if (stopSessionTimer) { stopSessionTimer(); stopSessionTimer = null; }
@@ -12753,13 +12784,13 @@ window.MockDepth = (() => {
       try {
         await Services.reload();
         App.dailyList = await buildDailyList();
-        renderTopbar(); renderSidebar(parseHash()); route();
-      } catch (e) { console.warn("refresh after sync recovery failed", e); location.reload(); }
+        if (!videoActive()) { renderTopbar(); renderSidebar(parseHash()); route(); }
+      } catch (e) { console.warn("refresh after sync recovery failed", e); if (!videoActive()) location.reload(); }
     };
     const attempt = async (fromUser) => {
       if (busy || done) return;
       /* 启动流程未结束时不自动重试，避免与 init() 的 reload 竞态（用户手动点击不受限） */
-      if (!fromUser && !App.dailyList) return;
+      if (!fromUser && (!App.dailyList || deferForVideo(onAuto))) return;
       busy = true;
       try {
         const r = await Cloud.recoverIncompleteSync();
@@ -12795,6 +12826,7 @@ window.MockDepth = (() => {
     bindMobileKeyboard();
     const first = parseHash();
     videoToolOnly = isVideoTool(first);
+    window.__itiVideoToolOnly = videoToolOnly;
     if (!window.indexedDB && !isHubPage(first)) {
       document.body.innerHTML = `<div class="empty" style="padding:80px"><div class="em-ic">${U.icon("alert")}</div><h3>当前浏览器不支持 IndexedDB</h3><p>请使用 Chrome / Firefox / Edge 等现代浏览器。</p></div>`;
       return;
@@ -12848,9 +12880,26 @@ window.MockDepth = (() => {
     Boot.start();
     if (videoToolOnly) {
       // The video ratio tool requires no interview DB, seed, cloud sync, answers, or deferred account bundle.
-      // Links remain ordinary hyperlinks; App.go uses document navigation out of this isolated route.
+      // Continue using the same document for the video tool and its directory.
+      // Leaving for question/learning pages starts the full application as before.
       try { await route(); try { Stats.recordVisit(); } catch (_) {} }
       finally { Boot.finish(); }
+      const localRoute = () => {
+        if (!isVideoShell(location.pathname + location.search)) {
+          if (!mayLeaveVideo()) { history.pushState(null, "", "/tools/video-ratio"); return; }
+          location.reload(); return;
+        }
+        renderTopbar(); route();
+      };
+      window.addEventListener("popstate", localRoute);
+      window.addEventListener("hashchange", localRoute);
+      document.addEventListener("click", e => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const a = e.target.closest?.('a[href^="/"]');
+        if (!a || a.target === "_blank" || a.hasAttribute("download") || !isVideoShell(a.getAttribute("href"))) return;
+        e.preventDefault(); App.go(a.getAttribute("href"));
+      });
+      window.__ITI_APP_NAV_READY__ = true;
       window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (App.getTheme() === "system") applyTheme(); });
       return;
     }
@@ -13013,6 +13062,7 @@ window.MockDepth = (() => {
         e.preventDefault();
         App.go(a.getAttribute("href"));
       });
+      window.__ITI_APP_NAV_READY__ = true;
       try {
         if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash === "#/" ? "/interview" : location.hash.slice(1));
       } catch (e) {}
@@ -13023,7 +13073,8 @@ window.MockDepth = (() => {
       _pm("boot:route-called");
       /* 本机快速路径：首屏已出，后台再检查/吸收云端更新；成功则静默重载数据并重绘当前页 */
       if (localFast) {
-        setTimeout(async () => {
+        const backgroundUpdate = async () => {
+          if (deferForVideo(backgroundUpdate)) return;
           try {
             if (await syncLibrary()) {
               await Services.reload();
@@ -13032,14 +13083,15 @@ window.MockDepth = (() => {
               if (document.querySelector("#hero-search, #interview-retry") && !document.querySelector(".modal")) route();
             }
           } catch (e) { console.warn("background sync error", e); }
-        }, 1200);
+        };
+        setTimeout(backgroundUpdate, 1200);
       }
       // 首访、回访和重新联网共用同一份进度，首屏渲染后再补缺片。
       if (!Cloud.isEditor()) {
         let retry;
         const resume = async (again = true) => {
           clearTimeout(retry);
-          if (navigator.onLine === false) return;
+          if (navigator.onLine === false || deferForVideo(resume)) return;
           try {
             const result = await Cloud.hydrateAnswers();
             if (result.failed && again) {

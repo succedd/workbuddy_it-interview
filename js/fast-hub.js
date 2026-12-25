@@ -50,7 +50,91 @@
     main.firstElementChild?.prepend(notice);
     // Only declare success and hide the full-screen loader after real hub content is available.
     if(!main.querySelector("#hub-content"))return;
-    window.__ITI_FAST_HUB__={url:location.pathname+location.search+location.hash,page};
+    const initialURL=location.pathname+location.search+location.hash;
+    window.__ITI_FAST_HUB__={url:initialURL,page};
+    // The directory is already usable while large application bundles are downloading.
+    // Open the independent video workbench within this document instead of restarting them.
+    const videoPath="/tools/video-ratio", current=()=>location.pathname+location.search+location.hash;
+    const atVideo=()=>/^\/tools\/video-ratio\/?$/.test(location.pathname);
+    let videoRequest=null, fastVideoUsed=false;
+    const initialLearningSubnav=document.getElementById("learning-subnav")?.outerHTML||"";
+    function keepFastNotice(text){
+      if(window.__ITI_APP_NAV_READY__||document.getElementById("fast-bank-status"))return;
+      const n=document.createElement("div");n.id="fast-bank-status";n.className="fast-bank-status";n.setAttribute("role","status");n.hidden=true;n.textContent=text;
+      main.firstElementChild?.prepend(n);
+    }
+    function mayLeaveVideo(){
+      const busy=main.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
+      if(!busy)return true;
+      if(!window.confirm("视频仍在分析或转换，离开将取消当前任务。确定离开？"))return false;
+      busy.click();return true;
+    }
+    function restoreOriginal(){
+      window.__itiVideoToolOnly=false;window.__ITI_FAST_HUB__={url:initialURL,page};
+      document.body.dataset.page=page;topbar.dataset.learning=String(page==="learn");
+      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="'+selected+'"]')?.setAttribute("aria-current","page");
+      if(canonical)canonical.href=location.origin+(page==="portal"?"/":"/"+page);
+      if(page==="learn"&&initialLearningSubnav&&!document.getElementById("learning-subnav"))topbar.insertAdjacentHTML("afterend",initialLearningSubnav);
+      if(page==="portal"){document.title="IT智汇 · IT学习、面试与实用工具";Hub.home(()=>[]);}
+      else if(page==="learn")LearningHub.mount(query);else Hub.tools();
+      keepFastNotice("核心页面已可使用，题库与扩展功能连接较慢。");
+    }
+    function mountDirectory(){
+      document.getElementById("learning-subnav")?.remove();
+      document.body.dataset.page="tools";topbar.dataset.learning="false";
+      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="tools"]')?.setAttribute("aria-current","page");
+      window.__itiVideoToolOnly=false;Hub.tools();if(canonical)canonical.href=location.origin+"/tools";
+      window.__ITI_FAST_HUB__={url:current(),page:"tools"};
+      keepFastNotice("工具目录已可使用，其他栏目连接较慢。");
+    }
+    async function openVideo(){
+      fastVideoUsed=true;window.__itiVideoToolOnly=true;
+      document.getElementById("learning-subnav")?.remove();
+      document.body.dataset.page="tools";topbar.dataset.learning="false";
+      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="tools"]')?.setAttribute("aria-current","page");
+      document.title="视频比例转换 · IT工具 · IT智汇";
+      if(canonical)canonical.href=location.origin+videoPath;
+      window.__ITI_FAST_HUB__={url:current(),page:"video"};
+      if(main.querySelector("#vr-canvas"))return;
+      window.setMain('<div id="hub-content"><h1>视频比例转换</h1><p id="fast-bank-status" role="status">正在打开本地视频工具，不需要刷新页面。</p></div>');
+      try {
+        if(!window.VideoRatio){
+          if(!videoRequest){
+            videoRequest=U.loadScript("VideoRatio","/js/video-ratio.js?v="+encodeURIComponent(window.PAGE_VER||"1")).catch(e=>{videoRequest=null;throw e;});
+          }
+          await videoRequest;
+        }
+        if(!atVideo()||main.querySelector("#vr-canvas"))return;
+        // If the full application has arrived, use its own route so navigation state is coherent.
+        if(window.App?._internals?.route) window.App._internals.route();
+        else Hub.tools("video-ratio");
+        keepFastNotice("视频工具已可使用，其他栏目连接较慢。");
+      }catch(e){
+        if(!atVideo()||main.querySelector("#vr-canvas"))return;
+        const notice=main.querySelector("#fast-bank-status");
+        if(notice){notice.textContent="视频工具连接较慢，请重试。";const btn=document.createElement("button");btn.type="button";btn.className="btn";btn.textContent="重试打开";btn.onclick=openVideo;notice.append(btn);}
+      }
+    }
+    document.addEventListener("click",e=>{
+      if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+      const a=e.target.closest?.('a[href^="/"]'),path=a?.getAttribute("href");
+      if(!a||a.target==="_blank"||a.hasAttribute("download")||!(path===videoPath||(fastVideoUsed&&atVideo()&&path==="/tools")))return;
+      e.preventDefault();
+      if(path===videoPath)fastVideoUsed=true;
+      if(window.App?.go){window.App.go(path);return;}
+      if(path===videoPath){if(!atVideo())history.pushState(null,"",videoPath);openVideo();}
+      else if(mayLeaveVideo()){history.pushState(null,"","/tools");mountDirectory();}
+    });
+    window.addEventListener("popstate",()=>{
+      if(!fastVideoUsed||window.__ITI_APP_NAV_READY__)return;
+      // App code may be present while IndexedDB/network initialization still owns the
+      // remaining startup awaits. Handle Back until its regular history listeners exist.
+      if(window.App?._internals?.route){window.App._internals.route();return;}
+      if(atVideo()){openVideo();return;}
+      if(!mayLeaveVideo()){history.pushState(null,"",videoPath);return;}
+      if(current()===initialURL){restoreOriginal();return;}
+      if(/^\/tools\/?$/.test(location.pathname)){mountDirectory();return;}
+    });
     document.documentElement.classList.add("boot-skip");
     document.getElementById("boot-loader").style.display="none";
     try{performance.mark("boot:fast-hub-visible");}catch(_){}

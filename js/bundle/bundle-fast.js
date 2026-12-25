@@ -606,7 +606,7 @@ window.LearningHub = (() => {
   function updates() {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
-      ["12.25","AI 构图下载与安全补边优化","同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
+      ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
       ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
       ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
       ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],
@@ -1056,7 +1056,91 @@ window.Hub = (() => {
     main.firstElementChild?.prepend(notice);
     // Only declare success and hide the full-screen loader after real hub content is available.
     if(!main.querySelector("#hub-content"))return;
-    window.__ITI_FAST_HUB__={url:location.pathname+location.search+location.hash,page};
+    const initialURL=location.pathname+location.search+location.hash;
+    window.__ITI_FAST_HUB__={url:initialURL,page};
+    // The directory is already usable while large application bundles are downloading.
+    // Open the independent video workbench within this document instead of restarting them.
+    const videoPath="/tools/video-ratio", current=()=>location.pathname+location.search+location.hash;
+    const atVideo=()=>/^\/tools\/video-ratio\/?$/.test(location.pathname);
+    let videoRequest=null, fastVideoUsed=false;
+    const initialLearningSubnav=document.getElementById("learning-subnav")?.outerHTML||"";
+    function keepFastNotice(text){
+      if(window.__ITI_APP_NAV_READY__||document.getElementById("fast-bank-status"))return;
+      const n=document.createElement("div");n.id="fast-bank-status";n.className="fast-bank-status";n.setAttribute("role","status");n.hidden=true;n.textContent=text;
+      main.firstElementChild?.prepend(n);
+    }
+    function mayLeaveVideo(){
+      const busy=main.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
+      if(!busy)return true;
+      if(!window.confirm("视频仍在分析或转换，离开将取消当前任务。确定离开？"))return false;
+      busy.click();return true;
+    }
+    function restoreOriginal(){
+      window.__itiVideoToolOnly=false;window.__ITI_FAST_HUB__={url:initialURL,page};
+      document.body.dataset.page=page;topbar.dataset.learning=String(page==="learn");
+      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="'+selected+'"]')?.setAttribute("aria-current","page");
+      if(canonical)canonical.href=location.origin+(page==="portal"?"/":"/"+page);
+      if(page==="learn"&&initialLearningSubnav&&!document.getElementById("learning-subnav"))topbar.insertAdjacentHTML("afterend",initialLearningSubnav);
+      if(page==="portal"){document.title="IT智汇 · IT学习、面试与实用工具";Hub.home(()=>[]);}
+      else if(page==="learn")LearningHub.mount(query);else Hub.tools();
+      keepFastNotice("核心页面已可使用，题库与扩展功能连接较慢。");
+    }
+    function mountDirectory(){
+      document.getElementById("learning-subnav")?.remove();
+      document.body.dataset.page="tools";topbar.dataset.learning="false";
+      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="tools"]')?.setAttribute("aria-current","page");
+      window.__itiVideoToolOnly=false;Hub.tools();if(canonical)canonical.href=location.origin+"/tools";
+      window.__ITI_FAST_HUB__={url:current(),page:"tools"};
+      keepFastNotice("工具目录已可使用，其他栏目连接较慢。");
+    }
+    async function openVideo(){
+      fastVideoUsed=true;window.__itiVideoToolOnly=true;
+      document.getElementById("learning-subnav")?.remove();
+      document.body.dataset.page="tools";topbar.dataset.learning="false";
+      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="tools"]')?.setAttribute("aria-current","page");
+      document.title="视频比例转换 · IT工具 · IT智汇";
+      if(canonical)canonical.href=location.origin+videoPath;
+      window.__ITI_FAST_HUB__={url:current(),page:"video"};
+      if(main.querySelector("#vr-canvas"))return;
+      window.setMain('<div id="hub-content"><h1>视频比例转换</h1><p id="fast-bank-status" role="status">正在打开本地视频工具，不需要刷新页面。</p></div>');
+      try {
+        if(!window.VideoRatio){
+          if(!videoRequest){
+            videoRequest=U.loadScript("VideoRatio","/js/video-ratio.js?v="+encodeURIComponent(window.PAGE_VER||"1")).catch(e=>{videoRequest=null;throw e;});
+          }
+          await videoRequest;
+        }
+        if(!atVideo()||main.querySelector("#vr-canvas"))return;
+        // If the full application has arrived, use its own route so navigation state is coherent.
+        if(window.App?._internals?.route) window.App._internals.route();
+        else Hub.tools("video-ratio");
+        keepFastNotice("视频工具已可使用，其他栏目连接较慢。");
+      }catch(e){
+        if(!atVideo()||main.querySelector("#vr-canvas"))return;
+        const notice=main.querySelector("#fast-bank-status");
+        if(notice){notice.textContent="视频工具连接较慢，请重试。";const btn=document.createElement("button");btn.type="button";btn.className="btn";btn.textContent="重试打开";btn.onclick=openVideo;notice.append(btn);}
+      }
+    }
+    document.addEventListener("click",e=>{
+      if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+      const a=e.target.closest?.('a[href^="/"]'),path=a?.getAttribute("href");
+      if(!a||a.target==="_blank"||a.hasAttribute("download")||!(path===videoPath||(fastVideoUsed&&atVideo()&&path==="/tools")))return;
+      e.preventDefault();
+      if(path===videoPath)fastVideoUsed=true;
+      if(window.App?.go){window.App.go(path);return;}
+      if(path===videoPath){if(!atVideo())history.pushState(null,"",videoPath);openVideo();}
+      else if(mayLeaveVideo()){history.pushState(null,"","/tools");mountDirectory();}
+    });
+    window.addEventListener("popstate",()=>{
+      if(!fastVideoUsed||window.__ITI_APP_NAV_READY__)return;
+      // App code may be present while IndexedDB/network initialization still owns the
+      // remaining startup awaits. Handle Back until its regular history listeners exist.
+      if(window.App?._internals?.route){window.App._internals.route();return;}
+      if(atVideo()){openVideo();return;}
+      if(!mayLeaveVideo()){history.pushState(null,"",videoPath);return;}
+      if(current()===initialURL){restoreOriginal();return;}
+      if(/^\/tools\/?$/.test(location.pathname)){mountDirectory();return;}
+    });
     document.documentElement.classList.add("boot-skip");
     document.getElementById("boot-loader").style.display="none";
     try{performance.mark("boot:fast-hub-visible");}catch(_){}
