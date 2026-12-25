@@ -20,3 +20,5 @@ Only model resources are fetched from this site; no inference API is called.
 Recognition is not a guarantee of accurate scene understanding. No face recognition or identity inference.
 
 Visual WASM and TFLite assets additionally have lossless gzip variants; uncompressed bytes are unchanged. PACKED-ASSETS.json records both raw and compressed SHA-256 and byte sizes.
+
+Local worker-local.min.js (2026-12-25): derived from the Apache-2.0 Tesseract.js 6.0.1 worker.min.js. Only initialize language-object name mapping is changed from .data to .code, and the upstream source-map reference is removed. The original worker stays unmodified. This allows verified language bytes already downloaded by the application to pass to the worker once without a second HTTP fetch; unchanged OCR model weights, recognition algorithm, thresholds, and license.

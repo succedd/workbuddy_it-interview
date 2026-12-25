@@ -14,7 +14,7 @@ const server=http.createServer((req,res)=>{
 let count=0;const check=(v,m)=>{assert.ok(v,m);console.log("PASS",++count,m)};
 (async()=>{
  await new Promise(r=>server.listen(4401,"127.0.0.1",r));
- const browser=await chromium.launch({channel:"chrome",headless:true,args:["--autoplay-policy=no-user-gesture-required"]});
+ const browser=await chromium.launch({...(process.env.ITI_BROWSER_PATH?{executablePath:process.env.ITI_BROWSER_PATH}:{channel:"chrome"}),headless:true,args:["--autoplay-policy=no-user-gesture-required"]});
  try{
  const page=await browser.newPage({locale:"zh-CN",serviceWorkers:"block",viewport:{width:1440,height:960},acceptDownloads:true});
  page.setDefaultTimeout(60000);const errors=[],requests=[];page.on("pageerror",e=>errors.push(e.message));

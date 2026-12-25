@@ -17,9 +17,11 @@ const norm=(d,w,h,kind)=>{
 async function init(id){
  const progress=p=>self.postMessage({id,progress:p});
  progress({text:"加载本地视觉引擎…"});
- const [V,{packedAsset}]=await Promise.all([import(base+"mediapipe/vision_bundle.js"),import(base+"resource-loader.js?v=2")]);
+ const [V,{packedAsset}]=await Promise.all([import(base+"mediapipe/vision_bundle.js"),import(base+"resource-loader.js?v=3")]);
  const vision=await V.FilesetResolver.forVisionTasks(base+"mediapipe/wasm");
  const binary=await V.FilesetResolver.isSimdSupported()?"mediapipe/wasm/vision_wasm_internal.wasm":"mediapipe/wasm/vision_wasm_nosimd_internal.wasm";
+ const packed=typeof DecompressionStream==="function";const resources={["视觉运行库"]:specs[binary][packed?"packed":"raw"],["人脸模型"]:specs["models/face.tflite"][packed?"packed":"raw"],["主体模型"]:specs["models/object.tflite"][packed?"packed":"raw"]};
+ progress({text:"已确认视觉资源大小",resources});
  const bytes=await packedAsset(binary,specs[binary],"视觉运行库",progress);
  wasmURL=URL.createObjectURL(new Blob([bytes],{type:"application/wasm"}));
  const fileset={...vision,wasmBinaryPath:wasmURL};

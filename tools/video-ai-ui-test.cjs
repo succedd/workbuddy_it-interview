@@ -4,10 +4,12 @@ const {chromium}=require(path.resolve(root,"..","node_modules","playwright-core"
 const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".txt":"text/plain",".wasm":"application/wasm",".tflite":"application/octet-stream",".gz":"application/octet-stream"};
 const mainCsp="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 const workerCsp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'";
-const special=new Set(["/vendor/video-ai/vision-worker.js","/vendor/video-ai/tesseract/worker.min.js"]);
+const special=new Set(["/vendor/video-ai/vision-worker.js","/vendor/video-ai/tesseract/worker.min.js","/vendor/video-ai/tesseract/worker-local.min.js"]);
+const aiRequests=[];
 const server=http.createServer((req,res)=>{
  let u;try{u=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname)}catch{return res.writeHead(404).end()}
  if(/(^|\/)\.|\\|:|\x00/.test(u))return res.writeHead(404).end();
+ if(u.startsWith("/vendor/video-ai/"))aiRequests.push(u);
  const name=path.extname(u)?u.slice(1):"index.html";
  if(!/^(?:index\.html|sw\.js|manifest\.json|privacy\.html|terms\.html|offline\.html|api-endpoints\.json|(?:assets|css|js|vendor)\/.+|data\/(?:shards\/.+\.json|manifest\.json|version\.json|published\.json|tech-maps\.json|seed\.js))$/.test(name))return res.writeHead(404).end();
  const file=path.resolve(root,name);if(!file.startsWith(root+path.sep)||!mime[path.extname(file)])return res.writeHead(404).end();
@@ -26,7 +28,7 @@ check(S.plan(data([frame(0,[])]),1920,1080,1080,1920,[.06,.08,.08,.08]).kind==="
 check(S.plan({...d,engines:{face:true,object:true,ocr:false}},1920,1080,1080,1920,[.06,.08,.08,.08]).kind==="protect","模型失败回退");
 (async()=>{
  await new Promise(r=>server.listen(4405,"127.0.0.1",r));
- const browser=await chromium.launch({channel:"chrome",headless:true,args:["--disable-background-timer-throttling"]});
+ const browser=await chromium.launch({...(process.env.ITI_BROWSER_PATH?{executablePath:process.env.ITI_BROWSER_PATH}:{channel:"chrome"}),headless:true,args:["--disable-background-timer-throttling"]});
  try{
  const page=await browser.newPage({locale:"zh-CN",serviceWorkers:"block",viewport:{width:1440,height:960},acceptDownloads:true});page.setDefaultTimeout(120000);
  const requests=[],errors=[];
@@ -48,7 +50,8 @@ check(S.plan({...d,engines:{face:true,object:true,ocr:false}},1920,1080,1080,192
  check(await page.locator("#vr-export").isDisabled(),"智能模式未分析不能假装工作");
  await page.locator("#vr-ai-analyze").click();
  await page.waitForFunction(()=>document.querySelector("#vr-ai-status").textContent.includes("视觉：")&&document.querySelector("#vr-ai-status").textContent.includes("文字："),{},{timeout:120000});
- check(true,"模型加载阶段分别显示视觉与文字引擎进度");
+ check(await page.locator("#vr-ai-status").innerText().then(t=>/模型资源 [\d.]+ \/ [\d.]+ MiB/.test(t)),"累计模型资源量已显示");
+ check(await page.locator("#vr-ai-progress").getAttribute("value")!==null,"模型阶段不再只有未知进度");
  await page.waitForSelector("#vr-ai-info:visible",{timeout:240000});
  const aiStatus=await page.locator("#vr-ai-status").innerText(),rec=await page.locator("#vr-ai-recommend").innerText(),texts=await page.locator("#vr-ai-text").innerText();
  console.log(aiStatus,rec,texts);
@@ -56,6 +59,7 @@ check(S.plan({...d,engines:{face:true,object:true,ocr:false}},1920,1080,1080,192
  check(await page.locator("#vr-ai-allow").isDisabled()&&/完整保留|保守回退/.test(rec),"真实竖屏课件转横屏自动拒绝破坏性裁切");
  check(requests.some(r=>r.url.includes("/vendor/video-ai/models/face.tflite.gz"))&&requests.some(r=>r.url.includes("/vendor/video-ai/models/object.tflite.gz"))&&requests.some(r=>r.url.includes(".wasm.gz"))&&requests.some(r=>r.url.includes("chi_sim.traineddata.gz")),"真实压缩视觉模型及OCR来自本站");
  check(!requests.some(r=>/\/data\/(manifest\.json|published\.json|version\.json|seed\.js|shards\/)/.test(r.url)),"独立视频工具不下载面试题库");
+ check(["chi_sim","eng"].every(code=>aiRequests.filter(u=>u.endsWith("/"+code+".traineddata.gz")).length===1),"禁用HTTP缓存时两种OCR语言数据仍只下载一次");
  await page.locator("#vr-seek").fill("1.2");await page.waitForFunction(()=>!document.querySelector("#vr-source").seeking);
  check(await page.locator("#vr-ai-overlay").isVisible(),"可视识别框为独立预览层");
  const before=await page.locator("#vr-ai-overlay").evaluate(c=>{const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i])return true;return false});check(before,"确有检测框，而非空占位");
@@ -70,6 +74,11 @@ check(S.plan({...d,engines:{face:true,object:true,ocr:false}},1920,1080,1080,192
  const buf=fs.readFileSync(path.join(qa,"private-ai-result-test.mp4"));check(buf.subarray(4,8).toString()==="ftyp"&&buf.includes(Buffer.from("avc1"))&&buf.includes(Buffer.from("mp4a")),"实际MP4容器H.264/AAC完整");
  await page.locator("#vr-ai-analyze").click();await page.waitForSelector("#vr-ai-stop:visible");await page.locator("#vr-ai-stop").click();check((await page.locator("#vr-ai-status").innerText()).includes("已取消"),"可取消AI分析");
  await page.locator('[name=vr-mode][value=blur]').check();check(!(await page.locator("#vr-export").isDisabled()),"取消后普通模式仍可用");
+ await page.locator('[name=vr-mode][value=smart]').check();await page.locator("#vr-ai-analyze").click();await page.waitForSelector("#vr-ai-stop:visible");
+ await page.locator('[name=vr-mode][value=solid]').check();check(!(await page.locator("#vr-export").isDisabled()),"进行中切换纯色补边自动取消并解锁导出");
+ await page.locator('[name=vr-mode][value=smart]').check();await page.locator("#vr-ai-analyze").click();await page.waitForSelector("#vr-ai-stop:visible");
+ await page.locator("#vr-ai-safe").click();check(await page.locator('[name=vr-mode][value=solid]').isChecked()&&!(await page.locator("#vr-export").isDisabled())&&await page.locator("#vr-protect").isChecked(),"一键安全补边停止AI分析并保留完整画面");
+
  await page.setViewportSize({width:390,height:844});check(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),"移动端无外溢");
  check(!requests.some(q=>q.method!=="GET"&&q.url.startsWith("http://127.0.0.1:4405")),"没有视频上传或识别结果上传");
  check(!errors.length,"无未捕获的脚本错误："+errors.join(";"));

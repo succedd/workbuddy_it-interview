@@ -354,7 +354,7 @@ const CSP_APP = [
  * SPA 壳及其哈希路由（/#/question/1 等在服务端表现为 /）用宽松版；
  * 其余（/q/* /c/* /p/* 分享页、/privacy、/terms、/offline、404 等）用严格版。
  */
-// Only the two local AI worker entrypoints need WebAssembly compilation.
+// Only the explicitly scoped local AI worker entrypoints need WebAssembly compilation.
 const CSP_VIDEO_AI_WORKER = [
   "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'",
   "connect-src 'self'", "worker-src 'self'", "img-src 'self' data: blob:",
@@ -363,7 +363,7 @@ const CSP_VIDEO_AI_WORKER = [
 function cspFor(path) {
   // Vision worker decompresses only verified binary Wasm into its own local Blob URL. No blob scripts or external connections.
   if (path === "/vendor/video-ai/vision-worker.js") return CSP_VIDEO_AI_WORKER.replace("connect-src 'self'", "connect-src 'self' blob:");
-  if (path === "/vendor/video-ai/tesseract/worker.min.js") return CSP_VIDEO_AI_WORKER;
+  if (path === "/vendor/video-ai/tesseract/worker.min.js" || path === "/vendor/video-ai/tesseract/worker-local.min.js") return CSP_VIDEO_AI_WORKER;
   return path === "/" || path === "/index.html" ? CSP_APP : CSP_STATIC;
 }
 
@@ -494,8 +494,8 @@ function applyStaticCache(res, path, url) {
     out.headers.set("cache-control", "public, max-age=31536000, immutable");
     return out;
   }
-  if (path.startsWith("/vendor/video-ai/tesseract/core/") || path.startsWith("/vendor/video-ai/tesseract/lang/") || path === "/vendor/video-ai/tesseract/worker.min.js") {
-    out.headers.set("cache-control", "public, max-age=86400");
+  if (path.startsWith("/vendor/video-ai/tesseract/core/") || path.startsWith("/vendor/video-ai/tesseract/lang/") || path === "/vendor/video-ai/tesseract/worker.min.js" || path === "/vendor/video-ai/tesseract/worker-local.min.js") {
+    out.headers.set("cache-control", "public, max-age=604800");
   }
   if (/^\/(q|c|p)\//.test(path)) {
     out.headers.set("cache-control", "public, max-age=3600");

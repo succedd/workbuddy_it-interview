@@ -199,9 +199,9 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
   }
 }
 
-// AI Worker only: WebAssembly compilation is scoped to two worker resources.
+// AI Worker only: WebAssembly compilation is scoped to explicitly listed worker resources.
 {
-  const paths=["/vendor/video-ai/vision-worker.js","/vendor/video-ai/tesseract/worker.min.js"];
+  const paths=["/vendor/video-ai/vision-worker.js","/vendor/video-ai/tesseract/worker.min.js","/vendor/video-ai/tesseract/worker-local.min.js"];
   for(const p of paths){
     const res=await worker.fetch(makeRequest(p,{ua:CHROME}),env);
     const csp=res.headers.get("content-security-policy")||"";
@@ -213,6 +213,16 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
     if(!(res.headers.get("content-security-policy")||"").includes("wasm-unsafe-eval")){pass++;console.log("  ok   普通页面/资源 CSP 不放宽 "+p);}
     else{fails.push("普通页面/资源 CSP 放宽 "+p);}
   }
+}
+
+// Model payload caching only: immutable versioned worker, longer ordinary HTTP caching for fixed OCR files.
+{
+ const checks=[
+ ["/vendor/video-ai/tesseract/worker-local.min.js?v=ocr-data-1","public, max-age=31536000, immutable"],
+ ["/vendor/video-ai/tesseract/core/tesseract-core-simd-lstm.wasm.js","public, max-age=604800"],
+ ["/vendor/video-ai/tesseract/lang/chi_sim.traineddata.gz","public, max-age=604800"]
+ ];
+ for(const [p,want] of checks){const res=await worker.fetch(makeRequest(p,{ua:CHROME}),env);if(res.status===200&&res.headers.get("cache-control")===want){pass++;console.log("  ok   模型HTTP缓存 "+p);}else{fails.push("模型HTTP缓存不匹配 "+p);}}
 }
 
 // 额外：http 必须 301 到 https（pages.dev 备用域与将来新增的域靠这层兜底）

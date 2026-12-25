@@ -606,6 +606,7 @@ window.LearningHub = (() => {
   function updates() {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
+      ["12.25","AI 构图下载与安全补边优化","模型资源累计进度、OCR语言文件去重复下载、弱网错峰；可立即安全补边，无需下载AI","/tools/video-ratio"],
       ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
       ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
       ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],

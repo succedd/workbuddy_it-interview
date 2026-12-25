@@ -7,18 +7,19 @@ export async function fetchAsset(path,{label=path,total=0,signal,progress=()=>{}
  let last;
  for(let i=0;i<attempts;i++){
   if(signal?.aborted)throw Error("下载已取消");
-  const ac=new AbortController();let timer,limit,reader,loaded=0;
+  const ac=new AbortController();let timer,limit,heartbeat,reader,loaded=0,length=total,start=Date.now(),lastData=start;
   const cancel=()=>ac.abort();
   signal?.addEventListener("abort",cancel,{once:true});
   const reset=()=>{clearTimeout(timer);timer=setTimeout(()=>ac.abort(),idleMs);};
   try{
    progress({label,loaded:0,total,attempt:i+1,text:label+"，连接下载"+(i?"（第"+(i+1)+"次）":"")+"…"});
-   reset();limit=setTimeout(()=>ac.abort(),300000);
+   reset();limit=setTimeout(()=>ac.abort(),1200000);
+   heartbeat=setInterval(()=>{if(Date.now()-lastData>=3000)progress({label,loaded,total:length,attempt:i+1,text:label+"，等待数据 "+Math.floor((Date.now()-lastData)/1000)+" 秒"+(i?"（第"+(i+1)+"次）":"")+"…"});},2000);
    const r=await fetch(url.href,{cache:"force-cache",credentials:"same-origin",redirect:"error",signal:ac.signal});
    if(!r.ok)throw Error("HTTP "+r.status);
-   const length=total||Number(r.headers.get("content-length"))||0;const chunks=[];
+   length=total||Number(r.headers.get("content-length"))||0;const chunks=[];
    if(r.body&&r.body.getReader){reader=r.body.getReader();let lastEmit=0;
-    while(true){reset();const x=await reader.read();if(x.done)break;loaded+=x.value.byteLength;if(keep)chunks.push(x.value);
+    while(true){reset();const x=await reader.read();if(x.done)break;loaded+=x.value.byteLength;lastData=Date.now();if(keep)chunks.push(x.value);
      if(Date.now()-lastEmit>=180||loaded>=length){lastEmit=Date.now();progress({label,loaded,total:length,attempt:i+1,text:label+" "+mb(loaded)+(length?"/"+mb(length):"")+" MB"});}
     }
    }else{const a=new Uint8Array(await r.arrayBuffer());loaded=a.length;if(keep)chunks.push(a);}
@@ -27,7 +28,7 @@ export async function fetchAsset(path,{label=path,total=0,signal,progress=()=>{}
    if(!keep)return;
    const out=new Uint8Array(loaded);let offset=0;for(const a of chunks){out.set(a,offset);offset+=a.length;}return out;
   }catch(e){if(signal?.aborted)throw Error("下载已取消");last=ac.signal.aborted?Error(label+"下载长时间无响应或超过单文件时限"):Error(label+"："+(e.message||e));if(i+1<attempts){progress({label,loaded,total,attempt:i+1,text:last.message+"，正在重试…"});await delay(750);}
-  }finally{clearTimeout(timer);clearTimeout(limit);signal?.removeEventListener("abort",cancel);try{if(reader)await reader.cancel();}catch(_){}}
+  }finally{clearTimeout(timer);clearTimeout(limit);clearInterval(heartbeat);signal?.removeEventListener("abort",cancel);try{if(reader)await reader.cancel();}catch(_){}}
  }
  throw last||Error(label+"下载失败");
 }

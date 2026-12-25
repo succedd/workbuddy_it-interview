@@ -15,7 +15,7 @@ function loadOCR(){
  return ocrScript;
 }
 function connectWorker(){
- const worker=new Worker(BASE+"vision-worker.js?v=2");let seq=0,closed=false;const pending=new Map();
+ const worker=new Worker(BASE+"vision-worker.js?v=3");let seq=0,closed=false;const pending=new Map();
  function close(reason=Error("检测已停止")){if(closed)return;closed=true;worker.terminate();for(const p of pending.values()){clearTimeout(p.timer);p.reject(reason);}pending.clear();}
  worker.onmessage=e=>{const p=pending.get(e.data?.id);if(!p)return;if(e.data.progress){p.onProgress?.(e.data.progress);return;}pending.delete(e.data.id);clearTimeout(p.timer);e.data.error?p.reject(Error(e.data.error)):p.resolve(e.data.result);};
  worker.onerror=e=>close(Error("本地视觉引擎无法运行："+(e.message||"请使用新版Chrome或Edge")));
@@ -44,38 +44,54 @@ function times(duration,limit=24){
 async function scan(file,M,{duration,progress=()=>{},job={},maxSamples=24}={}){
  let client=null,ocr=null,input=null,vision={face:false,object:false,errors:[]},ocrReady=false,frames=[],cancelled=false;
  const controller=new AbortController(),ocrErrors=[];
- const state={vision:"等待",ocr:"等待"};
- const update=(k,v)=>{if(cancelled)return;state[k]=v;progress({stage:"models",done:0,total:0,text:"视觉："+state.vision+"；文字："+state.ocr+"。仅下载模型，不上传视频，可随时取消。"});};
+ const state={vision:"等待",ocr:"等待"},packed=typeof DecompressionStream==="function";
+ // Progress counts verified resource bytes consumed, not wire bytes (HTTP compression/cache may reduce traffic).
+ const resources={vision:{"视觉运行库":packed?2913102:9574032,"人脸模型":packed?198779:229746,"主体模型":packed?3390778:4602795},ocr:{"OCR工作线程":111308,"OCR运行库":3954569,"中文文字模型":1730158,"英文文字模型":1977247}};
+ const got={vision:{},ocr:{}},mb=n=>(n/1048576).toFixed(1);
+ function update(k,v,p){
+  if(cancelled)return;state[k]=v;
+  if(p?.resources)resources[k]=p.resources;
+  if(p?.label&&p.total){resources[k][p.label]=p.total;got[k][p.label]=Math.min(p.total,Math.max(0,p.loaded||0));}
+  let done=0,total=0;for(const engine of ["vision","ocr"])for(const [name,size] of Object.entries(resources[engine])){total+=size;done+=Math.min(size,got[engine][name]||0);}
+  progress({stage:"models",done,total,text:"模型资源 "+mb(done)+" / "+mb(total)+" MiB（缓存或网络读取，非实际流量） · 视觉："+state.vision+"；文字："+state.ocr+"。仅处理本地视频，可随时取消或切换安全补边。"});
+ }
  job.cancel=()=>{cancelled=true;controller.abort();client?.close();ocr?.terminate().catch(()=>{});input?.dispose();};
  const check=()=>{if(cancelled)throw Error("AI分析已取消");};
  try{
-  progress({stage:"models",done:0,total:0,text:"首次下载本地AI模型，弱网需要较长时间（仅下载模型，不上传视频）"});
-  const visionLoad=(async()=>{
-   try{update("vision","连接视觉引擎");client=connectWorker();vision=await client.call("init",null,600000,p=>update("vision",p.text));update("vision",vision.face||vision.object?"已就绪（"+(vision.face?"人脸":"")+(vision.object?" 主体":"")+"）":"不可用");}
+  update("vision","准备下载");
+  // Favor a single model stream on measured slow/unknown networks. High-bandwidth devices retain parallel init.
+  const net=navigator.connection,parallel=net?.effectiveType==="4g"&&Number(net.downlink)>=4&&!net.saveData;
+  const visionLoad=async()=>{
+   try{update("vision","连接视觉引擎");client=connectWorker();vision=await client.call("init",null,1800000,p=>update("vision",p.text,p));update("vision",vision.face||vision.object?"已就绪（"+(vision.face?"人脸":"")+(vision.object?" 主体":"")+"）":"不可用");}
    catch(e){vision.errors.push(String(e.message||e));client?.close();client=null;update("vision","未就绪："+String(e.message||e));}
-  })();
-  const ocrLoad=(async()=>{
+  };
+  const ocrLoad=async()=>{
    let abandon=false,creating=null;
    try{
     update("ocr","连接OCR引擎");
-    const [T,{fetchAsset}]=await Promise.all([loadOCR(),import(BASE+"resource-loader.js?v=2")]);check();
+    const [T,{fetchAsset}]=await Promise.all([loadOCR(),import(BASE+"resource-loader.js?v=3")]);check();
     // SIMD feature probe from GoogleChromeLabs/wasm-feature-detect (Apache-2.0-compatible published test).
     let simd=false;try{simd=WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,10,9,1,7,0,65,0,253,15,26,11]));}catch(_){}
     const core=BASE+"tesseract/core/tesseract-core-"+(simd?"simd-":"")+"lstm.wasm.js";
-    const warm=[{path:BASE+"tesseract/worker.min.js",label:"OCR工作线程",total:111162},{path:core,label:"OCR运行库",total:simd?3954569:3954181},{path:BASE+"tesseract/lang/chi_sim.traineddata.gz",label:"中文文字模型",total:1730158},{path:BASE+"tesseract/lang/eng.traineddata.gz",label:"英文文字模型",total:1977247}];
-    // Warm the ordinary browser HTTP cache only; no persistent application video/model database.
-    for(const item of warm){check();await fetchAsset(item.path,{...item,keep:false,signal:controller.signal,progress:p=>update("ocr",p.text)});}
-    check();update("ocr","模型下载完毕，正在本地初始化");
+    const workerPath=BASE+"tesseract/worker-local.min.js?v=ocr-data-1";
+    const warm=[{path:workerPath,label:"OCR工作线程",total:111308},{path:core,label:"OCR运行库",total:simd?3954569:3954181},{path:BASE+"tesseract/lang/chi_sim.traineddata.gz",label:"中文文字模型",total:1730158,code:"chi_sim",sha:"0f8af8263d6cf49e0a6412ff486295b0167f1e5cfc86c84564b00fe744246bc3"},{path:BASE+"tesseract/lang/eng.traineddata.gz",label:"英文文字模型",total:1977247,code:"eng",sha:"a067abf9165de9014fb7a16ce168bbb0b275732596148cddeb8030344f8a9eeb"}];
+    // Warm worker/core script HTTP cache (no persistent application DB). Pass language bytes directly
+    // to the pinned Apache-licensed local worker so cache-miss browsers cannot download them twice.
+    const langs=[];
+    for(const item of warm){resources.ocr[item.label]=item.total;check();const data=await fetchAsset(item.path,{...item,keep:!!item.code,signal:controller.signal,progress:p=>update("ocr",p.text,p)});if(item.code){const sha=[...new Uint8Array(await crypto.subtle.digest("SHA-256",data))].map(b=>b.toString(16).padStart(2,"0")).join("");if(sha!==item.sha)throw Error(item.label+"完整性校验失败");langs.push({code:item.code,data});}}
+    check();update("ocr","主要资源已读取，正在启动OCR（可能补读运行库）");
     let rejectInit;
     const failed=new Promise((_,reject)=>{rejectInit=reject;});
-    creating=T.createWorker(["chi_sim","eng"],1,{workerPath:location.origin+BASE+"tesseract/worker.min.js",corePath:location.origin+core,langPath:location.origin+BASE+"tesseract/lang",workerBlobURL:false,gzip:true,cacheMethod:"none",
+    creating=T.createWorker(langs,1,{workerPath:location.origin+workerPath,corePath:location.origin+core,langPath:location.origin+BASE+"tesseract/lang",workerBlobURL:false,gzip:true,cacheMethod:"none",
       logger:p=>{if(!ocrReady)update("ocr",p.status==="loading tesseract core"?"运行库初始化":p.status==="loading language traineddata"?"文字模型准备 "+Math.round(p.progress*100)+"%":p.status==="initializing api"?"OCR初始化":"本地初始化中");},
       errorHandler:e=>{rejectInit(Error(String(e?.message||e||"OCR线程异常")));}});
     creating.then(w=>{if(cancelled||abandon)w.terminate().catch(()=>{});}).catch(()=>{});
-    ocr=await deadline(Promise.race([creating,failed]),180000,"OCR本地初始化");if(cancelled){await ocr.terminate();check();}ocrReady=true;update("ocr","已就绪");
+    ocr=await deadline(Promise.race([creating,failed]),300000,"OCR本地初始化");if(cancelled){await ocr.terminate();check();}ocrReady=true;update("ocr","已就绪");
    }catch(e){abandon=true;ocrReady=false;if(!cancelled){ocrErrors.push("OCR："+String(e.message||e));update("ocr","未就绪："+String(e.message||e));}}
-  })();
-  await Promise.all([visionLoad,ocrLoad]);check();
+  };
+  if(parallel)await Promise.all([visionLoad(),ocrLoad()]);
+  else {update("ocr","等待视觉模型（分阶段准备）");await visionLoad();check();await ocrLoad();}
+  check();
   if(!vision.face&&!vision.object&&!ocrReady)throw Error("本地AI引擎初始化失败；保留普通模式。"+[...vision.errors,...ocrErrors].join("；"));
   input=new M.Input({source:new M.BlobSource(file),formats:[M.MP4,M.QTFF,M.WEBM,M.MATROSKA]});
   const track=await input.getPrimaryVideoTrack();if(!track)throw Error("未找到视频轨");

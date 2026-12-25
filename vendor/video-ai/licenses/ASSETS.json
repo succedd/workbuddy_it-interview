@@ -94,5 +94,9 @@
   "mediapipe/wasm/vision_wasm_nosimd_internal.wasm": {
     "size": 9448638,
     "sha256": "3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4"
+  },
+  "tesseract/worker-local.min.js": {
+    "size": 111308,
+    "sha256": "1835542f88b259862752a5057c64834b289fd797da75a1bd4fa23f2b7821544e"
   }
 }

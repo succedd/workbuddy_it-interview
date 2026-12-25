@@ -158,6 +158,9 @@ def main():
 
     for name, desc, files in GROUPS:
         text = build_one(name, desc, files)
+        # The tracked app and fast bundles use LF even where original source files use CRLF.
+        if name in ("app", "fast"):
+            text = text.replace("\r\n", "\n")
         out_path = os.path.join(OUT_DIR, "bundle-%s.js" % name)
         total_src += len(files)
 
