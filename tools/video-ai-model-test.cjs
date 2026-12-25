@@ -9,7 +9,7 @@ const server=http.createServer((req,res)=>{
  if(u==="/"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":mainCsp});return res.end('<!doctype html><meta charset=utf-8><script src="/js/video-smart.js"></script><input id="video" type="file">');}
  if(!/^\/(?:js\/video-smart\.js|vendor\/mediabunny-1\.66\.8\.js|vendor\/video-ai\/[\w./-]+)$/.test(u)||u.includes(".."))return res.writeHead(404).end();
  const f=path.resolve(root,u.slice(1));if(!f.startsWith(root+path.sep))return res.writeHead(404).end();
- fs.readFile(f,(e,b)=>{if(e)return res.writeHead(404).end();res.writeHead(200,{"Content-Type":mime[path.extname(f)]||"application/octet-stream","Content-Security-Policy":u.startsWith("/vendor/video-ai/")?workerCsp:mainCsp});res.end(b);});
+ fs.readFile(f,(e,b)=>{if(e)return res.writeHead(404).end();res.writeHead(200,{"Content-Type":mime[path.extname(f)]||"application/octet-stream","Content-Security-Policy":u==="/vendor/video-ai/vision-worker.js"?workerCsp.replace("connect-src 'self'","connect-src 'self' blob:"):u.startsWith("/vendor/video-ai/")?workerCsp:mainCsp});res.end(b);});
 });
 (async()=>{
  await new Promise(r=>server.listen(4404,"127.0.0.1",r));

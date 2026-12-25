@@ -361,7 +361,9 @@ const CSP_VIDEO_AI_WORKER = [
   "object-src 'none'", "base-uri 'none'"
 ].join("; ");
 function cspFor(path) {
-  if (path === "/vendor/video-ai/vision-worker.js" || path === "/vendor/video-ai/tesseract/worker.min.js") return CSP_VIDEO_AI_WORKER;
+  // Vision worker decompresses only verified binary Wasm into its own local Blob URL. No blob scripts or external connections.
+  if (path === "/vendor/video-ai/vision-worker.js") return CSP_VIDEO_AI_WORKER.replace("connect-src 'self'", "connect-src 'self' blob:");
+  if (path === "/vendor/video-ai/tesseract/worker.min.js") return CSP_VIDEO_AI_WORKER;
   return path === "/" || path === "/index.html" ? CSP_APP : CSP_STATIC;
 }
 
@@ -491,6 +493,9 @@ function applyStaticCache(res, path, url) {
   if (url.searchParams.has("v")) {
     out.headers.set("cache-control", "public, max-age=31536000, immutable");
     return out;
+  }
+  if (path.startsWith("/vendor/video-ai/tesseract/core/") || path.startsWith("/vendor/video-ai/tesseract/lang/") || path === "/vendor/video-ai/tesseract/worker.min.js") {
+    out.headers.set("cache-control", "public, max-age=86400");
   }
   if (/^\/(q|c|p)\//.test(path)) {
     out.headers.set("cache-control", "public, max-age=3600");

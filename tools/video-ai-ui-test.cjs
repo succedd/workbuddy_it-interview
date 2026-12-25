@@ -11,7 +11,7 @@ const server=http.createServer((req,res)=>{
  const name=path.extname(u)?u.slice(1):"index.html";
  if(!/^(?:index\.html|sw\.js|manifest\.json|privacy\.html|terms\.html|offline\.html|api-endpoints\.json|(?:assets|css|js|vendor)\/.+|data\/(?:shards\/.+\.json|manifest\.json|version\.json|published\.json|tech-maps\.json|seed\.js))$/.test(name))return res.writeHead(404).end();
  const file=path.resolve(root,name);if(!file.startsWith(root+path.sep)||!mime[path.extname(file)])return res.writeHead(404).end();
- fs.readFile(file,(err,b)=>{if(err)return res.writeHead(404).end();res.writeHead(200,{"Content-Type":mime[path.extname(file)]+(path.extname(file)===".wasm"?"":"; charset=utf-8"),"Cache-Control":"no-store","Content-Security-Policy":special.has(u)?workerCsp:mainCsp});res.end(b);});
+ fs.readFile(file,(err,b)=>{if(err)return res.writeHead(404).end();res.writeHead(200,{"Content-Type":mime[path.extname(file)]+(path.extname(file)===".wasm"?"":"; charset=utf-8"),"Cache-Control":"no-store","Content-Security-Policy":u==="/vendor/video-ai/vision-worker.js"?workerCsp.replace("connect-src 'self'","connect-src 'self' blob:"):special.has(u)?workerCsp:mainCsp});res.end(b);});
 });
 let pass=0;const check=(v,m)=>{assert.ok(v,m);console.log("PASS",++pass,m)};
 const context={window:{}};vm.runInNewContext(fs.readFileSync(path.join(root,"js/video-smart.js"),"utf8"),context);const S=context.window.VideoSmart;
@@ -34,6 +34,7 @@ check(S.plan({...d,engines:{face:true,object:true,ocr:false}},1920,1080,1080,192
  await page.route("**/*",r=>/^http:\/\/127\.0\.0\.1:4405\/|^(blob:|data:|about:)/.test(r.request().url())?r.continue():r.abort());
  await page.goto("http://127.0.0.1:4405/tools/video-ratio");await page.waitForSelector("#vr-canvas");
  check(!requests.some(r=>(r.url.includes("/vendor/video-ai/")||r.url.includes("/js/video-smart.js"))),"普通入口不加载任何AI模型资产");
+ check(!requests.some(r=>/\/data\/(manifest\.json|published\.json|version\.json|seed\.js|shards\/)/.test(r.url)),"独立视频工具不下载面试题库");
  await page.evaluate(()=>{const file=document.createElement("input");file.type="file";file.id="qa-private";file.hidden=true;document.body.append(file);});
  await page.locator("#qa-private").setInputFiles(path.resolve(root,"..","video-ratio-qa","private-original-test.mp4"));
  const sample=Buffer.from(await page.evaluate(async()=>{
@@ -46,12 +47,15 @@ check(S.plan({...d,engines:{face:true,object:true,ocr:false}},1920,1080,1080,192
  check(!requests.some(r=>(r.url.includes("/vendor/video-ai/")||r.url.includes("/js/video-smart.js"))),"选中智能模式也不加载，点击分析才加载");
  check(await page.locator("#vr-export").isDisabled(),"智能模式未分析不能假装工作");
  await page.locator("#vr-ai-analyze").click();
- await page.waitForSelector("#vr-ai-info:visible",{timeout:180000});
+ await page.waitForFunction(()=>document.querySelector("#vr-ai-status").textContent.includes("视觉：")&&document.querySelector("#vr-ai-status").textContent.includes("文字："),{},{timeout:120000});
+ check(true,"模型加载阶段分别显示视觉与文字引擎进度");
+ await page.waitForSelector("#vr-ai-info:visible",{timeout:240000});
  const aiStatus=await page.locator("#vr-ai-status").innerText(),rec=await page.locator("#vr-ai-recommend").innerText(),texts=await page.locator("#vr-ai-text").innerText();
  console.log(aiStatus,rec,texts);
  check(/完成：抽样/.test(aiStatus)&&Number(texts.match(/\d+/)?.[0])>0,"实际OCR检测到第002期文字框");
  check(await page.locator("#vr-ai-allow").isDisabled()&&/完整保留|保守回退/.test(rec),"真实竖屏课件转横屏自动拒绝破坏性裁切");
- check(requests.some(r=>r.url.includes("/vendor/video-ai/models/face.tflite"))&&requests.some(r=>r.url.includes("/vendor/video-ai/models/object.tflite"))&&requests.some(r=>r.url.includes("chi_sim.traineddata.gz")),"全部真实模型来自本站，不请求第三方");
+ check(requests.some(r=>r.url.includes("/vendor/video-ai/models/face.tflite.gz"))&&requests.some(r=>r.url.includes("/vendor/video-ai/models/object.tflite.gz"))&&requests.some(r=>r.url.includes(".wasm.gz"))&&requests.some(r=>r.url.includes("chi_sim.traineddata.gz")),"真实压缩视觉模型及OCR来自本站");
+ check(!requests.some(r=>/\/data\/(manifest\.json|published\.json|version\.json|seed\.js|shards\/)/.test(r.url)),"独立视频工具不下载面试题库");
  await page.locator("#vr-seek").fill("1.2");await page.waitForFunction(()=>!document.querySelector("#vr-source").seeking);
  check(await page.locator("#vr-ai-overlay").isVisible(),"可视识别框为独立预览层");
  const before=await page.locator("#vr-ai-overlay").evaluate(c=>{const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i])return true;return false});check(before,"确有检测框，而非空占位");

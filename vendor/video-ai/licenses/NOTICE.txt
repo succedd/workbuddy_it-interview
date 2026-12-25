@@ -18,3 +18,5 @@ License files and upstream bundled NOTICE files are in this directory.
 Assets SHA-256/size manifest: ASSETS.json.
 Only model resources are fetched from this site; no inference API is called.
 Recognition is not a guarantee of accurate scene understanding. No face recognition or identity inference.
+
+Visual WASM and TFLite assets additionally have lossless gzip variants; uncompressed bytes are unchanged. PACKED-ASSETS.json records both raw and compressed SHA-256 and byte sizes.

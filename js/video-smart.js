@@ -8,20 +8,20 @@ function loadOCR(){
  if(window.Tesseract)return Promise.resolve(window.Tesseract);
  if(!ocrScript)ocrScript=new Promise((resolve,reject)=>{
   const s=document.createElement("script");s.src=BASE+"tesseract/tesseract.min.js";
-  const timer=setTimeout(()=>{s.remove();ocrScript=null;reject(Error("OCR资源加载超时"));},60000);
+  const timer=setTimeout(()=>{s.remove();ocrScript=null;reject(Error("OCR资源加载超时"));},120000);
   s.onload=()=>{clearTimeout(timer);if(window.Tesseract)resolve(window.Tesseract);else{ocrScript=null;reject(Error("OCR引擎不可用"));}};
   s.onerror=()=>{clearTimeout(timer);s.remove();ocrScript=null;reject(Error("OCR资源加载失败"));};document.head.append(s);
  });
  return ocrScript;
 }
 function connectWorker(){
- const worker=new Worker(BASE+"vision-worker.js");let seq=0,closed=false;const pending=new Map();
+ const worker=new Worker(BASE+"vision-worker.js?v=2");let seq=0,closed=false;const pending=new Map();
  function close(reason=Error("检测已停止")){if(closed)return;closed=true;worker.terminate();for(const p of pending.values()){clearTimeout(p.timer);p.reject(reason);}pending.clear();}
- worker.onmessage=e=>{const p=pending.get(e.data?.id);if(!p)return;pending.delete(e.data.id);clearTimeout(p.timer);e.data.error?p.reject(Error(e.data.error)):p.resolve(e.data.result);};
+ worker.onmessage=e=>{const p=pending.get(e.data?.id);if(!p)return;if(e.data.progress){p.onProgress?.(e.data.progress);return;}pending.delete(e.data.id);clearTimeout(p.timer);e.data.error?p.reject(Error(e.data.error)):p.resolve(e.data.result);};
  worker.onerror=e=>close(Error("本地视觉引擎无法运行："+(e.message||"请使用新版Chrome或Edge")));
- function call(type,bitmap,timeout=60000){
+ function call(type,bitmap,timeout=60000,onProgress){
   if(closed){bitmap?.close();return Promise.reject(Error("视觉引擎不可用"));}
-  return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>close(Error("视觉分析超时")),timeout);pending.set(id,{resolve,reject,timer});try{worker.postMessage({id,type,bitmap},bitmap?[bitmap]:[]);}catch(e){pending.delete(id);clearTimeout(timer);bitmap?.close();reject(e);}});
+  return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>close(Error(type==="init"?"视觉模型加载或初始化超过时限":"视觉分析超时")),timeout);pending.set(id,{resolve,reject,timer,onProgress});try{worker.postMessage({id,type,bitmap},bitmap?[bitmap]:[]);}catch(e){pending.delete(id);clearTimeout(timer);bitmap?.close();reject(e);}});
  }
  return {call,close};
 }
@@ -43,17 +43,40 @@ function times(duration,limit=24){
 }
 async function scan(file,M,{duration,progress=()=>{},job={},maxSamples=24}={}){
  let client=null,ocr=null,input=null,vision={face:false,object:false,errors:[]},ocrReady=false,frames=[],cancelled=false;
- job.cancel=()=>{cancelled=true;client?.close();ocr?.terminate().catch(()=>{});input?.dispose();};
+ const controller=new AbortController(),ocrErrors=[];
+ const state={vision:"等待",ocr:"等待"};
+ const update=(k,v)=>{if(cancelled)return;state[k]=v;progress({stage:"models",done:0,total:0,text:"视觉："+state.vision+"；文字："+state.ocr+"。仅下载模型，不上传视频，可随时取消。"});};
+ job.cancel=()=>{cancelled=true;controller.abort();client?.close();ocr?.terminate().catch(()=>{});input?.dispose();};
  const check=()=>{if(cancelled)throw Error("AI分析已取消");};
  try{
-  progress({stage:"models",done:0,total:0,text:"首次加载本地视觉及中英文OCR模型（仅下载模型，不上传视频）"});
-  const visionLoad=(async()=>{try{client=connectWorker();vision=await client.call("init",null,90000);}catch(e){vision.errors=[e.message];client?.close();client=null;}})();
-  const ocrLoad=(async()=>{try{const T=await loadOCR();check();const creating=T.createWorker(["chi_sim","eng"],1,{workerPath:location.origin+BASE+"tesseract/worker.min.js",corePath:location.origin+BASE+"tesseract/core",langPath:location.origin+BASE+"tesseract/lang",workerBlobURL:false,gzip:true,cacheMethod:"none",logger:()=>{},errorHandler:()=>{}});
-    creating.then(w=>{if(cancelled||!ocrReady&&ocr===null&&job.ocrAbandoned)w.terminate().catch(()=>{});}).catch(()=>{});
-    ocr=await deadline(creating,120000,"OCR初始化");if(cancelled){await ocr.terminate();check();}ocrReady=true;
-   }catch(e){job.ocrAbandoned=true;ocrReady=false;if(!cancelled)vision.errors.push("OCR："+e.message);}})();
+  progress({stage:"models",done:0,total:0,text:"首次下载本地AI模型，弱网需要较长时间（仅下载模型，不上传视频）"});
+  const visionLoad=(async()=>{
+   try{update("vision","连接视觉引擎");client=connectWorker();vision=await client.call("init",null,600000,p=>update("vision",p.text));update("vision",vision.face||vision.object?"已就绪（"+(vision.face?"人脸":"")+(vision.object?" 主体":"")+"）":"不可用");}
+   catch(e){vision.errors.push(String(e.message||e));client?.close();client=null;update("vision","未就绪："+String(e.message||e));}
+  })();
+  const ocrLoad=(async()=>{
+   let abandon=false,creating=null;
+   try{
+    update("ocr","连接OCR引擎");
+    const [T,{fetchAsset}]=await Promise.all([loadOCR(),import(BASE+"resource-loader.js?v=2")]);check();
+    // SIMD feature probe from GoogleChromeLabs/wasm-feature-detect (Apache-2.0-compatible published test).
+    let simd=false;try{simd=WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,10,9,1,7,0,65,0,253,15,26,11]));}catch(_){}
+    const core=BASE+"tesseract/core/tesseract-core-"+(simd?"simd-":"")+"lstm.wasm.js";
+    const warm=[{path:BASE+"tesseract/worker.min.js",label:"OCR工作线程",total:111162},{path:core,label:"OCR运行库",total:simd?3954569:3954181},{path:BASE+"tesseract/lang/chi_sim.traineddata.gz",label:"中文文字模型",total:1730158},{path:BASE+"tesseract/lang/eng.traineddata.gz",label:"英文文字模型",total:1977247}];
+    // Warm the ordinary browser HTTP cache only; no persistent application video/model database.
+    for(const item of warm){check();await fetchAsset(item.path,{...item,keep:false,signal:controller.signal,progress:p=>update("ocr",p.text)});}
+    check();update("ocr","模型下载完毕，正在本地初始化");
+    let rejectInit;
+    const failed=new Promise((_,reject)=>{rejectInit=reject;});
+    creating=T.createWorker(["chi_sim","eng"],1,{workerPath:location.origin+BASE+"tesseract/worker.min.js",corePath:location.origin+core,langPath:location.origin+BASE+"tesseract/lang",workerBlobURL:false,gzip:true,cacheMethod:"none",
+      logger:p=>{if(!ocrReady)update("ocr",p.status==="loading tesseract core"?"运行库初始化":p.status==="loading language traineddata"?"文字模型准备 "+Math.round(p.progress*100)+"%":p.status==="initializing api"?"OCR初始化":"本地初始化中");},
+      errorHandler:e=>{rejectInit(Error(String(e?.message||e||"OCR线程异常")));}});
+    creating.then(w=>{if(cancelled||abandon)w.terminate().catch(()=>{});}).catch(()=>{});
+    ocr=await deadline(Promise.race([creating,failed]),180000,"OCR本地初始化");if(cancelled){await ocr.terminate();check();}ocrReady=true;update("ocr","已就绪");
+   }catch(e){abandon=true;ocrReady=false;if(!cancelled){ocrErrors.push("OCR："+String(e.message||e));update("ocr","未就绪："+String(e.message||e));}}
+  })();
   await Promise.all([visionLoad,ocrLoad]);check();
-  if(!vision.face&&!vision.object&&!ocrReady)throw Error("本地AI引擎初始化失败；保留普通模式。"+vision.errors.join("；"));
+  if(!vision.face&&!vision.object&&!ocrReady)throw Error("本地AI引擎初始化失败；保留普通模式。"+[...vision.errors,...ocrErrors].join("；"));
   input=new M.Input({source:new M.BlobSource(file),formats:[M.MP4,M.QTFF,M.WEBM,M.MATROSKA]});
   const track=await input.getPrimaryVideoTrack();if(!track)throw Error("未找到视频轨");
   duration=duration||await input.computeDuration();
@@ -73,9 +96,9 @@ async function scan(file,M,{duration,progress=()=>{},job={},maxSamples=24}={}){
    await new Promise(r=>setTimeout(r,0));
   }
   const count=k=>frames.reduce((n,f)=>n+f.boxes.filter(b=>b.kind===k).length,0);
-  const result={duration,frames,engines:{face:vision.face,object:vision.object,ocr:ocrReady},errors:vision.errors,counts:{face:count("face"),object:count("object"),text:count("text")},decoded:frames.filter(f=>!f.error).length};
+  const result={duration,frames,engines:{face:vision.face,object:vision.object,ocr:ocrReady},errors:[...vision.errors,...ocrErrors],counts:{face:count("face"),object:count("object"),text:count("text")},decoded:frames.filter(f=>!f.error).length};
   progress({stage:"done",done:frames.length,total:frames.length,text:"分析完成"});return result;
- }finally{client?.close();if(ocr)ocr.terminate().catch(()=>{});input?.dispose();job.cancel=null;}
+ }finally{controller.abort();client?.close();if(ocr)ocr.terminate().catch(()=>{});input?.dispose();job.cancel=null;}
 }
 function union(boxes){
  if(!boxes.length)return null;

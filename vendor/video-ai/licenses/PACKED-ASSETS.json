@@ -1,0 +1,26 @@
+{
+  "mediapipe/wasm/vision_wasm_internal.wasm.gz": {
+    "size": 2913102,
+    "rawSize": 9574032,
+    "sha256": "1f5cc454f63b9d4a8495aab02ff7c337ae7389ab79296d8f997079636ea912ec",
+    "rawSha256": "f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7"
+  },
+  "mediapipe/wasm/vision_wasm_nosimd_internal.wasm.gz": {
+    "size": 2907768,
+    "rawSize": 9448638,
+    "sha256": "a74d824b9ce4db302fd0898cc2b14fc197a671697bb5328f13fbb8327013eaf3",
+    "rawSha256": "3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4"
+  },
+  "models/face.tflite.gz": {
+    "size": 198779,
+    "rawSize": 229746,
+    "sha256": "f30f5d5f1f5f941057a9cbc60bd4e2e7a387e6dfb47fff1c02702ec0b3d16a5e",
+    "rawSha256": "b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f"
+  },
+  "models/object.tflite.gz": {
+    "size": 3390778,
+    "rawSize": 4602795,
+    "sha256": "839113a441862fe36a23d02e8ad83e2af3cb86745b1eead8ee1dd1d4c63fb30c",
+    "rawSha256": "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb"
+  }
+}

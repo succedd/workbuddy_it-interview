@@ -73,8 +73,12 @@
   const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
   const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
 
+  let videoToolOnly = false;
+  const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   App.go = function (hash) {
     const path = String(hash || "/").replace(/^#/, "");
+    // Enter/leave the independent video tool via document navigation to stop unrelated data work.
+    if (videoToolOnly || /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path)) { location.assign(path); return; }
     try {
       history.pushState(null, "", path);
       route();
@@ -8268,6 +8272,7 @@
     applyTheme();
     bindMobileKeyboard();
     const first = parseHash();
+    videoToolOnly = isVideoTool(first);
     if (!window.indexedDB && !isHubPage(first)) {
       document.body.innerHTML = `<div class="empty" style="padding:80px"><div class="em-ic">${U.icon("alert")}</div><h3>当前浏览器不支持 IndexedDB</h3><p>请使用 Chrome / Firefox / Edge 等现代浏览器。</p></div>`;
       return;
@@ -8312,13 +8317,21 @@
         </div>`;
     }
     /* 待复习数预载（供侧边栏角标） */
-    Services.weakList().then(r => { App.reviewDue = r.due.length; }).catch(() => {});
+    if (!videoToolOnly) Services.weakList().then(r => { App.reviewDue = r.due.length; }).catch(() => {});
     /* 标签点击即搜（事件委托；首页热词区有独立处理，跳过） */
     document.getElementById("main").addEventListener("click", (e) => {
       const tg = e.target.closest(".tag[data-tag]");
       if (tg && !e.target.closest(".hot-tags")) { e.preventDefault(); e.stopPropagation(); shPush(tg.dataset.tag); App.go("/questions?q=" + encodeURIComponent(tg.dataset.tag)); }
     });
     Boot.start();
+    if (videoToolOnly) {
+      // The video ratio tool requires no interview DB, seed, cloud sync, answers, or deferred account bundle.
+      // Links remain ordinary hyperlinks; App.go uses document navigation out of this isolated route.
+      try { await route(); try { Stats.recordVisit(); } catch (_) {} }
+      finally { Boot.finish(); }
+      window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (App.getTheme() === "system") applyTheme(); });
+      return;
+    }
     // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
     if (isHubPage(first)) {
       await route();
