@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版首页和关键资源全部就绪，才接管并清理旧缓存。
  */
-const VERSION = "20261225g";
+const VERSION = "20261225h";
 const CACHE = "iti-pwa-v" + VERSION;
 const SHELL_HASHES = {};
 const HOME_TIMEOUT = 2500;

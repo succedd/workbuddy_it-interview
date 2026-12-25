@@ -603,10 +603,11 @@ window.LearningHub = (() => {
     } catch (_) {}
   }
   // User-facing release notes: newest first. Every public feature release must add a verified entry here.
-  function updates() {
+  function updates(beforeFooter = "") {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
       ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
+      ["12.25","全站访问分布","面试页专注刷题，访问地图移至首页底部；展开后才读取统计，不影响首屏加载","#site-visits"],
       ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
       ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
       ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],
@@ -616,7 +617,7 @@ window.LearningHub = (() => {
       ["12.24","HTML 在线运行","本地 HTML/CSS/JS 运行、实时预览和控制台","/tools/html-runner"],
       ["12.24","清鉴 1.6.1","公开测试版，Windows 电脑维护与检查更新","/tools/qingjian"],
       ["12.24","精选实战面试题","结合公开岗位技能与官方资料，专用追问和复盘","/questions?quality=curated"]
-    ].map(([dt,title,desc,href])=>link(href,'<time>'+dt+'</time><span><b>'+title+'</b><small>'+desc+'</small></span>'+icon("chevronRight"))).join("")+'</div><div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
+    ].map(([dt,title,desc,href])=>link(href,'<time>'+dt+'</time><span><b>'+title+'</b><small>'+desc+'</small></span>'+icon("chevronRight"))).join("")+'</div>'+beforeFooter+'<div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
   }
   function routeCards() {
     return '<div class="learn-path-grid">'+paths.map(p=>'<a class="learn-path" href="/learn?role='+p.id+'"><span class="learn-path-icon learn-'+p.color+'">'+icon(p.ic)+'</span><h3>'+p.name+'</h3><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.slice(0,4).map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-path-foot"><span>'+new Set(read().done.filter(x=>x.startsWith(p.id+":"))).size+' / 3 阶段完成</span><b>查看路线 '+icon("chevronRight")+'</b></div></a>').join("")+'</div>';
@@ -730,10 +731,77 @@ window.Hub = (() => {
       <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
         <div class="hub-roles"></div>
       </section>
-      ${LearningHub.updates()}
+      ${LearningHub.updates(visitEntry())}
     </div>`);
     bindSearch();
+    bindVisitEntry();
     refresh(getRoles);
+  }
+
+  // Only a user's explicit expansion may load the optional region module and its API.
+  function visitEntry() {
+    return `<details id="site-visits" class="card" style="margin-top:16px;padding:12px 16px;scroll-margin-top:calc(var(--topbar-h) + 12px)">
+      <summary style="cursor:pointer;padding-block:8px;color:var(--text);line-height:1.6">
+        <b>全站访问分布</b> <span data-map-action style="color:var(--sub)">· 查看地图</span>
+      </summary>
+      <div data-visit-body><p role="status" style="color:var(--sub)">地图仅在展开时加载。</p></div>
+    </details>`;
+  }
+
+  function visitModule() {
+    if (window.VisitRegions) return Promise.resolve(window.VisitRegions);
+    if (!window.__itiVisitRegionRequest) {
+      window.__itiVisitRegionRequest = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/js/visit-regions.js?v=" + encodeURIComponent(window.PAGE_VER || "1");
+        script.async = true;
+        const finish = err => {
+          clearTimeout(timer);
+          script.remove();
+          if (!err && window.VisitRegions) resolve(window.VisitRegions);
+          else reject(err || new Error("地图模块未就绪"));
+        };
+        const timer = setTimeout(() => finish(new Error("地图模块加载超时")), 15000);
+        script.onload = () => finish();
+        script.onerror = () => finish(new Error("地图模块加载失败"));
+        document.head.append(script);
+      }).finally(() => { window.__itiVisitRegionRequest = null; });
+    }
+    return window.__itiVisitRegionRequest;
+  }
+
+  function bindVisitEntry() {
+    const details = $("#site-visits");
+    if (!details) return;
+    const summary = $("summary", details), body = $("[data-visit-body]", details);
+    const action = $("[data-map-action]", details);
+    let loading = false;
+    async function openMap() {
+      if (!details.open || body.querySelector(".visit-regions") || loading) return;
+      loading = true;
+      body.innerHTML = '<p role="status" style="color:var(--sub)">正在加载全站访问地图…</p>';
+      try {
+        const module = await visitModule();
+        if (details.isConnected && details.open) module.mount(body);
+      } catch (_) {
+        if (!details.isConnected) return;
+        body.innerHTML = '<p role="status" style="color:var(--sub)">地图暂时无法加载。<button type="button" class="btn btn-sm" data-visit-retry>重试</button></p>';
+        $("[data-visit-retry]", body).onclick = openMap;
+      } finally { loading = false; }
+    }
+    details.addEventListener("toggle", () => {
+      action.textContent = details.open ? "· 收起地图" : "· 查看地图";
+      if (details.open) openMap();
+    });
+    // A click in recent updates explicitly requests the same map, without route reload or hash changes.
+    $('a[href="#site-visits"]')?.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      details.open = true;
+      summary.focus({ preventScroll: true });
+      details.scrollIntoView({ block: "start" });
+      openMap();
+    });
   }
 
   function refresh(getRoles) {

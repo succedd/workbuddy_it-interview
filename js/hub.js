@@ -62,10 +62,77 @@ window.Hub = (() => {
       <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
         <div class="hub-roles"></div>
       </section>
-      ${LearningHub.updates()}
+      ${LearningHub.updates(visitEntry())}
     </div>`);
     bindSearch();
+    bindVisitEntry();
     refresh(getRoles);
+  }
+
+  // Only a user's explicit expansion may load the optional region module and its API.
+  function visitEntry() {
+    return `<details id="site-visits" class="card" style="margin-top:16px;padding:12px 16px;scroll-margin-top:calc(var(--topbar-h) + 12px)">
+      <summary style="cursor:pointer;padding-block:8px;color:var(--text);line-height:1.6">
+        <b>全站访问分布</b> <span data-map-action style="color:var(--sub)">· 查看地图</span>
+      </summary>
+      <div data-visit-body><p role="status" style="color:var(--sub)">地图仅在展开时加载。</p></div>
+    </details>`;
+  }
+
+  function visitModule() {
+    if (window.VisitRegions) return Promise.resolve(window.VisitRegions);
+    if (!window.__itiVisitRegionRequest) {
+      window.__itiVisitRegionRequest = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/js/visit-regions.js?v=" + encodeURIComponent(window.PAGE_VER || "1");
+        script.async = true;
+        const finish = err => {
+          clearTimeout(timer);
+          script.remove();
+          if (!err && window.VisitRegions) resolve(window.VisitRegions);
+          else reject(err || new Error("地图模块未就绪"));
+        };
+        const timer = setTimeout(() => finish(new Error("地图模块加载超时")), 15000);
+        script.onload = () => finish();
+        script.onerror = () => finish(new Error("地图模块加载失败"));
+        document.head.append(script);
+      }).finally(() => { window.__itiVisitRegionRequest = null; });
+    }
+    return window.__itiVisitRegionRequest;
+  }
+
+  function bindVisitEntry() {
+    const details = $("#site-visits");
+    if (!details) return;
+    const summary = $("summary", details), body = $("[data-visit-body]", details);
+    const action = $("[data-map-action]", details);
+    let loading = false;
+    async function openMap() {
+      if (!details.open || body.querySelector(".visit-regions") || loading) return;
+      loading = true;
+      body.innerHTML = '<p role="status" style="color:var(--sub)">正在加载全站访问地图…</p>';
+      try {
+        const module = await visitModule();
+        if (details.isConnected && details.open) module.mount(body);
+      } catch (_) {
+        if (!details.isConnected) return;
+        body.innerHTML = '<p role="status" style="color:var(--sub)">地图暂时无法加载。<button type="button" class="btn btn-sm" data-visit-retry>重试</button></p>';
+        $("[data-visit-retry]", body).onclick = openMap;
+      } finally { loading = false; }
+    }
+    details.addEventListener("toggle", () => {
+      action.textContent = details.open ? "· 收起地图" : "· 查看地图";
+      if (details.open) openMap();
+    });
+    // A click in recent updates explicitly requests the same map, without route reload or hash changes.
+    $('a[href="#site-visits"]')?.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      details.open = true;
+      summary.focus({ preventScroll: true });
+      details.scrollIntoView({ block: "start" });
+      openMap();
+    });
   }
 
   function refresh(getRoles) {

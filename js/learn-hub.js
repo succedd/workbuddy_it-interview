@@ -146,10 +146,11 @@ window.LearningHub = (() => {
     } catch (_) {}
   }
   // User-facing release notes: newest first. Every public feature release must add a verified entry here.
-  function updates() {
+  function updates(beforeFooter = "") {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
       ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
+      ["12.25","全站访问分布","面试页专注刷题，访问地图移至首页底部；展开后才读取统计，不影响首屏加载","#site-visits"],
       ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
       ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
       ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],
@@ -159,7 +160,7 @@ window.LearningHub = (() => {
       ["12.24","HTML 在线运行","本地 HTML/CSS/JS 运行、实时预览和控制台","/tools/html-runner"],
       ["12.24","清鉴 1.6.1","公开测试版，Windows 电脑维护与检查更新","/tools/qingjian"],
       ["12.24","精选实战面试题","结合公开岗位技能与官方资料，专用追问和复盘","/questions?quality=curated"]
-    ].map(([dt,title,desc,href])=>link(href,'<time>'+dt+'</time><span><b>'+title+'</b><small>'+desc+'</small></span>'+icon("chevronRight"))).join("")+'</div><div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
+    ].map(([dt,title,desc,href])=>link(href,'<time>'+dt+'</time><span><b>'+title+'</b><small>'+desc+'</small></span>'+icon("chevronRight"))).join("")+'</div>'+beforeFooter+'<div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
   }
   function routeCards() {
     return '<div class="learn-path-grid">'+paths.map(p=>'<a class="learn-path" href="/learn?role='+p.id+'"><span class="learn-path-icon learn-'+p.color+'">'+icon(p.ic)+'</span><h3>'+p.name+'</h3><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.slice(0,4).map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-path-foot"><span>'+new Set(read().done.filter(x=>x.startsWith(p.id+":"))).size+' / 3 阶段完成</span><b>查看路线 '+icon("chevronRight")+'</b></div></a>').join("")+'</div>';
