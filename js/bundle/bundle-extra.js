@@ -1433,18 +1433,20 @@ window.createLearningSync = function (account) {
     guard(token);
     const remaining = new Set(Object.keys(state.base));
     const changes = [];
-    let invalid = false;
+    let invalid = false, incomplete = false;
     for (const [kind, rows] of Object.entries(local)) {
       for (const row of rows) {
-        const key = keyOf(kind, row);
-        remaining.delete(key);
+        let key;
         try {
+          key = keyOf(kind, row);
+          remaining.delete(key);
           const value = data.clean(kind, row);
           if (JSON.stringify(value) !== state.base[key]) changes.push({ key, value });
-        } catch (_) { invalid = true; }
+        } catch (_) { invalid = true; incomplete = true; }
       }
     }
-    for (const key of remaining) changes.push({ key, value: null });
+    // 无法完整解析本机快照时，不能推断未找到的云端条目已被用户删除。
+    if (!incomplete) for (const key of remaining) changes.push({ key, value: null });
     const encoder = new TextEncoder();
     for (let i = 0; i < changes.length;) {
       const batch = [];
@@ -1490,6 +1492,24 @@ window.createLearningSync = function (account) {
       catch (error) { if (error.status !== 409 || n === 2) throw error; }
     }
   }
+  // 状态不显示服务端任意文本、账户名或学习内容。
+  function failure(error) {
+    const code = Number(error?.status);
+    if (!navigator.onLine) return "离线，联网后自动同步";
+    if (code === 401) return "登录已过期，本机记录保留；请重新登录";
+    if (code === 403) return "云端拒绝访问（403），请检查帐号权限";
+    if (code === 404 || code === 405) return "学习同步接口不可用（" + code + "），本机记录保留";
+    if (code === 429) return "同步请求过于频繁，稍后自动重试";
+    if (code >= 500) return "云端暂不可用（" + code + "），稍后自动重试";
+    if (code === 409) return "另一设备正在更新，稍后重新合并";
+    if (code === 413) return "单次学习记录过大，暂未上传";
+    if (error?.message === "部分学习记录格式异常") return "有学习记录格式不兼容，已留在本机；其余记录已同步";
+    if (code === 400) return "云端未接受这批记录（400），本机记录保留";
+    if (error?.network) return "暂时连不上同步服务，稍后自动重试";
+    if (error?.message === "本机有未保存的学习记录") return "本机仍有未保存记录，请先重试保存";
+    if (["同步版本无效", "云端未确认", "学习记录不匹配", "请刷新后同步", "记录格式不正确"].includes(error?.message)) return "同步数据未通过校验，未确认的更改不会标为已同步";
+    return "暂未同步，稍后自动重试";
+  }
   function sync() {
     clearTimeout(timer);
     timer = null;
@@ -1510,7 +1530,7 @@ window.createLearningSync = function (account) {
     }).catch(error => {
       if (!matches(token) || paused) return false;
       const expired = error.status === 401;
-      status(expired ? "登录已过期，请重新登录" : !navigator.onLine ? "离线，联网后自动同步" : "同步失败，稍后自动重试");
+      status(failure(error));
       if (!expired && navigator.onLine) timer = setTimeout(sync, Math.min(60000, 2000 * 2 ** retry++));
       return false;
     }).finally(() => {
@@ -1604,7 +1624,10 @@ window.createLearningSync = function (account) {
   const BUILTIN_ENDPOINTS = [
     "https://it-interview-stats.iti-interview.workers.dev"
   ];
-  const CFG_URL = "api-endpoints.json";
+  // SPA 深层路由也必须从站点根读取同一份配置。
+  const CFG_URL = "/api-endpoints.json";
+  // 与站点发布的 api-endpoints.json 一致；冷启动时，配置下载可能尚未完成。
+  const LEARNING_DEFAULTS = ["https://iti-api.netlify.app", BUILTIN_ENDPOINTS[0]];
   const CFG_TTL = 6 * 3600 * 1000;
   const API_DEFAULT = BUILTIN_ENDPOINTS[0];
 
@@ -1772,15 +1795,26 @@ window.createLearningSync = function (account) {
       p.then(clear, clear);
       return p;
     };
-    const eps = A.endpoints();
+    const learningPath = /^\/me\/learning(?:\?|$)/.test(path);
+    const manual = localStorage.getItem("stats_api");
+    const pick = localStorage.getItem("stats_api_pick");
+    const eps = learningPath
+      ? dedup([manual, pick].concat(readCfg() || LEARNING_DEFAULTS, BUILTIN_ENDPOINTS))
+      : A.endpoints();
     let r = null, usedEp = null;
     for (let i = 0; i < eps.length; i++) {
       const base = eps[i];
       try {
         r = await once(base, callLim(base, i));
         usedEp = base;
+        // 只对两个本站官方中转的只读请求尝试另一入口。拒绝访问、限流、
+        // 用户自选入口和写操作不因 HTTP 错误改走其他地址。
+        if (learningPath && method === "GET" && !manual && LEARNING_DEFAULTS.includes(base) &&
+            LEARNING_DEFAULTS.includes(eps[i+1]) && [502,503,504].includes(r.status)) continue;
         break;                                   // 拿到响应（含 4xx/5xx）即停止换入口
       } catch (e1) {
+        // 学习写入可能已经被服务器接受：不立即重放。下轮先拉取版本再判断。
+        if (learningPath && method === "PUT") break;
         if (i < eps.length - 1) { await new Promise(res => setTimeout(res, 300)); continue; }
         try { r = await once(base, callLim(base, i)); usedEp = base; } catch (e2) { /* 最后入口也失败 */ }
       }
@@ -1799,7 +1833,7 @@ window.createLearningSync = function (account) {
       err.network = true;
       throw err;
     }
-    if (usedEp) markPick(usedEp);
+    if (usedEp && (!learningPath || r.ok)) markPick(usedEp);
     let j = null; try { j = await r.json(); } catch (_) {}
     if (!r.ok) { const e = new Error((j && j.error) || ("HTTP " + r.status)); e.status = r.status; throw e; }
     return j;
@@ -1942,7 +1976,7 @@ window.createLearningSync = function (account) {
           <p>当前用户：<b>${U.esc(user.nick || user.email)}</b>${
             user.role === "admin" ? ' <span class="tag tag-primary">管理员</span>'
             : user.role === "expert" ? ' <span class="tag tag-ai">专家</span>' : ""}</p>
-          <p class="muted" style="font-size:13px">学习记录 · <span data-learning-status role="status">${learning.message()}</span></p>
+          <p class="muted" style="font-size:13px">学习记录 · <span data-learning-status role="status">${U.esc(learning.message())}</span></p>
           <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
             <button class="btn btn-primary" id="acc-sync">立即同步</button>
             <button class="btn" id="acc-pw-toggle">修改密码</button>

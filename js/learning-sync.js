@@ -194,18 +194,20 @@ window.createLearningSync = function (account) {
     guard(token);
     const remaining = new Set(Object.keys(state.base));
     const changes = [];
-    let invalid = false;
+    let invalid = false, incomplete = false;
     for (const [kind, rows] of Object.entries(local)) {
       for (const row of rows) {
-        const key = keyOf(kind, row);
-        remaining.delete(key);
+        let key;
         try {
+          key = keyOf(kind, row);
+          remaining.delete(key);
           const value = data.clean(kind, row);
           if (JSON.stringify(value) !== state.base[key]) changes.push({ key, value });
-        } catch (_) { invalid = true; }
+        } catch (_) { invalid = true; incomplete = true; }
       }
     }
-    for (const key of remaining) changes.push({ key, value: null });
+    // 无法完整解析本机快照时，不能推断未找到的云端条目已被用户删除。
+    if (!incomplete) for (const key of remaining) changes.push({ key, value: null });
     const encoder = new TextEncoder();
     for (let i = 0; i < changes.length;) {
       const batch = [];
@@ -251,6 +253,24 @@ window.createLearningSync = function (account) {
       catch (error) { if (error.status !== 409 || n === 2) throw error; }
     }
   }
+  // 状态不显示服务端任意文本、账户名或学习内容。
+  function failure(error) {
+    const code = Number(error?.status);
+    if (!navigator.onLine) return "离线，联网后自动同步";
+    if (code === 401) return "登录已过期，本机记录保留；请重新登录";
+    if (code === 403) return "云端拒绝访问（403），请检查帐号权限";
+    if (code === 404 || code === 405) return "学习同步接口不可用（" + code + "），本机记录保留";
+    if (code === 429) return "同步请求过于频繁，稍后自动重试";
+    if (code >= 500) return "云端暂不可用（" + code + "），稍后自动重试";
+    if (code === 409) return "另一设备正在更新，稍后重新合并";
+    if (code === 413) return "单次学习记录过大，暂未上传";
+    if (error?.message === "部分学习记录格式异常") return "有学习记录格式不兼容，已留在本机；其余记录已同步";
+    if (code === 400) return "云端未接受这批记录（400），本机记录保留";
+    if (error?.network) return "暂时连不上同步服务，稍后自动重试";
+    if (error?.message === "本机有未保存的学习记录") return "本机仍有未保存记录，请先重试保存";
+    if (["同步版本无效", "云端未确认", "学习记录不匹配", "请刷新后同步", "记录格式不正确"].includes(error?.message)) return "同步数据未通过校验，未确认的更改不会标为已同步";
+    return "暂未同步，稍后自动重试";
+  }
   function sync() {
     clearTimeout(timer);
     timer = null;
@@ -271,7 +291,7 @@ window.createLearningSync = function (account) {
     }).catch(error => {
       if (!matches(token) || paused) return false;
       const expired = error.status === 401;
-      status(expired ? "登录已过期，请重新登录" : !navigator.onLine ? "离线，联网后自动同步" : "同步失败，稍后自动重试");
+      status(failure(error));
       if (!expired && navigator.onLine) timer = setTimeout(sync, Math.min(60000, 2000 * 2 ** retry++));
       return false;
     }).finally(() => {

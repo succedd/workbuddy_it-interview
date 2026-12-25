@@ -32,7 +32,10 @@
   const BUILTIN_ENDPOINTS = [
     "https://it-interview-stats.iti-interview.workers.dev"
   ];
-  const CFG_URL = "api-endpoints.json";
+  // SPA 深层路由也必须从站点根读取同一份配置。
+  const CFG_URL = "/api-endpoints.json";
+  // 与站点发布的 api-endpoints.json 一致；冷启动时，配置下载可能尚未完成。
+  const LEARNING_DEFAULTS = ["https://iti-api.netlify.app", BUILTIN_ENDPOINTS[0]];
   const CFG_TTL = 6 * 3600 * 1000;
   const API_DEFAULT = BUILTIN_ENDPOINTS[0];
 
@@ -200,15 +203,26 @@
       p.then(clear, clear);
       return p;
     };
-    const eps = A.endpoints();
+    const learningPath = /^\/me\/learning(?:\?|$)/.test(path);
+    const manual = localStorage.getItem("stats_api");
+    const pick = localStorage.getItem("stats_api_pick");
+    const eps = learningPath
+      ? dedup([manual, pick].concat(readCfg() || LEARNING_DEFAULTS, BUILTIN_ENDPOINTS))
+      : A.endpoints();
     let r = null, usedEp = null;
     for (let i = 0; i < eps.length; i++) {
       const base = eps[i];
       try {
         r = await once(base, callLim(base, i));
         usedEp = base;
+        // 只对两个本站官方中转的只读请求尝试另一入口。拒绝访问、限流、
+        // 用户自选入口和写操作不因 HTTP 错误改走其他地址。
+        if (learningPath && method === "GET" && !manual && LEARNING_DEFAULTS.includes(base) &&
+            LEARNING_DEFAULTS.includes(eps[i+1]) && [502,503,504].includes(r.status)) continue;
         break;                                   // 拿到响应（含 4xx/5xx）即停止换入口
       } catch (e1) {
+        // 学习写入可能已经被服务器接受：不立即重放。下轮先拉取版本再判断。
+        if (learningPath && method === "PUT") break;
         if (i < eps.length - 1) { await new Promise(res => setTimeout(res, 300)); continue; }
         try { r = await once(base, callLim(base, i)); usedEp = base; } catch (e2) { /* 最后入口也失败 */ }
       }
@@ -227,7 +241,7 @@
       err.network = true;
       throw err;
     }
-    if (usedEp) markPick(usedEp);
+    if (usedEp && (!learningPath || r.ok)) markPick(usedEp);
     let j = null; try { j = await r.json(); } catch (_) {}
     if (!r.ok) { const e = new Error((j && j.error) || ("HTTP " + r.status)); e.status = r.status; throw e; }
     return j;
@@ -370,7 +384,7 @@
           <p>当前用户：<b>${U.esc(user.nick || user.email)}</b>${
             user.role === "admin" ? ' <span class="tag tag-primary">管理员</span>'
             : user.role === "expert" ? ' <span class="tag tag-ai">专家</span>' : ""}</p>
-          <p class="muted" style="font-size:13px">学习记录 · <span data-learning-status role="status">${learning.message()}</span></p>
+          <p class="muted" style="font-size:13px">学习记录 · <span data-learning-status role="status">${U.esc(learning.message())}</span></p>
           <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
             <button class="btn btn-primary" id="acc-sync">立即同步</button>
             <button class="btn" id="acc-pw-toggle">修改密码</button>
