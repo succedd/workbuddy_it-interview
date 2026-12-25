@@ -28,6 +28,7 @@ window.ITIHtmlCodeEditor = function({element,value,mode,onChange,onRun,dark}) {
     get:()=>view.state.doc.toString(),
     set:value=>view.dispatch({changes:{from:0,to:view.state.doc.length,insert:value}}),
     focus:()=>view.focus(),measure:()=>view.requestMeasure(),
+    jump:(line,column)=>{const d=view.state.doc,l=d.line(Math.max(1,Math.min(d.lines,line))),pos=Math.min(l.to,l.from+Math.max(0,column-1));view.dispatch({selection:{anchor:pos},effects:EditorView.scrollIntoView(pos,{y:"center"})});view.focus();},
     dark:isDark=>view.dispatch({effects:theme.reconfigure(themeFor(isDark))}),
     destroy:()=>view.destroy()
   };

@@ -149,6 +149,7 @@ window.LearningHub = (() => {
   function updates() {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
+      ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
       ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],
       ["12.24","AI 智能适配（公开测试版）","本地AI关键帧识别、人物与字幕保护、平滑取景和安全补边；无需上传视频","/tools/video-ratio"],
       ["12.24","视频比例转换","多平台视频适配、安全区域预览和本地导出","/tools/video-ratio"],

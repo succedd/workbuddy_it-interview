@@ -1,7 +1,7 @@
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=path.resolve(__dirname,"..");
 const assetRoot=process.env.ITI_HTML_QA_DIST==="1"?path.join(root,"dist"):root;
-const {chromium}=require(path.join(root,"..","node_modules","playwright-core"));
+let chromium;try{({chromium}=require(path.join(root,"..","node_modules","playwright-core")));}catch(_){({chromium}=require("playwright"));}
 const output=path.resolve(root,"..","html-runner-qa");fs.mkdirSync(output,{recursive:true});
 const events=[];const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".woff2":"font/woff2",".ico":"image/x-icon",".txt":"text/plain"};
 const csp="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://loremflickr.com; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
@@ -17,7 +17,7 @@ const server=http.createServer((req,res)=>{
 let passed=0;const check=(flag,msg)=>{assert.ok(flag,msg);passed++;console.log("PASS",msg);};
 (async()=>{
  await new Promise(r=>server.listen(4397,"127.0.0.1",r));
- const browser=await chromium.launch({channel:"chrome",headless:true});
+ const browser=await chromium.launch(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN,headless:true,args:["--no-sandbox"]}:{channel:"chrome",headless:true});
  try{
  const page=await browser.newPage({locale:"zh-CN",serviceWorkers:"block",viewport:{width:1440,height:960},acceptDownloads:true});
  page.setDefaultTimeout(15000);
@@ -30,6 +30,9 @@ let passed=0;const check=(flag,msg)=>{assert.ok(flag,msg);passed++;console.log("
  check(await page.locator('.hub-tool[href="/tools/html-runner"]').count()===1,"工具目录可搜索 HTML");
  await page.locator('.hub-tool[href="/tools/html-runner"]').click();
  await page.waitForSelector('#hr-grid');
+ check(await page.locator('.hr-modes [data-mode="full"]').getAttribute("aria-pressed")==="true","默认完整 HTML 模式");
+ check(await page.locator("iframe.hr-frame").count()===0,"默认不自动运行示例");
+ await page.locator("#hr-example-select").selectOption("hello");await page.locator("#hr-example").click();
  await page.waitForFunction(()=>document.querySelector("#hr-status")?.textContent.includes("运行完成"));
  const frame=()=>page.frameLocator("iframe.hr-frame");
  check(await frame().locator("h1").textContent()==="你好，IT智汇！","默认示例成功渲染");
@@ -42,6 +45,36 @@ let passed=0;const check=(flag,msg)=>{assert.ok(flag,msg);passed++;console.log("
  check(true,"本地 CodeMirror 三种语法编辑器已加载");
  await page.screenshot({path:path.join(output,"desktop-1440.png"),fullPage:false});
  async function set(k,code){await page.locator("#hr-tab-"+k).click();const cm=page.locator("#hr-cm-"+k+" .cm-content");await cm.click();await page.keyboard.press("Control+a");await page.keyboard.insertText(code);await page.waitForFunction(([k,v])=>document.querySelector("#hr-"+k).value===v,[k,code]);}
+ // Regression: replacing the hello HTML with a complete long document must not
+ // execute the hello JS second line or apply its body/button styles.
+ const article='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><style>body{margin:13px;background:rgb(250,251,252);font-size:18px} p{min-height:40px}</style></head><body>\n<h1 id="long-title">长文章预览</h1>\n'+Array.from({length:180},(_,i)=>'<p>第 '+i+' 段正文，检查代码与网页独立滚动。</p>').join('\n')+'\n<button id="article-btn">点击</button><script>document.querySelector("#article-btn").onclick=()=>document.querySelector("#long-title").textContent="文章交互通过";</script>\n</body></html>';
+ await set("html",article);
+ check(await page.locator('.hr-modes [data-mode="full"]').getAttribute("aria-pressed")==="true","粘贴完整 HTML 自动切换并隔离示例");
+ await page.locator("#hr-run").click();await frame().locator("#article-btn").click();
+ check(await frame().locator("#long-title").textContent()==="文章交互通过","完整长文章内置 JS 执行");
+ check(await frame().locator("body").evaluate(el=>getComputedStyle(el).backgroundColor)==="rgb(250, 251, 252)","原文 CSS 保持，不混入示例");
+ check(!(await page.locator("#hr-console").textContent()).includes("addEventListener"),"默认示例第二行错误不再出现");
+ check(await page.locator("#hr-console").isHidden(),"无错误时控制台默认收起");
+ const dims=await page.evaluate(()=>[document.querySelector(".hr-edit").getBoundingClientRect().height,document.querySelector(".hr-preview").getBoundingClientRect().height]);
+ check(Math.abs(dims[0]-dims[1])<2,"左右工作台等高");
+ check(await page.locator(".hr-preview").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+4),"桌面工作台与控制台可在当前视口内查看");
+ await page.screenshot({path:path.join(output,"long-article-1440.png"),fullPage:false});
+ const pageY=await page.evaluate(()=>scrollY);await frame().locator("body").evaluate(()=>scrollTo(0,1000));
+ check(await frame().locator("html").evaluate(()=>scrollY)>500,"长文章预览独立滚动");
+ check(await page.evaluate(()=>scrollY)===pageY,"预览滚动不改变父网页滚动");
+ const scroller=page.locator("#hr-cm-html .cm-scroller");
+ await scroller.evaluate(el=>el.scrollTop=1000);
+ check(await scroller.evaluate(el=>el.scrollTop)>0,"长代码编辑器独立滚动");
+ const before=await page.locator(".hr-edit").evaluate(el=>el.getBoundingClientRect().width),separator=await page.locator("#hr-splitter").boundingBox();
+ await page.mouse.move(separator.x+separator.width/2,separator.y+separator.height/2);await page.mouse.down();await page.mouse.move(separator.x+110,separator.y+separator.height/2);await page.mouse.up();
+ check(await page.locator(".hr-edit").evaluate(el=>el.getBoundingClientRect().width)>before+60,"鼠标拖动分隔线调整列宽");
+ await page.locator("#hr-splitter").press("Home");check(await page.locator("#hr-splitter").getAttribute("aria-valuenow")==="25","分隔器支持键盘无障碍调整");
+ await page.locator("#hr-splitter").dblclick();check(await page.locator("#hr-splitter").getAttribute("aria-valuenow")==="50","双击恢复等分");
+ await page.locator('.hr-modes [data-mode="split"]').click();
+ check((await page.locator("#hr-html").inputValue()).includes('id="click"')&&(await page.locator("#hr-js").inputValue()).includes('addEventListener'),"切回分栏恢复完整原示例草稿");
+ await page.locator('.hr-modes [data-mode="full"]').click();
+ check(await page.locator("#hr-html").inputValue()===article,"切回完整 HTML 保留长文草稿");
+ await page.locator('.hr-modes [data-mode="split"]').click();
  await set("html",'<main id="qa"><h1>自定义页面</h1><button id="action">点</button></main>');
  await set("css",'#qa { color: rgb(1, 2, 3); }');
  await set("js",'document.querySelector("#action").onclick=()=>{document.querySelector("h1").textContent="交互通过";console.log("<img src=x onerror=alert(1)>");};');
@@ -61,6 +94,10 @@ let passed=0;const check=(flag,msg)=>{assert.ok(flag,msg);passed++;console.log("
  check(await page.locator(".hr-lang:visible").count()===1,"恢复工作台布局");
  await page.locator("#hr-expand").click();check(await page.locator(".hr-edit").isHidden(),"放大预览");
  await page.locator("#hr-expand").click();
+ if(await page.locator("#hr-fullscreen").isVisible()){
+   await page.locator("#hr-fullscreen").click();await page.waitForFunction(()=>document.fullscreenElement?.classList.contains("hr-preview"));
+   check(true,"预览可进入浏览器全屏");await page.locator("#hr-fullscreen").click();await page.waitForFunction(()=>!document.fullscreenElement);
+ }
  const complete='<!doctype html><html lang="zh-CN"><head><style>body{background:rgb(11,22,33)}</style></head><body><h2 id="whole">完整文档</h2><script>console.log("full-document-ok")</script></body></html>';
  await page.locator("#hr-file").setInputFiles({name:"qa.html",mimeType:"text/html",buffer:Buffer.from(complete)});
  await page.waitForFunction(v=>document.querySelector("#hr-html").value===v,complete);
@@ -69,14 +106,35 @@ let passed=0;const check=(flag,msg)=>{assert.ok(flag,msg);passed++;console.log("
  check(await frame().locator("body").evaluate(el=>getComputedStyle(el).backgroundColor)==="rgb(11, 22, 33)","完整文档内置 style 生效");
  await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("full-document-ok"));
  check(true,"完整文档中的内联 JS 已执行");
+ const fullDownload=page.waitForEvent("download");await page.locator("#hr-download").click();const downloaded=await fullDownload;
+ const fullPath=path.join(output,"complete-export.html");await downloaded.saveAs(fullPath);
+ check(fs.readFileSync(fullPath,"utf8")===complete,"完整HTML下载与导入内容逐字一致，不混入旧示例");
+ const migrated=await page.evaluate(()=>{
+   const legacy=window.HtmlRunner.restoreDraft(JSON.stringify({html:"<main>用户长文</main>",css:"body { font-family: system-ui, sans-serif; background: #eef3ff; padding: 32px; color: #14264a; }\n.card { max-width: 460px; margin: auto; padding: 28px; border-radius: 18px; background: white; box-shadow: 0 12px 36px #15387518; }\nbutton { background: #2162e5; color: white; border: 0; border-radius: 8px; padding: 12px 20px; cursor: pointer; }\nh1 { font-size: 24px; }",js:'let count = 0;\ndocument.querySelector("#click").addEventListener("click", () => {\n  document.querySelector("#count").textContent = "已点击 " + (++count) + " 次";\n  console.log("点击次数", count);\n});'}));return {mode:legacy.mode,full:legacy.full,split:legacy.split.js};});
+ check(migrated.mode==="full"&&migrated.full.includes("用户长文")&&migrated.split.includes("addEventListener"),"旧版残留示例草稿迁移隔离且保留分栏代码");
+ await page.locator('.hr-modes [data-mode="split"]').click();
  await set("js",'document.addEventListener("DOMContentLoaded",()=>console.log("dom-ready-ok"));');await page.locator("#hr-run").click();await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("dom-ready-ok"));check(true,"独立 JS 编辑栏 DOMContentLoaded 兼容");
+ await set("js",'let value=null;\nvalue.addEventListener("click",()=>{});');
+ await page.locator("#hr-run").click();await page.waitForFunction(()=>document.querySelector("#hr-status").textContent.includes("脚本错误"));
+ check(!(await page.locator("#hr-console").isHidden()),"运行错误自动展开控制台");
+ check((await page.locator("#hr-console").textContent()).includes("JavaScript 第 2 行"),"JS 分栏错误正确定位第二行");
+ await page.locator(".hr-log-location").first().click();
+ check(await page.locator("#hr-tab-js").getAttribute("aria-selected")==="true","错误定位打开 JavaScript 编辑栏");
+ await page.locator("#hr-console-toggle").click();check(await page.locator("#hr-console").isHidden(),"控制台可折叠");
+ await page.locator('.hr-modes [data-mode="full"]').click();
+ const bad='<!doctype html>\n<html><body>\n<script>\nthrow new Error("inline-bad");\n</script></body></html>';
+ await set("html",bad);await page.locator("#hr-run").click();
+ await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("inline-bad"));
+ check((await page.locator("#hr-console").textContent()).includes("HTML 第 4 行"),"HTML 内联脚本错误行号映射原始源码");
+ check((await page.locator("#hr-status").textContent()).includes("脚本错误"),"DOMContentLoaded 不覆盖脚本错误状态");
+ await page.locator('.hr-modes [data-mode="split"]').click();
  const payload='try{parent.document.body.dataset.qaEscaped="yes";console.log("PARENT_FAIL")}catch(e){console.log("PARENT_BLOCKED")};try{localStorage.setItem("QA_ESCAPE","1");console.log("STORAGE_FAIL")}catch(e){console.log("STORAGE_BLOCKED")};fetch("/qa-forbidden-fetch").then(()=>console.log("FETCH_FAIL")).catch(()=>console.log("FETCH_BLOCKED"));let i=new Image();i.src="http://127.0.0.1:4397/qa-forbidden-img";document.body.append(i);console.warn("W");console.error("E");';
  await set("js",payload);await page.locator("#hr-run").click();
  await page.waitForFunction(()=>{const s=document.querySelector("#hr-console").textContent;return s.includes("PARENT_BLOCKED")&&s.includes("STORAGE_BLOCKED")&&s.includes("FETCH_BLOCKED")&&s.includes("安全预览已阻止外部资源");});
  check(!(await page.evaluate(()=>document.body.dataset.qaEscaped)),"运行代码不能操作父页面");
  check(!(await page.evaluate(()=>localStorage.getItem("QA_ESCAPE"))),"沙箱不能读取写入网站存储");
  check(events.length===0,"CSP 实际阻止网络请求和远程图片");
- check((await page.locator("#hr-console").innerText()).includes("ERROR"),"真实错误和警告可见");
+ check((await page.locator("#hr-console").innerText()).includes("ERROR"),"真实错误和警告可见");check((await page.locator("#hr-status").textContent()).includes("外部资源被阻止"),"CSP阻止单独显示状态");
  await page.locator("#hr-stop").click();check(await page.locator("iframe.hr-frame").count()===0,"停止预览销毁 iframe");
  // Ensure local draft only saves with explicit user selection, and never auto-executes recovered content.
  check(await page.evaluate(()=>localStorage.getItem("iti_html_runner_draft_v1")===null),"默认不自动保存源码");
@@ -84,6 +142,9 @@ let passed=0;const check=(flag,msg)=>{assert.ok(flag,msg);passed++;console.log("
  await page.reload();await page.waitForSelector("#hr-grid");
  check(await page.locator("iframe.hr-frame").count()===0,"恢复草稿不自动执行");
  check((await page.locator("#hr-status").innerText()).includes("草稿"),"提示已恢复草稿");
+ await page.locator('.hr-modes [data-mode="full"]').click();
+ check(await page.locator("#hr-html").inputValue()===bad,"恢复本机草稿保留独立完整模式内容");
+ await page.locator('.hr-modes [data-mode="split"]').click();
  await page.locator("#hr-remember").uncheck();
  await page.locator("#hr-auto").check();await set("js",'console.log("live-edit-ok");');await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("live-edit-ok"));check(true,"实时编辑自动重渲染");await page.locator("#hr-auto").uncheck();await set("js",'console.log("keyboard-run-ok");');await page.locator("#hr-cm-js .cm-content").press("Control+Enter");await page.waitForFunction(()=>document.querySelector("#hr-console").textContent.includes("keyboard-run-ok"));check(true,"Ctrl+Enter 快捷运行");
  check(await page.evaluate(()=>localStorage.getItem("iti_html_runner_draft_v1")===null),"取消保存立即清除本地草稿");
