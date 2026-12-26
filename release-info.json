@@ -1,8 +1,22 @@
 {
-  "version": "20261226h",
-  "previous": "20261226g",
+  "version": "20261226i",
+  "previous": "20261226h",
   "date": "2026-12-26",
   "records": [
+    {
+      "id": "recorder-return-navigation",
+      "date": "2026-12-26",
+      "version": "20261226i",
+      "category": "tools",
+      "type": "fix",
+      "featured": true,
+      "title": "录屏返回与切换更顺畅",
+      "summary": "从录屏返回时优先恢复刚才的页面，避免重复等待整页下载。",
+      "changes": [
+        "工具目录、学习和首页优先从已核验的本机页面恢复",
+        "弱网显示导航去向，保留正在录制或尚未保存的离开确认"
+      ]
+    },
     {
       "id": "instant-home-shell",
       "date": "2026-12-26",

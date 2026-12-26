@@ -48,6 +48,7 @@ const server=http.createServer(async(req,res)=>{try{
   if(url.searchParams.has('phase'))phase=url.searchParams.get('phase');if(url.searchParams.has('fault'))fault=url.searchParams.get('fault');if(url.searchParams.has('clear'))requests=[];
   res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({phase,fault,current:current.version,previous:old.version,requests}));return;}
  const k=phase,mode=fault,p=url.pathname;let out;
+ if(k!=='j'&&mode.includes('slow-recorder-exit')&&['/tools','/learn','/interview'].includes(p))await sleep(4500);
  if(k!=='j'&&mode.includes('slow-home')&&['/','/index.html'].includes(p))await sleep(3300);
  if(k!=='j'&&mode.includes('delay-light')&&['/css/bundle.css','/js/bundle/bundle-fast.js'].includes(p))await sleep(15000);
  if(k!=='j'&&mode.includes('delay-optional')&&['/js/update-manager.js','/js/docs/lazy-home.js'].includes(p))await sleep(15000);

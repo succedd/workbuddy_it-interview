@@ -25,6 +25,31 @@ function isBusy(){return ["asking","selecting","countdown","recording","paused",
 function leave(e){e.preventDefault();e.returnValue="";}
 function needsLeave(){return isBusy()||!!(result&&!result.downloaded)||!!trimUI||!!(trimResult&&!trimResult.downloaded);}
 function handleUnload(){let n=needsLeave();if(n===unloadBound)return;unloadBound=n;window[n?"addEventListener":"removeEventListener"]("beforeunload",leave);}
+// This page stays isolated: no capture permission or media state is copied
+// into the main app. Restore only an exact adjacent same-origin history entry.
+const exitNotice=$("exit-note");let exitTimer=0,exitSeq=0;
+function clearExit(){++exitSeq;clearTimeout(exitTimer);exitNotice.hidden=true;}
+function showExit(label){
+ const seq=++exitSeq;clearTimeout(exitTimer);
+ exitNotice.textContent="正在打开"+label+"…";exitNotice.hidden=false;
+ exitTimer=setTimeout(()=>{if(seq===exitSeq)exitNotice.textContent=label+"仍在加载。可以继续使用导航选择其他页面。";},2500);
+ return seq;
+}
+document.addEventListener("click",e=>{
+ if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||needsLeave()||choosingFile||staged)return;
+ const a=e.target.closest?.(".sr-nav a[href],.sr-breadcrumb a[href],.sr-footer a[href]");
+ if(!a||a.target&&a.target!=="_self"||a.hasAttribute("download"))return;
+ const u=new URL(a.href);if(u.origin!==location.origin||!["/","/learn","/tools","/interview","/privacy"].includes(u.pathname)||u.search||u.hash)return;
+ const seq=showExit(({"/":"首页","/tools":"工具目录","/interview":"面试页","/learn":"学习页","/privacy":"隐私政策"})[u.pathname]);
+ const nav=window.navigation,previous=nav?.currentEntry&&typeof nav.entries==="function"?nav.entries()[nav.currentEntry.index-1]:null;
+ if(previous?.url===u.href&&typeof nav.traverseTo==="function"){
+  try{const movement=nav.traverseTo(previous.key);e.preventDefault();
+   movement.committed.catch(err=>{if(exitSeq===seq&&err?.name!=="AbortError")location.assign(u.href);});
+   movement.finished.catch(()=>{});
+  }catch(_){/* ordinary link remains available */}
+ }
+});
+window.addEventListener("pageshow",clearExit);window.addEventListener("pagehide",clearExit);
 const labels={idle:"准备就绪",asking:"等待授权",selecting:"请选择区域",countdown:"即将开始",recording:"● 正在录制",paused:"已暂停",stopping:"正在收尾",ready:"录制完成"};
 function view(next){
  phase=next;$("state").dataset.phase=phase;$("state").textContent=labels[next];

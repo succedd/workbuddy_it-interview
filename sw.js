@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261226h";
+const VERSION = "20261226i";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -403,6 +403,17 @@ self.addEventListener("fetch", (event) => {
       // newer stage. Static share pages and the isolated recorder are excluded.
       if(active?.doc)return active.doc;
       const home=isHome(url.pathname),current=await caches.open(CACHE).catch(()=>null);
+      // Coming back from the isolated recorder must not wait for a second
+      // full copy of the SPA HTML. Only use the exact installed release;
+      // previous/staged documents and unrelated/forced navigations are not eligible.
+      let fromRecorder=false;
+      try{const ref=new URL(req.referrer);fromRecorder=ref.origin===url.origin&&/^\/tools\/screen-recorder\/?$/.test(ref.pathname);}catch(_){}
+      const shellExit=app&&!active&&STATIC_RELEASE&&(fromRecorder||req.isHistoryNavigation===true)
+        &&!url.searchParams.has("v")&&!url.searchParams.has("iti_resume")&&!url.searchParams.has("iti_update");
+      if(shellExit&&current){
+        const hit=await current.match("/index.html")||await current.match("/");
+        if(await verifiedDocument(hit,VERSION,STATIC_RELEASE.documents["/index.html"]))return hit;
+      }
       const offline=(active?Promise.resolve(null):knownOffline()).catch(()=>null);
       let timer,write;
       const network=(async()=>{

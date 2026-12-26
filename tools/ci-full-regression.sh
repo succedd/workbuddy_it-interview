@@ -15,3 +15,6 @@ if ! command -v ffprobe >/dev/null; then
   exit 1
 fi
 python tools/screen-recorder-upgrade-test.py
+
+# Browser Back, isolated recorder-to-directory navigation and unsaved-work prompts.
+python tools/recorder-return-browser.py
