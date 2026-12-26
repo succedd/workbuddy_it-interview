@@ -67,7 +67,7 @@ export function emitRelease(dist,root){
  const sourceRecorder=read(dist,"/screen-recorder.html").toString("utf8");
  if(!sourceIndex.includes('window.PAGE_VER = "'+meta.version+'"')||!sourceRecorder.includes('name="iti-recorder-version" content="'+meta.version+'"'))throw Error("release versions disagree");
  for(const [p,e] of Object.entries(assets)){let b=read(dist,p);verify(p,b,e);write(dist,physical(p,e.sha256),b)}
- const boot={schema:1,...meta,assets,essentials};
+ const boot={schema:1,activationProtocol:2,...meta,assets,essentials};
  const hashURL=p=>p+"?h="+assets[p].sha256;
  let html=insert(sourceIndex,"/* ITI_RELEASE_BOOT */","window.ITI_RELEASE="+JSON.stringify(boot)+";");
  for(const p of ["/css/bundle.css","/vendor/github.min.css","/vendor/github-dark.min.css"]){
@@ -99,7 +99,7 @@ export function emitRelease(dist,root){
  const workerPath=path.join(dist,"_worker.js"),swPath=path.join(dist,"sw.js");
  const worker=fs.readFileSync(workerPath,"utf8"),sw=fs.readFileSync(swPath,"utf8");
  write(dist,"/_worker.js",insert(worker,"const RELEASE_ASSETS = null;","const RELEASE_ASSETS = "+JSON.stringify({current:{version:meta.version,assets,documents},previous:previous?{version:previous.version,assets:previous.assets,documents:previous.documents}:null,retired:retiredPublicAssets})+";"));
- write(dist,"/sw.js",insert(sw,"const STATIC_RELEASE = null;","const STATIC_RELEASE = "+JSON.stringify(current)+";"));
+ write(dist,"/sw.js",insert(sw,"const STATIC_RELEASE = null;","const STATIC_RELEASE = "+JSON.stringify({...current,previousDocuments:previous?.documents||null})+";"));
  write(dist,"/release-manifest.json",JSON.stringify(current));
  console.log("[OK] "+meta.version+" verified "+Object.keys(assets).length+" public hash assets; previous retained="+(previous?.version||"local preparation only"));
 }

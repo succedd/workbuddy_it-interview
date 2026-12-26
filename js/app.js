@@ -75,7 +75,8 @@
     work.forEach(fn => setTimeout(fn, 0));
   }
   App.go = function (hash) {
-    const path = String(hash || "/").replace(/^#/, "");
+    const rawPath = String(hash || "/").replace(/^#/, "");
+    const path = window.ITIUpdate?.holdURL?.(rawPath) || rawPath;
     // The recorder has an isolated document with a narrowly scoped permission
     // policy. Never leave its navigation in the general SPA shell.
     if (/^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(path) || /^\/updates\/?(?:[?#]|$)/.test(path)) {

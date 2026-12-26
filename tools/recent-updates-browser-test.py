@@ -25,7 +25,7 @@ async def ctx(browser,viewport={"width":1280,"height":900},sw="block"):
  p=await c.new_page();req=[];err=[]
  p.on("request",lambda r:req.append(urlparse(r.url).path));p.on("pageerror",lambda e:err.append(str(e)))
  return c,p,req,err
-async def log_ready(p,count=14):
+async def log_ready(p,count=len(RECORDS)):
  await expect(p.locator("#updates-results .updates-entry")).to_have_count(count,timeout=35000)
 async def choose(p,name):
  await p.locator("#theme-btn").click()
@@ -48,11 +48,11 @@ async def run():
    await p.locator(".learn-updates").scroll_into_view_if_needed();await p.screenshot(path=str(OUT/"home-updates.png"))
    await p.get_by_role("link",name="查看全部更新",exact=False).first.click();await log_ready(p)
    check(urlparse(p.url).path=="/updates","首页真实点击进入完整日志")
-   check(await p.locator(".updates-group").count()==5,"按日期和已核实的版本五组")
+   check(await p.locator(".updates-group").count()==len({(r["date"],r.get("version")) for r in RECORDS}),"按日期和已核实的版本分组")
    check(VER in await p.locator(".updates-version").inner_text(),"完整日志显示当前真实版本")
-   check(await p.locator(".updates-entry .update-fix").count()==2,"问题修复标签真实存在")
+   check(await p.locator(".updates-entry .update-fix").count()==sum(r["type"]=="fix" for r in RECORDS),"问题修复标签真实存在")
    await p.screenshot(path=str(OUT/"log-desktop.png"),full_page=False)
-   category_counts={"learn":1,"interview":1,"tools":7,"site":5,"all":14}
+   category_counts={k:sum(1 for r in RECORDS if k=="all" or r["category"]==k) for k in ["learn","interview","tools","site","all"]}
    for cat,n in category_counts.items():
     button=p.locator("[data-update-category="+cat+"]");await button.click();await log_ready(p,n)
     check(await button.get_attribute("aria-pressed")=="true" and str(n) in await p.locator("#updates-status").inner_text(),"切换筛选 "+cat+" 条数 "+str(n))

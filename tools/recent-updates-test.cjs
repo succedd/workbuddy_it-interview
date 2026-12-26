@@ -9,11 +9,11 @@ const root=path.resolve(__dirname,"..");
  const h=c.window.LearningHub.updates();
  assert.equal((h.match(/class="update-row"/g)||[]).length,3);
  assert.equal((h.match(/>NEW</g)||[]).length,1);
- assert.ok(h.includes("查看全部更新")&&h.includes('href="/updates"')&&h.includes("最近更新更清爽")&&h.includes("智能增量更新")&&h.includes("五套外观主题"));
+ assert.ok(h.includes("查看全部更新")&&h.includes('href="/updates"')&&h.includes(publicMeta.homeUpdates[0].title)&&h.includes(publicMeta.homeUpdates[1].title)&&h.includes(publicMeta.homeUpdates[2].title));
  assert.ok(!h.includes("首屏加载与弱网体验优化")&&!h.includes("AI 构图下载与安全补边优化"),"首页不展开旧记录");
  assert.equal(publicMeta.title,records[0].title);assert.deepEqual(publicMeta.changes,records[0].changes);
  const cats=new Set(records.map(r=>r.category)),types=new Set(records.map(r=>r.type));
- assert.equal(cats.size,4);assert.equal(types.size,3);assert.equal(records.length,14);
+ assert.equal(cats.size,4);assert.equal(types.size,3);assert.equal(records.length,15);
  for(const phrase of ["在线录屏与区域录制","定时停止","AI 构图下载与安全补边优化","必要时再查字幕","无损压缩","完整 HTML","首屏加载与弱网体验优化","AI 智能适配（公开测试版）","无需上传视频","清鉴 1.6.1","精选实战面试题","学习中心 · 技术教程","全站访问分布"])
   assert.ok(JSON.stringify(records).includes(phrase),"保留历史细节 "+phrase);
  assert.ok(records.filter(r=>r.type==="fix").every(r=>!r.href&&!r.action),"纯修复不伪造操作");

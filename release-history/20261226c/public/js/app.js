@@ -1,0 +1,8579 @@
+/* =========================================================================
+ *  app.js  —  路由 / 顶部栏 / 侧边栏 / 主题 / 全部页面
+ * ========================================================================= */
+(function () {
+  "use strict";
+  /* 重复执行防护（2026-10-07）：
+     脚本改由 index.html 的内联加载器动态加载，并且带「超时 → 重试」——
+     因为实测 Cloudflare 到中国大陆的链路上约有一半请求会卡死到超时。
+     重试的代价是：卡住的那次请求可能在超时后才姗姗返回并执行，
+     若不做防护就会把整个 app 初始化跑两遍（重复绑事件、重复发请求）。
+     这里用一个全局标记挡住第二次执行。 */
+  if (window.__ITI_APP_BOOTED__) return;
+  window.__ITI_APP_BOOTED__ = true;
+  const App = {};
+  const $ = U.qs, $$ = U.qsa;
+  let main, sidebar, topbar;
+  let charts = [];
+
+  /* ============================ 主题 ============================ */
+  App.getTheme = () => ITITheme.get();
+  App.setTheme = mode => ITITheme.set(mode);
+  function applyTheme() { ITITheme.apply(); }
+
+  /* ============================ 节日背景开关 ============================ */
+  /* 存储 key 与 js/festival.js 的 LS_KEY 保持一致；off=用户关闭 */
+  App.getFestivalOff = () => { try { return localStorage.getItem("iti_festival") === "off"; } catch (e) { return false; } };
+  App.setFestivalOff = function (off) {
+    try {
+      if (off) localStorage.setItem("iti_festival", "off");
+      else localStorage.removeItem("iti_festival");
+    } catch (e) {}
+    if (window.FestivalBG) window.FestivalBG.apply();
+  };
+
+  /* ============================ 路由 ============================ */
+  function parseHash() {
+    const hash = location.hash || "";
+    const routeSource = hash.indexOf("#/") === 0 ? hash.slice(1) : ((location.pathname || "/") + location.search);
+    const [path, qs] = routeSource.split("?");
+    const q = {};
+    if (qs) qs.split("&").forEach(p => { const [k, v] = p.split("="); q[decodeURIComponent(k)] = decodeURIComponent(v || ""); });
+    const parts = path.split("/").filter(Boolean);
+    // 保留面试首页原有的内部 page 标识及学习周报深链。
+    if (!parts.length || path === "/index.html") {
+      parts[0] = q.view === "study" || q.to === "week-report" || hash === "#/" ? "home" : "portal";
+    }
+    if (parts.length === 1 && parts[0] === "interview") parts[0] = "home";
+    return { path, parts, q };
+  }
+
+  const isHubPage = r => ["portal", "tools", "learn", "updates"].includes(r.parts[0]);
+  const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
+  const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
+
+  let videoToolOnly = false;
+  const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
+  const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
+  const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
+  const videoActive = () => isVideoTool(parseHash());
+  function mayLeaveVideo() {
+    const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
+    if (!busy) return true;
+    if (!window.confirm("视频仍在分析或转换，离开将取消当前任务。确定离开？")) return false;
+    busy.click(); return true;
+  }
+  const pausedForVideo = new Set();
+  function deferForVideo(fn) {
+    if (!videoActive()) return false;
+    pausedForVideo.add(fn);
+    return true;
+  }
+  function resumeAfterVideo() {
+    if (!pausedForVideo.size) return;
+    const work = [...pausedForVideo]; pausedForVideo.clear();
+    work.forEach(fn => setTimeout(fn, 0));
+  }
+  App.go = function (hash) {
+    const path = String(hash || "/").replace(/^#/, "");
+    // The recorder has an isolated document with a narrowly scoped permission
+    // policy. Never leave its navigation in the general SPA shell.
+    if (/^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(path) || /^\/updates\/?(?:[?#]|$)/.test(path)) {
+      if (mayLeaveVideo()) location.assign(path);
+      return;
+    }
+    // An isolated startup has no question bank; only the local tool directory and video
+    // route may switch in its document. Other sections still start a complete application.
+    if (videoToolOnly && !isVideoShell(path)) { location.assign(path); return; }
+    if (isVideoPath(path) && videoActive() && main?.querySelector("#vr-canvas")) return;
+    if (!isVideoPath(path) && !mayLeaveVideo()) return;
+    try {
+      history.pushState(null, "", path);
+      route();
+    } catch (e) {
+      location.hash = path;
+    }
+  };
+
+  App.requireAdmin = function () {
+    if (Auth.isAdmin()) return true;
+    main.innerHTML = `<div class="empty"><div class="em-ic">${U.icon("shield")}</div>
+      <h3>需要管理员权限</h3><p>该功能仅管理员可用，请先登录管理员模式。</p>
+      <button class="btn btn-primary" id="to-login">${U.icon("user")} 管理员登录</button></div>`;
+    $("#to-login").onclick = openAdminLogin;
+    return false;
+  };
+
+  /* 服务端管理员守卫（20260913f）：帐号管理页专用，按登录用户的 D1 role 判定，
+     与本地密码门禁（Auth.isAdmin）解耦——本地密码只管题目编辑端。 */
+  App.requireServerAdmin = function () {
+    if (window.Account && Account.isServerAdmin()) return true;
+    main.innerHTML = `<div class="empty"><div class="em-ic">${U.icon("shield")}</div>
+      <h3>需要管理员权限</h3><p>请使用管理员帐号在「帐号」页登录后访问。</p>
+      <button class="btn btn-primary" id="to-acc">${U.icon("user")} 前往登录</button></div>`;
+    $("#to-acc").onclick = () => App.go("/account");
+    return false;
+  };
+
+  /* 审核守卫（20260919f）：投稿审核队列专用，admin 与 expert 都能进。
+     与 requireServerAdmin 分开的原因：专家能审核，但**绝不能进帐号管理/群组管理**，
+     两处入口用两道不同的守卫，避免将来有人图省事把 users 页也放开给 expert。 */
+  App.requireReviewer = function () {
+    if (window.Account && Account.isReviewer()) return true;
+    const logged = window.Account && Account.isLoggedIn();
+    main.innerHTML = `<div class="empty"><div class="em-ic">${U.icon("shield")}</div>
+      <h3>需要审核权限</h3><p>${logged ? "当前帐号没有审核权限。请联系管理员把你的角色设为「专家」。" : "请先登录有审核权限的帐号（管理员或专家）。"}</p>
+      <button class="btn btn-primary" id="to-acc2">${U.icon("user")} ${logged ? "切换到其它帐号" : "前往登录"}</button></div>`;
+    if (logged) {
+      $("#to-acc2").onclick = async () => { await Account.logout(); renderTopbar(); App.go("/account"); };
+    } else {
+      $("#to-acc2").onclick = () => App.go("/account");
+    }
+    return false;
+  };
+
+  /* 启动时 /auth/me 刷新完本地用户缓存后由 account.js 回调：重渲染导航，
+     若正停在帐号管理页则重跑路由（提权/禁用立即生效，无需手动刷新）。 */
+  App.onAccountRefreshed = function () {
+    try {
+      renderTopbar();
+      renderSidebar(parseHash());
+      const r = parseHash();
+      /* 这些页的可见性/内容都取决于服务端角色，提权或降级后需要重跑一次路由 */
+      if (r.parts[0] === "admin" && ["users", "submissions", "groups", "inbox", "reports"].indexOf(r.parts[1]) >= 0) route();
+    } catch (e) {}
+  };
+
+  function clearCharts() { charts.forEach(c => { try { c.dispose(); } catch (e) {} }); charts = []; }
+  App.registerChart = function (chart) { charts.push(chart); };
+
+  /* 页面级键盘快捷键：每次路由切换自动清理，避免监听器泄漏 */
+  let pageKeyHandler = null;
+  function setPageKeys(handler) {
+    if (pageKeyHandler) document.removeEventListener("keydown", pageKeyHandler);
+    pageKeyHandler = handler || null;
+    if (handler) document.addEventListener("keydown", handler);
+  }
+  function typingInField(e) {
+    const t = e.target;
+    return !!(t && (t.closest?.("#topbar, #interview-subnav, #learning-subnav, #sidebar, summary") || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable));
+  }
+
+  function deferredPage(label) {
+    if (window.__extraReady) return page404(parseHash().path);
+    setMain(`<div class="empty"><div class="em-ic">${U.icon("refresh")}</div><h3>${U.esc(label)}模块加载中</h3><p class="muted">功能模块正在后台下载，完成后会自动打开。</p></div>`);
+    const panel = main.querySelector(".empty");
+    App._deferredRoute = panel;
+    // 不阻塞首屏结束；离开当前路由后，迟到的结果不能重绘新页面。
+    Promise.resolve().then(() => window.__itiLoadExtra()).catch(() => false).then(ok => {
+      if (ok || !panel.isConnected || panel !== App._deferredRoute) return;
+      panel.querySelector("h3").textContent = label + "模块加载失败";
+      panel.querySelector("p").textContent = "请检查网络后重试。";
+      const button = document.createElement("button");
+      button.className = "btn btn-primary";
+      button.id = "module-retry";
+      button.innerHTML = U.icon("refresh") + " 重试";
+      button.onclick = () => deferredPage(label);
+      panel.appendChild(button);
+    });
+  }
+
+  App.deferredReady = function () {
+    if (App._deferredRoute?.isConnected) route();
+    renderTopbar();
+    renderSidebar(parseHash());
+    try { if (window.Account) Account.autoSyncIfDue(); } catch (e) { console.warn("account autosync error", e); }
+  };
+
+  /* SPA 详情页与静态 SEO 页共用内容时，canonical 必须指向唯一的静态地址。
+     每次路由先恢复首页，题目详情再覆盖为 /q/<id>，避免切换页面后残留旧 canonical。 */
+  function setCanonical(path) {
+    let link = document.querySelector('link[rel="canonical"]');
+    if (!link) {
+      link = document.createElement("link");
+      link.setAttribute("rel", "canonical");
+      document.head.appendChild(link);
+    }
+    link.setAttribute("href", "https://itinterview.com.cn" + path);
+  }
+
+  let stopSessionTimer = null;
+  async function route() {
+    // Recovery or delayed startup must not remount the existing local file input.
+    if (videoActive() && main?.querySelector("#vr-canvas")) return;
+    if (!videoActive()) {
+      // A browser Back/Forward event has already changed the URL. Keep the video alive
+      // if the visitor declines leaving an unfinished analysis or encode.
+      if (!mayLeaveVideo()) { history.pushState(null, "", "/tools/video-ratio"); return; }
+      resumeAfterVideo();
+    }
+    document.querySelector("#lightbox[open]")?.close();
+    App._deferredRoute = null;
+    if (stopSessionTimer) { stopSessionTimer(); stopSessionTimer = null; }
+    clearCharts();
+    setPageKeys(null);
+    const r = parseHash();
+    setCanonical("/");
+    closeDrawer();
+    closeNavMenus();
+    if (topbar.dataset.workspace !== String(r.parts[0] === "admin") ||
+        topbar.dataset.hub !== String(hubNav(r)) || topbar.dataset.learning !== String(learningSection(r))) renderTopbar();
+    renderSidebar(r);
+    bindSwipeNav();          // 手势监听挂在 #main 上，幂等绑定（路由切换只需确保已挂）
+    /* 动态 document.title：浏览器标签/历史/收藏可区分页面（404 与详情页会再覆盖） */
+    document.title = "IT面试题库";
+    if (r.parts[0] === "admin") {
+      document.title = "管理后台 · IT面试题库";
+      const sub = r.parts[1] || "dashboard";
+      /* 帐号管理（20260913f）：唯一走服务端角色鉴权的管理页，先于本地密码门禁处理 */
+      if (sub === "users") {
+        if (!window.Account) return deferredPage("帐号管理");
+        if (!App.requireServerAdmin()) return;
+        return Account.renderAdminPage();
+      }
+      /* 题目报错反馈（20261019）：服务端管理员专属的纠错处理队列。 */
+      if (sub === "reports") {
+        if (!window.Submit) return deferredPage("报错反馈");
+        if (!App.requireServerAdmin()) return;
+        return window.Submit.renderReports();
+      }
+      /* 投稿审核（20260919f）：admin + expert 都能进，服务端按 role 裁剪可见范围；
+         expert 可选「未分配」的投稿，避免没人管的分组把投稿卡死。 */
+      if (sub === "submissions") {
+        if (!window.Submit) return deferredPage("投稿审核");
+        if (!App.requireReviewer()) return;
+        return window.Submit ? Submit.renderReview() : page404(r.parts.join("/"));
+      }
+      /* 专家群组管理：仅 admin（分组等于分配权限，不能让专家自己扩权） */
+      if (sub === "groups") {
+        if (!window.Submit) return deferredPage("专家群组");
+        if (!App.requireServerAdmin()) return;
+        return window.Submit ? Submit.renderGroups() : page404(r.parts.join("/"));
+      }
+      /* 待入库（20260919h）：审核通过 → 收进本机题库。也仅 admin ——
+         写 bank_id 等于走上发布链路，专家不该碰（与群组管理同理）。 */
+      if (sub === "inbox") {
+        if (!window.Submit) return deferredPage("待入库");
+        if (!App.requireServerAdmin()) return;
+        return window.Submit ? Submit.renderInbox() : page404(r.parts.join("/"));
+      }
+      if (!App.requireAdmin()) return;
+      if (sub === "audit") return pageAdminAudit();
+      if (sub === "quality") return pageAdminQuality();
+      if (sub === "dashboard") return pageAdminDashboard();
+      if (sub === "questions") return pageAdminQuestions();
+      if (sub === "question") return pageAdminQuestionEdit(r.parts[2]);
+      if (sub === "categories") return pageAdminCategories();
+      if (sub === "positions") return pageAdminPositions();
+      if (sub === "ai") return pageAdminAI();
+      if (sub === "import") return pageAdminImport();
+      if (sub === "backup") return pageAdminBackup();
+      if (sub === "settings") return pageAdminSettings();
+      return pageAdminDashboard();
+    }
+    switch (r.parts[0]) {
+      case "portal":
+        document.title = "IT智汇 · IT学习、面试与实用工具";
+        return Hub.home(homeRoles);
+      case "updates":
+        if (r.parts.length !== 1) return page404(r.parts.join("/"));
+        setCanonical("/updates");
+        return LearningHub.mountUpdates(r.q);
+      case "learn":
+        if (r.parts.length !== 1) return page404(r.parts.join("/"));
+        setCanonical("/learn");
+        return LearningHub.mount(r.q);
+      case "tools":
+        if (r.parts[1] === "screen-recorder" && r.parts.length === 2) {
+          if (location.hash.startsWith("#/")) { location.replace("/tools/screen-recorder"); return; }
+          return setMain('<div class="empty"><h3>录屏工具尚未加载</h3><p>请联网后打开独立录屏工具，以便获得浏览器共享权限。</p><a class="btn btn-primary" href="/tools/screen-recorder?resetCache=1">重新打开录屏</a></div>');
+        }
+        if (r.parts.length > 2 || !Hub.tools(r.parts[1])) return page404(r.parts.join("/"));
+        setCanonical("/tools" + (r.parts[1] ? "/" + r.parts[1] : ""));
+        return;
+      case "home":
+        document.title = (isStudyView(r) ? "我的学习" : "IT面试题库") + " · IT智汇";
+        setCanonical("/interview");
+        return pageHome();
+      case "category": return pageCategory(r.q);
+      case "position": return r.parts[1] ? pagePositionDetail(r.parts[1]) : pagePositions();
+      /* 岗位刷题计划 */
+      case "roadmap": return window.Roadmap ? (r.parts[1] ? pageRoadmapDetail(r.parts[1]) : pageRoadmap()) : deferredPage("刷题计划");
+      /* 「学」版块：技术教程（方向 × 初级/中级/高级），
+         #/docs | #/docs/<dir> | #/docs/<dir>/<level>/<chapter> */
+      case "docs":
+        if (r.parts[1] === "paths" && r.parts.length === 2) { history.replaceState(null, "", "/learn"); return route(); }
+        if (!window.pageDocs) return deferredPage("技术教程");
+        if (!r.parts[1]) return window.pageDocs();
+        if (r.parts[2] && r.parts[3]) return window.pageDocsChapter(r.parts[1], r.parts[2], r.parts[3]);
+        return window.pageDocsDir(r.parts[1]);
+      case "questions": return pageQuestions(r.q);
+      case "question": return pageQuestionDetail(r.parts[1], r.q);
+      case "quiz": return pageQuiz(r.q);
+      case "favorites": return pageFavorites();
+      case "history": return pageHistory();
+      case "help":
+        if (typeof pageHelp !== "function") return deferredPage("使用指南");
+        return pageHelp();
+      case "feedback":
+        if (!window.Account) return deferredPage("我的反馈");
+        return pageFeedback();
+      case "about": return pageAbout();
+      /* 隐私政策 / 用户协议（20261101b）：正文在 js/legal.js（extra bundle），
+         与静态页 privacy.html / terms.html 共用同一份数据，避免两处口径不一致。 */
+      case "privacy":
+        if (typeof window.pagePrivacy !== "function") return deferredPage("隐私政策");
+        return window.pagePrivacy();
+      case "terms":
+        if (typeof window.pageTerms !== "function") return deferredPage("用户协议");
+        return window.pageTerms();
+      case "practice": return r.parts[1] === "interviews" ? pageInterviews() : pagePractice(r.q);
+      case "review": return pageReview();
+      case "random": {
+        const pool = Services.questions.filter(x => x.status === "published");
+        return pool.length ? App.go("/question/" + pool[Math.floor(Math.random() * pool.length)].id) : pageHome();
+      }
+      case "mock": return pageMock();
+      case "panorama": return pagePanorama(r.q);
+      /* 投稿（20260919f）：必须登录，未登录由页面自己给登录引导（不硬跳转，免得丢草稿意图） */
+      case "submit": return window.Submit ? Submit.renderSubmitPage() : deferredPage("投稿");
+      case "me": return (r.parts[1] === "submissions" && window.Submit) ? Submit.renderMine() : deferredPage("我的投稿");
+      case "account": return window.Account ? Account.renderLoginPage() : deferredPage("我的帐号");
+      default: return page404(r.parts.join("/"));
+    }
+  }
+
+  /* ============================ 404 页 ============================ */
+  function page404(path) {
+    document.title = "页面不存在 · IT面试题库";
+    setMain(`<div class="empty" style="padding:60px 0">
+      <div style="font-size:56px;font-weight:700;color:var(--c-primary);opacity:.25">404</div>
+      <h1 style="font-size:22px">页面不存在</h1>
+      <p class="secondary">访问的地址 <code>${U.esc("/" + (path || ""))}</code> 不存在或已被移动。</p>
+      <div class="pill-row" style="justify-content:center;margin-top:16px">
+        <a class="btn btn-primary" href="/">${U.icon("home")} 返回首页</a>
+        <a class="btn" href="/questions">${U.icon("layers")} 浏览题目</a>
+      </div></div>`);
+  }
+
+  /* ============================ 顶部栏 ============================ */
+  /* ============================ 移动端抽屉（≤720px） ============================
+   * 打开态统一由 body.drawer-open 表达（CSS 负责侧栏位移与遮罩显隐）。
+   * 关键：抽屉里**任何一次站内跳转**都必须自动收起 —— 否则用户点完菜单，侧栏还杵在那儿，
+   * 得再点一次顶栏三条横线才关得掉（用户 2026-09-19 反馈）。 */
+  function drawerOpen() { return document.body.classList.contains("drawer-open"); }
+  function syncDrawerA11y() {
+    const b = document.getElementById("menu-toggle");
+    if (b) b.setAttribute("aria-expanded", drawerOpen() ? "true" : "false");
+  }
+  function closeDrawer() {
+    if (!drawerOpen()) return;
+    document.body.classList.remove("drawer-open");
+    syncDrawerA11y();
+  }
+  function toggleDrawer() {
+    document.body.classList.toggle("drawer-open");
+    syncDrawerA11y();
+  }
+
+  function isStudyView(r) {
+    return (!r.parts[0] || r.parts[0] === "home") && (r.q.view === "study" || r.q.to === "week-report");
+  }
+  function closeNavMenus(except) {
+    document.querySelectorAll("#interview-subnav .learn-nav details[open]").forEach(menu => {
+      if (menu !== except) menu.open = false;
+    });
+  }
+  function learningNav() {
+    const link = (id, label, href) => `<a data-nav="${id}" href="${href}">${label}</a>`;
+    const group = (id, label, links) => `<details class="dropdown-wrap">
+      <summary data-nav="${id}">${label}${U.icon("chevronDown")}</summary>
+      <div class="dropdown">${links.map(([href, icon, text]) => `<a href="${href}">${U.icon(icon)}${text}</a>`).join("")}</div>
+    </details>`;
+    return `<nav class="learn-nav" aria-label="面试功能导航">
+      ${link("home", "面试首页", "/interview")}
+      ${link("questions", "题库", "/questions")}
+      ${link("position", "岗位题单", "/position")}
+      ${group("tech", "知识点题库", [["/category", "layers", "按技术分类"], ["/panorama?view=all", "grid", "题库全景"]])}
+      ${group("practice", "刷题练习", [["/practice", "refresh", "自由练习"], ["/practice/interviews", "fileText", "面试实录"], ["/quiz", "clock", "限时小测"], ["/random", "dice", "随机一题"]])}
+      ${link("mock", "模拟面试", "/mock")}
+      ${group("study", "我的学习", [["/?view=study", "barChart", "学习进度"], ["/roadmap", "map", "刷题计划"], ["/review", "alert", "错题重练"], ["/favorites", "bookmark", "收藏夹"], ["/history", "history", "浏览历史"], ["/submit", "plus", "投稿题目"], ...(window.Account?.isLoggedIn() ? [["/me/submissions", "fileText", "我的投稿"]] : [])])}
+    </nav>`;
+  }
+  function accountLink() {
+    if (!window.Account?.isLoggedIn()) {
+      return `<a class="btn btn-ghost btn-sm" href="/account" title="登录 / 注册帐号">${U.icon("user")} 登录</a>`;
+    }
+    const u = Account.getUser();
+    const badge = u.role === "admin" ? '<span class="tag tag-primary" style="transform:scale(.85)">管</span>'
+      : u.role === "expert" ? '<span class="tag tag-ai" style="transform:scale(.85)">专</span>' : "";
+    return `<a class="btn btn-ghost btn-sm" href="/account" title="我的帐号（${Account.roleLabel(u.role)}）" style="gap:6px">${U.icon("user")} <span class="acct-name">${U.esc((u.nick || u.email).split("@")[0].slice(0, 10))}</span>${badge}</a>`;
+  }
+  function renderTopbar() {
+    const r = parseHash();
+    const workspace = r.parts[0] === "admin";
+    const hub = hubNav(r);
+    topbar.dataset.hub = String(hub);
+    topbar.dataset.learning = String(learningSection(r));
+    topbar.dataset.workspace = String(workspace);
+    const staff = Auth.isAdmin() || window.Account?.isReviewer();
+    const staffUrl = Auth.isAdmin() ? "/admin/dashboard" : "/admin/submissions";
+    topbar.innerHTML = `
+      <button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar">${U.icon("menu")}</button>
+      <a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>
+      ${workspace ? `<b class="workspace-label">管理后台</b>` : Hub.nav()}
+      <div class="topbar-actions">
+        ${workspace ? `<a href="/" class="btn btn-sm desktop-only">返回前台</a>
+          ${Auth.isAdmin() ? `<button class="btn btn-sm desktop-only" id="admin-logout">退出管理</button>` : ""}`
+          : hub ? "" : `${staff ? `<a class="icon-btn desktop-only" href="${staffUrl}" title="管理后台" aria-label="管理后台">${U.icon("shield")}</a>` : ""}
+            <button class="icon-btn" id="top-search-btn" aria-label="搜索题目" title="搜索题目">${U.icon("search")}</button>`}
+        <button class="icon-btn" id="theme-btn" type="button"></button>
+        ${workspace && Cloud.isEditor() ? `<span id="autopub-chip" class="vis-chip autopub" style="display:none"></span>` : ""}
+        <span id="net-chip" class="vis-chip net-off" style="display:none" title="当前无网络连接，展示的是本地缓存的数据">⚡ 离线 · 本地缓存</span>
+        ${hub ? "" : accountLink()}
+      </div>`;
+    document.getElementById("interview-subnav")?.remove();
+    document.getElementById("learning-subnav")?.remove();
+    if (!workspace && learningSection(r)) {
+      topbar.insertAdjacentHTML("afterend", '<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><a href="/?view=study" data-learn-nav="study">我的学习</a><div class="interview-actions"></div></nav></div>');
+      const sub = document.getElementById("learning-subnav");
+      if (!hub) {
+        sub.querySelector("nav").prepend(topbar.querySelector("#menu-toggle"));
+        const actions = sub.querySelector(".interview-actions");
+        [...topbar.querySelector(".topbar-actions").children].filter(el => !["theme-btn","net-chip","top-search-btn"].includes(el.id)).forEach(el => actions.append(el));
+        topbar.querySelector("#top-search-btn")?.remove();
+      }
+    } else if (!workspace && !hub) {
+      topbar.insertAdjacentHTML("afterend", '<div id="interview-subnav"><div class="interview-subnav-inner"><div class="interview-mobile-links"><a href="/questions" data-nav="questions">题库</a><a href="/position" data-nav="position">岗位题单</a><a href="/mock" data-nav="mock">模拟面试</a></div>' + learningNav() + '<div class="interview-actions"></div></div></div>');
+      const sub = document.getElementById("interview-subnav");
+      sub.querySelector(".interview-subnav-inner").prepend(topbar.querySelector("#menu-toggle"));
+      const actions = sub.querySelector(".interview-actions");
+      [...topbar.querySelector(".topbar-actions").children].filter(el => !["theme-btn","net-chip"].includes(el.id)).forEach(el => actions.append(el));
+    }
+    document.querySelectorAll("#interview-subnav details").forEach(menu => {
+      menu.ontoggle = () => { if (menu.open) closeNavMenus(menu); };
+    });
+    syncNav(parseHash());
+    ITITheme.bind();
+    $("#menu-toggle").onclick = () => toggleDrawer();
+    const tsb = $("#top-search-btn");
+    if (tsb) tsb.onclick = openSearchSheet;
+    syncDrawerA11y();
+    updateNetChip();
+    if ($("#admin-logout")) $("#admin-logout").onclick = exitAdmin;
+    refreshVisitorStats();
+  }
+  function exitAdmin() {
+    Auth.logout();
+    U.toast("已退出管理员模式", "info");
+    App.go("/");
+  }
+  function syncNav(r) {
+    const page = r.parts[0] || "home";
+    const study = isStudyView(r) || ["review","favorites","history","roadmap","submit","me","feedback","account"].includes(page);
+    const section = study ? "study" : ["category","docs","panorama"].includes(page) ? "tech"
+      : ["quiz","random"].includes(page) ? "practice" : page === "question" ? "questions" : page;
+    document.body.classList.toggle("workspace", page === "admin");
+    document.body.classList.toggle("hub-site", hubNav(r));
+    document.body.classList.toggle("public-site", page !== "admin");
+    document.body.dataset.page = isStudyView(r) ? "study" : page;
+    const primary = learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    const activeLearning = page === "docs" ? "docs" : page === "learn" ? (r.q.lab || r.q.section === "practice" ? "practice" : "routes") : "study";
+    document.querySelectorAll("#learning-subnav [data-learn-nav]").forEach(a => { if (a.dataset.learnNav === activeLearning) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
+    document.querySelectorAll("#topbar [data-nav], #interview-subnav [data-nav]").forEach(item => {
+      if (item.dataset.nav === (topbar.contains(item) ? primary : section)) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    });
+  }
+
+  /* ============================ 移动端搜索浮层（2026-09-24 评审 P1-4） ============================
+   * 顶栏在 ≤720px 放不下搜索框（实测 390px 加回去会溢出 172px），原先只好把搜索移进抽屉。
+   * 结果是「在题库/详情页想搜下一道题」必须先点汉堡或回首页 —— 折损最频繁的动作之一。
+   * 这里用浮层承载：一个输入框 + 热门词，回车直达题目列表，复用 attachHistory 的最近搜索。
+   * ⚠️ 输入框的直接父元素必须是 .drawer-search（position:relative）—— attachHistory 把
+   *    .search-dd 下拉 append 到 input.parentNode 并按它定位，换成别的容器下拉会飘。 */
+  function openSearchSheet() {
+    const m = U.modal({ title: "搜索题目", footer: false });
+    m.body.innerHTML = `
+      <div class="drawer-search" style="display:block">
+        <span class="icon">${U.icon("search")}</span>
+        <input id="sheet-search" type="text" placeholder="搜索题目、技术、岗位、标签…" autocomplete="off" enterkeyhint="search" aria-label="搜索题目" />
+      </div>
+      <div class="sheet-hot-title">热门搜索</div>
+      <div class="hot-tags" style="justify-content:flex-start;margin-top:10px">
+        ${HOT_TERMS.map(t => `<button type="button" class="tag" data-sug="${U.esc(t)}">${U.esc(t)}</button>`).join("")}
+      </div>`;
+    const input = m.body.querySelector("#sheet-search");
+    const go = (t) => { if (!t) return; shPush(t); m.close(); App.go("/questions?q=" + encodeURIComponent(t)); };
+    input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(input.value.trim()); } });
+    attachHistory(input, go);
+    m.body.querySelectorAll("[data-sug]").forEach(b => { b.onclick = () => go(b.dataset.sug); });
+    /* 自动聚焦：手机上会同时弹起键盘，省掉一次点击。延迟一点等弹窗进场动画结束 */
+    setTimeout(() => { try { input.focus(); } catch (_) {} }, 80);
+  }
+
+  /* 离线提示：断网时顶栏常驻「离线」徽章（PWA 离线可用，但需告知数据是本地缓存） */
+  function updateNetChip() {
+    const el = document.getElementById("net-chip");
+    if (el) el.style.display = navigator.onLine ? "none" : "";
+  }
+  window.addEventListener("online", updateNetChip);
+  window.addEventListener("offline", updateNetChip);
+
+  /* ============================ 侧边栏 ============================ */
+  /* ---- 侧栏分区折叠（20260919j）----
+     背景：用户反馈「侧栏分类能不能折叠，比如管理模块，全部展开很乱」。侧栏在管理员视角下
+     是 投稿2 + 导航13 + 技术分类(整棵树) + 管理4 + 审核1 + 站点3，确实又长又杂。
+     设计取舍：
+       · **投稿 / 导航 / 技术分类 默认展开** —— 它们是核心入口，藏起来会让人找不到站；
+       · **管理 / 审核 / 站点 默认折叠** —— 后台类分区，正是「乱」的来源（访客根本看不到它
+         们，只有自己的帐号会看到）。
+       · 但**当前所在页面若属于某个折叠分区，会自动把它打开** —— 否则会出现
+         「我明明在仪表盘，侧栏里却看不到仪表盘」，这是折叠式导航最容易踩的坑。
+       · 自动展开只发生在「路由**切进**该分区」这一下：之后用户手动收起就不会被再次强开
+         （否则点了收起又被弹回来，像个 bug）。离开该分区再回来才会重新自动展开。
+       · 用户的手动选择存 localStorage，跨会话记住；localStorage 不可用（隐私模式）时
+         静默退化成「每次都用默认值」，不影响渲染。
+     ⚠️ 键名一律用英文 slug，**不要用中文标签当键** —— 以后改文案就会把用户的折叠状态丢掉。 */
+  const LS_NAVCOLLAPSE = "iti_nav_collapsed_v1";
+  const NAV_SECS = {
+    nav:    { label: "面试题库", def: false },
+    practice: { label: "刷题练习", def: false },
+    study:  { label: "我的学习", def: false },
+    submit: { label: "投稿", def: false },
+    more:   { label: "更多", def: true },
+    admin:  { label: "题库管理", def: false },
+    review: { label: "审核", def: false },
+    site:   { label: "站点", def: false },
+  };
+  let _navCollapsed = null;      // { slug: bool }，惰性装载
+  const _navAutoOpen = {};       // 因「路由切进该分区」而临时展开
+  let _navSecLast = null;        // 上一次渲染时路由所属的分区
+
+  function loadNavCollapsed() {
+    if (_navCollapsed) return _navCollapsed;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(LS_NAVCOLLAPSE) || "{}") || {}; } catch (_) { saved = {}; }
+    _navCollapsed = {};
+    Object.keys(NAV_SECS).forEach(k => { _navCollapsed[k] = Object.prototype.hasOwnProperty.call(saved, k) ? !!saved[k] : NAV_SECS[k].def; });
+    return _navCollapsed;
+  }
+  function saveNavCollapsed() {
+    try { localStorage.setItem(LS_NAVCOLLAPSE, JSON.stringify(_navCollapsed || {})); } catch (_) { /* 隐私模式：忽略 */ }
+  }
+  /** 当前路由属于哪个分区（用于「所在分区自动展开」）。返回的键必须是 NAV_SECS 里的 slug。 */
+  function navSectionOf(r) {
+    const p0 = r.parts[0] || "home", p1 = r.parts[1] || "";
+    if (p0 === "submit") return "submit";
+    if (p0 === "me" && p1 === "submissions") return "submit";
+    if (isStudyView(r) || ["roadmap", "review", "favorites", "history"].includes(p0)) return "study";
+    if (["practice", "quiz", "mock", "random"].includes(p0)) return "practice";
+    if (p0 === "help" || p0 === "about") return "more";
+    /* 「技术体系」项现位于「导航」区（2026-09-23 晚起，原 cats 分区已整体移除），
+       故 category 路由归 nav 分区，进入该页时导航区会保持展开。 */
+    if (p0 === "admin") {
+      if (p1 === "submissions") return "review";
+      if (["inbox", "users", "groups", "reports"].includes(p1)) return "site";
+      return "admin";
+    }
+    return "nav";
+  }
+  /** 路由切进某分区时把它标记为「自动展开」；同一分区内多次渲染不重复触发。 */
+  function navSyncAutoOpen(r) {
+    const cur = navSectionOf(r);
+    if (cur !== _navSecLast) {
+      _navSecLast = cur;
+      Object.keys(_navAutoOpen).forEach(k => { delete _navAutoOpen[k]; });
+      _navAutoOpen[cur] = true;
+    }
+    return cur;
+  }
+  function navIsOpen(key, r) {
+    if (_navAutoOpen[key]) return true;
+    return !loadNavCollapsed()[key];
+  }
+  /** 渲染一个可折叠分区：标题是 <button>（键盘可用 + aria-expanded），内容包在 .nav-section-body。
+      折叠用 CSS 的 display:none（见 style.css），**不用 height 动画** —— 后者在侧栏这种
+      overflow:auto 的容器里容易出滚动条抖动，而且分区内容高度差异极大。 */
+  function navSec(key, extraCls, inner) {
+    const st = NAV_SECS[key];
+    if (!st) return inner;
+    const open = navIsOpen(key, _navSecCtx);
+    return `<div class="nav-section${open ? "" : " collapsed"}" data-sec="${key}">`
+      + `<button type="button" class="nav-section-title nav-sec-toggle${extraCls ? " " + extraCls : ""}"`
+      + ` data-sec="${key}" aria-expanded="${open ? "true" : "false"}" aria-controls="navsec-${key}">`
+      + `<span class="nav-sec-label">${st.label}</span>`
+      + `<span class="nav-sec-chev" aria-hidden="true">${U.icon("chevronDown")}</span></button>`
+      + `<div class="nav-section-body" id="navsec-${key}">${inner}</div></div>`;
+  }
+  let _navSecCtx = { parts: [] };   // navSec 渲染时用的「当前路由」，由 renderSidebar 赋值
+
+  function renderSidebar(r) {
+    syncNav(r);
+    if (hubNav(r)) {
+      sidebar.replaceChildren();
+      document.getElementById("tabbar")?.replaceChildren();
+      return;
+    }
+    const navItem = (href, icon, label, active, badge, extraCls) =>
+      `<a class="side-nav-item ${active ? "active" : ""}${badge ? " has-due" : ""}${extraCls ? " " + extraCls : ""}" href="${href}">${U.icon(icon)}<span>${label}</span>${badge ? `<span class="due-badge">${badge}</span>` : ""}</a>`;
+    const p0 = r.parts[0] || "home";
+    const interviews = p0 === "practice" && (r.parts[1] === "interviews" || isInterview(r.q.scope, r.q.ids));
+    const workspace = p0 === "admin";
+    _navSecCtx = r;
+    navSyncAutoOpen(r);
+    let html = workspace ? navItem("/", "home", "返回前台", false, 0, "mobile-only") : `
+      ${navSec("nav", "", `
+        ${navItem("/", "grid", "IT智汇首页", false)}
+        ${navItem("/tools", "monitor", "IT工具", false)}
+        ${navItem("/interview", "home", "面试首页", p0 === "home" && !isStudyView(r))}
+        ${navItem("/questions", "fileText", "全部题目", p0 === "questions" || p0 === "question")}
+        ${navItem("/position", "briefcase", "岗位题单", p0 === "position")}
+        ${navItem("/category", "layers", "技术体系", p0 === "category")}
+        ${navItem("/docs", "bookOpen", "技术教程", p0 === "docs")}
+        ${navItem("/panorama?view=all", "grid", "题库全景", p0 === "panorama")}`)}
+      ${navSec("practice", "", `
+        ${navItem("/practice", "refresh", "自由练习", p0 === "practice" && !interviews)}
+        ${navItem("/practice/interviews", "fileText", "面试实录", interviews)}
+        ${navItem("/quiz", "clock", "限时小测", p0 === "quiz")}
+        ${navItem("/mock", "play", "模拟面试", p0 === "mock")}
+        ${navItem("/random", "dice", "随机一题", p0 === "random")}`)}
+      ${navSec("study", "", `
+        ${navItem("/?view=study", "barChart", "学习进度", isStudyView(r))}
+        ${navItem("/review", "alert", "错题重练", p0 === "review", App.reviewDue || 0)}
+        ${navItem("/roadmap", "map", "刷题计划", p0 === "roadmap")}
+        ${navItem("/favorites", "bookmark", "收藏夹", p0 === "favorites")}
+        ${navItem("/history", "history", "浏览历史", p0 === "history")}`)}
+      ${navSec("submit", "", `
+        ${navItem("/submit", "plus", "投稿题目", p0 === "submit")}
+        ${(window.Account && Account.isLoggedIn()) ? navItem("/me/submissions", "fileText", "我的投稿", p0 === "me" && r.parts[1] === "submissions") : ""}`)}
+      ${navSec("more", "", `
+        ${navItem("/help", "fileText", "使用指南", p0 === "help")}
+        ${navItem("/about", "info", "关于本站", p0 === "about")}`)}`;
+
+    if (!workspace && (Auth.isAdmin() || window.Account?.isReviewer())) {
+      html += navItem(Auth.isAdmin() ? "/admin/dashboard" : "/admin/submissions", "shield", "管理后台");
+    }
+    if (workspace && Auth.isAdmin()) {
+      html += navSec("admin", "", `
+        ${navItem("/admin/dashboard", "barChart", "仪表盘", p0 === "admin" && r.parts[1] === "dashboard")}
+        ${navItem("/admin/questions", "fileText", "题目管理", ["questions","question"].includes(r.parts[1]))}
+        ${navItem("/admin/categories", "layers", "分类管理", r.parts[1] === "categories")}
+        ${navItem("/admin/positions", "briefcase", "岗位管理", r.parts[1] === "positions")}
+        ${navItem("/admin/quality", "alert", "内容质量", p0 === "admin" && r.parts[1] === "quality")}
+        ${navItem("/admin/audit", "fileText", "审计日志", p0 === "admin" && r.parts[1] === "audit")}
+        ${navItem("/admin/ai", "sparkles", "AI 出题", p0 === "admin" && r.parts[1] === "ai")}
+        ${navItem("/admin/import", "upload", "批量导入", p0 === "admin" && r.parts[1] === "import")}
+        ${navItem("/admin/backup", "database", "备份恢复", r.parts[1] === "backup")}
+        ${navItem("/admin/settings", "user", "系统设置", r.parts[1] === "settings")}`);
+    }
+    /* 审核队列（20260919f）：admin + expert 都能进（服务端按 role 裁剪可见范围）。
+       角标 = 待审条数，由 Submit.refreshPending() 异步拉取后回写 App.reviewPending。 */
+    if (workspace && window.Account && Account.isReviewer()) {
+      html += navSec("review", "", `
+        ${navItem("/admin/submissions", "check", "投稿审核", p0 === "admin" && r.parts[1] === "submissions", App.reviewPending || 0)}`);
+    }
+    /* 服务端管理员（20260913f）：帐号管理入口不依赖本地密码门禁；
+       待入库（20260919h）同理 —— 它是「审核 → 入库」的收尾步骤，只给管理员。 */
+    if (workspace && window.Account && Account.isServerAdmin()) {
+      html += navSec("site", "", `
+        ${navItem("/admin/inbox", "download", "待入库", p0 === "admin" && r.parts[1] === "inbox", App.inboxPending || 0)}
+        ${navItem("/admin/reports", "alert", "报错反馈", p0 === "admin" && r.parts[1] === "reports", App.reportPending || 0)}
+        ${navItem("/admin/users", "users", "帐号管理", p0 === "admin" && r.parts[1] === "users")}
+        ${navItem("/admin/groups", "layers", "专家群组", p0 === "admin" && r.parts[1] === "groups")}`);
+    }
+    if (workspace && Auth.isAdmin()) html += `<button class="btn mobile-only" id="drawer-logout">退出管理</button>`;
+    sidebar.innerHTML = html;
+    if ($("#drawer-logout")) $("#drawer-logout").onclick = exitAdmin;
+    renderTabbar(r);         // 底部 tab 栏与侧栏同源更新（含待复习角标）
+    /* 分区折叠：点击分区标题收起/展开。**按 aria-expanded 推断当前状态**（它才是真实渲染结果），
+       不重新算一遍 —— 免得「自动展开」与「用户偏好」两套逻辑在这里打架。
+       用户手动操作后清掉 _navAutoOpen：这样连点两次是「收起 → 展开」，不会被路由强开弹回。 */
+    $$("#sidebar .nav-sec-toggle").forEach(btn => {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const k = btn.dataset.sec;
+        if (!NAV_SECS[k]) return;
+        const opened = btn.getAttribute("aria-expanded") === "true";
+        delete _navAutoOpen[k];
+        const st = loadNavCollapsed();
+        st[k] = opened;                       // 本来是展开的 → 收起
+        saveNavCollapsed();
+        renderSidebar(parseHash());
+      };
+    });
+  }
+
+  /* ============================ 底部 tab 栏（移动端） ============================
+   * 仅 <=720px 由 CSS 显示，桌面端零影响。复用侧边栏同一份「待复习」计数
+   * （App.reviewDue），并由 renderSidebar 统一触发刷新，角标始终与侧栏一致。 */
+  function renderTabbar(r) {
+    const el = document.getElementById("tabbar");
+    if (!el) return;
+    const p0 = (r && r.parts[0]) || "home";
+    const due = App.reviewDue || 0;
+    const item = (href, icon, label, active, badge, extraCls) =>
+      `<a class="tab-item${active ? " active" : ""}${extraCls ? " " + extraCls : ""}" href="${href}"${active ? ' aria-current="page"' : ""}>` +
+      `${U.icon(icon)}<span>${label}</span>` +
+      `${badge ? `<i class="tab-badge">${badge > 99 ? "99+" : badge}</i>` : ""}</a>`;
+    el.innerHTML =
+      item("/interview", "home", "面试", p0 === "home" && !isStudyView(r)) +
+      item("/questions", "layers", "题库", ["questions","question","position","category","docs","panorama"].includes(p0)) +
+      item("/practice", "refresh", "刷题", ["practice","quiz","mock"].includes(p0)) +
+      item("/review", "alert", "错题", p0 === "review", due) +
+      item("/?view=study", "user", "我的", isStudyView(r) || ["favorites","history","roadmap","account","me","submit"].includes(p0));
+  }
+
+  /* ============================ 移动端手势：左右滑动切题 ============================
+   * 刻意不重新实现导航：滑动直接点击页面上已有的「上一题 / 下一题」按钮，
+   * 与键盘快捷键走同一个出口 —— 顺序、同分类循环、练习进度与完成判定全部与手动点击一致。
+   * 仅在题目详情页与刷题练习页生效（模拟面试最后一题是「提交面试」，绝不能被误滑触发）。 */
+  const SWIPE_MIN_DX = 60;   // 水平最小位移（px）
+  const SWIPE_EDGE = 28;     // 屏幕左右边缘内不响应（避开系统侧滑返回手势）
+  function bindSwipeNav() {
+    const el = document.getElementById("main");
+    if (!el || el.dataset.swipeBound === "1") return;   // 幂等：内容替换无需重绑
+    el.dataset.swipeBound = "1";
+    let sx = 0, sy = 0, active = false;
+    el.addEventListener("touchstart", e => {
+      active = false;
+      if (e.touches.length !== 1) return;
+      const t = e.target;
+      if (t && t.closest && t.closest("input,textarea,select,[contenteditable],.modal,.md pre,.hljs,.swipe-off")) return;
+      const x = e.touches[0].clientX;
+      if (x < SWIPE_EDGE || x > window.innerWidth - SWIPE_EDGE) return;
+      sx = x; sy = e.touches[0].clientY; active = true;
+    }, { passive: true });
+    el.addEventListener("touchmove", e => {
+      if (!active || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+      /* 纵向意图明显时立刻放手，把滚动完全交还给浏览器 */
+      if (Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx) * 1.2) active = false;
+    }, { passive: true });
+    el.addEventListener("touchend", e => {
+      if (!active) return;
+      active = false;
+      const cur = (location.hash || "").replace(/^#\/?/, "").split("?")[0].split("/")[0];
+      if (cur !== "question" && cur !== "practice") return;
+      if (document.querySelector("#modal-root .modal-mask, #modal-root .modal")) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) < SWIPE_MIN_DX || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      /* 右滑 = 上一题，左滑 = 下一题（与翻页直觉一致） */
+      const btn = dx > 0
+        ? (document.getElementById("prev-btn") || document.getElementById("prev"))
+        : (document.getElementById("next-btn") || document.getElementById("next"));
+      if (btn && btn.offsetParent !== null) btn.click();
+    }, { passive: true });
+  }
+
+  /* renderTree（原侧栏分类树渲染器）已于 2026-09-23 晚随「技术分类」分区一并删除。
+     分类树现在只在「技术体系」页内渲染（见同文件 pageCategory 里的局部 renderTree）。 */
+
+  /* ============================ 通用组件 ============================ */
+  /* 来源标签：把数据里的 source 字段翻成人话再上界面。
+     ⚠️ 不要直接把 q.source 打到用户面前 —— 实测详情页 meta 行会渲染出「来源: seed」，
+     seed / principles 都是建库期的内部标记，用户看不懂是什么意思（2026-09-24 评审 P2-11）。
+     管理后台的表格仍显示原始值（那里需要看真实字段）。 */
+  const SRC_LABEL = {
+    seed: "题库内置",
+    principles: "第一性原理",
+    manual: "站内整理",
+    ai: "AI 生成",
+    import: "批量导入",
+    submission: "用户投稿",
+  };
+  function srcLabel(s) {
+    const v = String(s == null ? "" : s).trim();
+    if (!v) return "";
+    if (/^https?:\/\//i.test(v)) return "外部来源";
+    return SRC_LABEL[v] || "其他来源";
+  }
+  /* 外部来源显示真实域名（2026-10-19）：原先所有 URL 都显示「外部来源」，
+     读者无法判断出处、也点不进去。返回空串表示不是可解析的 URL。 */
+  function srcHost(s) {
+    const v = String(s == null ? "" : s).trim();
+    if (!/^https?:\/\//i.test(v)) return "";
+    try { return new URL(v).hostname.replace(/^www\./i, ""); } catch (e) { return ""; }
+  }
+
+  /* 答案质量维度面板（20261101）：把单一 AI 参考分拆成可解释的客观维度。
+     维度：篇幅、示例/代码、来源、人工复核、时效性。
+     只做提示，不替代内容本身。 */
+  function answerQualityPanel(q) {
+    const ans = (q.answer || "").trim();
+    const len = ans.length;
+    const hasCode = ans.indexOf("```") >= 0 || /\n\s{4}\S/.test(ans);
+    const hasReview = !!q.reviewedAt;
+    const days = q.updatedAt ? Math.max(0, Math.round((Date.now() - q.updatedAt) / 86400000)) : null;
+
+    const src = String(q.source || "").trim();
+    let srcLabel2 = "其他来源", srcCls = "";
+    if (/^https?:\/\//i.test(src)) {
+      srcLabel2 = "含外部参考链接";
+      srcCls = "";
+    } else if (src === "seed") { srcLabel2 = "种子题库"; srcCls = ""; }
+    else if (src === "ai") { srcLabel2 = "AI 生成"; srcCls = "aq-warn"; }
+    else if (src === "manual") { srcLabel2 = "站内整理"; srcCls = ""; }
+    else if (src === "web") { srcLabel2 = "网络整理"; srcCls = ""; }
+
+    let fresh = "", freshCls = "";
+    if (days !== null) {
+      if (days <= 7) { fresh = "近 7 天更新"; freshCls = "aq-good"; }
+      else if (days <= 30) { fresh = days + " 天前更新"; freshCls = "aq-good"; }
+      else if (days <= 90) { fresh = days + " 天前更新"; freshCls = "aq-warn"; }
+      else { fresh = days + " 天前更新"; freshCls = "aq-bad"; }
+    }
+
+    const items = [];
+    if (len) items.push(`<span class="aq-item">答案篇幅约 ${len} 字符</span>`);
+    if (q.aiScore > 0) items.push(`<span class="aq-item">AI 参考分 ${U.esc(String(q.aiScore))}</span>`);
+    items.push(`<span class="aq-item"><span class="aq-dot ${hasCode ? "aq-good" : "aq-warn"}"></span>${hasCode ? "含示例/代码" : "无代码示例"}</span>`);
+    items.push(`<span class="aq-item"><span class="aq-dot ${srcCls}"></span>来源：${U.esc(srcLabel2)}</span>`);
+    items.push(`<span class="aq-item"><span class="aq-dot ${hasReview ? "aq-good" : "aq-warn"}"></span>${hasReview ? "已人工复核" : "未人工复核"}</span>`);
+    if (fresh) items.push(`<span class="aq-item"><span class="aq-dot ${freshCls}"></span>${fresh}</span>`);
+
+    let tip = "";
+    if (days !== null && days > 30 && !hasReview) {
+      tip = `<div class="aq-tip">该答案已 ${days} 天未更新且未人工复核，技术内容可能随版本变化，建议结合官方文档理解。</div>`;
+    } else if (!hasReview) {
+      tip = `<div class="aq-tip">本答案尚未人工复核，仅供参考。发现错误可通过「更多」中的「报错」反馈。</div>`;
+    }
+
+    return `<div class="aq-panel"><span class="aq-title">答案质量参考</span>${items.join("")}${tip}</div>`;
+  }
+
+  const studyStates = {
+    new: ["未练习", ""], done: ["已练习", "tag-primary"],
+    mastered: ["已掌握", "tag-success"], weak: ["待复习", "tag-warning"]
+  };
+  function studyTag(state) {
+    const [label, cls] = studyStates[state];
+    return `<span class="tag ${cls}" data-study="${state}">${label}</span>`;
+  }
+  function qCard(q, matches, state) {
+    const hl = (t, k) => matches ? Search.highlight(t, matches, k) : U.esc(t);
+    const diffCls = "diff-" + q.difficulty;
+    const ansHit = (matches || []).some(m => m.key === "answer") && (q.answer || "").trim();
+    if (state) {
+      return `<a class="card card-hover q-card bank-row" href="/question/${q.id}">
+        <div class="q-title">${hl(q.title, "title")}</div>
+        ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
+        <div class="q-meta">${studyTag(state)}<span class="tag ${diffCls}">${U.esc(q.difficulty)}</span>
+          <span class="tag">${U.esc(q.type)}</span>
+        ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
+          ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
+        </div></a>`;
+    }
+    /* 卡片 chip 精简（2026-09-23）：只保留「难度 + 主分类 + 1 个主标签」，岗位折叠成「+N 岗位」。
+       原因：原先每卡最多 3 岗位 + 4 标签，一屏十几张卡全是彩色小胶囊，视觉噪音大、扫读困难。
+       完整标签与岗位在题目详情页展示。
+       注意：主标签若与分类名相同（如分类「Redis」+ 标签「Redis」）必须去重，否则同一词出现两次。 */
+    const tagList = (q.tags || []).filter(t => t != null && String(t).trim());
+    const catName = q.catName || "";
+    const mainTag = tagList.find(t => t !== catName);
+    const restTags = tagList.filter(t => t !== mainTag);
+    const posList = (q.positionNames || []).filter(Boolean);
+    const posFold = posList.length === 1
+      ? `<span class="tag tag-outline" style="cursor:pointer" onclick="event.preventDefault();event.stopPropagation();App.go('/questions?pos=${encodeURIComponent(posList[0])}')">${U.esc(posList[0])}</span>`
+      : (posList.length > 1
+        ? `<span class="tag tag-outline tag-fold" title="${U.esc(posList.join(" / "))}">+${posList.length} 岗位</span>`
+        : "");
+    return `<a class="card card-hover q-card" href="/question/${q.id}">
+      <div class="q-title">${hl(q.title, "title")}</div>
+      <div class="q-excerpt">${hl((q.body || "").replace(/[#*`>]/g, "").slice(0, 100), "body")}</div>
+      ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
+      <div class="q-meta">
+        <span class="tag ${diffCls}">${q.difficulty}</span>
+        <span class="tag">${U.esc(q.type)}</span>
+        ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
+        ${catName ? `<span class="tag tag-primary">${U.esc(catName)}</span>` : ""}
+        ${posFold}
+        ${mainTag ? `<span class="tag">${U.esc(mainTag)}</span>` : ""}
+        ${restTags.length ? `<span class="tag tag-more" title="${U.esc(restTags.join(" / "))}">+${restTags.length}</span>` : ""}
+      </div>
+      <div class="q-foot">
+        ${(q.views || 0) > 0 ? `<span>${U.icon("eye")} ${q.views}</span>` : ""}
+        ${(q.favorites || 0) > 0 ? `<span>${U.icon("bookmark")} ${q.favorites}</span>` : ""}
+        ${(q.aiScore || 0) > 0 ? `<span>${U.icon("star")} ${q.aiScore}</span>` : ""}
+        <span class="muted">${U.fmtDate(q.updatedAt)}</span>
+      </div>
+    </a>`;
+  }
+
+  function setMain(html, after) {
+    /* 满宽逃生舱：HTML 开头放 <!-- wide --> 可加 .container-wide（max-width:100%）脱离 1180px 限宽。
+       注意：全站目前统一使用 1180px 居中宽度（含「技术教程」全模块），此项保留备用，暂无页面使用。 */
+    const wide = typeof html === "string" && html.indexOf("<!-- wide -->") >= 0;
+    main.innerHTML = `<div class="container page-enter${wide ? " container-wide" : ""}">${html}</div>`;
+    window.scrollTo(0, 0);
+    if (after) after();
+    U.highlightAll(main);
+  }
+  window.setMain = setMain;   // 暴露给拆分出去的模块（js/guide.js）复用
+
+  /* ============================ 首页 ============================ */
+  /* ============================ 今日5题 & 学习打卡 & 最近搜索 ============================ */
+  const SH_KEY = "search_history";
+  const HOT_TERMS = ["Redis", "MySQL 索引", "消息队列", "JVM", "TCP 三次握手", "分布式事务", "操作系统", "算法"];
+  function shGet() { try { return JSON.parse(localStorage.getItem(SH_KEY) || "[]"); } catch (e) { return []; } }
+  function shPush(q) { if (!q) return; const arr = shGet().filter(x => x.q !== q); arr.unshift({ q, t: Date.now() }); localStorage.setItem(SH_KEY, JSON.stringify(arr.slice(0, 10))); }
+  /* 全局同一时刻只允许存在一个搜索下拉；document 层「点外面关闭」只装一次（单例委托）。
+     ⚠️ 原先每个 attachHistory 内部各自 document.addEventListener，而 attachHistory 的调用点
+     （首页 hero-search、题目列表 q-search、顶栏、抽屉）都在**每次路由渲染时重跑** ——
+     监听器会随浏览不断累积。改成单例后彻底消除。 */
+  let activeDd = null, ddDocBound = false;
+  function attachHistory(input, onGo) {
+    if (!input) return;
+    let dd = null;
+    const close = () => {
+      if (dd) { dd.remove(); dd = null; }
+      if (activeDd && activeDd.input === input) activeDd = null;
+    };
+    const show = (html) => {
+      if (activeDd && activeDd.input !== input) activeDd.close();   // 别的输入留下的下拉先收掉
+      close();
+      dd = document.createElement("div");
+      dd.className = "search-dd";
+      dd.innerHTML = html;
+      input.parentNode.appendChild(dd);
+      activeDd = { input, close };
+      dd.addEventListener("click", (e) => {
+        const del = e.target.closest(".sd-del");
+        if (del) { e.stopPropagation(); localStorage.setItem(SH_KEY, JSON.stringify(shGet().filter(x => x.q !== del.dataset.del))); open(); return; }
+        if (e.target.closest(".sd-clear")) { localStorage.removeItem(SH_KEY); open(); return; }
+        const it = e.target.closest("[data-q]");
+        if (it && it.dataset.q != null) { input.value = it.dataset.q; close(); onGo(it.dataset.q); }
+      });
+    };
+    const open = () => {
+      const hist = shGet();
+      let h;
+      if (hist.length) {
+        h = `<div class="sd-head"><span>最近搜索</span><button type="button" class="sd-clear">清空</button></div>`
+          + hist.map(x => `<div class="sd-item" data-q="${U.esc(x.q)}"><span class="sd-ic">${U.icon("history")}</span><span class="sd-q">${U.esc(x.q)}</span><button type="button" class="sd-del" data-del="${U.esc(x.q)}" title="删除这条">×</button></div>`).join("");
+      } else {
+        h = `<div class="sd-head"><span>热门搜索</span></div><div class="sd-hot">${HOT_TERMS.map(t => `<button type="button" class="tag tag-link" data-q="${U.esc(t)}">${U.esc(t)}</button>`).join("")}</div>`;
+      }
+      show(h);
+    };
+    /* 实时题目联想（20261005a）：输入时用 Fuse 索引取标题最相近的 8 题，点击直达详情。
+       联想源是整库 Fuse 索引（Services.reload 时构建，含 title/tags/body/answer 权重），
+       140ms 防抖避免每键触发；空结果时收起下拉不打扰 */
+    const suggest = (term) => {
+      let rows = "";
+      try {
+        if (Services.fuse) {
+          const res = Search.run(Services.fuse, term);
+          const seen = new Set();
+          for (const [id, hits] of res) {
+            const q = Services.questions.find(x => x.id === id);
+            if (!q || seen.has(q.title)) continue;
+            seen.add(q.title);
+            rows += `<div class="sd-item" data-q="${U.esc(q.title)}"><span class="sd-ic">${U.icon("search")}</span><span class="sd-q">${Search.highlight(q.title, hits, "title")}</span><span class="sd-cat muted">${U.esc(q.catName || "")}</span></div>`;
+            if (seen.size >= 8) break;
+          }
+        }
+      } catch (e) {}
+      if (!rows) { close(); return; }
+      show(`<div class="sd-head"><span>题目联想 · 回车看全部结果</span></div>` + rows);
+    };
+    input.addEventListener("focus", open);
+    let sgTimer = 0;
+    input.addEventListener("input", () => {
+      clearTimeout(sgTimer);
+      const v = input.value.trim();
+      if (!v) { open(); return; }
+      sgTimer = setTimeout(() => { if (input.value.trim() === v) suggest(v); }, 140);
+    });
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    if (!ddDocBound) {
+      ddDocBound = true;
+      document.addEventListener("click", (e) => {
+        if (!activeDd) return;
+        if (e.target.closest(".search-dd") || e.target === activeDd.input) return;
+        activeDd.close();
+      });
+    }
+  }
+
+  function dateKey(d) { d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function getProfile() {
+    try { return JSON.parse(localStorage.getItem("iti_profile") || "{}"); } catch (e) { return {}; }
+  }
+  function saveProfile(p) {
+    try { localStorage.setItem("iti_profile", JSON.stringify(p || {})); window.Account?.learningChanged(); return true; }
+    catch (_) { U.toast("计划未保存，请检查浏览器存储后重试", "warn"); return false; }
+  }
+  function dayOffset(days) {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    return dateKey(date);
+  }
+  function daysTo(date) {
+    return (Date.parse(date) - Date.parse(dateKey())) / 864e5;
+  }
+  function planPool(profile) {
+    const pos = Services.getPosition(Number(profile.posid));
+    let pool = pos ? Services.positionPool(pos) : Services.published();
+    const unfiltered = pool;
+    if (profile.years === "0-1年") pool = pool.filter(q => q.difficulty === "初级" || q.difficulty === "中级");
+    else if (profile.years === "1-3年") pool = pool.filter(q => q.difficulty !== "专家");
+    return pool.length >= 5 ? pool : unfiltered;
+  }
+  async function dailyQuestions(profile, day) {
+    const pos = Services.getPosition(Number(profile.posid));
+    const ids = planPool(profile).map(q => q.id);
+    const count = Math.min(Math.max(parseInt(profile.daily, 10) || 5, 1), 20, ids.length);
+    if (!pos) {
+      let h = 2166136261;
+      for (const ch of day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+      const rnd = mulberry32(h >>> 0);
+      for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+      return ids.slice(0, count);
+    }
+    await Roadmap.load();
+    const allowed = new Set(ids);
+    const key = [pos.id, profile.years, count, profile.start, profile.interview].join("|");
+    let saved;
+    try { saved = JSON.parse(learningValue("iti_daily_plan")); } catch (_) {}
+    if (saved?.key !== key || !Array.isArray(saved.ids)) saved = null;
+    // 当天的题单固定，刷新后保留顺序和已完成的题。跨天时把漏题排在新题前。
+    const previous = saved ? saved.ids.filter(id => allowed.has(id)) : [];
+    if (saved?.day === day && previous.length === count) return previous;
+    const last = new Map();
+    for (const row of await DB.db.dailyDone.toArray()) {
+      if (row.day >= day) continue;
+      for (const id of row.ids || []) if (!last.has(id) || last.get(id) < row.day) last.set(id, row.day);
+    }
+    const ordered = Roadmap.build(pos).weeks.flatMap(w => w.ids).filter(id => allowed.has(id));
+    const pending = id => !Roadmap.isMastered(id, pos.id);
+    const missed = previous.filter(id => saved.day === day || (pending(id) && (last.get(id) || "") < saved.day));
+    const fresh = ordered.filter(id => pending(id) && (!last.has(id) || last.get(id) < profile.start));
+    const review = ordered.slice().sort((a, b) => Number(pending(b)) - Number(pending(a)) ||
+      (last.get(a) || "").localeCompare(last.get(b) || ""));
+    const list = [...new Set([...missed, ...fresh, ...review])].slice(0, count);
+    saveLearningValue("iti_daily_plan", JSON.stringify({ key, day, ids: list }), "每日题单");
+    return list;
+  }
+  /* 温故知新：3-30 天前浏览过、未进错题本、今日未打卡的题，混入今日清单前 2 位
+     （设置开关 review_stale，默认关；候选按「最久未看优先」，同日内稳定） */
+  async function buildDailyList() {
+    const day = dateKey();
+    const base = await dailyQuestions(getProfile(), day);
+    App.dailyDay = day;
+    try {
+      if (localStorage.getItem("review_stale") === "1" && DB.db) {
+        const pos = Services.getPosition(Number(getProfile().posid));
+        const allowed = new Set((pos ? Services.positionPool(pos) : Services.published()).map(q => q.id));
+        const key = [App.dailyDay, pos && pos.id, ...base].join(",");
+        const cached = JSON.parse(localStorage.getItem("iti_daily_extra") || "null");
+        if (cached && cached.key === key && cached.ids.every(id => allowed.has(id))) return cached.ids.concat(base);
+        const [rows, weakRows, done] = await Promise.all([
+          DB.db.histories.toArray(), DB.db.weakBank.toArray(), dailyDoneGet()
+        ]);
+        const weakIds = new Set(weakRows.map(w => w.questionId));
+        const doneSet = new Set(done);
+        const now = Date.now();
+        const stale = rows
+          .filter(h => typeof h.questionId === "number" && now - h.createdAt >= 3 * 864e5 && now - h.createdAt <= 30 * 864e5
+            && !weakIds.has(h.questionId) && !doneSet.has(h.questionId))
+          .sort((a, b) => a.createdAt - b.createdAt || a.questionId - b.questionId)
+          .map(h => h.questionId)
+          .filter(id => allowed.has(id) && !base.includes(id));
+        const ids = Array.from(new Set(stale)).slice(0, 2);
+        localStorage.setItem("iti_daily_extra", JSON.stringify({ key, ids }));
+        return ids.concat(base);
+      }
+    } catch (e) {}
+    return base;
+  }
+  const dailyLink = id => `/question/${id}?daily=${dateKey()}`;
+  /* —— 今日5题完成记录：IndexedDB dailyDone 表（随个人数据云同步，换设备不丢） ——
+   * 兼容：首次运行时把旧版 localStorage 的当日记录迁移进 IDB。 */
+  async function dailyDoneGet(day) {
+    day = day || dateKey();
+    try {
+      const rows = await DB.db.dailyDone.where("day").equals(day).toArray();
+      if (rows.length) return rows[0].ids || [];
+      /* 迁移：旧数据在 localStorage daily_done_<day>，只迁今天这一天（历史记录无从补齐） */
+      let legacy = [];
+      try { legacy = JSON.parse(localStorage.getItem("daily_done_" + day) || "[]"); } catch (e) {}
+      if (legacy.length) await DB.db.dailyDone.add({ day, ids: legacy, updatedAt: Date.now() });
+      return legacy;
+    } catch (e) { return []; }
+  }
+  async function recordCompletions(questionIds) {
+    if (!questionIds.length) return;
+    const day = dateKey(), table = DB.db.dailyDone;
+    await DB.db.transaction("rw", table, async () => {
+      const row = await table.where("day").equals(day).first();
+      const old = row ? row.ids : await dailyDoneGet(day);
+      const ids = Array.from(new Set([...(old || []), ...questionIds].map(Number)));
+      if (ids.length === (old || []).length) return;
+      const current = row || await table.where("day").equals(day).first();
+      await table.put({ ...current, day, ids, updatedAt: Date.now() });
+    });
+  }
+  async function saveRouteProgress(completedId) {
+    try {
+      await DB.db.transaction("rw", [DB.db.settings, DB.db.dailyDone], async () => {
+        await Roadmap.flush();
+        if (completedId) await recordCompletions([completedId]);
+      });
+      return true;
+    } catch (_) {
+      await Roadmap.reload();
+      U.toast("计划进度未保存，请重试", "warn");
+      return false;
+    }
+  }
+  // 先合并同一轮的最终自评，避免改答案时反复推进复习间隔。
+  async function recordAssessments(marks, posId, report) {
+    const entries = Object.entries(marks).map(([id, mark]) => [Number(id), mark]);
+    if (!entries.length && !report) return;
+    await Roadmap.load();
+    await Roadmap.flush();
+    const db = DB.db;
+    let duplicate;
+    try {
+      // 交卷、复习间隔、打卡和掌握标记一起提交，失败后重试不会重复顺延。
+      await db.transaction("rw", [db.questions, db.weakBank, db.dailyDone, db.settings, db.histories], async () => {
+        const completed = entries.map(([id]) => id);
+        if (report) {
+          const records = await quizReports();
+          duplicate = records.find(r => r.attempt === report.attempt);
+          if (duplicate) return;
+          await DB.setSetting("quizResults", [report, ...records]);
+          completed.push(...report.ids.filter(id => !marks[id] && report.answers[id]?.trim()));
+          for (const id of completed) await Services.addHistory(id);
+        }
+        for (const [id, mark] of entries) {
+          const mastered = mark === "master";
+          if (mastered) await Services.weakGrade(id, true);
+          else await Services.addWeak(id, mark);
+        }
+        await recordCompletions(completed);
+        for (const [id, mark] of entries) Roadmap.setMastered(id, mark === "master", posId);
+        await Roadmap.flush();
+      });
+    } catch (e) {
+      await Roadmap.reload();
+      Services.weakCount = await db.weakBank.count();
+      throw e;
+    }
+    App.reviewDue = await db.weakBank.filter(w => w.dueAt <= Date.now()).count();
+    renderSidebar(parseHash());
+    return duplicate;
+  }
+  async function studyStatus() {
+    const [weak, days] = await Promise.all([
+      DB.db.weakBank.toArray(), DB.db.dailyDone.toArray(), Roadmap.load()
+    ]);
+    const scheduled = new Set(weak.map(w => w.questionId));
+    const practiced = new Set(days.flatMap(row => row.ids || []));
+    return id => Roadmap.isMastered(id) ? "mastered" : scheduled.has(id) ? "weak" : practiced.has(id) ? "done" : "new";
+  }
+  /* 同一天完成同一道题只计一次，访问和跳过不算打卡。 */
+  function streakInfo(rows) {
+    const daily = new Map();
+    for (const row of rows) {
+      if (!row.ids?.length || row.day > dateKey()) continue;
+      if (!daily.has(row.day)) daily.set(row.day, new Set());
+      row.ids.forEach(id => daily.get(row.day).add(id));
+    }
+    const total = daily.size;
+    const has = k => daily.has(k);
+    let streak = 0;
+    const d = new Date();
+    if (!has(dateKey(d))) d.setDate(d.getDate() - 1);
+    while (has(dateKey(d))) { streak++; d.setDate(d.getDate() - 1); }
+    const cells = [];
+    const c = new Date(); c.setDate(c.getDate() - 34);
+    for (let i = 0; i < 35; i++) { const k = dateKey(c); cells.push({ k, n: daily.get(k)?.size || 0 }); c.setDate(c.getDate() + 1); }
+    return { streak, total, cells };
+  }
+
+  function homeRoles() {
+    return [
+      ["database", "Java 后端", "Java后端工程师"],
+      ["monitor", "前端", "前端开发工程师"],
+      ["barChart", "算法", "算法工程师"],
+      ["layers", "运维 / DevOps", "DevOps工程师"],
+      ["sparkles", "AI / 机器学习", "机器学习工程师"],
+      ["check", "测试", "测试工程师"]
+    ].map(([icon, label, name]) => {
+      const pos = Services.positions.find(p => Services.posFullName(p) === name && !Services.isHiddenPosition(p));
+      return { icon, label, pos, count: Services.positionPool(pos).length };
+    }).filter(r => r.pos && r.count >= 5);
+  }
+
+  async function dailyProgress() {
+    if (App.dailyDay !== dateKey()) App.dailyList = await buildDailyList();
+    const byId = new Map(Services.published().map(q => [q.id, q]));
+    const five = App.dailyList.filter(id => byId.has(id));
+    const doneSet = new Set(await dailyDoneGet());
+    const fiveLeft = five.filter(id => !doneSet.has(id));
+    return { byId, five, doneSet, fiveLeft, completed: five.length - fiveLeft.length };
+  }
+
+  async function pageHome() {
+    const study = isStudyView(parseHash());
+    const { byId, five, doneSet, fiveLeft, completed } = await dailyProgress();
+    const published = Services.published();
+    const hotTags = ["Java", "MySQL", "Redis", "Vue3", "Kubernetes", "AI大模型"];
+    const profile = getProfile();
+    const target = Services.getPosition(Number(profile.posid));
+    const remaining = daysTo(profile.interview);
+    const roleShortcuts = study ? "" : homeRoles().map(({icon, label, pos, count}) => `
+      <article class="home-role">
+        <span class="home-role-icon">${U.icon(icon)}</span>
+        <a class="role-link" href="/position/${pos.id}" aria-label="${U.esc(label)}题单"><b>${U.esc(label)}</b></a>
+        <span>${count} 题 · <a class="role-quiz" href="/quiz?posid=${pos.id}&n=20" aria-label="${U.esc(label)}一键小测">一键小测</a></span>
+      </article>`).join("");
+    /* 今日题单和继续上次只指向仍在发布的题。 */
+    let fiveHtml = "";
+    if (five.length) {
+      const rows = five.map(id => {
+        const q = byId.get(id);
+        const ok = doneSet.has(id);
+        const title = U.esc(q.title);
+        return `<a href="${dailyLink(id)}" class="daily-row">
+          <span role="img" aria-label="${ok ? "已完成" : "未完成"}">${ok ? "&#x2705;" : "&#x2B1C;"}</span>
+          <span class="daily-title" title="${title}">${title}</span></a>`;
+      });
+      fiveHtml = `<section class="card today-set">
+        <div class="wk-head">
+          <span class="daily-icon" aria-hidden="true">&#x1F3AF;</span><h2>今日题单</h2>
+          <span class="tag ${fiveLeft.length ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
+          ${fiveLeft.length ? `<a class="btn btn-primary btn-sm" href="${dailyLink(fiveLeft[0])}">${completed ? "继续练习" : "开始刷题"} →</a>`
+                            : `<a class="btn btn-sm" href="/practice">自由练习 →</a>`}</div>
+        ${fiveLeft.length ? "" : `<div class="note">今日 ${five.length} 题已完成，明天见！</div>`}
+        <div class="daily-list">${rows.slice(0, 5).join("")}
+          ${rows.length > 5 ? `<details class="wk-sec"><summary>其余 ${rows.length - 5} 题</summary>${rows.slice(5).join("")}</details>` : ""}
+        </div>
+        <label class="checkbox daily-pref"><input type="checkbox" id="stale-toggle" ${localStorage.getItem("review_stale") === "1" ? "checked" : ""}> 加入 3 天前看过的题</label>
+      </section>`;
+    }
+    const dailyRows = await DB.db.dailyDone.toArray();
+    const sk = streakInfo(dailyRows);
+    const heatHtml = sk.cells.map(c => `<span class="heat-cell h${c.n === 0 ? 0 : c.n <= 2 ? 1 : c.n <= 4 ? 2 : c.n <= 8 ? 3 : 4}" title="${c.k} · ${c.n} 题"></span>`).join("");
+    const streakHtml = `<div class="card" style="padding:16px 18px">
+      <div class="wk-head" style="margin-bottom:10px"><span style="font-size:20px">🔥</span><h2>学习打卡</h2>
+        <span class="muted" style="margin-left:auto;font-size:12px">累计 ${sk.total} 天</span></div>
+      <div style="font-size:26px;font-weight:700;color:#f59e0b">连续 ${sk.streak} 天</div>
+      <div class="heat-grid" style="margin-top:10px">${heatHtml}</div>
+      <div class="muted" style="font-size:11px;margin-top:6px">最近 35 天 · 每天完成 1 题即可打卡</div>
+    </div>`;
+    let resumeHtml = "";
+    try {
+      const last = JSON.parse(localStorage.getItem("last_question") || "null");
+      const practice = unfinishedSessions(byId).find(s => s.at > (last?.at || 0));
+      const lq = practice ? byId.get(practice.ids[practice.i]) : last && byId.get(Number(last.id));
+      if (lq) {
+        const link = practice ? practice.url : last.daily === dateKey() && five.includes(lq.id) ? dailyLink(lq.id) :
+          `/question/${lq.id}${last.roadmap ? "?roadmap=" + Number(last.roadmap) : ""}`;
+        resumeHtml = `<a class="card card-hover home-resume" href="${U.esc(link)}">
+          <span class="resume-icon" aria-hidden="true">&#x1F4D6;</span>
+          <span class="resume-info"><b>继续上次${practice ? ` · ${practice.i + 1}/${practice.ids.length}` : ""}</b>
+            <span class="muted" title="${U.esc(lq.title)}">${U.esc(lq.title)}</span></span>
+          <span class="tag tag-primary">继续 →</span></a>`;
+      }
+    } catch (e) {}
+    /* —— 学习周报：口径修正（真实可解释）+ 环比上周 + 一周柱状图 + 行动入口 ——
+       口径说明：
+       - 刷题数 = 本周实际作答或自评的不同题数
+       - 完成5题天数 = 当天至少完成 5 道不同的题
+       - 新增薄弱 = 本周新进错题本的题数；薄弱分类 Top 优先本周，无则回退累计并标注 */
+    let weekHtml = "";
+    try {
+      const db = DB.db;
+      const now = new Date();
+      const dow = (now.getDay() + 6) % 7;   // 0=周一
+      const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).setHours(0, 0, 0, 0);
+      const ws = day0 - dow * 864e5;             // 本周一 0 点
+      const wPrev = ws - 7 * 864e5;              // 上周一 0 点
+      const we = day0 + 864e5;                   // 本周区间终点（明天 0 点）
+      const mmdd = t => { const d = new Date(t); return String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+      const weakAll = await db.weakBank.toArray();
+      const countQuestions = (from, to) => new Set(dailyRows.filter(row => {
+        const time = Date.parse(row.day + "T00:00:00");
+        return time >= from && time < to;
+      }).flatMap(row => row.ids || [])).size;
+      const weekQs = countQuestions(ws, we);
+      const prevQs = countQuestions(wPrev, ws);
+      const weekWeakNew = weakAll.filter(w => (w.createdAt || 0) >= ws && (w.createdAt || 0) < we).length;
+      const prevWeakNew = weakAll.filter(w => (w.createdAt || 0) >= wPrev && (w.createdAt || 0) < ws).length;
+      const completedDays = dailyRows.filter(row => new Set(row.ids || []).size >= 5);
+      const countDays = (start, end) => new Set(completedDays.filter(row => {
+        const time = Date.parse(row.day + "T00:00:00");
+        return time >= start && time < end;
+      }).map(row => row.day)).size;
+      const weekDays = countDays(ws, we);
+      const prevDays = countDays(wPrev, ws);
+
+      /* 环比徽章：goodWhenDown 用于「新增薄弱」这类越少越好的指标 */
+      const trendBadge = (cur, prev, goodWhenDown) => {
+        if (!prev) return cur > 0 ? '<span class="wk-trend good">新增</span>' : "";
+        const pct = Math.round((cur - prev) / prev * 100);
+        if (pct === 0) return '<span class="wk-trend flat">持平</span>';
+        const up = pct > 0;
+        const good = goodWhenDown ? !up : up;
+        return `<span class="wk-trend ${good ? "good" : "bad"}">${up ? "↑" : "↓"} ${Math.abs(pct)}%</span>`;
+      };
+
+      /* 一周迷你柱状图：按天去重 */
+      const dayNames = ["一", "二", "三", "四", "五", "六", "日"];
+      const perDay = Array.from({ length: 7 }, (_, i) => {
+        const a = ws + i * 864e5, b = a + 864e5;
+        return { i, n: i <= dow ? countQuestions(a, b) : -1, future: i > dow };
+      });
+      const maxN = Math.max(1, ...perDay.map(d => d.n));
+      const bars = perDay.map(d => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px">
+        <span class="muted" style="font-size:10px;line-height:12px;height:12px">${d.future ? "" : d.n}</span>
+        <div class="bar-track">${d.future ? "" : `<div class="bar-fill${d.i === dow ? " today" : ""}" style="height:${Math.max(6, Math.round((d.n || 0) / maxN * 100))}%" title="${d.n} 题"></div>`}</div>
+        <span class="muted" style="font-size:11px">${d.future ? "" : (d.i === dow ? "今" : dayNames[d.i])}</span>
+      </div>`).join("");
+
+      /* 薄弱分类：优先本周新增，无则回退累计；标签可点击跳分类刷题 */
+      const weakCatsWeek = {}, weakCatsAll = {};
+      for (const w of weakAll) {
+        const q = Services.questions.find(x => x.id === w.questionId);
+        if (!q || q.categoryId == null) continue;
+        weakCatsAll[q.categoryId] = (weakCatsAll[q.categoryId] || 0) + 1;
+        if ((w.createdAt || 0) >= ws) weakCatsWeek[q.categoryId] = (weakCatsWeek[q.categoryId] || 0) + 1;
+      }
+      const catTag = ([cid, n]) => { const c = Services.catMap.get(parseInt(cid)) || Services.catMap.get(cid); const name = c ? c.name : ("#" + cid); return `<a class="tag tag-outline" href="/questions?cat=${cid}">${U.esc(name)} <b>${n}</b></a>`; };
+      const weekTop = Object.entries(weakCatsWeek).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const allTop = Object.entries(weakCatsAll).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const catLine = weekTop.length
+        ? '<span class="muted" style="font-size:12px">本周新增薄弱：</span>' + weekTop.map(catTag).join(" ")
+        : (allTop.length ? '<span class="muted" style="font-size:12px">本周无新增 · 累计薄弱：</span>' + allTop.map(catTag).join(" ")
+                         : '<span class="muted">暂无，保持住！</span>');
+
+      /* 本周标记不会的题：默认折叠进明细，避免撑长卡片 */
+      const weekWeakQs = weakAll.filter(w => (w.createdAt || 0) >= ws && (w.createdAt || 0) < we)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5)
+        .map(w => Services.questions.find(x => x.id === w.questionId)).filter(Boolean);
+      const weakDetails = weekWeakQs.length
+        ? `<details class="wk-sec">
+            <summary><b>本周标记不会的题</b> <span class="muted" style="font-size:12px">（${weekWeakNew} 道）</span></summary>
+            <div style="margin-top:4px">${weekWeakQs.map(q => `<a href="/question/${q.id}" style="text-decoration:none;display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed var(--border)"><span>❌</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${U.esc(q.title)}</span></a>`).join("")}
+            <a href="/review" class="muted" style="font-size:12px;display:inline-block;margin-top:6px">全部都在错题重练 →</a></div>
+          </details>`
+        : "";
+
+      const allZero = weekQs === 0 && weekDays === 0 && weekWeakNew === 0;
+      const rangeLabel = `本周 ${mmdd(ws)} ~ ${mmdd(day0)}`;
+
+      /* 近 8 周每周刷题数（不同题，与周报口径一致） */
+      const weeks8 = Array.from({ length: 8 }, (_, i) => {
+        const a2 = ws - (7 - i) * 7 * 864e5, b2 = a2 + 7 * 864e5;
+        const n = countQuestions(a2, b2);
+        return { a: a2, n, cur: i === 7 };
+      });
+      const maxW = Math.max(1, ...weeks8.map(w => w.n));
+      const weekBars = weeks8.map(w => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px">
+        <span class="muted" style="font-size:10px;line-height:12px;height:12px">${w.n}</span>
+        <div class="bar-track"><div class="bar-fill${w.cur ? " today" : ""}" style="height:${Math.max(6, Math.round((w.n || 0) / maxW * 100))}%" title="${mmdd(w.a)} 那一周：${w.n} 题"></div></div>
+        <span class="muted" style="font-size:11px">${w.cur ? "本周" : mmdd(w.a)}</span>
+      </div>`).join("");
+      /* 周报归档：每周一条存 localStorage（保留最近 26 周），卡片「历史」可查 */
+      const wkKey = String(ws);
+      try {
+        const store = JSON.parse(localStorage.getItem("iti_weekly_log") || "[]");
+        if (!store.some(x => x.ws === wkKey) && !allZero) {
+          store.unshift({ ws: wkKey, range: rangeLabel, total: weekQs, days: weekDays, weakNew: weekWeakNew });
+          localStorage.setItem("iti_weekly_log", JSON.stringify(store.slice(0, 26)));
+        }
+      } catch (e) {}
+      /* 周报分享图数据 + 激励语 */
+      const wkSlogan = weekDays >= 5 ? "打卡王者 · 节奏无敌" : weekQs >= 15 ? "稳稳的输入，量变到质变" : weekQs > 0 ? "开始了，就赢过昨天的自己" : "随时可以出发";
+      App._weekStats = {
+        range: `本周 ${mmdd(ws)} ~ ${mmdd(day0)}`,
+        total: weekQs, days: weekDays, weakNew: weekWeakNew,
+        daily: perDay.map(d => ({ n: d.future ? 0 : Math.max(0, d.n || 0), label: d.future ? "" : (d.i === dow ? "今" : dayNames[d.i]) })),
+        weakTop: (weekTop.length ? weekTop : allTop).slice(0, 3).map(([cid, n]) => { const c = Services.catMap.get(parseInt(cid)); return { name: c ? c.name : "#" + cid, n }; }),
+        weakIsWeek: weekTop.length > 0,
+        slogan: wkSlogan
+      };
+      weekHtml = `<div class="card" id="week-report" style="padding:16px 18px;margin-top:20px">
+        <div class="wk-head" style="margin-bottom:12px"><span style="font-size:20px">📊</span><h2>学习周报</h2>
+          <span class="muted" style="font-size:12px;white-space:nowrap">${rangeLabel}</span><span class="spacer"></span>
+          <span class="wk-actions"><button id="wk-history-btn" class="btn btn-sm">历史</button><button id="wk-share-btn" class="btn btn-sm">📸 分享周报</button></span></div>
+        <div id="wk-history" style="display:none"></div>
+        ${allZero
+          ? `<div style="text-align:center;padding:6px 0 2px"><div style="font-size:15px">本周还没开始，随时可以出发 💪</div><div style="margin-top:10px"><a class="btn btn-primary btn-sm" href="/random">随机来一题 →</a> <a class="btn btn-sm" href="/practice">进入刷题</a></div></div>`
+          : `<div class="wk-stats">
+              <div class="wk-stat"><div class="wk-num" style="color:var(--c-primary)">${weekQs}${trendBadge(weekQs, prevQs, false)}</div><div class="wk-label">刷题数 · 不同题</div></div>
+              <div class="wk-stat"><div class="wk-num" style="color:var(--c-warning)">${weekDays}${trendBadge(weekDays, prevDays, false)}</div><div class="wk-label">完成5题天数</div></div>
+              <div class="wk-stat"><div class="wk-num" style="color:var(--c-danger)">${weekWeakNew}${trendBadge(weekWeakNew, prevWeakNew, true)}</div><div class="wk-label">新增薄弱</div></div>
+            </div>
+            <div class="wk-sec">
+              <div class="muted" style="font-size:11px;margin-bottom:6px">每天刷了几题（柱子上方数字 = 当天题数）</div>
+              <div class="wk-bars">${bars}</div>
+            </div>
+            <div class="wk-sec">
+              <div class="muted" style="font-size:11px;margin-bottom:6px">近 8 周对比（柱子上方数字 = 该周刷的不同题数 · 深色为本周）</div>
+              <div class="wk-bars">${weekBars}</div>
+            </div>
+            <div class="wk-sec" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${catLine}</div>
+            ${weakDetails}`}
+      </div>`;
+
+      /* —— 周报分享图弹窗（复用卡片生成思路） —— */
+      function openWeekShareDialog(st) {
+        const m = U.modal({ title: "分享我的学习周报", closable: true });
+        m.body.innerHTML = `<div id="wk-share-preview" class="muted" style="text-align:center;padding:30px 0">正在生成周报图…</div>`
+          + `<div class="muted" style="font-size:12px;margin-top:10px;text-align:center">手机：长按图片发给朋友；电脑：点「复制图片」后到微信聊天框 Ctrl+V 粘贴</div>`;
+        const btnCopy = document.createElement("button");
+        btnCopy.className = "btn"; btnCopy.textContent = "复制图片"; btnCopy.disabled = true;
+        const btnSave = document.createElement("button");
+        btnSave.className = "btn"; btnSave.textContent = "保存图片"; btnSave.disabled = true;
+        const isWxMobile = /MicroMessenger/i.test(navigator.userAgent) && /Mobile|Android|iPhone|iPad/i.test(navigator.userAgent);
+        if (isWxMobile) { btnSave.style.display = "none"; btnCopy.style.display = "none"; }
+        m.foot.appendChild(btnSave);
+        m.foot.appendChild(btnCopy);
+        (async () => {
+          try {
+            const { canvas } = await window.WeekCard.render(st);
+            const box = m.body.querySelector("#wk-share-preview");
+            if (!box) return;
+            box.innerHTML = "";
+            const img = document.createElement("img");
+            img.src = canvas.toDataURL("image/png");
+            img.alt = "学习周报分享图";
+            img.style.cssText = "width:100%;max-width:300px;border-radius:12px;box-shadow:0 8px 24px rgba(15,23,42,.18)";
+            box.appendChild(img);
+            const file = await window.WeekCard.toFile(canvas, "学习周报-" + String(st.range || "").replace(/[^\d-~]/g, "") + ".png");
+            if (isWxMobile) {
+              const hint = document.createElement("div");
+              hint.className = "muted"; hint.style.cssText = "font-size:13px;margin-top:6px;text-align:center";
+              hint.textContent = "👆 点击图片放大后，长按选择「发送给朋友」分享到微信";
+              box.appendChild(hint);
+              img.style.cursor = "zoom-in";
+              img.onclick = () => {
+                const ov = document.createElement("div");
+                ov.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.92);z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;padding:16px;cursor:zoom-out";
+                const big = document.createElement("img"); big.src = img.src; big.style.cssText = "max-width:94vw;max-height:82vh;border-radius:12px";
+                const tip = document.createElement("div"); tip.style.cssText = "color:#e2e8f0;font-size:14px;margin-top:12px;text-align:center";
+                tip.innerHTML = "长按图片 → <b>发送给朋友</b> 或 <b>保存图片</b><br><span style=\"font-size:12px;opacity:.75\">点击任意处关闭</span>";
+                ov.appendChild(big); ov.appendChild(tip);
+                ov.onclick = () => ov.remove();
+                document.body.appendChild(ov);
+              };
+            } else { btnCopy.disabled = false; }
+            btnSave.disabled = false;
+            btnCopy.onclick = async () => {
+              try {
+                await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
+                U.toast("周报图已复制，到微信聊天框 Ctrl+V 粘贴即可发送", "success");
+              } catch (e) { U.toast("复制图片被浏览器拦截，请改用「保存图片」后发送", "error"); }
+            };
+            btnSave.onclick = () => {
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(file); a.download = file.name;
+              document.body.appendChild(a); a.click(); a.remove();
+              setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+              U.toast("周报图已保存", "success");
+            };
+          } catch (e) {
+            const box = m.body.querySelector("#wk-share-preview");
+            if (box) box.innerHTML = `<div class="muted">周报图生成失败，请稍后再试。</div>`;
+          }
+        })();
+      }
+
+      /* —— 渲染后执行：8 周热力图 + 周目标彩带 —— */
+      App._wkInit = () => {
+        const wsb = $("#wk-share-btn");
+        const whb = $("#wk-history-btn");
+        if (whb) whb.onclick = () => {
+          const panel = $("#wk-history");
+          if (!panel) return;
+          if (panel.style.display !== "none") { panel.style.display = "none"; return; }
+          let rows = [];
+          try { rows = JSON.parse(localStorage.getItem("iti_weekly_log") || "[]"); } catch (e) {}
+          panel.innerHTML = rows.length
+            ? `<div class="wk-sec"><div class="muted" style="font-size:11px;margin-bottom:4px">历史周报（近 26 周，存于本机）</div>${rows.map(x => `<div style="display:flex;gap:10px;font-size:13px;padding:4px 0;border-bottom:1px dashed var(--border)"><span style="min-width:118px">${U.esc(x.range)}</span><span>刷题 <b>${x.total}</b></span><span>打卡 <b>${x.days}</b> 天</span><span>新增薄弱 <b>${x.weakNew}</b></span></div>`).join("")}</div>`
+            : `<div class="muted" style="font-size:12px;padding:4px 0">还没有历史周报——从本周开始积累吧。</div>`;
+          panel.style.display = "block";
+        };
+        if (wsb) wsb.onclick = () => openWeekShareDialog(App._weekStats);
+        if (allZero) return;
+
+        if ((weekDays >= 5 || weekQs >= 15) && !/MicroMessenger/i.test(navigator.userAgent)) {
+          const key = "iti_confetti_" + rangeLabel;
+          let fire = true;
+          try { if (sessionStorage.getItem(key) === "1") fire = false; } catch (e) {}
+          if (fire) {
+            try { sessionStorage.setItem(key, "1"); } catch (e) {}
+            U.loadScript("confetti", U.CONFETTI_URL).then(() => {
+              if (!window.confetti) return;
+              window.confetti({ particleCount: 150, spread: 78, origin: { y: 0.65 }, colors: ["#2563EB", "#38BDF8", "#F59E0B", "#10B981"] });
+              setTimeout(() => { try { window.confetti({ particleCount: 90, spread: 100, origin: { y: 0.6 }, colors: ["#2563EB", "#F59E0B", "#EC4899"] }); } catch (e) {} }, 350);
+            }).catch(() => {});
+          }
+        }
+      };
+    } catch (e) { weekHtml = ""; }
+    const quizStats = (Stats.getLocalStats() || {}).quizWeek || {};
+    const quizStatsHtml = quizStats.count ? `<div class="card" style="padding:16px 18px">
+      <div class="wk-head"><span style="font-size:20px">🎯</span><h2>小测看板</h2></div>
+      <div class="wk-stats">
+        <div class="wk-stat"><div class="wk-num" style="color:var(--c-primary)">${quizStats.count}</div><div class="wk-label">本周小测</div></div>
+        <div class="wk-stat"><div class="wk-num" style="color:var(--c-success,var(--c-primary))">${quizStats.score}%</div><div class="wk-label">自评掌握率</div></div>
+        <div class="wk-stat"><div class="wk-num" style="color:var(--c-warning)">${quizStats.avgSec || 0}s</div><div class="wk-label">平均每题耗时</div></div>
+      </div>
+    </div>` : "";
+    /* —— 到期复习横幅：有到期题时在首页最顶部醒目提醒（比侧边栏小圆点显眼得多） —— */
+    let dueBannerHtml = "";
+    try {
+      const wl = await Services.weakList();
+      const dn = (wl.due || []).length;
+      App.reviewDue = dn;
+      if (dn > 0) {
+        dueBannerHtml = `<a class="review-banner" href="/review">
+          <span class="rb-count">${dn}</span>
+          <span class="rb-txt"><b>今天有 ${dn} 道题待复习</b></span>
+          <span class="rb-cta">立即复习 →</span></a>`;
+      }
+    } catch (e) {}
+    const current = parseHash();
+    if (!["", "home", undefined].includes(current.parts[0]) || study !== isStudyView(current)) return;
+    const returning = !!(target || resumeHtml || dueBannerHtml || completed || quizStats.count || sk.total);
+    const progress = [
+      target && U.esc(Services.posFullName(target)),
+      target && (remaining > 0 ? `距面试 ${remaining} 天` : remaining === 0 ? "今天面试" : ""),
+      five.length && (fiveLeft.length ? `今日还剩 ${fiveLeft.length} 题` : "今日题单已完成"),
+      sk.streak && `连续打卡 ${sk.streak} 天`
+    ].filter(Boolean).join(" · ");
+    const plan = `<button class="btn btn-sm" id="profile-btn" type="button">${U.icon("map")}${target ? "修改备考计划" : "定制备考计划"}</button>`;
+    const roles = roleShortcuts ? `<section class="role-section">
+      <div class="section-head"><h2>按岗位练习</h2><a class="more" href="/position">全部岗位 ${U.icon("chevronRight")}</a></div>
+      <div class="home-roles">${roleShortcuts}</div></section>` : "";
+    const practice = `<div class="grid home-practice">
+      ${fiveHtml}
+      <section class="card prep-links">
+        <div class="wk-head">${U.icon("layers")}<h2>专项练习</h2>${plan}</div>
+        <a class="btn btn-ghost" href="/practice/interviews">${U.icon("bookOpen")}面试实录 ${U.icon("chevronRight")}</a>
+        <button class="btn btn-ghost" id="jd-start" type="button">${U.icon("fileText")}按招聘 JD 组题 ${U.icon("chevronRight")}</button>
+        <a class="btn btn-ghost" href="/quiz${target ? "?posid=" + target.id : ""}">${U.icon("clock")}限时小测 ${U.icon("chevronRight")}</a>
+        <a class="btn btn-ghost" href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")}模拟面试 ${U.icon("chevronRight")}</a>
+      </section></div>`;
+    setMain(study ? `
+      <div class="section-head study-head"><h1>我的学习</h1>${plan}</div>
+      <p class="study-progress">${progress}</p>
+      <nav class="pill-row" aria-label="我的学习">
+        <a class="btn btn-sm" href="/favorites">${U.icon("bookmark")}收藏夹</a><a class="btn btn-sm" href="/history">${U.icon("history")}浏览历史</a>
+        <a class="btn btn-sm" href="/review">${U.icon("alert")}错题重练</a><a class="btn btn-sm" href="/roadmap">${U.icon("map")}刷题计划</a>
+        <a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a>
+      </nav>
+      ${LearningHub.studyPanel()}
+      <section class="home-learning">
+        ${resumeHtml}
+        ${dueBannerHtml}
+        <div class="grid grid-cols-2"><div class="card"><h2>今日面试练习</h2><p>继续今日题单、JD 练习或模拟面试。</p><a class="btn btn-primary" href="/interview">前往 IT 面试 →</a></div>${streakHtml}</div>
+        <div class="muted">学习进度 · <a href="/account" data-learning-status>${window.Account?.learningStatus() || "登录后自动同步"}</a></div>
+      </section>
+      ${weekHtml}
+      ${quizStatsHtml}
+      <div id="daily-quote-mount"></div>
+    ` : `
+      <section class="hero home-search">
+        <h1>${returning ? "今日面试练习" : "IT 面试题库"}</h1>
+        ${returning ? `<a class="study-progress" href="/?view=study">${progress || "我的学习"} ${U.icon("chevronRight")}</a>` : ""}
+        <div class="hero-search" role="search">
+          <input id="hero-search" type="search" autocomplete="off" aria-label="搜索题库" placeholder="搜索 ${published.length.toLocaleString("zh-CN")} 道面试题" />
+          <button class="btn btn-primary btn-lg" id="hero-go">${U.icon("search")} 搜索</button>
+        </div>
+        ${returning ? "" : `<div class="hot-tags">${hotTags.map(t => `<a class="tag" href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`).join("")}</div>`}
+      </section>
+      ${resumeHtml}${dueBannerHtml}
+      ${returning ? practice + roles : roles + practice}
+      <div class="home-browse"><a href="/questions?sort=updated">最新题目 ${U.icon("chevronRight")}</a><a href="/category">按技术浏览 ${U.icon("chevronRight")}</a></div>
+    `, () => {
+      if (!study) return;
+      if (weekHtml && App._wkInit) App._wkInit();
+      if (window.DailyQuote) window.DailyQuote.mount(document.getElementById("daily-quote-mount"));
+    });
+    $("#profile-btn").onclick = editPlan;
+    const staleToggle = $("#stale-toggle");
+    if (staleToggle) staleToggle.onchange = async () => {
+      try { localStorage.setItem("review_stale", staleToggle.checked ? "1" : "0"); } catch (e) {}
+      App.dailyList = await buildDailyList();
+      U.toast(staleToggle.checked ? "已开启温故知新：3 天前看过的题会混入今日清单" : "已关闭温故知新", "info");
+      pageHome();
+    };
+    if (!study) {
+      $("#jd-start").onclick = openJobPractice;
+      const input = $("#hero-search");
+      const heroGo = t => {
+        const v = (t || input.value).trim();
+        if (!v) return App.go("/questions");
+        shPush(v); Stats.recordAction("home_search", v); App.go("/questions?q=" + encodeURIComponent(v));
+      };
+      input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) heroGo(); });
+      $("#hero-go").onclick = () => heroGo();
+      attachHistory(input, heroGo);
+      $$(".home-role a").forEach(a => a.addEventListener("click", () => Stats.recordAction("role_entry", a.getAttribute("aria-label"))));
+      return;
+    }
+    /* 深链滚到首页某区块（如页脚「学习周报」→ #/?to=week-report）。
+       只认白名单内的 id，避免任意 id 被构造成跳转；滚完把 to 从 hash 里摘掉，
+       免得用户手动返回时又被滚一次。 */
+    scrollToSection(HOME_SCROLL_TARGETS);
+  }
+
+  function sessionId() {
+    return Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join("-");
+  }
+  // 本地保留整份题号，链接只带当前组。补练沿用原组的下一组位置。
+  function jobGroup(sheet, ids) {
+    const url = "/practice?" + new URLSearchParams({ scope: "jd", ids: ids.join(","), sheet: sheet.id });
+    return { url, sheet, ids, i: 0, marks: {} };
+  }
+  function nextJobGroup(sheet, start = sheet.offset + 10) {
+    const available = new Set(Services.published().map(q => q.id));
+    for (let offset = start; offset < sheet.all.length; offset += 10) {
+      const ids = sheet.all.slice(offset, offset + 10).filter(id => available.has(id));
+      if (ids.length) return jobGroup({ ...sheet, offset }, ids);
+    }
+    return null;
+  }
+  function selectJobGroup(all, offset) {
+    const existing = savedPractices().find(s => s.sheet && s.sheet.all.length === all.length &&
+      s.sheet.all.every((id, i) => all[i] === id));
+    if (existing && (offset == null || existing.sheet.offset === offset)) return existing;
+    const unused = existing && (existing.complete || (!existing.i && !existing.sheet.offset && !Object.keys(existing.marks).length));
+    const sheet = { ...(unused ? existing.sheet : { id: sessionId() }), all, offset: offset || 0 };
+    return jobGroup(sheet, all.slice(sheet.offset, sheet.offset + 10));
+  }
+  function openJobPractice() {
+    const dialog = U.modal({ title: "按招聘 JD 组题" });
+    dialog.el.classList.add("jd-dialog");
+    dialog.body.innerHTML = `<label class="field"><span>职位描述或技术要求</span>
+      <textarea class="full" id="jd-text" rows="4" maxlength="8000" autocomplete="off" spellcheck="false" placeholder="例如：熟悉 Java、Spring Boot、Redis 和 MySQL"></textarea>
+      <div class="field-hint">仅在当前浏览器匹配，不保存职位描述。</div></label>
+      <div class="jd-result"></div>`;
+    dialog.foot.innerHTML = `<button class="btn" id="jd-match">匹配题库</button>
+      <button class="btn btn-primary" id="jd-run" disabled>开始练习</button>`;
+    const input = dialog.body.querySelector("#jd-text");
+    const result = dialog.body.querySelector(".jd-result");
+    const run = dialog.foot.querySelector("#jd-run");
+    const match = dialog.foot.querySelector("#jd-match");
+    let selected = [], all = [];
+    let revision = 0;
+    input.oninput = () => {
+      revision++;
+      selected = [];
+      result.textContent = "";
+      input.rows = 4;
+      run.disabled = true;
+      run.textContent = "开始练习";
+      match.textContent = "匹配题库";
+      match.disabled = !input.value.trim();
+    };
+    input.oninput();
+    match.onclick = async () => {
+      const request = ++revision;
+      match.disabled = run.disabled = true;
+      match.textContent = "匹配中…";
+      result.textContent = "";
+      let status;
+      try { status = await studyStatus(); }
+      catch (_) { /* 记录不可用时只展示题库数据。 */ }
+      if (!input.isConnected || revision !== request) return;
+      match.disabled = false;
+      match.textContent = "匹配题库";
+      const { groups, missing } = Services.jobQuestions(input.value, status);
+      const total = groups.length + missing.length;
+      selected = [];
+      if (!total) {
+        result.innerHTML = '<p role="status" class="secondary">未识别到技术名称，请补充岗位所需的语言、框架或工具。</p>';
+        return;
+      }
+      input.rows = 2;
+      const coverage = Math.round(groups.length * 100 / total);
+      result.innerHTML = `<div class="wk-head" role="status"><b>题库覆盖 ${coverage}%</b><span class="muted">已识别的 ${total} 项技能中，${groups.length} 项有题</span></div>
+        ${missing.length ? `<p class="jd-missing">暂无匹配题 · ${missing.map(U.esc).join("、")}</p>` : ""}`;
+      if (!groups.length) return;
+      const combine = groups.length > 1;
+      result.insertAdjacentHTML("beforeend", `<div class="jd-skills pill-row" role="group" aria-label="专项练习">
+        ${combine ? '<button type="button" class="tag" data-skill="-1">全部技能</button>' : ""}
+        ${groups.map((g, i) => `<button type="button" class="tag" data-skill="${i}">${U.esc(g.name)}</button>`).join("")}
+        </div>
+        <div class="jd-progress" role="status"></div>
+        <div class="state-quick" role="group" aria-label="练习范围"></div>
+        <div class="jd-preview" aria-live="polite"></div>`);
+      let skill = combine ? -1 : 0;
+      let filter = "all", offset = 0;
+      const preview = result.querySelector(".jd-preview");
+      const filters = result.querySelector(".state-quick");
+      const show = () => {
+        const scope = skill < 0 ? groups : [groups[skill]];
+        const pool = Services.jobSelection(scope, filter);
+        selected = pool.slice(offset, offset + 10);
+        all = pool.map(q => q.id);
+        run.disabled = !selected.length;
+        run.textContent = selected.length ? `开始练习 · ${selected.length} 题` : "开始练习";
+        const source = skill < 0 ? "综合练习" : groups[skill].name + " 专项";
+        const page = Math.floor(offset / 10) + 1;
+        const pages = Math.ceil(pool.length / 10);
+        preview.innerHTML = `<div class="wk-head"><b>${U.esc(source)}</b><span class="muted">${pool.length} 道可练</span>
+          <button class="btn btn-sm" id="jd-save">保存完整题单</button>
+          ${pages > 1 ? `<span class="jd-pages">
+            <button class="icon-btn" id="jd-prev" title="上一组" aria-label="上一组" ${!offset ? "disabled" : ""}>${U.icon("chevronRight")}</button>
+            <span class="muted">${page}/${pages} 组</span>
+            <button class="icon-btn" id="jd-next" title="下一组" aria-label="下一组" ${page === pages ? "disabled" : ""}>${U.icon("chevronRight")}</button></span>` : ""}
+          </div><ol start="${offset + 1}">${selected.map(q => `<li>${U.esc(q.title)}</li>`).join("")}</ol>`;
+        const save = preview.querySelector("#jd-save");
+        save.onclick = () => {
+          const row = selectJobGroup(all);
+          row.sheet.keep = true;
+          if (!savePractice(row.url, row)) return;
+          save.textContent = "已保存 · 查看";
+          save.onclick = () => { dialog.close(); App.go("/practice"); };
+          U.toast(`已保存 ${all.length} 题，可在刷题练习中继续`, "success");
+        };
+        if (pages > 1) {
+          for (const [id, delta] of [["jd-prev", -10], ["jd-next", 10]]) {
+            preview.querySelector("#" + id).onclick = () => {
+              offset += delta;
+              show();
+              const control = preview.querySelector("#" + id);
+              (control.disabled ? preview.querySelector(".icon-btn:enabled") : control).focus({preventScroll:true});
+            };
+          }
+        }
+        for (const button of filters.children) {
+          const active = button.dataset.filter === filter;
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-pressed", String(active));
+        }
+      };
+      const choose = index => {
+        skill = index;
+        filter = "all";
+        offset = 0;
+        for (const button of result.querySelectorAll("[data-skill]")) {
+          const active = Number(button.dataset.skill) === skill;
+          button.classList.toggle("tag-primary", active);
+          button.setAttribute("aria-pressed", String(active));
+        }
+        const scope = skill < 0 ? groups : [groups[skill]];
+        const pool = Services.jobSelection(scope);
+        const counts = { all: pool.length, new: 0, weak: 0, done: 0, mastered: 0 };
+        if (status) for (const q of pool) counts[status(q.id)]++;
+        const states = [["weak","待复习"], ["new","未练习"], ["done","已练习"], ["mastered","已掌握"]]
+          .filter(([key]) => counts[key]);
+        result.querySelector(".jd-progress").textContent = !status ? "学习记录暂时不可用，已按题库匹配" :
+          states.length === 1 ? `共 ${pool.length} 题，全部${states[0][1]}` : `已掌握 ${counts.mastered}/${pool.length} 题`;
+        filters.innerHTML = states.length > 1 ? [["all","全部"], ...states]
+          .map(([key, label]) => `<button type="button" data-filter="${key}">${label} ${counts[key]}</button>`).join("") : "";
+        show();
+      };
+      for (const button of result.querySelectorAll("[data-skill]")) {
+        button.onclick = () => choose(Number(button.dataset.skill));
+      }
+      filters.onclick = event => {
+        const key = event.target.closest("[data-filter]")?.dataset.filter;
+        if (!key) return;
+        filter = key;
+        offset = 0;
+        show();
+      };
+      choose(skill);
+    };
+    run.onclick = () => {
+      if (!selected.length) return;
+      const row = selectJobGroup(all, all.indexOf(selected[0].id));
+      if (!savePractice(row.url, row)) return;
+      dialog.close();
+      App.go(row.url);
+    };
+  }
+
+  function editPlan() {
+    try {
+      const profile = getProfile();
+      const popular = homeRoles().map(r => r.pos);
+      const seen = new Set();
+      const roles = popular.concat(Services.positions).filter(pos => {
+        const key = Services.posKey(pos);
+        if (Services.isHiddenPosition(pos) || seen.has(key) || Services.positionPool(pos).length < 5) return false;
+        seen.add(key);
+        return true;
+      });
+      if (!roles.length) return U.toast("暂时没有可选岗位", "warn");
+      const m = U.modal({ title: "定制你的刷题计划" });
+      m.body.innerHTML = `
+        <label class="field"><span>目标岗位</span><input id="ob-search" type="search" class="full" placeholder="搜索岗位名称或方向"></label>
+        <select id="ob-pos" aria-label="目标岗位" class="full" style="margin-bottom:14px"></select>
+        <label class="field"><span>工作年限</span><select id="ob-year" class="full">${["0-1年","1-3年","3-5年","5年以上"].map(y => `<option>${y}</option>`).join("")}</select></label>
+        <span class="ob-period" id="ob-period">备考周期</span><div class="pill-row" id="ob-presets" role="group" aria-labelledby="ob-period">${[0,7,14,30].map(n => `<button class="btn btn-sm" data-days="${n}">${n ? n + " 天冲刺" : "日常练习"}</button>`).join("")}</div>
+        <label class="field"><span>面试日期（可选）</span><input class="full" type="date" id="ob-date" min="${dayOffset(1)}"></label>
+        <label class="field"><span>每日可用时间</span><select id="ob-time" class="full"><option value="">按题量安排</option>${[10,15,20,30,45,60,90].map(n => `<option value="${n}">${n} 分钟</option>`).join("")}</select></label>
+        <label class="field"><span>每日目标</span><select id="ob-daily" class="full">${Array.from({ length: 20 }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === 5 ? "selected" : ""}>${n} 题</option>`).join("")}</select></label>
+        <div class="muted" id="ob-summary" aria-live="polite"></div>`;
+      const save = document.createElement("button");
+      save.className = "btn btn-primary"; save.textContent = "保存计划";
+      const field = name => m.body.querySelector("#ob-" + name);
+      const pos = field("pos"), years = field("year"), daily = field("daily"), date = field("date");
+      if (profile.years) years.value = profile.years;
+      if (profile.daily) daily.value = profile.daily;
+      try {
+        const budget = JSON.parse(localStorage.getItem("iti_plan_budget_v1") || "null");
+        if (budget && budget.savedAt === profile.savedAt) field("time").value = budget.minutes;
+      } catch (_) {}
+      if (daysTo(profile.interview) > 0) date.value = profile.interview;
+      const selection = () => ({ posid: Number(pos.value), years: years.value, interview: date.value, daily: Number(daily.value) });
+      const update = (suggest = false) => {
+        const days = daysTo(date.value);
+        const count = pos.value ? planPool(selection()).length : 0;
+        const invalid = !date.validity.valid || (date.value && !(days > 0));
+        save.disabled = !count || !!invalid;
+        for (const btn of field("presets").children) {
+          const active = Number(btn.dataset.days) === (days || 0);
+          btn.classList.toggle("btn-primary", active);
+          btn.setAttribute("aria-pressed", String(active));
+        }
+        if (field("time").value && count) {
+          const pool = planPool(selection());
+          const costs = { "初级": 3, "中级": 5, "高级": 8, "专家": 10 };
+          const average = pool.reduce((sum, q) => sum + (costs[q.difficulty] || 5), 0) / count;
+          daily.value = String(Math.min(count, 20, Math.max(1, Math.floor(Number(field("time").value) / average))));
+        } else if (suggest && days > 0) daily.value = [5,10,15,20].find(n => n * days >= count) || 20;
+        const n = Math.min(count, Number(daily.value));
+        field("summary").textContent = !count ? "没有匹配的岗位" : invalid ? "请选择明天或之后的面试日期" :
+          days > 0 ? `面试前可练 ${days} 天，每天 ${n} 题，可覆盖 ${Math.min(days * n, count)} / ${count} 题` :
+          `可练 ${count} 题，每天 ${n} 题`;
+      };
+      const search = (suggest = false) => {
+        const query = field("search").value.toLowerCase().replace(/\s+/g, "");
+        const selected = Number(pos.value || profile.posid);
+        pos.innerHTML = roles.filter(p => Services.posFullName(p).toLowerCase().replace(/\s+/g, "").includes(query))
+          .map(p => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${U.esc(Services.posFullName(p))}</option>`).join("");
+        update(suggest && selected !== Number(pos.value));
+      };
+      field("search").oninput = () => search(true);
+      search();
+      pos.onchange = years.onchange = date.oninput = () => update(true);
+      field("time").onchange = () => update();
+      daily.onchange = () => { field("time").value = ""; update(); };
+      for (const btn of field("presets").children) btn.onclick = () => {
+        const days = Number(btn.dataset.days);
+        date.value = days ? dayOffset(days) : "";
+        update(true);
+      };
+      const skip = document.createElement("button");
+      skip.className = "btn"; skip.textContent = "取消";
+      save.onclick = async () => {
+        update();
+        if (save.disabled) return;
+        const plan = selection();
+        const unchanged = Object.keys(plan).every(k => plan[k] === profile[k]);
+        const savedAt = Date.now();
+        if (!saveProfile({ ...plan, start: unchanged && profile.start || dateKey(), savedAt })) return;
+        try {
+          if (field("time").value) localStorage.setItem("iti_plan_budget_v1", JSON.stringify({ savedAt, minutes: Number(field("time").value) }));
+          else localStorage.removeItem("iti_plan_budget_v1");
+        } catch (_) {}
+        App.dailyList = await buildDailyList();
+        m.close();
+        if (parseHash().parts[0] === "roadmap") await pageRoadmap();
+        else await pageHome();
+      };
+      skip.onclick = () => m.close();
+      m.foot.appendChild(save); m.foot.appendChild(skip);
+    } catch (e) {}
+  }
+
+  /* 首页可深链锚点白名单（2026-09-23：修复页脚「学习周报」指向不存在的 #/report） */
+  const HOME_SCROLL_TARGETS = ["week-report"];
+  /* 把视口滚到指定区块，并同步修正 hash（只改 query，不动 path）。
+     只应在**页面内容渲染完之后**调用。 */
+  function scrollToSection(whitelist) {
+    const r = parseHash();
+    const to = r.q && r.q.to;
+    if (!to || whitelist.indexOf(to) < 0) return;
+    if (isStudyView(r)) r.q.view = "study";
+    /* 摘掉 to：用 replace 避免产生额外历史记录 */
+    const rest = Object.keys(r.q).filter(k => k !== "to" && r.q[k] !== undefined)
+      .map(k => encodeURIComponent(k) + "=" + encodeURIComponent(r.q[k])).join("&");
+    const clean = (r.path || "/") + (rest ? "?" + rest : "");
+    try { history.replaceState(null, "", clean); } catch (e) {}
+    /* 等一帧再滚，确保周报卡（依赖 IndexedDB 统计）已挂进 DOM */
+    requestAnimationFrame(() => {
+      const el = document.getElementById(to);
+      if (!el) return;
+      const tb = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h"), 10) || 60;
+      try { window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - tb - 12, behavior: "smooth" }); } catch (e) { el.scrollIntoView(); }
+      /* 短暂高亮，帮用户定位到刚跳过来的区块 */
+      el.classList.add("flash-target");
+      setTimeout(() => el.classList.remove("flash-target"), 1600);
+    });
+  }
+
+  /* ============================ 题库全景图 ============================ */
+  function pagePanorama(q) {
+    const view = (q && q.view) ? q.view : "all";
+    document.title = "题库全景 · IT面试题库";
+    if (!window.Panorama) { return App.go("/"); }
+    setMain(Panorama.html(view), () => Panorama.afterRender(view));
+  }
+
+  /* ============================ 技术体系页 ============================ */
+  let _catMapChart = null;
+  window.addEventListener("resize", () => { if (_catMapChart) _catMapChart.resize(); });
+  /* 人工精选的域级架构图（data/tech-maps.json），整个会话只拉一次 */
+  let _techMapsP = null, _techMapsCache = null;
+  function loadTechMaps() {
+    if (!_techMapsP) _techMapsP = fetch(window.itiAsset?window.itiAsset("/data/tech-maps.json"):"/data/tech-maps.json").then(r => r.ok ? r.json() : null).catch(() => null);
+    return _techMapsP;
+  }
+
+  async function pageCategory(q) {
+    document.title = "技术体系 · IT面试题库";
+    const catId = q.cat ? parseInt(q.cat) : null;
+    const tree = Services.categoryTree();
+    const childrenOfId = id => Services.childrenOf(id);
+    const listHtml = async (id) => {
+      const ids = [id].concat(Services.descendantIds(id));
+      let qs = Services.questions.filter(x => ids.indexOf(x.categoryId) >= 0);
+      qs = Search.sort(qs, "updated");
+      return qs;
+    };
+    const selfMatches = (n, f) => !f || String(n.name || "").toLowerCase().indexOf(f) >= 0;
+    const nodeMatches = (n, f) => {
+      if (!f) return true;
+      if (selfMatches(n, f)) return true;
+      const kids = n.children || childrenOfId(n.id) || [];
+      return kids.some(k => nodeMatches(k, f));
+    };
+    /* 搜索时数字显示「匹配题数」而不是分类总题数：
+       否则父节点 66、唯一匹配的子节点 48，看起来像算错了（66 里还有未显示的
+       MongoDB / HBase / Cassandra / 直属题）。清空搜索后恢复分类总题数。 */
+    const matchedCount = (n, f) => {
+      if (!f) return n.count || 0;
+      if (selfMatches(n, f)) return n.count || 0;
+      const kids = n.children || childrenOfId(n.id) || [];
+      return kids.reduce((sum, k) => sum + matchedCount(k, f), 0);
+    };
+    const treeHtml = (nodes, isRoot, filter, showAll) => nodes.filter(c => showAll || nodeMatches(c, filter)).map(c => {
+      /* fix 20261001g：此前递归用 childrenOfId(c.id)（原始分类对象，无 count 字段），
+         导致子分类计数全部渲染成 undefined；统一改用 categoryTree 节点自带的 children（含 count），
+         并对渲染加 || 0 兜底。 */
+      const kidsAll = c.children || childrenOfId(c.id);
+      /* 长尾治理（20261005a）：题量 <3 的叶子分类不再单独占行（题库 276 个分类里
+         203 个不足 5 题，树被撑得又长又空）。它们的题目本就通过 descendantIds
+         并入了当前分类的题目列表，隐藏节点只影响树的观感、不动任何数据。
+         规则：① 有子级的节点（域级）始终保留；② 顶层一级域不隐藏；③ 被隐藏的
+         小分类在父节点展开处汇总一行提示。搜索时例外：小分类也要能被搜到；
+         父节点自身名命中时，整棵子树都展示，保证计数能对上。 */
+      const SMALL = 3;
+      const selfMatch = !!filter && selfMatches(c, filter);
+      const showAllHere = !!showAll || selfMatch;
+      const kidsKept = kidsAll.filter(k => {
+        if (filter) return showAllHere || nodeMatches(k, filter);
+        return isRoot || (k.children && k.children.length) || (k.count || 0) >= SMALL;
+      });
+      const kidsHidden = (filter || isRoot) ? [] : kidsAll.filter(k => kidsKept.indexOf(k) < 0);
+      const hiddenN = kidsHidden.length;
+      const hiddenQ = kidsHidden.reduce((s, k) => s + (k.count || 0), 0);
+      const open = filter ? true : (catId === c.id || (catId != null && Services.descendantIds(catId).indexOf(c.id) >= 0));
+      const hasKids = (kidsKept.length || hiddenN) > 0;
+      const shownCount = (!filter || showAllHere) ? (c.count || 0) : kidsKept.reduce((sum, k) => sum + matchedCount(k, filter), 0);
+      /* 分类自身的直属题（不在任何子分类里）：父分类名命中时把差额补一行，
+         否则「父 66 / 子加起来 62」会让人以为算错。 */
+      const directQ = Math.max(0, (c.count || 0) - kidsAll.reduce((sum, k) => sum + (k.count || 0), 0));
+      const directHint = ((showAllHere || !filter) && hasKids && directQ > 0)
+        ? `<div class="muted" style="font-size:12px;padding:3px 0 3px 26px">本分类直属 ${directQ} 题（不在子分类中）</div>` : "";
+      return `<div class="tree-node"><div class="tree-row ${open ? "open" : ""} ${catId === c.id ? "active" : ""}" data-id="${c.id}">
+        ${hasKids ? `<span class="twist">${U.icon("chevronRight")}</span>` : `<span class="twist" style="visibility:hidden">${U.icon("chevronRight")}</span>`}
+        <span>${U.esc(c.icon || "📁")} ${U.esc(c.name)}</span><span class="tree-count">${shownCount}</span></div>
+        ${hasKids ? `<div class="tree-children" ${open ? "" : 'style="display:none"'}>${kidsKept.length ? treeHtml(kidsKept, false, filter, showAllHere) : ""}${hiddenN ? `<div class="muted" style="font-size:12px;padding:3px 0 3px 26px">🔒 另有 ${hiddenN} 个小分类（${hiddenQ} 题）未单列，题目已并入本分类列表</div>` : ""}${directHint}</div>` : ""}</div>`;
+    }).join("");
+
+    let selected = catId != null ? Services.getCategory(catId) : null;
+    let qs = catId != null ? await listHtml(catId) : Services.questions.slice();
+    if (!catId) qs = Search.sort(qs, "updated");
+
+    const renderList = (arr) => {
+      const grid = $("#cat-list-grid");
+      if (!arr.length) { grid.innerHTML = `<div class="empty">${U.icon("fileText")}<p>该分类下暂无题目</p></div>`; return; }
+      /* 第一性原理必读题强制置顶（标记：tags 含「第一性原理」） */
+      const isFp = q => (q.tags || []).indexOf("第一性原理") >= 0;
+      const fp = arr.filter(isFp), rest = arr.filter(q => !isFp(q));
+      const fpHtml = fp.length ? `<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 4px">
+            <span class="tag" style="background:linear-gradient(135deg,#1E40AF,#6D28D9);color:#fff;border:none;font-weight:700">🧬 第一性原理 · 必读</span>
+            <span class="muted" style="font-size:12px">先明白这门技术因何而生、解决了什么、边界在哪，再看下面的细节题</span>
+          </div>` + fp.map(q => qCard(q)).join("") : "";
+      const restHtml = rest.length ? rest.slice(0, 40).map(q => qCard(q)).join("") : "";
+      grid.innerHTML = fpHtml + restHtml;
+    };
+
+    /* 技术全景图：有「架构图 | 分支树」双标签——人工精选的域级架构图优先，
+       分支树为自动生成的以当前分类为根的 ECharts 树（子技术 + 题量 + 薄弱标记） */
+    function initCatMap() {
+      const box = $("#catmap-box");
+      if (!box) return;
+      const toggle = $("#catmap-toggle");
+      if (toggle) toggle.onclick = () => {
+        const open = box.style.display !== "none";
+        box.style.display = open ? "none" : "flex";
+        toggle.textContent = open ? "展开" : "收起";
+        if (!open && _catMapChart) _catMapChart.resize();
+      };
+      Services.getWeakQuestions().then(wq => {
+        const weakMap = new Map();
+        (wq || []).forEach(w => { if (w.categoryId) weakMap.set(w.categoryId, (weakMap.get(w.categoryId) || 0) + 1); });
+        return weakMap;
+      }).catch(() => new Map()).then(weakMap => {
+        const dark = App.getTheme() === "dark";
+        const findNode = (nodes, id) => { for (const n of nodes) { if (n.id === id) return n; if (n.children && n.children.length) { const r = findNode(n.children, id); if (r) return r; } } return null; };
+        const renderTree = () => {
+          box.style.height = "min(58vh,480px)";
+          box.style.overflowY = "hidden";
+          const host = $("#catmap-body") || box;
+          host.style.height = "100%";
+          host.innerHTML = `<div style="width:100%;height:100%"></div>`;
+          U.loadScript("echarts", U.ECHARTS_URL).then(() => {
+            const holder = host.firstElementChild;
+            if (!holder || !window.echarts) return;
+            const toData = (node, hlId) => ({
+              id: node.id,
+              name: node.name + " · " + (node.count || 0) + "题",
+              count: node.count || 0,
+              weak: weakMap.get(node.id) || 0,
+              itemStyle: { color: (weakMap.get(node.id) || 0) > 0 ? "#F59E0B" : (node.id === hlId ? "#1D4ED8" : (node.count ? "#3B82F6" : "#CBD5E1")) },
+              label: { color: dark ? "#e2e8f0" : "#334155", fontWeight: node.id === hlId ? 700 : 400 },
+              children: (node.children || []).map(c => toData(c, hlId))
+            });
+            let data, depth = 2;
+            const selfNode = findNode(tree, catId);
+            if (selfNode && selfNode.children && selfNode.children.length) {
+              data = toData(selfNode, catId);
+              data.name = selected.name + " · " + qs.length + "题";   // 根节点显示含子分类的总题数
+            } else {
+              /* 叶子分类：展示它在同级技术中的位置 */
+              const pNode = selected.parentId ? findNode(tree, selected.parentId) : null;
+              data = pNode ? toData(pNode, catId) : { name: "技术体系 · " + qs.length + "题", count: qs.length, weak: 0, itemStyle: { color: "#1D4ED8" }, label: { color: dark ? "#e2e8f0" : "#334155" }, children: tree.map(c => toData(c, catId)) };
+              depth = 1;
+            }
+            if (_catMapChart) { try { _catMapChart.dispose(); } catch (e) {} }
+            _catMapChart = echarts.init(holder);
+            _catMapChart.setOption({
+              tooltip: { trigger: "item", triggerOn: "mousemove", formatter: p => (p.data && p.data.count != null) ? U.esc(String(p.name).replace(/ · \d+题$/, "")) + "：" + p.data.count + " 题" + (p.data.weak ? " · 薄弱 " + p.data.weak + " 题" : "") : "" },
+              series: [{
+                type: "tree", data: [data], orient: "LR", roam: true,
+                left: "1%", right: "22%", top: "2%", bottom: "2%",
+                initialTreeDepth: depth, expandAndCollapse: true, animationDuration: 300,
+                symbol: "circle", symbolSize: 12,
+                lineStyle: { color: dark ? "#334155" : "#BFDBFE", width: 1.3, curveness: 0.5 },
+                label: { position: "left", verticalAlign: "middle", align: "right", fontSize: 12, distance: 5 },
+                leaves: { label: { position: "right", verticalAlign: "middle", align: "left", distance: 5 } },
+                emphasis: { focus: "descendant" }
+              }]
+            });
+            /* 点击末级节点直达对应分类；上层节点保留展开/收起 */
+            _catMapChart.on("click", params => {
+              const d = params.data;
+              if (d && d.id && (!d.children || !d.children.length)) App.go("/category?cat=" + d.id);
+            });
+          }).catch(() => {});
+        };
+        const renderTechMap = (key) => {
+          const map = _techMapsCache && _techMapsCache[String(key)];
+          if (!map || !map.layers || !map.layers.length) { renderTree(); return; }
+          box.style.height = "auto";
+          box.style.overflowY = "visible";
+          const PAL = [["rgba(37,99,235,.07)", "#2563EB"], ["rgba(16,185,129,.08)", "#059669"], ["rgba(139,92,246,.08)", "#7C3AED"], ["rgba(245,158,11,.09)", "#D97706"], ["rgba(236,72,153,.07)", "#DB2777"], ["rgba(6,182,212,.08)", "#0891B2"]];
+          const resolveCat = (name) => {
+            if (!name) return 0;
+            const sub = new Set([Number(key)].concat(Services.descendantIds(Number(key))));
+            const hit = Services.categories.find(c => c.name === name && sub.has(c.id)) || Services.categories.find(c => c.name === name);
+            return hit ? hit.id : 0;
+          };
+          const host = $("#catmap-body") || box;
+          host.innerHTML = map.layers.map((L, i) => {
+            const pal = PAL[i % PAL.length];
+            const chips = (L.items || []).map(it => {
+              const cid = resolveCat(it);
+              if (!cid) return `<span class="tm-chip">${U.esc(it)}</span>`;
+              const cnt = Services.catCounts[cid] || 0;
+              const wk = weakMap.get(cid) || 0;
+              return `<span class="tm-chip link${wk ? " has-weak" : ""}" data-cat="${cid}" title="查看「${U.esc(it)}」分类题目">${U.esc(it)}<i>${cnt}题</i>${wk ? `<i class="tm-weak">薄弱${wk}</i>` : ""}</span>`;
+            }).join("");
+            return `<div class="tm-layer" style="background:${pal[0]};border-left-color:${pal[1]}"><div class="tm-name" style="color:${pal[1]}">${U.esc(L.name || "")}</div><div class="tm-items">${chips}</div></div>${i < map.layers.length - 1 ? '<div class="tm-arrow">▼</div>' : ""}`;
+          }).join("") + (map.note ? `<p class="muted" style="font-size:12px;margin:12px 0 0">${U.esc(map.note)}</p>` : "");
+          host.querySelectorAll(".tm-chip.link").forEach(ch => { ch.onclick = () => App.go("/category?cat=" + ch.dataset.cat); });
+        };
+        loadTechMaps().then(maps => {
+          /* tech-maps.json 结构为 {version,updatedAt,maps:{id:...}}（旧版 id 平铺在根上，两种都兼容） */
+          _techMapsCache = (maps && maps.maps) ? maps.maps : (maps || {});
+          /* 从当前分类向上找最近的有人工架构图的域（叶子分类也能看到所属域的全景） */
+          let mapKey = null, p = catId, guard = 0;
+          while (p && guard++ < 10) { if (_techMapsCache[String(p)]) { mapKey = String(p); break; } const c = Services.getCategory(p); p = c ? (c.parentId || 0) : 0; }
+          const wireSeg = (active) => {
+            $$("#catmap-seg button").forEach(b => {
+              b.classList.toggle("active", b.dataset.t === active);
+              b.onclick = () => {
+                if (b.classList.contains("active")) return;
+                frame(b.dataset.t);
+                if (b.dataset.t === "map") { if (_catMapChart) { try { _catMapChart.dispose(); } catch (e) {} _catMapChart = null; } renderTechMap(mapKey); }
+                else renderTree();
+              };
+            });
+          };
+          const frame = (active) => {
+            box.style.display = "flex";
+            box.style.flexDirection = "column";
+            box.innerHTML = `<div class="seg" id="catmap-seg" style="margin-bottom:10px;flex-shrink:0"><button data-t="map"${active === "map" ? ' class="active"' : ""}>架构图</button><button data-t="tree"${active === "tree" ? ' class="active"' : ""}>分支树</button></div><div id="catmap-body" style="flex:1;min-height:0;position:relative"></div>`;
+            wireSeg(active);
+          };
+          if (mapKey) { frame("map"); renderTechMap(mapKey); }
+          else renderTree();
+        });
+      });
+    }
+
+    setMain(`
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>技术体系</span></div>
+      <div class="layout cat-layout">
+        <aside class="card tree-panel">
+          <div class="nav-section-title" style="padding-left:0">分类树（按技术演进）</div>
+          <input id="cat-tree-search" type="search" placeholder="搜索分类，如 Redis、Kubernetes…" autocomplete="off" aria-label="搜索技术分类" />
+          <div class="muted" style="font-size:11px;margin:-4px 0 8px">只过滤左侧分类树，点分类查看题目；搜索时数字为匹配题数</div>
+          <div id="page-tree">${treeHtml(tree, true, "", false)}</div>
+        </aside>
+        <div>
+          <div class="section-head" style="margin-top:0"><h2>${selected ? U.esc(selected.name) : "全部题目"}</h2>
+            <span class="muted">${qs.length} 题</span></div>
+          ${selected ? `
+          <div class="card" id="catmap-card" style="margin:0 0 16px">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <div class="nav-section-title" style="padding-left:0;margin:0">🗺️ 技术全景图</div>
+              <span class="muted" style="font-size:12px">架构图/分支树：点击末级节点直达分类 · <span style="color:#F59E0B">橙</span>=有薄弱题（来自错题本）</span>
+              <span class="spacer"></span>
+              <button id="catmap-toggle" class="btn btn-sm btn-secondary">收起</button>
+            </div>
+            <div id="catmap-box" class="chart-fade" style="height:min(58vh,480px);margin-top:8px" role="img" aria-label="技术体系分类与架构图"></div>
+          </div>` : ""}
+          <div class="toolbar">
+            <div class="seg" id="sort-seg">
+              <button data-s="updated" class="active">最新</button>
+              <button data-s="views">最热</button>
+              <button data-s="favorites">收藏最多</button>
+              <button data-s="aiScore">AI评分</button>
+            </div>
+            <span class="spacer"></span>
+            ${Auth.isAdmin() ? `<a class="btn btn-ai btn-sm" href="/admin/question/new?cat=${catId || ""}">${U.icon("plus")} 新增题目</a>` : ""}
+          </div>
+          <div class="grid grid-cols-2" id="cat-list-grid"></div>
+        </div>
+      </div>
+    `, selected ? () => initCatMap() : null);
+    renderList(qs);
+    const bindTreeRows = () => {
+      $$("#page-tree .tree-row").forEach(row => {
+        row.onclick = (e) => {
+          const id = parseInt(row.dataset.id);
+          if (e.target.closest(".twist")) { row.classList.toggle("open"); const ch = row.parentElement.querySelector(".tree-children"); if (ch) ch.style.display = ch.style.display === "none" ? "block" : "none"; return; }
+          App.go("/category?cat=" + id);
+        };
+      });
+    };
+    bindTreeRows();
+    const catTreeSearch = $("#cat-tree-search");
+    if (catTreeSearch) {
+      let treeTimer = null;
+      catTreeSearch.addEventListener("input", () => {
+        clearTimeout(treeTimer);
+        treeTimer = setTimeout(() => {
+          const box = $("#page-tree");
+          if (!box) return;
+          const html = treeHtml(tree, true, catTreeSearch.value.trim().toLowerCase(), false);
+          box.innerHTML = html || '<div class="muted" style="padding:12px 0;font-size:13px">没有匹配的分类，换个关键词试试</div>';
+          bindTreeRows();
+        }, 120);
+      });
+    }
+    $$("#sort-seg button").forEach(b => b.onclick = () => {
+      $$("#sort-seg button").forEach(x => x.classList.remove("active")); b.classList.add("active");
+      renderList(Search.sort(qs, b.dataset.s));
+    });
+  }
+
+  /* ============================ 岗位体系页 ============================ */
+  async function pagePositions() {
+    document.title = "岗位体系 · IT面试题库";
+    const byStage = Services.positionsByStage();
+    const hiddenIds = new Set(Services.positions.filter(p => Services.isHiddenPosition(p)).map(p => p.id));
+    const fakeIds = new Set(Services.positions.filter(p => Services.isFakePosition(p)).map(p => p.id));
+    const hasFake = fakeIds.size > 0;
+    const html = byStage.map(s => {
+      // 按名字去重：同名岗位只显示第一个（防止 seed 重复写入或树节点重名）
+      const seen = new Set();
+      const uniq = s.list.filter(p => {
+        if (hiddenIds.has(p.id)) return false;        // 隐藏与分类同名的岗位（它是分类，不是岗位）
+        if (seen.has(Services.posKey(p))) return false;
+        seen.add(Services.posKey(p));
+        return true;
+      });
+      if (!uniq.length) return "";
+      return `<div class="section-head" style="margin-top:24px"><h2>${U.esc(s.stage)}</h2><span class="tag tag-ai">${U.esc(s.list[0] ? s.list[0].tag : "")}</span></div>
+      <div class="grid grid-cols-auto">${uniq.map(p => {
+        const qn = Services.positionPool(p).length;
+        const skillN = Services.skillsOf(p.id).length;
+        const demand = p.demand || "中";
+        const catLink = p.categoryId ? `<a href="/category?cat=${p.categoryId}">${U.esc(p.category || "")}</a>` : U.esc(p.category || "");
+        return `<a class="card card-hover" href="/position/${p.id}" style="text-decoration:none">
+          <div style="font-weight:700">${U.esc(Services.posFullName(p))}</div>
+          <div class="muted" style="font-size:12px;margin-top:4px">${catLink}</div>
+          <div class="q-meta" style="margin-top:10px">
+            <span class="tag">${qn} 题</span>
+            ${qn < 5 ? '<span class="tag tag-warning">题量偏少</span>' : ""}
+            <!-- 「0 技术栈」与「热度 中」都藏起来（2026-09-24 评审 P2-15）：
+                 此前 142 张卡片上的「热度 中」结论完全一致 —— 一水儿相同的标签等于没有标签，
+                 反而让整页显得信息稀薄；「0 技术栈」更会让人以为站内是空的。
+                 现在只在真正有差异时展示：技术栈为 0 不显示，热度只在「高 / 低」时出现。 -->
+            ${skillN ? `<span class="tag tag-outline">${skillN} 技术栈</span>` : ""}
+            ${demand === "高" ? `<span class="tag tag-success">需求旺盛</span>` : demand === "低" ? `<span class="tag tag-warning">需求较少</span>` : ""}
+          </div>
+        </a>`;
+      }).join("")}</div>`;
+    }).join("");
+    const cleanBtn = hasFake ? `<button id="clean-fake-pos" class="btn btn-secondary" style="margin-left:auto">清理 ${fakeIds.size} 条无效岗位</button>` : "";
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>岗位体系</span></div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px"><h1 style="margin:0">岗位体系</h1>${cleanBtn}</div>
+      <p class="secondary">按 IT 行业岗位出现的先后顺序组织，点击岗位查看必考/加分技术栈与题目。</p>${html}`);
+    if (hasFake) {
+      $("#clean-fake-pos").onclick = async () => {
+        const n = await DB.migrateRemoveFakePositions();
+        await Services.reload();
+        U.toast("已清理 " + n + " 条无效岗位", "success");
+        pagePositions();
+      };
+    }
+  }
+
+  /* ============================ 岗位详情页 ============================ */
+  function skillUrl(skill, scoped = true) {
+    return `/questions?skill=${encodeURIComponent(skill.techName)}&${scoped ? "posid" : "role"}=${skill.positionId}`;
+  }
+  async function pagePositionDetail(id) {
+    const p = Services.getPosition(parseInt(id));
+    if (!p) { setMain(`<div class="empty">未找到该岗位</div>`); return; }
+    /* 岗位页此前一律沿用站点通用标题，搜索引擎和分享出去都看不出是哪个岗位。 */
+    document.title = Services.posFullName(p) + "面试题 · IT面试题库";
+    const skills = Services.skillsOf(p.id);
+    const required = skills.filter(s => s.required);
+    const bonus = skills.filter(s => !s.required);
+    const posQs = Services.positionPool(p);
+    const qn = posQs.length;
+    const plan = Services.positionPlan(posQs);
+    const planUrl = `/practice?scope=featured&pos=${p.id}`;
+    const startLabel = plan.all.length < qn ? `练精选 ${plan.all.length} 题` : `顺序练习 ${qn} 题`;
+    const dist = { "初级": 0, "中级": 0, "高级": 0, "专家": 0 };
+    posQs.forEach(q => { if (dist[q.difficulty] != null) dist[q.difficulty]++; });
+    /* 新岗位尚未配置技能时，用该岗位的题目分类分布兜底。 */
+    const catTally = new Map();
+    posQs.forEach(q => {
+      if (q.categoryId == null) return;
+      catTally.set(q.categoryId, (catTally.get(q.categoryId) || 0) + 1);
+    });
+    const catById = new Map((Services.categories || []).map(c => [c.id, c]));
+    const topCats = [...catTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const catCard = ([cid, n]) => {
+      const c = catById.get(cid);
+      const name = (c && c.name) || ("分类 #" + cid);
+      return `<div class="skill-card" style="cursor:pointer" onclick="App.go('/category?cat=${cid}')">
+        <div class="sk-name">${U.esc(name)}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">本岗位 ${n} 题</div>
+      </div>`;
+    };
+    const published = Services.published();
+    const skillCard = (s) => {
+      const relatedCount = Services.skillPool(s, published).length;
+      const localCount = Services.skillPool(s, posQs).length;
+      const link = relatedCount ? `href="${U.esc(skillUrl(s, !!localCount))}"` : 'aria-disabled="true"';
+      /* 旧数据里的 stars 多数统一写成 5，直接展示会把「了解」也显示成五星。
+         岗位页这里的星级改为表达掌握深度；后台技术栈的重要度字段保持不动。 */
+      const depthStars = { "了解": 3, "熟悉": 4, "精通": 5 };
+      const starCount = depthStars[s.depth] || Math.min(5, Math.max(1, parseInt(s.stars, 10) || 3));
+      return `<a class="skill-card ${s.required ? "" : "bonus"}" style="color:inherit;text-decoration:none;cursor:${relatedCount ? "pointer" : "default"}" ${link}>
+        <div class="sk-name">${U.esc(s.techName)} ${s.required ? "" : '<span class="tag tag-ai" style="font-size:10px">加分</span>'}</div>
+        <div class="sk-depth">掌握深度：${U.esc(s.depth)}</div>
+        <div title="掌握深度 ${starCount}/5" aria-label="掌握深度 ${starCount}/5">${U.stars(starCount)}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">本岗位 ${localCount} 题 · 全站 ${relatedCount} 题</div>
+      </a>`;
+    };
+    const hot = posQs.slice().sort((a, b) => (b.views || 0) + (b.favorites || 0) - (a.views || 0) - (a.favorites || 0)).slice(0, 6);
+    setMain(`
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><a href="/position">岗位体系</a><span class="sep">/</span><span>${U.esc(Services.posFullName(p))}</span></div>
+      <h1>${U.esc(Services.posFullName(p))} <span class="tag tag-ai">${U.esc(p.stage)}</span></h1>
+      <p class="secondary">${U.esc(p.description || (p.category ? "隶属「" + p.category + "」方向" : "该岗位共关联 " + qn + " 道题目"))}</p>
+      <div class="grid position-stats">
+        <div class="card stat"><div class="num">${qn}</div><div class="label">岗位题目数</div></div>
+        <div class="card stat ai"><div class="num">${skills.length || topCats.length}</div><div class="label">${skills.length ? "技术栈数量" : "覆盖技术分类"}</div></div>
+      </div>
+      ${skills.length ? `
+      <div class="section-head"><h2>必考技术栈</h2></div>
+      <div class="grid grid-cols-3">${required.length ? required.map(skillCard).join("") : '<div class="muted">暂无配置</div>'}</div>
+      <div class="section-head"><h2>加分技术栈</h2></div>
+      <div class="grid grid-cols-3">${bonus.length ? bonus.map(skillCard).join("") : '<div class="muted">暂无配置</div>'}</div>` : `
+      <div class="section-head"><h2>高频技术分类</h2><span class="muted" style="font-size:12px">按本岗位现有题目统计（技术栈尚未人工整理）</span></div>
+      <div class="grid grid-cols-3">${topCats.length ? topCats.map(catCard).join("") : '<div class="muted">暂无题目</div>'}</div>`}
+      <div class="section-head"><h2>题目难度分布</h2></div>
+      <div class="card"><div id="pos-chart" style="height:260px" role="img" aria-label="岗位题目难度分布图"></div></div>
+      ${(() => {
+        /* 岗位题单（20261021）：把岗位题按「基础 → 进阶 → 冲刺」排成可执行顺序；
+           题量 <5 的岗位明确提示，并推荐同阶段题量充足的相邻岗位，避免点进来只有两题。 */
+        const thin = qn < 5;
+        const { base, adv, sprint, all } = plan;
+        const row = (q) => `<li style="margin:5px 0"><a href="/question/${q.id}">${U.esc(q.title)}</a> <span class="tag diff-${q.difficulty}" style="transform:scale(.85)">${U.esc(q.difficulty)}</span></li>`;
+        const stageCard = (title, desc, list) => list.length ? `<div class="card"><div class="pf-card-head"><h2>${title}</h2><span class="muted" style="font-size:12px">${list.length} 题</span></div><div class="muted" style="font-size:12px;margin-bottom:6px">${desc}</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">${list.map(row).join("")}</ol></div>` : "";
+        const allCard = thin ? `<div class="card"><div class="pf-card-head"><h2>该岗位全部题目</h2><span class="muted" style="font-size:12px">${posQs.length} 题</span></div><div class="muted" style="font-size:12px;margin-bottom:6px">当前题量较少，先按顺序把这些题过一遍；建议同时看相邻岗位。</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">${all.map(row).join("")}</ol></div>` : "";
+        const allPos = Services.positionsByStage().flatMap(x => x.list).filter(x => x.id !== p.id && !Services.isHiddenPosition(x) && (x.stage || "") === (p.stage || ""));
+        const adj = allPos.filter(x => Services.questionCountForPosition(x) >= 8).slice(0, 3);
+        const adjHtml = adj.length ? `<div class="note" style="margin-top:12px;font-size:13px">同阶段题量更足的岗位：${adj.map(x => `<a href="/position/${x.id}">${U.esc(Services.posFullName(x))}（${Services.questionCountForPosition(x)} 题）</a>`).join(" · ")}</div>` : "";
+        return `<div class="section-head"><h2>岗位题单</h2>${qn ? `<a class="more" href="${planUrl}">${startLabel} →</a>` : ""}</div>
+          ${thin ? `<div class="note" style="margin-bottom:10px">该岗位目前有 <b>${qn}</b> 题。${adjHtml}</div>` : `<div class="muted" style="font-size:13px;margin:-4px 0 10px">本页精选 ${all.length}/${qn} 题，按「基础 → 进阶 → 冲刺」顺序分组。</div>`}
+          <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">${thin ? allCard : stageCard("第 1 阶段 · 基础", "先过初级/中级高频题，建立知识框架", base) + stageCard("第 2 阶段 · 进阶", "覆盖中级/高级场景题，练分析和取舍", adv) + stageCard("第 3 阶段 · 冲刺", "面试前快速过题，优先看高浏览/高收藏", sprint)}</div>`;
+      })()}
+      <div class="section-head"><h2>热门题目</h2></div>
+      <div class="grid grid-cols-2">${hot.length ? hot.map(q => qCard(q)).join("") : '<div class="muted">暂无题目</div>'}</div>
+      <div class="pill-row" style="margin-top:20px">
+        <a class="btn btn-primary" href="/mock?pos=${p.id}">${U.icon("play")} 一键模拟面试</a>
+        ${qn >= 5 ? `<a class="btn" href="/quiz?posid=${p.id}&n=20">${Math.min(qn,20)} 题限时小测</a>` : ""}
+        <a class="btn" href="/questions?posid=${p.id}">查看全部题目</a>
+      </div>
+    `, () => {
+      /* echarts 大库按需加载（加载失败静默，图表区留白不影响页面） */
+      const posBox = $("#pos-chart");
+      U.loadScript("echarts", U.ECHARTS_URL).then(() => {
+        if (!posBox.isConnected) return;
+        posBox.classList.add("chart-fade");
+        const chart = echarts.init(posBox);
+        const resize = () => {
+          if (posBox.isConnected && !chart.isDisposed() && chart.getWidth() !== posBox.clientWidth) chart.resize();
+        };
+        const observer = window.ResizeObserver && new ResizeObserver(resize);
+        if (observer) observer.observe(posBox);
+        else window.addEventListener("resize", resize);
+        App.registerChart({ dispose() {
+          if (observer) observer.disconnect();
+          else window.removeEventListener("resize", resize);
+          chart.dispose();
+        } });
+        const colors = { "初级": "#10B981", "中级": "#3B82F6", "高级": "#F59E0B", "专家": "#EF4444" };
+        chart.setOption({
+          baseOption: {
+            tooltip: { trigger: "item" },
+            series: [{
+              type: "pie",
+              data: Object.keys(dist).map(k => ({ name: k, value: dist[k], itemStyle: { color: colors[k] } })),
+              label: { color: App.getTheme() === "dark" ? "#e2e8f0" : "#0f172a" }
+            }]
+          },
+          media: [
+            { query: { maxWidth: 325 }, option: { series: [{ radius: ["31%", "54%"], labelLine: { length: 8, length2: 6 } }] } },
+            { option: { series: [{ radius: ["40%", "70%"], labelLine: { length: 15, length2: 15 } }] } }
+          ]
+        });
+      }).catch(() => {});
+    });
+  }
+
+  /* ============================ 岗位刷题计划 ============================ */
+  function rmHours(min) {
+    if (!min) return "0 分钟";
+    if (min < 60) return min + " 分钟";
+    const h = min / 60;
+    return (h >= 10 ? Math.round(h) : Math.round(h * 10) / 10) + " 小时";
+  }
+  function rmPct(done, total) {
+    if (!total || !done) return 0;
+    if (done === total) return 100;
+    return Math.min(99.99, Math.max(0.01, Math.round(done * 10000 / total) / 100));
+  }
+  /* 可生成路线图的岗位（去重、隐藏岗位过滤、题量门槛） */
+  function rmPosStages() {
+    const seen = new Set();
+    const out = [];
+    Services.positionsByStage().forEach(s => {
+      const list = [];
+      s.list.forEach(p => {
+        if (Services.isHiddenPosition(p)) return;
+        const key = Services.posKey(p);
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (!Services.positionPool(p).length) return;
+        list.push(p);
+      });
+      out.push({ stage: s.stage, list: list });
+    });
+    return out.filter(s => s.list.length);
+  }
+  /* 路线图里单题的勾选行（点标题进详情，点圆圈切换掌握） */
+  function rmRowHtml(q, posId) {
+    const done = Roadmap.isMastered(q.id, posId);
+    return `<div class="rm-row${done ? " done" : ""}" data-q="${q.id}">
+      <button type="button" class="rm-check${done ? " on" : ""}" data-act="chk" aria-pressed="${done}" aria-label="${done ? "在本岗重新练习" : "标记为已掌握"} ${U.esc(q.title)}">${U.icon("check")}</button>
+      <a class="rm-title" href="/question/${q.id}?roadmap=${posId}">${U.esc(q.title)}</a>
+      <span class="tag diff-${U.esc(q.difficulty || "")}">${U.esc(q.difficulty || "")}</span>
+    </div>`;
+  }
+
+  function weekUrl(posId, week, all = false) {
+    return `/practice?scope=roadmap&pos=${posId}&week=${week}&mode=seq${all ? "&all=1" : ""}&run=1`;
+  }
+
+  function roadmapResume(rm) {
+    for (const saved of savedPractices()) {
+      const params = new URL(saved.url, location.origin).searchParams;
+      const week = Number(params.get("week"));
+      if (params.get("scope") !== "roadmap" || Number(params.get("pos")) !== rm.pos.id ||
+          params.get("all") || !rm.weeks[week - 1]) continue;
+      const w = rm.weeks[week - 1];
+      if (w.ids.includes(saved.ids[saved.i]) && Roadmap.masteredCount(w.ids, rm.pos.id) < w.count) {
+        return { week, url: saved.url, id: saved.ids[saved.i] };
+      }
+    }
+    return null;
+  }
+
+  async function goalSummary(target, profile) {
+    const { five, fiveLeft, completed, byId } = await dailyProgress();
+    const remaining = daysTo(profile.interview);
+    const days = remaining > 0 ? `距面试 ${remaining} 天` : remaining === 0 ? "今天面试" : remaining < 0 ? "面试日期已过" : "日常练习";
+    const rm = Roadmap.build(target);
+    const week = Roadmap.nextWeek(rm);
+    const resume = roadmapResume(rm);
+    const { due } = await Services.weakList();
+    const name = Services.posFullName(target);
+    const planIds = planPool(profile).map(q => q.id);
+    const mastered = Roadmap.masteredCount(planIds, target.id);
+    const pct = rmPct(mastered, planIds.length);
+    const next = byId.get(fiveLeft[0]);
+    const weekly = `<a class="btn btn-sm" href="/roadmap/${target.id}">${U.icon("map")} ${rm.short ? "短期计划" : "完整路线"} · ${rm.weeks.length} 周</a>
+      ${week ? `<a class="btn btn-sm" id="goal-week" href="${U.esc(resume?.url || weekUrl(target.id, week))}">${U.icon("play")} ${resume ? "继续上次" : "练习"} · 第 ${resume?.week || week} 周</a>` :
+      `<a class="btn btn-sm" href="/mock?pos=${target.id}">已全部掌握 · 模拟面试</a>`}
+      ${rm.short ? `<a class="btn btn-sm" href="/questions?posid=${target.id}">岗位题库 · ${rm.total} 题</a>` : ""}`;
+    return `<section id="rm-goal" class="home-learning" style="margin-top:14px">
+      <div class="section-head" style="margin:0;gap:8px;flex-wrap:wrap">
+        <h2 style="overflow-wrap:anywhere">${U.esc(name)}</h2>
+        <button class="btn btn-sm" id="profile-btn">${U.icon("user")} 修改计划</button>
+      </div>
+      <div class="pill-row"><span class="tag tag-primary">${days}</span><span class="tag">${U.esc(profile.years || "全部年限")}</span>
+        <span class="tag">每天 ${Math.min(planIds.length, Number(profile.daily) || 5)} 题</span></div>
+      <div class="card" style="padding:16px 18px">
+        <div class="wk-head"><h2>今日题单</h2><span id="goal-count" class="tag ${next ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
+          <span class="spacer"></span>
+          ${next ? `<a id="goal-daily" class="btn btn-sm btn-primary" href="${dailyLink(next.id)}">${completed ? "继续练习" : "开始刷题"} →</a>` :
+          `<a class="btn btn-sm" href="/mock?pos=${target.id}">模拟面试</a>`}</div>
+        <p class="secondary" style="margin:10px 0;overflow-wrap:anywhere">${next ? `下一题 · ${U.esc(next.title)}` : "今日题单已完成"}</p>
+        <div class="progress"><span style="width:${pct}%"></span></div>
+        <div class="progress-text">计划范围已掌握 ${mastered}/${planIds.length} · ${pct}%</div>
+        <div class="pill-row" style="margin-top:12px">${weekly}
+          <a class="btn btn-sm" href="/review">${U.icon("clock")} 到期复习 · ${due.length} 题</a>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  async function pageRoadmap() {
+    document.title = "刷题计划 · IT面试题库";
+    await Roadmap.load();
+    const profile = getProfile();
+    const target = Services.getPosition(Number(profile.posid));
+    const goal = target && Services.positionPool(target).length ? await goalSummary(target, profile) : "";
+    const stages = rmPosStages();
+    if (!stages.length && !goal) {
+      setMain(`<div class="empty"><div class="em-ic">${U.icon("map")}</div>
+        <h3>暂无可用刷题计划</h3>
+        <a class="btn btn-primary" href="/position">${U.icon("briefcase")} 去岗位体系看看</a></div>`);
+      return;
+    }
+    const unique = new Set();
+    const positions = stages.flatMap(s => s.list);
+    positions.forEach(p => Roadmap.build(p).weeks.forEach(w => w.ids.forEach(id => unique.add(id))));
+    const started = positions.filter(p => Roadmap.started(p.id));
+    const doneAll = Roadmap.masteredCount(unique);
+    const renderStage = s => {
+      const cards = s.list.map(p => {
+        const rm = Roadmap.build(p);
+        const pct = rmPct(rm.mastered, rm.total);
+        return `<a class="card card-hover" href="/roadmap/${p.id}" style="text-decoration:none">
+          <div style="font-weight:700;overflow-wrap:anywhere">${U.esc(Services.posFullName(p))}${p.id === target?.id ? ' <span class="tag tag-primary">目标岗位</span>' : ""}</div>
+          <div class="muted" style="font-size:12px;margin-top:4px">${rm.short ? "短期计划 · " : ""}${rm.weeks.length} 周 · ${rm.total} 题 · 约 ${rmHours(rm.minutes)}</div>
+          <div class="progress" style="margin-top:10px"><span style="width:${pct}%"></span></div>
+          <div class="progress-text">已掌握 ${rm.mastered}/${rm.total} · ${pct}%</div>
+        </a>`;
+      }).join("");
+      return `<div class="section-head" style="margin-top:24px"><h2>${U.esc(s.stage)}</h2><span class="tag">${s.list.length} 个岗位</span></div>
+        <div class="grid grid-cols-3">${cards}</div>`;
+    };
+    if (parseHash().parts[0] !== "roadmap" || parseHash().parts[1]) return;
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>刷题计划</span></div>
+      <div class="section-head" style="margin:0;gap:10px;flex-wrap:wrap">
+        <h1 style="margin:0">${goal ? "我的备考计划" : "岗位刷题计划"}</h1>
+        ${goal ? "" : `<button class="btn btn-primary btn-sm" id="profile-btn">${U.icon("user")} 定制计划</button>`}
+      </div>
+      ${goal}
+      ${goal ? `<div class="section-head"><h2>全部岗位计划</h2></div>` : ""}
+      <div class="roadmap-summary">
+        <div class="rm-stat"><div class="num">${positions.length}</div><div class="label">可规划岗位</div></div>
+        <div class="rm-stat"><div class="num">${started.length}</div><div class="label">已开始</div></div>
+        <div class="rm-stat"><div class="num">${rmPct(doneAll, unique.size)}%</div><div class="label">总掌握度</div><div class="rm-sub">${doneAll}/${unique.size} · 去重</div></div>
+      </div>
+      <div class="pill-row" style="align-items:center">
+        <input id="rm-search" type="search" style="flex:1 1 210px;min-width:0" placeholder="搜索岗位名称或方向" aria-label="搜索岗位名称或方向">
+        <label class="pill-row" style="align-items:center;min-height:36px;cursor:pointer"><input type="checkbox" id="rm-started" style="margin:0;width:16px;height:16px">仅看已开始</label>
+      </div>
+      <div id="rm-results"></div>`);
+    $("#profile-btn").onclick = editPlan;
+    const clean = s => s.toLowerCase().replace(/\s+/g, "");
+    const filter = () => {
+      const term = clean($("#rm-search").value);
+      const onlyStarted = $("#rm-started").checked;
+      const groups = stages.map(s => ({ ...s, list: s.list.filter(p =>
+        (!onlyStarted || Roadmap.started(p.id)) && clean(Services.posFullName(p)).includes(term)) }));
+      $("#rm-results").innerHTML = groups.filter(s => s.list.length).map(renderStage).join("") ||
+        `<div class="empty">${onlyStarted && !started.length ? "还没有开始练习的岗位" : "没有匹配的岗位"}<div><button class="btn btn-sm" id="rm-clear">查看全部岗位</button></div></div>`;
+      const clear = $("#rm-clear");
+      if (clear) clear.onclick = () => { $("#rm-search").value = ""; $("#rm-started").checked = false; filter(); };
+    };
+    $("#rm-search").oninput = $("#rm-started").onchange = filter;
+    filter();
+  }
+
+  async function pageRoadmapDetail(id) {
+    const p = Services.getPosition(parseInt(id));
+    if (!p) {
+      setMain(`<div class="empty"><div class="em-ic">${U.icon("map")}</div><h3>未找到该岗位</h3>
+        <a class="btn btn-primary" href="/roadmap">返回计划</a></div>`);
+      return;
+    }
+    await Roadmap.load();
+    const rm = Roadmap.build(p);
+    const name = Services.posFullName(p);
+    document.title = name + " 刷题计划 · IT面试题库";
+
+    if (!rm.total) {
+      setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><a href="/roadmap">刷题计划</a><span class="sep">/</span><span>${U.esc(name)}</span></div>
+        <div class="empty"><div class="em-ic">${U.icon("map")}</div><h3>该岗位暂无可练题目</h3>
+        <a class="btn btn-primary" href="/roadmap">查看其他岗位计划</a></div>`);
+      return;
+    }
+
+    let resume = roadmapResume(rm);
+    let curWeek = resume?.week || Roadmap.nextWeek(rm);
+    const rowsHtml = w => w.questions.map(q => rmRowHtml(q, p.id)).join("");
+    const weekHtml = (w) => {
+      /* 主题多的时候只展示前 8 个，其余折叠成计数，避免标签堆成一整屏 */
+      const shown = w.topics.slice().sort((a, b) => b.count - a.count);
+      const topics = shown.slice(0, 8).map(t => `<span class="tag tag-outline">${U.esc(t.name)} · ${t.count}</span>`).join("") +
+        (shown.length > 8 ? `<span class="tag">其余 ${shown.length - 8} 个技术点</span>` : "");
+      const done = Roadmap.masteredCount(w.ids, p.id);
+      const wpct = rmPct(done, w.count);
+      const dist = ["初级", "中级", "高级", "专家"]
+        .filter(d => w.diffDist[d] > 0)
+        .map(d => `<span class="tag diff-${d}">${d} ${w.diffDist[d]}</span>`).join("");
+      return `<div class="rm-week" data-w="${w.n}">
+        <div class="rm-week-head" role="button" tabindex="0" aria-expanded="false">
+          <div class="rm-week-n">W${w.n}</div>
+          <div style="flex:1;min-width:0">
+            <div class="rm-week-title">${U.esc(w.title)}</div>
+            <div class="rm-week-meta">${w.count} 题 · ${rmHours(w.minutes)} · 每天约 ${w.daily} 题<b style="color:var(--c-primary)" class="rm-week-tip"></b></div>
+            <div class="progress" style="margin-top:8px"><span style="width:${wpct}%"></span></div>
+          </div>
+          <div style="flex:none;text-align:right">
+            <div class="muted rm-week-count" style="font-size:12px">${done}/${w.count}</div>
+            <span class="btn btn-sm">${U.icon("chevronDown")} <span class="rm-toggle-txt">展开</span></span>
+          </div>
+        </div>
+        <div class="rm-week-body">
+          <div class="pill-row" style="margin-bottom:8px">${topics}</div>
+          <div class="pill-row rm-dist-row" style="margin-bottom:10px"><span class="muted" style="font-size:12px;align-self:center">难度分布</span>${dist}</div>
+          <div class="pill-row" style="margin-bottom:4px">
+            <a class="btn btn-primary btn-sm rm-practice" href="${weekUrl(p.id, w.n)}">${U.icon("play")} 开始本周练习</a>
+            <a class="btn btn-sm" href="${weekUrl(p.id, w.n, true)}">重练整周</a>
+            <button type="button" class="btn btn-sm" data-act="all">${U.icon("check")} 本周全部掌握</button>
+            <button type="button" class="btn btn-sm" data-act="none">${U.icon("refresh")} 重置本周进度</button>
+          </div>
+          <div class="rm-rows"></div>
+        </div>
+      </div>`;
+    };
+
+    const pct = rmPct(rm.mastered, rm.total);
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><a href="/roadmap">刷题计划</a><span class="sep">/</span><span>${U.esc(name)}</span></div>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <h1 style="margin:0">${U.esc(name)} ${rm.short ? "短期计划" : "学习路线"}</h1>
+        <span class="tag tag-ai">${U.esc(p.stage || "")}</span>
+      </div>
+      <p class="secondary">按技术分类由浅入深拆成 ${rm.weeks.length} 周，共 ${rm.total} 道题、约 ${rmHours(rm.minutes)}。
+        重置仅影响本路线。</p>
+      <div class="grid rm-totals" style="margin:16px 0;grid-template-columns:repeat(auto-fit,minmax(min(200px,46%),1fr))">
+        <div class="card rm-stat"><div class="num">${rm.weeks.length}</div><div class="label">学习周数</div></div>
+        <div class="card rm-stat"><div class="num">${rm.total}</div><div class="label">题目总数</div></div>
+        <div class="card rm-stat"><div class="num" id="rm-done" style="color:var(--c-ai)">${rm.mastered}</div><div class="label">已掌握</div></div>
+        <div class="card rm-stat"><div class="num" id="rm-pct">${pct}%</div><div class="label">完成度</div></div>
+      </div>
+      <div class="card" style="margin-bottom:6px">
+        <div class="progress"><span id="rm-bar" style="width:${pct}%"></span></div>
+        <div class="pill-row" style="margin-top:12px">
+          <a class="btn btn-primary btn-sm" id="rm-continue"></a>
+          <a class="btn btn-sm" href="/practice?scope=pos&pos=${p.id}&mode=seq">${U.icon("layers")} 全岗位顺序刷题</a>
+          <a class="btn btn-sm" href="/position/${p.id}">${U.icon("briefcase")} 岗位详情</a>
+          <button type="button" class="btn btn-sm btn-danger" id="rm-reset" style="margin-left:auto">${U.icon("trash")} 重置本岗进度</button>
+        </div>
+      </div>
+      ${rm.weeks.map(weekHtml).join("")}`);
+
+    /* —— 交互：展开/折叠、单题勾选、整周批量 —— */
+    const refreshTotals = () => {
+      const done = Roadmap.masteredCount(rm.weeks.flatMap(w => w.ids), p.id);
+      const pc = rmPct(done, rm.total);
+      const el = $("#rm-done"); if (el) el.textContent = done;
+      const ep = $("#rm-pct"); if (ep) ep.textContent = pc + "%";
+      const eb = $("#rm-bar"); if (eb) eb.style.width = pc + "%";
+      resume = roadmapResume(rm);
+      curWeek = resume?.week || Roadmap.nextWeek(rm);
+      const next = $("#rm-continue");
+      next.href = curWeek ? resume?.url || weekUrl(p.id, curWeek) : `/mock?pos=${p.id}`;
+      next.innerHTML = U.icon("play") + (curWeek ? ` ${resume ? "继续上次" : "继续学习"}（第 ${curWeek} 周）` : " 已全部掌握 · 模拟面试");
+      $$(".rm-week").forEach((box, i) => {
+        const w = rm.weeks[i];
+        const left = w.count - Roadmap.masteredCount(w.ids, p.id);
+        box.querySelector(".rm-week-tip").textContent = !left ? " · 已完成" : w.n === curWeek ? " · 建议从这里继续" : "";
+        const link = box.querySelector(".rm-practice");
+        link.style.display = left ? "" : "none";
+        link.href = w.n === resume?.week ? resume.url : weekUrl(p.id, w.n);
+        link.innerHTML = U.icon("play") + (w.n === resume?.week ? " 继续上次" : ` 练习未掌握的 ${left} 题`);
+      });
+    };
+
+    $$(".rm-week").forEach(box => {
+      const w = rm.weeks[parseInt(box.dataset.w) - 1];
+      if (!w) return;
+      const head = box.querySelector(".rm-week-head");
+      const rows = box.querySelector(".rm-rows");
+      const toggleTxt = box.querySelector(".rm-toggle-txt");
+      const open = () => {
+        /* 题目行按需渲染：大岗位（200+ 题）一次性铺开会让首屏很卡 */
+        if (rows.dataset.rendered !== "1") { rows.innerHTML = rowsHtml(w); rows.dataset.rendered = "1"; }
+        box.classList.add("open");
+        head.setAttribute("aria-expanded", "true");
+        if (toggleTxt) toggleTxt.textContent = "收起";
+      };
+      const close = () => {
+        box.classList.remove("open");
+        head.setAttribute("aria-expanded", "false");
+        if (toggleTxt) toggleTxt.textContent = "展开";
+      };
+      const syncWeek = () => {
+        const done = Roadmap.masteredCount(w.ids, p.id);
+        const pc = rmPct(done, w.count);
+        const bar = box.querySelector(".rm-week-head .progress > span");
+        if (bar) bar.style.width = pc + "%";
+        const cnt = box.querySelector(".rm-week-count");
+        if (cnt) cnt.textContent = done + "/" + w.count;
+        if (rows.dataset.rendered === "1") rows.innerHTML = rowsHtml(w);
+        if (done === w.count) clearWeekPractice(p.id, w.n);
+        refreshTotals();
+      };
+      head.onclick = (e) => { if (e.target.closest("button, a")) return; box.classList.contains("open") ? close() : open(); };
+      head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); box.classList.contains("open") ? close() : open(); } };
+      rows.onclick = async (e) => {
+        const btn = e.target.closest('[data-act="chk"]');
+        if (!btn) return;
+        e.preventDefault();
+        const qid = parseInt(btn.closest(".rm-row").dataset.q);
+        const on = Roadmap.toggle(qid, p.id);
+        btn.disabled = true;
+        if (!await saveRouteProgress(on && qid)) { btn.disabled = false; return; }
+        syncWeek();
+        U.toast(on ? "已标记掌握" : "已加入本岗待练题目", on ? "success" : "warn");
+      };
+      box.querySelector('.rm-week-body [data-act="all"]').onclick = async () => {
+        w.ids.forEach(qid => Roadmap.setMastered(qid, true, p.id));
+        if (!await saveRouteProgress()) return;
+        syncWeek(); U.toast("本周 " + w.count + " 题已全部标记掌握", "success");
+      };
+      box.querySelector('.rm-week-body [data-act="none"]').onclick = async () => {
+        if (!(await U.confirm("重置本周路线和练习断点？其他岗位、题库掌握记录和打卡将保留。"))) return;
+        Roadmap.reset(p.id, w.ids);
+        if (!await saveRouteProgress()) return;
+        clearWeekPractice(p.id, w.n);
+        syncWeek(); U.toast("已重置本周进度", "info");
+      };
+      if (w.n === curWeek) { open(); }
+      else { close(); }
+    });
+    refreshTotals();
+    $("#rm-reset").onclick = async () => {
+      if (!(await U.confirm("重置「" + name + "」的路线和每周练习断点？其他岗位、题库掌握记录和打卡将保留。", { danger: true }))) return;
+      Roadmap.reset(p.id, rm.weeks.flatMap(w => w.ids), true);
+      if (!await saveRouteProgress()) return;
+      clearWeekPractice(p.id);
+      U.toast("已重置本岗进度", "success");
+      pageRoadmapDetail(p.id);
+    };
+  }
+
+  /* ============================ 题目列表页 ============================ */
+  async function pageQuestions(q) {
+    document.title = "题目列表 · IT面试题库";
+    const diffs = ["初级", "中级", "高级", "专家"];
+    const types = Search.questionTypes;
+    const sourceOptions = { manual: "手动", ai: "AI", import: "导入", submission: "用户投稿",
+      seed: "题库内置", principles: "第一性原理", url: "外部链接", other: "其他来源" };
+    const source = q.source || "";
+    if (source && !Object.hasOwn(sourceOptions, source)) sourceOptions[source] = source === "web" ? "网络整理" : source;
+    let base = Services.questions.slice();
+    if (q.quality==="curated") base=base.filter(x=>x.status==="published"&&MockDepth.rubric(x));
+    if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
+    const role = Services.getPosition(Number(q.posid || q.role));
+    const skill = q.skill && role && Services.skillsOf(role.id).find(s => s.techName === q.skill);
+    if (q.posid) base = base.filter(x => x.status === "published" && Services.matchPosition(x, role));
+    if (q.skill) base = skill ? Services.skillPool(skill, base.filter(x => x.status === "published")) : [];
+    if (q.pos) {
+      const matching = Services.positions.filter(p => Services.posFullName(p) === q.pos || p.name === q.pos);
+      if (!matching.length) matching.push({ name: q.pos });
+      base = base.filter(x => matching.some(pos => Services.matchPosition(x, pos)));
+    }
+    const stateMode = q.state || "";
+    const status = await studyStatus();
+    const statePredicates = [];
+    if (stateMode === "fav") {
+      const ids = new Set((await Services.getFavorites()).map(x => x.id));
+      statePredicates.push(x => ids.has(x.id));
+    } else if (Object.hasOwn(studyStates, stateMode)) {
+      statePredicates.push(x => status(x.id) === stateMode);
+    }
+
+    const filters = { difficulty: q.diff ? [q.diff] : [], type: q.type ? [Search.questionType(q.type)] : [], source: source ? [source] : [], status: q.status ? [q.status] : [], tags: [], aiMin: null, aiMax: null, q: q.q || "", predicates: statePredicates,
+      catFilter: q.fcat ? parseInt(q.fcat, 10) : null, posFilter: q.fpos ? parseInt(q.fpos, 10) : null };
+    let sortBy = q.sort || "";
+    const activeSort = () => sortBy || (filters.q.trim() ? "relevance" : "updated");
+    if (q.nocat) base = base.filter(x => x.categoryId == null);   /* 全景图「未归类」节点跳转过来 */
+
+    /* 分页：每页 20 条。page 支持 ?page= 深链，刷新 / 前进后退不丢页 */
+    const PAGE_SIZE = 20;
+    let page = Math.max(1, parseInt(q.page, 10) || 1);
+    let totalPages = 1;
+
+    /* 翻页、切换排序时沿用当前路由格式，兼容旧的 #/questions 链接。 */
+    const syncRouteParams = (patch) => {
+      try {
+        const useHash = location.hash.startsWith("#/");
+        const raw = useHash ? location.hash.slice(1) : (location.pathname + location.search);
+        const qi = raw.indexOf("?");
+        const path = qi < 0 ? raw : raw.slice(0, qi);
+        if (path !== "/questions") return;
+        const sp = new URLSearchParams(qi < 0 ? "" : raw.slice(qi + 1));
+        Object.keys(patch).forEach(k => {
+          const v = patch[k];
+          if (v === null || v === undefined || v === "") sp.delete(k); else sp.set(k, String(v));
+        });
+        const qs = sp.toString().replace(/\+/g, "%20");
+        history.replaceState(null, "", (useHash ? "#" : "") + path + (qs ? "?" + qs : ""));
+      } catch (_) {}
+    };
+
+    /* 保存常用筛选（20261021）：只存筛选条件，不存页码；同一 query 覆盖名称，最多 8 组 */
+    const SAVED_FILTER_KEY = "iti_saved_filters_v1";
+    const readSavedFilters = () => {
+      try {
+        const rows = JSON.parse(localStorage.getItem(SAVED_FILTER_KEY) || "[]");
+        return Array.isArray(rows) ? rows.filter(x => x && x.name && typeof x.query === "string").slice(0, 8) : [];
+      } catch (e) { return []; }
+    };
+    const hasAnyFilter = () => !!(filters.q || filters.difficulty.length || filters.type.length || filters.source.length
+      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill || q.nocat || q.quality);
+    const currentFilterQuery = () => {
+      const sp = new URLSearchParams();
+      const put = (k, v) => { if (v !== null && v !== undefined && v !== "") sp.set(k, String(v)); };
+      put("q", filters.q);
+      if (filters.difficulty.length === 1) put("diff", filters.difficulty[0]);
+      if (filters.type.length === 1) put("type", filters.type[0]);
+      if (filters.source.length === 1) put("source", filters.source[0]);
+      if (filters.status.length === 1) put("status", filters.status[0]);
+      put("state", stateMode);
+      put("cat", q.cat); put("posid", q.posid); put("pos", q.pos);
+      put("role", q.role); put("skill", q.skill); put("nocat", q.nocat); put("quality", q.quality);
+      put("fcat", filters.catFilter); put("fpos", filters.posFilter);
+      if (sortBy) put("sort", sortBy);
+      return sp.toString().replace(/\+/g, "%20");
+    };
+    const renderSavedFilters = () => {
+      const box = $("#saved-filters");
+      if (!box) return;
+      const rows = readSavedFilters();
+      if (!rows.length) { box.innerHTML = ""; return; }
+      box.innerHTML = `<span class="muted" style="font-size:12px">已保存筛选</span>` + rows.map((r, i) =>
+        `<span class="saved-filter-chip" style="display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:var(--bg-elevated);font-size:12px"><a href="#/questions?${U.esc(r.query)}" data-saved-route="${U.esc(r.query)}" style="padding:4px 8px;color:var(--c-primary);text-decoration:none">${U.esc(r.name)}</a><button type="button" data-del-saved="${i}" title="删除这组筛选" aria-label="删除这组筛选" style="border:0;border-left:1px solid var(--border);background:transparent;padding:2px 8px;cursor:pointer;color:var(--muted)">×</button></span>`
+      ).join("");
+      box.querySelectorAll("a[data-saved-route]").forEach(a => {
+        a.onclick = (e) => { e.preventDefault(); App.go("/questions?" + a.dataset.savedRoute); };
+      });
+      box.querySelectorAll("[data-del-saved]").forEach(b => {
+        b.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const rows2 = readSavedFilters(); rows2.splice(parseInt(b.dataset.delSaved, 10), 1);
+          try { localStorage.setItem(SAVED_FILTER_KEY, JSON.stringify(rows2)); } catch (_) {}
+          renderSavedFilters(); U.toast("已删除这组筛选", "info");
+        };
+      });
+    };
+
+    const updateFilterBadge = () => {
+      const n = (filters.difficulty.length ? 1 : 0) + (filters.type.length ? 1 : 0)
+        + (filters.source.length ? 1 : 0) + (filters.status.length ? 1 : 0) + (stateMode ? 1 : 0)
+        + (filters.catFilter ? 1 : 0) + (filters.posFilter ? 1 : 0);
+      const b = $("#filter-badge");
+      if (!b) return;
+      b.textContent = n;
+      b.style.display = n ? "" : "none";
+      $("#clear-filters").hidden = !hasAnyFilter();
+    };
+    let results = [], fuseMap = null;
+    const apply = (resetPage) => {
+      const term = filters.q.trim();
+      if (!term && sortBy === "relevance") sortBy = "";
+      $("#q-keyword").textContent = term ? ` / ${term}` : "";
+      $$("#sort-seg button").forEach(b => {
+        b.hidden = b.dataset.s === "relevance" && !term;
+        b.classList.toggle("active", b.dataset.s === activeSort());
+      });
+      let arr = Search.filter(base, Services.fuse ? { ...filters, q: "" } : filters);
+      /* 结果页二次筛选：分类含子分类、岗位按技术栈匹配 */
+      if (filters.catFilter) {
+        const ids = [filters.catFilter].concat(Services.descendantIds(filters.catFilter));
+        arr = arr.filter(x => ids.indexOf(x.categoryId) >= 0);
+      }
+      if (filters.posFilter) {
+        const p = Services.getPosition(filters.posFilter);
+        if (p) arr = arr.filter(x => Services.matchPosition(x, p));
+      }
+      fuseMap = (term && Services.fuse) ? Search.run(Services.fuse, term) : null;
+      if (fuseMap && activeSort() === "relevance") {
+        // Fuse 的返回顺序已按相关度排序，交集保留该顺序，避免同义词命中被更新时间提前。
+        const allowed = new Map(arr.map(item => [item.id, item]));
+        results = Array.from(fuseMap.keys(), id => allowed.get(id)).filter(Boolean);
+      } else {
+        results = Search.sort(fuseMap ? arr.filter(x => fuseMap.has(x.id)) : arr, activeSort());
+      }
+      Stats.recordSearch(filters.q, results.length);
+      if (resetPage !== false) page = 1;   /* 筛选 / 搜索 / 来源一变就回第一页，否则停在越界页会渲染出空白列表 */
+      renderGrid(results);
+      updateFilterBadge();
+    };
+    const renderGrid = (arr) => {
+      const grid = $("#q-grid");
+      if (!arr.length) {
+        const term = String(filters.q || "").trim();
+        const lower = term.toLowerCase();
+        const cats = term ? Services.categories.filter(c => (c.name || "").toLowerCase().indexOf(lower) >= 0).slice(0, 4) : [];
+        const seenPos = new Set();
+        const positions = term ? Services.positions.filter(p => {
+          if (Services.isHiddenPosition(p)) return false;
+          const name = Services.posFullName(p);
+          if (seenPos.has(name)) return false;
+          if (name.toLowerCase().indexOf(lower) < 0 && (p.name || "").toLowerCase().indexOf(lower) < 0) return false;
+          seenPos.add(name); return true;
+        }).slice(0, 4) : [];
+        const tags = term ? [...new Set(Services.questions.flatMap(x => x.tags || []).filter(t => String(t).toLowerCase().indexOf(lower) >= 0))].slice(0, 5) : [];
+        const topCats = Services.categories.map(c => {
+          const ids = [c.id].concat(Services.descendantIds(c.id));
+          return { id: c.id, name: c.name, count: Services.questions.filter(x => ids.indexOf(x.categoryId) >= 0).length };
+        }).filter(c => c.count > 0).sort((a, b) => b.count - a.count).slice(0, 4);
+        const topPos = Services.positions.filter(p => !Services.isHiddenPosition(p))
+          .map(p => ({ p: p, n: Services.questionCountForPosition(p) }))
+          .filter(x => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 4);
+        const hot = term ? `<div class="sd-hot" style="margin-top:10px;justify-content:flex-start">${HOT_TERMS.map(t => `<button type="button" class="tag tag-link" data-sug="${U.esc(t)}">${U.esc(t)}</button>`).join("")}</div>` : "";
+        const chipRow = (label, items) => items.length ? `<div class="pill-row" style="margin-top:8px;align-items:center"><span class="muted" style="font-size:12px">${label}</span>${items.join("")}</div>` : "";
+        const catChips = cats.map(c => `<a class="tag tag-outline" href="/category?cat=${c.id}">${U.esc(c.name)}</a>`);
+        const posChips = positions.map(p => `<a class="tag tag-outline" href="/questions?posid=${p.id}">${U.esc(Services.posFullName(p))}</a>`);
+        const tagChips = tags.map(t => `<a class="tag tag-outline" href="/questions?q=${encodeURIComponent(t)}">${U.esc(t)}</a>`);
+        const fallbackCats = (!cats.length && term) ? topCats.map(c => `<a class="tag tag-outline" href="/category?cat=${c.id}">${U.esc(c.name)} <span class="muted">${c.count || 0}</span></a>`) : [];
+        const fallbackPos = (!positions.length && term) ? topPos.map(x => `<a class="tag tag-outline" href="/questions?posid=${x.p.id}">${U.esc(Services.posFullName(x.p))} <span class="muted">${x.n}</span></a>`) : [];
+        const clearBtn = hasAnyFilter() ? `<button type="button" class="btn btn-sm" id="zero-clear">清除全部筛选</button>` : "";
+        grid.innerHTML = `<div class="empty" style="text-align:left;align-items:flex-start">
+          <div style="display:flex;gap:8px;align-items:center">${U.icon("search")}<b>没有匹配的题目${term ? `：${U.esc(term)}` : ""}</b></div>
+          ${chipRow("相关分类", catChips)}${chipRow("相关岗位", posChips)}${chipRow("相关标签", tagChips)}
+          ${term ? `<p class="muted" style="margin-top:8px">换个关键词试试，或看看热门：</p>${hot}` : `<p class="muted" style="margin-top:8px">换个筛选条件看看</p>`}
+          ${chipRow("热门分类", fallbackCats)}${chipRow("热门岗位", fallbackPos)}
+          ${clearBtn ? `<div class="pill-row" style="margin-top:12px">${clearBtn}</div>` : ""}
+        </div>`;
+        $$("#q-grid [data-sug]").forEach(b => b.onclick = () => { $("#q-search").value = b.dataset.sug; filters.q = b.dataset.sug; apply(); });
+        const zc = $("#zero-clear"); if (zc) zc.onclick = () => App.go("/questions");
+        $("#q-count").textContent = "0";
+        totalPages = 1;
+        renderPager();
+        return;
+      }
+      $("#q-count").textContent = arr.length;
+      totalPages = Math.max(1, Math.ceil(arr.length / PAGE_SIZE));
+      if (page > totalPages) page = totalPages;    /* 数据变少时夹住页码，避免停在空页 */
+      grid.innerHTML = arr.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(x => qCard(x, fuseMap ? fuseMap.get(x.id) : null, status(x.id))).join("");
+      renderPager();
+    };
+
+    /* 页码窗口：首末页 + 当前页 ±2，中间断档折成省略号 —— 58 页也只占一行，不再铺成一条长龙 */
+    const pagerWindow = (cur, pages) => {
+      const keep = {};
+      [1, cur - 2, cur - 1, cur, cur + 1, cur + 2, pages].forEach(v => { if (v >= 1 && v <= pages) keep[v] = 1; });
+      const nums = Object.keys(keep).map(Number).sort((a, b) => a - b);
+      const out = [];
+      nums.forEach((v, i) => {
+        if (i && v - nums[i - 1] === 2) out.push(nums[i - 1] + 1);   /* 只差一个数就直接补上，不必出省略号 */
+        else if (i && v - nums[i - 1] > 2) out.push("gap");
+        out.push(v);
+      });
+      return out;
+    };
+
+    const goPage = (p) => {
+      const t = Math.min(Math.max(1, p | 0), totalPages);
+      if (t === page) return;
+      page = t;
+      renderGrid(results);
+      const g = $("#q-grid");
+      if (!g) return;
+      const topbar = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h"), 10) || 60;
+      try { window.scrollTo({ top: g.getBoundingClientRect().top + window.scrollY - topbar - 12, behavior: "smooth" }); } catch (_) {}
+    };
+
+    const renderPager = () => {
+      const pg = $("#q-pager"); if (!pg) return;
+      if (page < 1) page = 1;                       /* 自身兜底夹取，不依赖调用方 */
+      if (page > totalPages) page = totalPages;
+      syncRouteParams({ q: filters.q.trim(), sort: sortBy, diff: filters.difficulty[0], type: filters.type[0],
+        source: filters.source[0], status: filters.status[0], page: totalPages > 1 && page > 1 ? page : null });
+      if (skill) {
+        const next = new URLSearchParams(currentFilterQuery());
+        next.delete(q.posid ? "posid" : "role");
+        next.set(q.posid ? "role" : "posid", role.id);
+        $("#skill-scope").href = "/questions?" + next.toString().replace(/\+/g, "%20");
+      }
+      if (totalPages <= 1) { pg.innerHTML = ""; return; }
+      const btn = (label, p, cls, dis) => `<button type="button" class="${cls || ""}" data-p="${p}"${dis ? " disabled" : ""}>${label}</button>`;
+      let h = btn("‹ 上一页", page - 1, "pg-nav", page <= 1);
+      pagerWindow(page, totalPages).forEach(v => {
+        h += (v === "gap") ? `<span class="pg-gap">…</span>` : btn(v, v, v === page ? "active" : "", false);
+      });
+      h += btn("下一页 ›", page + 1, "pg-nav", page >= totalPages);
+      h += `<span class="pg-jump">跳至 <input class="pg-input" type="number" min="1" max="${totalPages}" value="${page}" inputmode="numeric" aria-label="跳转到指定页码" /> / ${totalPages} 页</span>`;
+      pg.innerHTML = h;
+      $$("#q-pager button[data-p]").forEach(b => b.onclick = () => goPage(parseInt(b.dataset.p, 10)));
+      const inp = pg.querySelector(".pg-input");
+      if (inp) {
+        const jump = () => {
+          const v = parseInt(inp.value, 10);
+          if (v >= 1 && v <= totalPages) goPage(v); else inp.value = page;
+        };
+        inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); jump(); } });
+        inp.addEventListener("change", jump);
+      }
+    };
+
+    const catOpts = (() => {
+      const walk = (nodes, depth = 0) => nodes.map(c =>
+        `<option value="${c.id}" ${filters.catFilter === c.id ? "selected" : ""}>${"　".repeat(depth)}${U.esc(c.name)}</option>` +
+        walk(c.children || [], depth + 1)
+      ).join("");
+      return walk(Services.categoryTree());
+    })();
+    const posOpts = (() => {
+      const seen = new Set();
+      return Services.positionsByStage().map(stage => {
+        const rows = stage.list.filter(p => {
+          if (Services.isHiddenPosition(p)) return false;
+          const name = Services.posFullName(p);
+          if (seen.has(name)) return false;
+          seen.add(name); return true;
+        });
+        return rows.length ? `<optgroup label="${U.esc(stage.stage)}">${rows.map(p => `<option value="${p.id}" ${filters.posFilter === p.id ? "selected" : ""}>${U.esc(Services.posFullName(p))}</option>`).join("")}</optgroup>` : "";
+      }).join("");
+    })();
+    setMain(`
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}${role ? `<span class="sep">/</span><a href="/position/${role.id}">${U.esc(Services.posFullName(role))}</a>` : ""}${skill ? `<span class="sep">/</span><span>${U.esc(skill.techName)} · ${q.posid ? "本岗位" : "全站"}</span><a id="skill-scope" href="${U.esc(skillUrl(skill, !q.posid))}">${q.posid ? "查看全站" : "仅看本岗位"}</a>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
+      <h1 class="bank-heading">面试题库 <span class="muted" id="q-count"></span></h1>
+      <p class="secondary">${q.quality==="curated"?'<b>精选实战题</b> · 参考公开岗位技能与官方技术资料原创整理，含本题专用追问。<a href="/questions"> 查看全部题库 →</a>':'<a class="btn btn-sm" href="/questions?quality=curated">查看精选实战题 · 含专用追问 →</a>'}</p>
+      <div class="list-tools bank-tools">
+        <div class="bank-search"><input id="q-search" type="search" autocomplete="off" aria-label="搜索题目、技术或题号" placeholder="搜索题目" value="${U.esc(q.q || "")}" /></div>
+        <button type="button" class="btn btn-sm filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="q-toolbar">
+          ${U.icon("filter")} 筛选<span class="ft-badge" id="filter-badge" style="display:none"></span>
+        </button>
+        <button type="button" id="clear-filters" hidden>重置</button>
+        <span class="spacer"></span>
+        <div class="seg" id="sort-seg">
+          <button data-s="relevance">相关度</button>
+          <button data-s="updated">最新</button>
+          <button data-s="views">最热</button>
+          <button data-s="favorites">收藏</button>
+          <button data-s="aiScore">AI评分</button>
+        </div>
+      </div>
+      <div class="toolbar collapsible" id="q-toolbar">
+        <select id="f-diff" aria-label="难度" class="select-mini"><option value="">全部难度</option>${diffs.map(d => `<option ${q.diff === d ? "selected" : ""}>${d}</option>`).join("")}</select>
+        <select id="f-type" aria-label="题型" class="select-mini"><option value="">全部题型</option>${types.map(t => `<option>${t}</option>`).join("")}</select>
+        <select id="f-source" aria-label="来源" class="select-mini"><option value="">全部来源</option>${Object.entries(sourceOptions).map(([key, label]) => `<option value="${U.esc(key)}">${U.esc(label)}</option>`).join("")}</select>
+        ${Auth.isAdmin() ? `<select id="f-status" class="select-mini"><option value="">状态</option><option value="published">已发布</option><option value="draft">草稿</option><option value="offline">下线</option></select>` : ""}
+        <select id="f-cat" class="select-mini" title="按分类二次筛选"><option value="">全部分类</option>${catOpts}</select>
+        <select id="f-pos" class="select-mini" title="按岗位二次筛选"><option value="">全部岗位</option>${posOpts}</select>
+        <div class="state-quick" id="state-quick">
+          <button data-state="" class="${!stateMode ? "active" : ""}">全部状态</button>
+          ${Object.entries(studyStates).map(([key, [label]]) => `<button data-state="${key}" class="${stateMode === key ? "active" : ""}">${label}</button>`).join("")}
+          <button data-state="fav" class="${stateMode === "fav" ? "active" : ""}">已收藏</button>
+        </div>
+        <button type="button" class="btn btn-sm" id="save-filter" title="保存当前筛选条件">${U.icon("bookmark")} 保存筛选</button>
+      </div>
+      <div id="saved-filters" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px"></div>
+      <div class="grid grid-cols-2" id="q-grid"></div>
+      <div class="pager" id="q-pager"></div>
+    `);
+    $("#clear-filters").onclick = () => App.go("/questions");
+    const ftBtn = $("#filter-toggle");
+    if (ftBtn) ftBtn.onclick = () => {
+      const opened = ftBtn.getAttribute("aria-expanded") === "true";
+      ftBtn.setAttribute("aria-expanded", opened ? "false" : "true");
+      const bar = $("#q-toolbar");
+      if (bar) bar.classList.toggle("open", !opened);
+    };
+    if (stateMode || q.diff || q.type || source || q.fcat || q.fpos || q.status) ftBtn.click();
+    $("#q-search").addEventListener("input", U.debounce(e => {
+      if (!e.target.isConnected) return;
+      filters.q = e.target.value.trim(); apply();
+    }, 300));
+    attachHistory($("#q-search"), t => { $("#q-search").value = t; filters.q = t; apply(); });
+    const sq = $("#state-quick");
+    if (sq) sq.querySelectorAll("button").forEach(b => {
+      b.onclick = () => {
+        const next = b.dataset.state;
+        const raw = location.hash.indexOf("#/") === 0 ? location.hash.slice(1) : (location.pathname + location.search);
+        const [path, query] = raw.split("?");
+        const p = new URLSearchParams(query || "");
+        if (next) p.set("state", next); else p.delete("state");
+        p.delete("page");
+        App.go(path + (p.toString() ? "?" + p.toString().replace(/\+/g, "%20") : ""));
+      };
+    });
+    $("#f-diff").onchange = e => { filters.difficulty = e.target.value ? [e.target.value] : []; apply(); };
+    $("#f-type").onchange = e => { filters.type = e.target.value ? [e.target.value] : []; apply(); };
+    if (filters.type.length) $("#f-type").value = filters.type[0];
+    if (filters.source.length) { const f = $("#f-source"); if (f) f.value = filters.source[0]; }   // 同步来源下拉框（?source= 跳转时）
+    $("#f-source").onchange = e => { filters.source = e.target.value ? [e.target.value] : []; apply(); };
+    /* 结果页二次筛选（20261021）：分类含子分类，岗位按技术栈匹配；同步到 URL，刷新不丢 */
+    $("#f-cat").onchange = e => {
+      const v = e.target.value;
+      filters.catFilter = v ? parseInt(v, 10) : null;
+      syncRouteParams({ fcat: v || null });
+      apply();
+    };
+    $("#f-pos").onchange = e => {
+      const v = e.target.value;
+      filters.posFilter = v ? parseInt(v, 10) : null;
+      syncRouteParams({ fpos: v || null });
+      apply();
+    };
+    if (Auth.isAdmin()) {
+      $("#f-status").value = filters.status[0] || "";
+      $("#f-status").onchange = e => { filters.status = e.target.value ? [e.target.value] : []; apply(); };
+    }
+    $$("#sort-seg button").forEach(b => b.onclick = () => {
+      sortBy = b.dataset.s;
+      apply();
+    });
+    /* 保存当前筛选：名称弹窗 + 本机 localStorage；空条件不保存 */
+    $("#save-filter").onclick = () => {
+      if (!hasAnyFilter()) { U.toast("先设置关键词或筛选条件，再保存", "warn"); return; }
+      const rows = readSavedFilters();
+      const m = U.modal({ title: "保存当前筛选" });
+      const defaultName = filters.q ? "搜索：" + filters.q.slice(0, 12) : "筛选 " + (rows.length + 1);
+      m.body.innerHTML = `<p class="muted" style="font-size:13px;margin:0 0 10px">保存后可在题目列表上方一键打开；最多 8 组，同一组条件会覆盖名称。</p>
+        <label class="field"><span>名称</span><input id="save-filter-name" type="text" maxlength="20" value="${U.esc(defaultName)}" placeholder="例如：Java 中级 + 未做过"></label>`;
+      const cancel = document.createElement("button"); cancel.className = "btn"; cancel.textContent = "取消"; cancel.onclick = () => m.close();
+      const ok = document.createElement("button"); ok.className = "btn btn-primary"; ok.textContent = "保存";
+      const save = () => {
+        const name = (m.body.querySelector("#save-filter-name").value || "").trim().slice(0, 20);
+        if (!name) { U.toast("请填写名称", "warn"); return; }
+        const query = currentFilterQuery();
+        if (!query) { U.toast("当前没有可保存的筛选条件", "warn"); return; }
+        const next = readSavedFilters();
+        const same = next.findIndex(r => r.query === query);
+        if (same >= 0) next[same].name = name; else next.unshift({ name: name, query: query });
+        try { localStorage.setItem(SAVED_FILTER_KEY, JSON.stringify(next.slice(0, 8))); } catch (e) { U.toast("保存失败：浏览器存储不可用", "error"); return; }
+        renderSavedFilters(); m.close(); U.toast("已保存筛选：" + name, "success");
+      };
+      ok.onclick = save;
+      m.body.querySelector("#save-filter-name").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+      m.foot.appendChild(cancel); m.foot.appendChild(ok);
+      setTimeout(() => { const i = m.body.querySelector("#save-filter-name"); if (i) { i.focus(); i.select(); } }, 30);
+    };
+    renderSavedFilters();
+    apply(false);   /* 首屏：尊重 ?page= 深链，不重置页码 */
+  }
+
+  /* ============================ 限时小测 ============================ */
+  const quizKey = "iti_quiz_state";
+  const quizReports = async () => (await DB.getSetting("quizResults")) || [];
+  function savedQuizzes() {
+    return readSessions(quizKey).filter(s => typeof s.key === "string" && s.key.startsWith("quiz|") &&
+      Number.isFinite(s.left) && s.left >= 0 && s.ids.length <= 50 && new Set(s.ids).size === s.ids.length)
+      .map(s => ({ ...s, attempt: s.attempt || s.at || 1 }));
+  }
+  function saveQuiz(attempt, row, tick = false) {
+    const rows = savedQuizzes().filter(s => s.attempt !== attempt);
+    if (row) rows.unshift({ ...row, attempt });
+    return writeSessions(quizKey, rows, !tick || row.left % 15 === 0);
+  }
+  function quizSummary(r) {
+    const total = r.ids.length;
+    const ok = r.ids.filter(id => r.marks[id] === "master").length;
+    const bad = r.ids.filter(id => r.marks[id] === "unknown").length;
+    const unrated = r.ids.filter(id => !r.marks[id] && r.answers[id]?.trim()).length;
+    return { scope: r.scope, total, ok, bad, skipped: total - ok - bad - unrated, unrated,
+      score: Math.round(ok / total * 100), duration: r.duration, at: r.at, attempt: r.attempt };
+  }
+  function showQuizReport(r, again) {
+    const { ok, score, duration, total, skipped, unrated, bad } = quizSummary(r);
+    const byId = new Map(Services.published().map(item => [item.id, item]));
+    const wrong = r.ids.filter(id => r.marks[id] === "unknown" && byId.has(id));
+    const counts = new Map();
+    for (const id of wrong) {
+      const cat = byId.get(id).categoryId;
+      if (cat != null) counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+    const weakTop = Array.from(counts).sort((a,b) => b[1] - a[1]).slice(0, 3)
+      .map(([id, n]) => `${Services.catName(id) || "#" + id} ${n} 题`);
+    const result = id => r.marks[id] === "master" ? "已掌握" : r.marks[id] === "unknown" ? "不会" :
+      r.answers[id]?.trim() ? "已答未自评" : "未作答";
+    const detail = (id, index) => {
+      const question = byId.get(id);
+      return `<details class="quiz-detail"><summary>${index + 1}. <span class="tag ${r.marks[id] === "master" ? "tag-success" : r.marks[id] ? "tag-danger" : ""}">${result(id)}</span>
+          ${question ? U.esc(question.title) : `题目 #${id} 已下架`}</summary>
+        <p style="white-space:pre-wrap">${U.esc(r.answers[id]?.trim() || "未填写文字回答")}</p>
+        ${question ? `<a href="/question/${id}">查看参考答案</a>` : ""}</details>`;
+    };
+    setMain(`<div class="breadcrumb"><a href="/quiz">限时小测</a><span class="sep">/</span><span>结果</span></div>
+      <h1>掌握率 ${score}%</h1>
+      <div class="card" id="quiz-report">
+        <div class="pill-row" style="margin:0 0 12px">
+          <span class="tag tag-success">已掌握 ${ok}</span><span class="tag tag-danger">不会 ${bad}</span>
+          <span class="tag">未作答 ${skipped}</span>${unrated ? `<span class="tag">已答未自评 ${unrated}</span>` : ""}
+          <span class="tag">${U.esc(r.scope)}</span><span class="tag">用时 ${mockTime(duration * 1000)}</span>
+          <span class="tag">平均 ${Math.round(duration / total)} 秒/题</span>
+        </div>
+        ${weakTop.length ? `<h2>薄弱方向</h2><div class="pill-row">${weakTop.map(x => `<span class="tag tag-warning">${U.esc(x)}</span>`).join("")}</div>` : ""}
+        ${ok === total ? `<p class="secondary">这轮全部标记为已掌握，可以换更高难度继续挑战。</p>` : ""}
+        <div class="pill-row" style="margin-top:14px">
+          ${wrong.length ? `<a class="btn btn-primary" id="quiz-wrong" href="/practice?scope=quiz&ids=${wrong.join(",")}">${U.icon("refresh")} 重练本场错题 · ${wrong.length}</a>` : ""}
+          ${again ? `<button class="btn ${wrong.length ? "" : "btn-primary"}" id="quiz-again">${U.icon("refresh")} 再来一轮</button>` : ""}
+          <a class="btn" href="/quiz">小测历史</a><a class="btn" href="/review">去错题重练</a>
+        </div>
+      </div>
+      <div class="section-head"><h2>逐题结果</h2><span class="muted">${U.fmtDate(r.at)}</span></div>
+      <div class="card quiz-result">${r.ids.map(detail).join("")}</div>`);
+    if (again) $("#quiz-again").onclick = again;
+  }
+  async function pageQuiz(q) {
+    document.title = "限时小测 · IT面试题库";
+    const published = Services.published();
+    const reports = await quizReports();
+    if (q.result) {
+      const report = reports.find(r => String(r.attempt) === q.result);
+      if (report) return showQuizReport(report);
+      U.toast("未找到这场小测的记录", "warn");
+      delete q.result;
+    }
+    const byId = new Map(published.map(item => [item.id, item]));
+    const pending = unfinishedSessions(byId).filter(row => row.kind === "quiz");
+    const historyItem = (r, i) => {
+      const stats = quizSummary(r);
+      return `<div class="resume-row">
+        <div><span class="record-title">${U.esc(r.scope)} · ${stats.score}%</span>
+          <div class="muted">${U.fmtDate(r.at)} · 共 ${stats.total} 题 · 不会 ${stats.bad} 题</div></div>
+        <a class="btn btn-sm" href="/quiz?result=${encodeURIComponent(r.attempt)}">复盘</a>
+        <button class="icon-btn" data-drop-report="${i}" title="删除记录" aria-label="删除小测记录">${U.icon("trash")}</button>
+      </div>`;
+    };
+    const quizPositions = Services.positions.filter(p => !Services.isHiddenPosition(p) && Services.positionPool(p).length >= 5)
+      .slice().sort((a, b) => Services.posFullName(a).localeCompare(Services.posFullName(b), "zh-CN"));
+    let pool = [], scopeName = "全库", total = 20, requested = 20, minutes = 30, stateKey = "", saved = null;
+    const configure = () => {
+      pool = published.slice();
+      scopeName = "全库";
+      if (q.posid) {
+        const pos = Services.getPosition(parseInt(q.posid));
+        if (pos) { pool = Services.positionPool(pos); scopeName = Services.posFullName(pos); }
+      }
+      if (q.cat) {
+        const id = parseInt(q.cat);
+        const ids = [id].concat(Services.descendantIds(id));
+        pool = pool.filter(x => ids.indexOf(x.categoryId) >= 0);
+        scopeName = Services.catName(id) || scopeName;
+      }
+      if (q.diff) pool = pool.filter(x => x.difficulty === q.diff);
+      requested = Math.min(50, Math.max(5, parseInt(q.n, 10) || 20));
+      total = Math.min(requested, pool.length);
+      minutes = Math.max(1, Math.round(total * 1.5));
+      stateKey = ["quiz", q.posid || "", q.cat || "", q.diff || "", total].join("|");
+      saved = pending.find(s => q.resume ? String(s.attempt) === q.resume : s.key === stateKey);
+    };
+    configure();
+
+    const renderIntro = () => setMain(`
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>限时小测</span></div>
+      <h1>限时小测</h1>
+      <div class="card" style="max-width:760px">
+        <div class="grid grid-cols-3" style="margin-bottom:14px">
+          <label class="field"><span>目标岗位</span><select id="quiz-pos">
+            <option value="">全库随机</option>
+            ${quizPositions.map(p => `<option value="${p.id}" ${String(q.posid || "") === String(p.id) ? "selected" : ""}>${U.esc(Services.posFullName(p))}</option>`).join("")}
+          </select></label>
+          <label class="field"><span>难度</span><select id="quiz-diff">
+            ${[["", "全部难度"], ["初级", "初级"], ["中级", "中级"], ["高级", "高级"], ["专家", "专家"]].map(x => `<option value="${x[0]}" ${(q.diff || "") === x[0] ? "selected" : ""}>${x[1]}</option>`).join("")}
+          </select></label>
+          <label class="field"><span>入卷题数</span><select id="quiz-count">
+            ${[...new Set([5, 10, 20, 30, 50, requested])].sort((a,b) => a-b)
+              .map(n => `<option value="${n}" ${requested === n ? "selected" : ""}>${n} 题</option>`).join("")}
+          </select></label>
+        </div>
+        <div class="pill-row" style="margin:0 0 12px">
+          <span class="tag tag-primary">${U.esc(scopeName)}</span>
+          <span class="tag">${pool.length} 题可用</span>
+          <span class="tag">${total} 题入卷</span>
+          <span class="tag">${minutes} 分钟</span>
+        </div>
+        <p class="secondary">题目随机抽取。先写下你的答案，再对照参考答案自评「已掌握」或「不会」；结束后错题会自动进入错题重练，学习周报也会记录这轮小测。</p>
+        ${pool.length < 5 ? `<div class="note" style="margin-bottom:12px">当前范围可用题目不足 5 道，请更换岗位或难度。</div>` : ""}
+        <div class="pill-row">
+          ${saved ? `<button class="btn" id="quiz-resume">继续上次（第 ${saved.i + 1}/${saved.ids.length} 题）</button>` : ""}
+          <button class="btn btn-primary" id="quiz-start" ${pool.length < 5 ? "disabled" : ""}>${U.icon("play")} ${saved ? "另开一场" : "开始小测"}</button>
+          <a class="btn" href="/practice">${U.icon("refresh")} 自由刷题</a>
+        </div>
+      </div>
+      <div style="max-width:760px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px">
+        ${sessionList(pending, byId, false, "未完成小测")}
+        ${reports.length ? `<section class="card" id="quiz-history">
+          <div class="pf-card-head"><h2>小测历史</h2><span class="tag">${reports.length} 场</span></div>
+          ${reports.slice(0, 5).map(historyItem).join("")}
+          ${reports.length > 5 ? `<details><summary>其余 ${reports.length - 5} 场</summary>${reports.slice(5).map((r,i) => historyItem(r,i+5)).join("")}</details>` : ""}
+        </section>` : ""}
+      </div>`, () => {
+        $$("#unfinished [data-remove]").forEach(b => b.onclick = async () => {
+          if (await U.confirm("删除这场小测的进度和未交卷答案？", { danger: true }) &&
+              b.isConnected && pending[Number(b.dataset.remove)].remove()) pageQuiz(q);
+        });
+        $$("[data-drop-report]").forEach(b => b.onclick = async () => {
+          if (!await U.confirm("删除本场逐题记录和回答？周报统计、错题和掌握标记会保留。", { danger: true }) || !b.isConnected) return;
+          const id = reports[Number(b.dataset.dropReport)].attempt;
+          try {
+            await DB.db.transaction("rw", DB.db.settings, async () => {
+              await DB.setSetting("quizResults", (await quizReports()).filter(r => r.attempt !== id));
+            });
+            pageQuiz(q);
+          } catch (_) { U.toast("删除失败，请重试", "warn"); }
+        });
+        const onConfig = () => {
+          q.posid = $("#quiz-pos").value;
+          q.diff = $("#quiz-diff").value;
+          q.n = $("#quiz-count").value;
+          /* 从分类页带入的范围，在用户主动选岗位后让位给新岗位。 */
+          if (q.posid) delete q.cat;
+          configure();
+          const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v));
+          history.replaceState(null, "", "/quiz?" + params.toString().replace(/\+/g, "%20"));
+          renderIntro();
+        };
+        ["#quiz-pos", "#quiz-diff", "#quiz-count"].forEach(id => { $(id).onchange = onConfig; });
+        const r = $("#quiz-resume");
+        if (r) r.onclick = () => { Stats.recordAction("quiz_resume", scopeName); start(saved); };
+        $("#quiz-start").onclick = () => { if (pool.length >= 5) { Stats.recordAction("quiz_start", scopeName); start(); } };
+      });
+
+    const start = (resume) => {
+      const list = resume
+        ? resume.ids.map(id => byId.get(id))
+        : pool.slice().sort(() => Math.random() - .5).slice(0, total);
+      const [, originalPos, originalCat] = (resume?.key || stateKey).split("|");
+      const originalScope = Services.catName(Number(originalCat)) ||
+        Services.posFullName(Services.getPosition(Number(originalPos))) || (originalPos || originalCat ? "原题单" : "全库");
+      const durationLimit = resume ? Math.round(resume.original.ids.length * 1.5) * 60 : minutes * 60;
+      if (resume && resume.original.ids.length !== list.length) {
+        U.toast(`题库已更新，合并或跳过 ${resume.original.ids.length - list.length} 题，保留原剩余时间`, "info");
+      }
+      let i = (resume && resume.i) || 0, timer = null, finishing = false;
+      let left = resume ? resume.left : minutes * 60;
+      const deadline = Date.now() + left * 1000;
+      const answers = (resume && resume.answers) || {};
+      const attempt = resume?.attempt || sessionId();
+      const marks = (resume && resume.marks) || {};
+      const fmt = n => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+      const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
+      stopSessionTimer = stopTimer;
+      const ids = list.map(x => x.id);
+      let editedAt = Date.now();
+      const persist = (tick = false) => {
+        if (!tick) editedAt = Date.now();
+        const progress = { key: stateKey, ids, i, left, answers, marks, at: editedAt };
+        return saveQuiz(attempt, resume ? Services.quizDraft(resume, progress) : progress, tick);
+      };
+      const keywordHint = (it, val) => {
+        const words = (it.tags || []).concat(String(it.title || "").split(/[，。,.\s、：:？?！!]+/)).filter(x => x && x.length > 1);
+        const hit = words.filter(w => String(val || "").indexOf(w) >= 0).length;
+        return hit ? `<span class="tag tag-success">关键词命中 ${hit}</span>` : "";
+      };
+      const show = () => {
+        const it = list[i];
+        const ok = list.filter(x => marks[x.id] === "master").length;
+        const bad = list.filter(x => marks[x.id] === "unknown").length;
+        persist();
+        Stats.recordAction("quiz_question", String(it.id));
+        setMain(`
+          <div class="breadcrumb"><a href="/quiz">限时小测</a><span class="sep">/</span><span>第 ${i + 1}/${list.length} 题</span></div>
+          <div class="quiz-head">
+            <span class="tag tag-primary">剩余 ${fmt(left)}</span>
+            <span class="tag">已掌握 ${ok}</span>
+            <span class="tag">不会 ${bad}</span>
+            <span class="tag">待自评 ${list.length - ok - bad}</span>
+            ${marks[it.id] ? `<span class="tag">本题已选${marks[it.id] === "master" ? "掌握" : "不会"}</span>` : ""}
+          </div>
+          <div class="card qd-body md"><b class="prompt-title" role="heading" aria-level="2">${U.esc(it.title)}</b><div id="quiz-body">${U.md(it.body || "")}</div></div>
+          <label class="field quiz-answer"><span>你的回答</span><textarea id="qans-input" placeholder="先用自己的话说一遍，再看参考答案">${U.esc(answers[it.id] || "")}</textarea></label>
+          <div style="margin:12px 0"><button class="btn btn-primary" id="qa">${U.icon("eye")} 显示答案</button><span id="kw-hint"></span></div>
+          <div class="qd-answer md" id="qans" style="display:none"></div>
+          <div id="qmark" class="pill-row" style="display:none;margin-top:12px">
+            <button class="btn btn-success" data-m="ok">${U.icon("check")} 已掌握</button>
+            <button class="btn btn-danger" data-m="bad">不会</button>
+          </div>
+          <div class="quiz-pager pill-row"><button class="btn" id="qprev" ${i ? "" : "disabled"}>上一题</button><button class="btn btn-primary" id="qnext">${i === list.length - 1 ? "交卷" : "下一题 →"}</button></div>`);
+        U.highlightAll(main);
+        const input = $("#qans-input");
+        input.dataset.learningKey = "quizzes:" + attempt;
+        if (input) input.oninput = () => {
+          answers[it.id] = input.value;
+          persist();
+          $("#kw-hint").innerHTML = keywordHint(it, input.value);
+        };
+        bindAnswer(it, $("#qa"), $("#quiz-body"), $("#qans"), $("#qmark"), "quiz:" + attempt);
+        $$("#qmark button").forEach(b => b.onclick = () => {
+          if (finishing) return;
+          marks[it.id] = b.dataset.m === "ok" ? "master" : "unknown";
+          next();
+        });
+        $("#qprev").onclick = () => { if (!finishing && i > 0) { i--; show(); } };
+        $("#qnext").onclick = next;
+      };
+      const next = async () => {
+        if (finishing) return;
+        if (i < list.length - 1) { i++; show(); }
+        else await finish();
+      };
+      const finish = async () => {
+        if (finishing) return;
+        finishing = true;
+        stopTimer();
+        persist();
+        const submit = $("#qnext");
+        submit.disabled = $("#qans-input").disabled = true;
+        const report = { attempt, ids, marks, answers, scope: originalScope, at: Date.now(),
+          duration: Math.max(1, durationLimit - left) };
+        let duplicate;
+        try {
+          duplicate = await recordAssessments(marks, Number(originalPos), report);
+        } catch (err) {
+          if (submit.isConnected) {
+            submit.disabled = false;
+            submit.textContent = "重新交卷";
+            submit.onclick = () => { finishing = false; finish(); };
+            U.toast("进度未保存，请重新交卷", "warn");
+          }
+          return;
+        }
+        saveQuiz(attempt, null);
+        if (!duplicate) Stats.recordQuiz(quizSummary(report));
+        if (!submit.isConnected) return;
+        const base = location.pathname + location.search;
+        history.replaceState(null, "", "/quiz?result=" + encodeURIComponent(attempt));
+        showQuizReport(duplicate || report, () => {
+          history.replaceState(null, "", base);
+          if (pool.length >= 5) start();
+          else pageQuiz(q);
+        });
+      };
+      show();
+      if (left <= 0) return finish();
+      timer = setInterval(() => {
+        left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        persist(true);
+        const el = document.querySelector(".quiz-head .tag");
+        if (el) el.textContent = "剩余 " + fmt(left);
+        if (left <= 0) { stopTimer(); U.toast("时间到，小测已结束", "warn"); finish(); }
+      }, 1000);
+    };
+    if (q.resume) {
+      const url = new URL(location.href);
+      url.searchParams.delete("resume");
+      history.replaceState(null, "", url);
+      delete q.resume;
+      if (saved) return start(saved);
+      U.toast("这场小测已结束或题目已变更", "warn");
+      configure();
+    }
+    renderIntro();
+  }
+
+  /* ============================ 题目详情页 ============================ */
+  function answerSections(text) {
+    // 在已净化的 Markdown 块之间分段，保留完整列表、代码、表格和原始复制内容。
+    const template = document.createElement("template");
+    template.innerHTML = U.md(text);
+    const blocks = Array.from(template.content.children);
+    if (Array.from(template.content.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) return template.innerHTML;
+    const follow = blocks.findIndex(b => b.matches("h1,h2,h3,h4,h5,h6,p,blockquote") &&
+      /^(?:常见|面试|常识)?追问(?:点|[：:\s\d]|$)/.test(b.textContent.trim()));
+    const details = (title, items) => `<details class="wk-sec" style="font-size:inherit"><summary>${title}</summary>${items.map(b => b.outerHTML).join("")}</details>`;
+    const tail = follow > 0 ? details("常见追问", blocks.splice(follow)) : "";
+    const first = blocks[0];
+    if (!first) return template.innerHTML;
+    const headingOnly = first.matches("p") && first.firstElementChild?.matches("strong,b") &&
+      first.textContent.trim() === first.firstElementChild.textContent.trim();
+    const lead = first.matches("h1,h2,h3,h4,h5,h6") || headingOnly || /[：:]$/.test(first.textContent.trim()) ? 2 : 1;
+    const brief = blocks.slice(0, lead);
+    const short = brief.map(b => b.textContent).join("").length <= 320 && !brief.some(b => b.matches("pre,table"));
+    if (!short) {
+      const points = blocks.flatMap(b => Array.from(b.querySelectorAll("li > strong:first-child"), el => el.textContent));
+      if (points.length >= 3 && points.length <= 10 && points.every(t => t.length < 32)) {
+        return `<h2 class="answer-title">面试要点</h2><p>${U.esc(points.join(" · "))}</p>` + details("详细解析", blocks) + tail;
+      }
+      return `<h2 class="answer-title">详细解析</h2>` + blocks.map(b => b.outerHTML).join("") + tail;
+    }
+    return `<h2 class="answer-title">面试简答</h2>` + brief.map(b => b.outerHTML).join("") +
+      (blocks.length > lead ? details("详细解析", blocks.slice(lead)) : "") + tail;
+  }
+
+  async function pageQuestionDetail(id, params = {}) {
+    const originalUrl = location.href;
+    await Cloud.reviewReady;
+    if (location.href !== originalUrl) return;
+    const validId = /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
+    const q = validId ? await Services.getQuestion(Number(id)) : null;
+    if (!q && validId) {
+      const target = Number((await Cloud.getRemovedMap())[id]);
+      // 只认已发布的最终目标题，避免错误映射造成循环或占用浏览器后退历史。
+      if (Number.isSafeInteger(target) && target > 0 && target !== Number(id) &&
+          (await Services.getQuestion(target))?.status === "published") {
+        if (location.href !== originalUrl) return;
+        const search = location.hash.startsWith("#/") ? new URL(location.hash.slice(1), location.origin).search : location.search;
+        history.replaceState(null, "", `/question/${target}${search}`);
+        return route();
+      }
+    }
+    if (location.href !== originalUrl) return;
+    if (!q) { setMain(`<div class="empty">未找到该题目</div>`); return; }
+    const daily = params.daily === dateKey() && App.dailyDay === params.daily && App.dailyList.includes(q.id);
+    const sourcePos = Services.getPosition(Number(daily ? getProfile().posid : params.roadmap));
+    const routeId = sourcePos && Services.matchPosition(q, sourcePos) ? sourcePos.id : undefined;
+    const dailyIndex = daily ? App.dailyList.indexOf(q.id) : -1;
+    const interview = !daily && !routeId && params.interview === "1" && interviewIds.includes(q.id);
+    const isCurrent = () => {
+      const route = parseHash();
+      return route.parts[0] === "question" && route.parts[1] === id && route.q.daily === params.daily &&
+        route.q.roadmap === params.roadmap && route.q.interview === params.interview;
+    };
+    if (!isCurrent()) return;
+    document.title = q.title + " · IT面试题库";   // 详情页 title 用题目标题
+    setCanonical("/q/" + q.id);
+    await Services.incViews(q.id); await Services.reload();
+    await Services.addHistory(q.id);   // 必须用数字 id：路由里的字符串 id 写进 IndexedDB 后类型不匹配，读取永远查不到
+    Stats.recordView(id);
+    try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title, daily: daily ? params.daily : "", roadmap: daily ? undefined : routeId, at: Date.now() })); } catch (e) {}
+    const fav = await Services.isFavorite(q.id);
+    const weakInfo = await Services.weakInfo(q.id);
+    await Roadmap.load();
+    const related = (q.relatedIds || []).map(rid => Services.questions.find(x => x.id === rid)).filter(Boolean);
+    if (!related.length) related.push(...Services.questions.filter(x => x.id !== q.id && x.categoryId === q.categoryId).slice(0, 4));
+    const posByName = new Map(Services.positions.map(p => [Services.posFullName(p), p]));
+    const posTags = (q.positionNames || []).map((n, i) => {
+      const pos = Services.getPosition(q.positionIds?.[i]) || posByName.get(n);
+      return pos ? `<a class="tag tag-outline" href="/position/${pos.id}">${U.esc(Services.posFullName(pos))}</a>` : `<a class="tag tag-outline" href="/questions?pos=${encodeURIComponent(n)}">${U.esc(n)}</a>`;
+    }).join("");
+    const techTags = (q.tags || []).filter(t => t != null && String(t).trim()).map(t => `<span class="tag">${U.esc(t)}</span>`).join("");
+    const path = (q.catPath && q.catPath.length) ? q.catPath : (q.categoryId != null ? Services.categoryPath(q.categoryId) : []);
+    const pathHtml = path.map((n, i) => `<a href="/category?cat=${i === path.length - 1 ? q.categoryId : ''}">${U.esc(n)}</a>${i < path.length - 1 ? '<span class="sep">/</span>' : ""}`).join("");
+    /* 复习时先看到个人批注，再往下看标准答案。 */
+    const myNote = await DB.noteGet(q.id);
+    if (!isCurrent()) return;
+    const noteQuote = (myNote && myNote.text)
+      ? `<div class="note-quote"><span class="nq-tag">✍️ 我的批注</span>${U.esc(myNote.text)}</div>`
+      : "";
+    const sourceUrl = /^https?:\/\//i.test(String(q.source || "").trim()) ? String(q.source).trim() : "";
+    const sourceHost = srcHost(q.source);
+    /* 翻页行（2026-09-24 评审 P1-9）：原先只有页面最底部一组，刷题时最高频的「下一题」
+       要滚过四张相关推荐卡才够得着。现在同一结构出现两次 —— 答案区下方（主链路）+ 页面最底。
+       只有第一组带 id：键盘 ←/→ 与移动端滑动手势仍按 getElementById("prev-btn") 找它；
+       两组统一用 .js-prev / .js-next 类绑定，避免页面里出现重复 id。 */
+    const pagerHtml = (withId) => `
+      <div class="qd-pager${withId ? " qd-pager-main" : ""}" style="margin-top:16px">
+        <button class="btn js-prev"${withId ? ' id="prev-btn"' : ""}>← 上一题</button>
+        <button class="btn js-next"${withId ? ' id="next-btn"' : ""}>下一题 →</button>
+      </div>`;
+    setMain(`
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span>${pathHtml}<span class="sep">/</span><span>#${q.id}</span></div>
+      ${daily ? `<a class="tag tag-primary" id="daily-index" href="/">今日题单 · 第 ${dailyIndex + 1}/${App.dailyList.length} 题</a>` :
+        interview ? `<a class="tag tag-primary" href="${interviewPath}">返回面试实录 · 第 ${interviewIds.indexOf(q.id) + 1}/${interviewIds.length} 题</a>` :
+        routeId ? `<a class="tag tag-primary" href="/roadmap/${routeId}">${U.esc(Services.posFullName(sourcePos))} · 返回学习路线</a>` : ""}
+      <div class="qd-head">
+        <h1>${U.esc(q.title)}</h1>
+        <div class="q-meta" style="margin:10px 0">
+          <span class="tag diff-${q.difficulty}">${q.difficulty}</span>
+          <span class="tag">${U.esc(q.type)}</span>
+          ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
+          ${q.years ? `<span class="tag tag-outline">${U.esc(q.years)}</span>` : ""}
+          ${MockDepth.rubric(q)?'<a class="tag tag-success" href="/questions?quality=curated">精选实战 · 有专用追问</a>':""}
+          ${posTags || techTags ? `<details class="topic-details"><summary>相关标签</summary>
+            <div class="q-meta">${posTags}${techTags}</div></details>` : ""}
+        </div>
+        <div class="answer-trust">
+          <span>更新：${U.fmtDate(q.updatedAt)}</span>
+          ${(q.views || 0) > 0 ? `<span>浏览 ${q.views}</span>` : ""}
+          ${(q.favorites || 0) > 0 ? `<span>收藏 ${q.favorites}</span>` : ""}
+          ${sourceUrl
+            ? `<span>来源：<a href="${U.esc(sourceUrl)}" target="_blank" rel="noopener nofollow">${U.esc(sourceHost || srcLabel(q.source))} ↗</a></span>`
+            : (srcLabel(q.source) ? `<span>来源：${U.esc(srcLabel(q.source))}</span>` : "")}
+          <span>${q.reviewedAt ? `已人工复核 · ${U.fmtDate(q.reviewedAt)}` : "未人工复核"}</span>
+        </div>
+      </div>
+      <div class="qd-body md" id="detail-body">${U.md(q.body)}</div>
+      <div class="q-actions">
+        <button class="btn btn-primary btn-lg q-actions-main" id="show-answer">${U.icon("eye")} 查看答案</button>
+        <div class="q-actions-sub">
+          <button class="btn ${fav ? "btn-danger" : ""}" id="fav-btn">${fav ? U.icon("bookmarkFill") + " 取消收藏" : U.icon("bookmark") + " 收藏"}</button>
+          <button class="btn ${Roadmap.isMastered(q.id, routeId) ? "btn-success" : ""}" id="master-btn" aria-pressed="${Roadmap.isMastered(q.id, routeId)}">${U.icon("check")} 已掌握</button>
+          <button class="btn" id="weak-btn" title="加入错题重练，按记忆曲线安排复习">${U.icon("alert")} 不太会</button>
+          <button class="btn" id="q-more-btn" type="button" aria-expanded="false" aria-controls="q-actions-more">更多</button>
+          <div class="q-actions-more" id="q-actions-more">
+            <button class="btn" id="share-btn" title="分享这道题">${U.icon("link")} 分享</button>
+            <button class="btn" id="hit-btn" title="面试时遇到过这道题"></button>
+            <button class="btn" id="variant-btn" title="AI 生成同考点变式题，检验你是否真正掌握（不是背答案）">${U.icon("sparkles")} AI 变式</button>
+            <button class="btn" id="grade-btn" title="写下你的回答，AI 面试官按评分表打分并给改进版">${U.icon("edit")} AI 改卷</button>
+            <button class="btn" id="report-btn" title="提交纠错反馈">${U.icon("alert")} 报错</button>
+            ${Auth.isAdmin() ? `<a class="btn btn-sm" href="/admin/question/${q.id}">${U.icon("edit")} 编辑</a>
+            <button class="btn btn-sm" id="del-btn">${U.icon("trash")} 删除</button>
+            <button class="btn btn-sm btn-ai" id="opt-btn">${U.icon("sparkles")} AI优化</button>` : ""}
+          </div>
+          ${weakInfo ? `<span class="tag tag-warning" id="weak-status" title="该题在错题重练中，按记忆曲线第 ${weakInfo.box + 1}/8 阶段循环">📅 复习中 · ${Services.reviewDelay(weakInfo.dueAt)}</span>` : ""}
+        </div>
+      </div>
+      <div class="note-card${myNote && myNote.text ? "" : " is-empty"}" id="note-card">
+        <div class="note-head"><b>✍️ 我的批注</b><span class="muted" id="note-saved"></span><span class="note-toggle-hint">点击展开</span></div>
+        <textarea id="note-input" placeholder="写下你的思路、踩过的坑、面试时打算怎么讲…（登录后随账号同步）"></textarea>
+        <div class="pill-row" style="margin-top:8px">
+          <button class="btn btn-primary btn-sm" id="note-save">保存批注</button>
+          <button class="btn btn-sm" id="note-clear">清空</button>
+        </div>
+        <div class="note-tip">仅自己可见 · 不随题库发布上传</div>
+      </div>
+      <div id="variant-box" style="display:none"></div>
+      <div id="grade-box" style="display:none"></div>
+      <div class="qd-answer md" id="answer-box" style="display:none">
+        <div class="qd-answer-toolbar">
+          <button class="btn btn-sm" id="copy-answer" type="button">${U.icon("copy") || ""} 复制答案</button>
+          <button class="btn btn-sm" id="copy-question" type="button">${U.icon("copy") || ""} 复制题目</button>
+          <span class="spacer"></span>
+          <button class="btn btn-sm" id="qd-font-dec" type="button" aria-label="缩小答案字号">A-</button>
+          <button class="btn btn-sm" id="qd-font-reset" type="button" aria-label="恢复默认字号">A</button>
+          <button class="btn btn-sm" id="qd-font-inc" type="button" aria-label="放大答案字号">A+</button>
+        </div>
+        ${noteQuote}<div id="detail-answer"></div></div>
+      ${pagerHtml(true)}
+      <div class="section-head"><h2>相关推荐</h2></div>
+      <div class="grid grid-cols-2">${related.map(x => qCard(x)).join("")}</div>
+      ${pagerHtml(false)}
+    `, () => { U.highlightAll(main); });
+    const answerContent = $("#detail-answer");
+    const bodyContent = $("#detail-body");
+    const loadAnswer = async () => {
+      answerContent.textContent = "答案加载中…";
+      if (!(q.answer || "").trim()) {
+        const full = await Cloud.ensureQuestionBody(q.id).catch(() => null);
+        if (!answerContent.isConnected) return;
+        if (!full || !(full.answer || "").trim()) {
+          answerContent.innerHTML = `<button class="btn btn-sm">答案未加载，重试</button>`;
+          answerContent.querySelector("button").onclick = loadAnswer;
+          return;
+        }
+        const fields = { answer: full.answer, body: q.body || full.body || "", firstPrinciples: q.firstPrinciples || full.firstPrinciples };
+        Object.assign(q, fields);
+        bodyContent.innerHTML = U.md(q.body);
+        U.highlightAll(bodyContent);
+      }
+      answerContent.innerHTML = answerQualityPanel(q) + answerSections(q.answer);
+      for (const image of answerContent.querySelectorAll('img[src^="/assets/diagrams/"]')) {
+        if (image.closest("a, button")) continue;
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "diagram-preview";
+        preview.title = "放大查看";
+        preview.setAttribute("aria-label", "放大查看：" + (image.alt || "题目图解"));
+        preview.onclick = () => U.openLightbox(image.src, image.alt);
+        image.replaceWith(preview);
+        preview.appendChild(image);
+      }
+      if (ansBox.style.display !== "none") U.highlightAll(answerContent);
+    };
+    $("#show-answer").onclick = () => {
+      const open = ansBox.style.display === "none";
+      ansBox.style.display = open ? "block" : "none";
+      $("#show-answer").innerHTML = U.icon("eye") + (open ? " 收起答案" : " 查看答案");
+      if (open) U.highlightAll(ansBox);
+    };
+    /* 答案复制 / 字号（20261020）：面试准备时经常要把题目和答案贴到笔记/微信；
+       字号只作用于答案区，存本机，刷新后保持。 */
+    const ansBox = $("#answer-box");
+    loadAnswer();
+    const rawAnswer = () => (q.answer || "").trim();
+    const copyAns = $("#copy-answer");
+    if (copyAns) copyAns.onclick = async () => {
+      const txt = rawAnswer();
+      if (!txt) { U.toast("答案还在载入，稍后再试", "info"); return; }
+      const ok = await U.copyText(txt);
+      U.toast(ok ? "答案已复制（Markdown）" : "复制失败，请手动选中复制", ok ? "success" : "error");
+    };
+    const copyQ = $("#copy-question");
+    if (copyQ) copyQ.onclick = async () => {
+      const txt = "# " + (q.title || "") + "\n\n" + (q.body || "") + "\n\n## 答案\n" + (rawAnswer() || "（答案载入中）")
+        + "\n\n---\n题目链接：" + location.origin + "/question/" + q.id
+        + (q.source ? "\n来源：" + q.source : "");
+      const ok = await U.copyText(txt);
+      U.toast(ok ? "题目已复制（Markdown）" : "复制失败，请手动选中复制", ok ? "success" : "error");
+    };
+    const fsKey = "iti_qd_font";
+    const applyFs = (v) => {
+      const n = Math.max(14, Math.min(20, v || 16));
+      if (ansBox) ansBox.style.setProperty("--qd-fs", n + "px");
+      try { localStorage.setItem(fsKey, String(n)); } catch (e) {}
+    };
+    let curFs = 16;
+    try { curFs = parseInt(localStorage.getItem(fsKey) || "16", 10) || 16; } catch (e) {}
+    applyFs(curFs);
+    const fsChange = (d) => { curFs = Math.max(14, Math.min(20, curFs + d)); applyFs(curFs); U.toast("答案字号：" + curFs + "px", "info"); };
+    const dec = $("#qd-font-dec"), inc = $("#qd-font-inc"), rst = $("#qd-font-reset");
+    if (dec) dec.onclick = () => fsChange(-1);
+    if (inc) inc.onclick = () => fsChange(1);
+    if (rst) rst.onclick = () => { curFs = 16; applyFs(curFs); U.toast("答案字号已恢复", "info"); };
+    const moreBtn = $("#q-more-btn"), moreBox = $("#q-actions-more");
+    if (moreBtn && moreBox) moreBtn.onclick = () => {
+      const open = moreBox.classList.toggle("open");
+      moreBtn.textContent = open ? "收起" : "更多";
+      moreBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    /* 批注写入 IndexedDB 后回显到答案顶部。 */
+    try {
+      const noteEl = $("#note-input");
+      if (noteEl) {
+        const savedEl = $("#note-saved");
+        /* 未填写批注时卡片收成一行虚线占位（.is-empty 由 CSS 折叠），点击展开，
+           避免空批注大框紧跟操作区、比答案还抢眼。有内容或聚焦后自动展开。 */
+        const noteCard = $("#note-card");
+        const expandNote = () => { if (noteCard) noteCard.classList.remove("is-empty"); };
+        if (noteCard) {
+          noteCard.addEventListener("click", (e) => {
+            if (noteCard.classList.contains("is-empty")) { expandNote(); noteEl.focus(); }
+          });
+        }
+        const paintSaved = (t) => { if (savedEl) savedEl.textContent = t ? "已保存 · " + U.fmtDate(t) : "尚未填写"; };
+        const syncQuote = (txt) => {
+          const box = $("#answer-box");
+          if (!box) return;
+          const old = box.querySelector(".note-quote");
+          if (old) old.remove();
+          if (txt) box.insertAdjacentHTML("afterbegin", `<div class="note-quote"><span class="nq-tag">✍️ 我的批注</span>${U.esc(txt)}</div>`);
+        };
+        noteEl.value = myNote ? myNote.text : "";
+        paintSaved(myNote ? myNote.updatedAt : 0);
+        /* 已有批注则默认展开；输入时也确保展开 */
+        if (myNote && myNote.text) expandNote();
+        noteEl.addEventListener("focus", expandNote);
+        $("#note-save").onclick = async () => {
+          try {
+            const r = await DB.noteSet(q.id, noteEl.value);
+            paintSaved(r ? r.updatedAt : 0);
+            syncQuote(r ? r.text : "");
+            if (r && r.text) expandNote();
+            U.toast(r ? "批注已保存" : "批注已清空", "success");
+          } catch (e) { console.warn("note save error", e); U.toast("批注保存失败", "error"); }
+        };
+        $("#note-clear").onclick = async () => {
+          if (!noteEl.value.trim()) { noteEl.value = ""; paintSaved(0); return; }
+          if (!(await U.confirm("清空这道题的批注？内容不可恢复。", { okText: "清空" }))) return;
+          try {
+            noteEl.value = "";
+            await DB.noteSet(q.id, "");
+            paintSaved(0); syncQuote("");
+            U.toast("批注已清空", "info");
+          } catch (e) { console.warn("note clear error", e); }
+        };
+      }
+    } catch (e) { console.warn("note init error", e); }
+    const favBtn = $("#fav-btn");
+    favBtn.onclick = async () => {
+      favBtn.disabled = true;
+      try {
+        const nowFav = await Services.toggleFavorite(q.id);
+        if (!favBtn.isConnected) return;
+        favBtn.classList.toggle("btn-danger", nowFav);
+        favBtn.innerHTML = nowFav ? U.icon("bookmarkFill") + " 取消收藏" : U.icon("bookmark") + " 收藏";
+        U.toast(nowFav ? "已收藏" : "已取消收藏", "success");
+      } catch (err) {
+        if (favBtn.isConnected) U.toast("收藏状态未保存，请重试", "error");
+      } finally { favBtn.disabled = false; }
+    };
+    const masterBtn = $("#master-btn"), weakBtn = $("#weak-btn");
+    let lastMark;
+    const assess = async mark => {
+      if (mark === lastMark || masterBtn.disabled) return;
+      masterBtn.disabled = weakBtn.disabled = true;
+      try {
+        await recordAssessments({ [q.id]: mark }, routeId);
+        lastMark = mark;
+        const info = await Services.weakInfo(q.id);
+        if (!masterBtn.isConnected) return;
+        const ok = mark === "master";
+        masterBtn.classList.toggle("btn-success", ok);
+        masterBtn.setAttribute("aria-pressed", String(ok));
+        weakBtn.classList.toggle("btn-warning", !ok);
+        weakBtn.setAttribute("aria-pressed", String(!ok));
+        $("#weak-status")?.remove();
+        if (info) weakBtn.insertAdjacentHTML("afterend", `<span class="tag tag-warning" id="weak-status">下次复习 · ${Services.reviewDelay(info.dueAt)}</span>`);
+        U.toast(ok ? "已记录掌握" : "已加入错题重练", ok ? "success" : "warn");
+      } catch (err) { U.toast("自评未保存，请重试", "error"); }
+      finally { masterBtn.disabled = weakBtn.disabled = false; }
+    };
+    masterBtn.onclick = () => assess("master");
+    weakBtn.onclick = () => assess("unknown");
+    /* 分享：弹窗预览精美卡片图 → 可直接分享到微信；同时提供复制链接（用户主动取消分享时不降级） */
+    $("#share-btn").onclick = () => openShareDialog(q);
+    /* 「考到过」轻互动（20261005a）：匿名标记这道题在真实面试中被问到过。
+       计数存 Cloudflare Worker KV（hit:<id>），每台浏览器每题只记一次（localStorage 去重）。
+       拉取失败静默降级为「只显示按钮不显示人数」，绝不影响页面主流程 */
+    {
+      const hitBtn = $("#hit-btn");
+      const hitKey = "iti_hit_" + q.id;
+      let hitMarked = false;
+      try { hitMarked = localStorage.getItem(hitKey) === "1"; } catch (e) {}
+      const renderHit = (n, marked) => {
+        hitBtn.innerHTML = (marked ? "🎯 已标记考到过" : "🎯 考到过") + (n ? " · " + n + " 人" : "");
+        hitBtn.classList.toggle("btn-hit-marked", marked);
+      };
+      renderHit(0, hitMarked);
+      try {
+        const base = (typeof Stats !== "undefined" && Stats.cfApi) ? (Stats.cfApi() || "").replace(/\/+$/, "") : "";
+        if (base) {
+          fetch(base + "/interviewed?id=" + q.id, { mode: "cors" })
+            .then(r => r.json())
+            .then(j => { if (j && typeof j.hits === "number") renderHit(j.hits, hitMarked); })
+            .catch(() => {});
+        }
+      } catch (e) {}
+      hitBtn.onclick = async () => {
+        if (hitMarked) { U.toast("这台设备已经标记过这道题啦，感谢反馈", "info"); return; }
+        try { localStorage.setItem(hitKey, "1"); } catch (e) {}
+        hitMarked = true;
+        const j = typeof Stats !== "undefined" && Stats.cfPost ? await Stats.cfPost("/interviewed", { id: q.id }) : null;
+        renderHit((j && j.hits) || 1, true);
+        U.toast("已标记「考到过」，感谢反馈 🙏", "success");
+      };
+    }
+    /* 纠错反馈（20261020）：站内提交 + AI 相关性预检 + 反馈进度查询。
+       写入 Worker /report → D1 reports；AI 判定与本题无关会直接拒绝并计次，
+       登录用户累计 3 次封号（匿名按 IP 限流）。网络失败保留「复制反馈」兜底。 */
+    $("#report-btn").onclick = () => {
+      const m = U.modal({ title: "报错 / 纠错" });
+      m.body.innerHTML = `<p class="muted" style="margin:0 0 10px">题目：<b>#${q.id}</b> ${U.esc(q.title)}</p>
+        <label class="field"><span>问题描述</span><textarea id="report-text" placeholder="例如：答案里的 …… 写错了；正确应该是 ……" style="min-height:110px"></textarea></label>
+        <label class="field"><span>联系方式（可选）</span><input id="report-contact" type="text" placeholder="微信 / 邮箱，方便我回复你" autocomplete="off"></label>
+        <input id="report-hp" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+        <p class="muted" style="font-size:12px;margin:8px 0 0">提交前会由 AI 检查是否与本题相关；无关内容会被拒绝，登录用户累计 3 次将封禁账号（匿名按 IP 限流）。联系方式不会公开。</p>
+        <p style="font-size:12px;margin:8px 0 0"><a href="/feedback" id="report-my-feedback">查看我提交过的反馈 →</a></p>`;
+      const ta = m.body.querySelector("#report-text");
+      const contact = m.body.querySelector("#report-contact");
+      const hp = m.body.querySelector("#report-hp");
+      const myFb = m.body.querySelector("#report-my-feedback");
+      if (myFb) myFb.onclick = (e) => { e.preventDefault(); m.close(); App.go("/feedback"); };
+      setTimeout(() => { try { ta.focus(); } catch (e) {} }, 50);
+      const reportText = () => "题目：#" + q.id + " " + (q.title || "") + "\n链接：" + location.origin + "/question/" + q.id +
+        "\n联系方式：" + ((contact.value || "").trim() || "（未填写）") + "\n问题描述：\n" + ((ta.value || "").trim() || "（未填写）");
+      const copy = document.createElement("button");
+      copy.className = "btn"; copy.type = "button"; copy.textContent = "复制反馈";
+      copy.onclick = async () => {
+        const ok = await U.copyText(reportText());
+        U.toast(ok ? "反馈内容已复制，可直接发给我" : "复制失败，请手动选中复制", ok ? "success" : "warn");
+      };
+      const submit = document.createElement("button");
+      submit.className = "btn btn-primary"; submit.type = "button"; submit.textContent = "检查并提交";
+      const close = document.createElement("button");
+      close.className = "btn"; close.type = "button"; close.textContent = "关闭"; close.onclick = () => m.close();
+      const saveTicket = (t) => {
+        try {
+          const a = JSON.parse(localStorage.getItem("iti_feedback_tickets") || "[]");
+          a.unshift(t);
+          localStorage.setItem("iti_feedback_tickets", JSON.stringify(a.slice(0, 30)));
+        } catch (e) {}
+      };
+      submit.onclick = async () => {
+        const detail = (ta.value || "").trim();
+        if (detail.length < 5) { U.toast("请把问题描述写清楚（至少 5 个字）", "warn"); try { ta.focus(); } catch (e) {} return; }
+        submit.disabled = true; submit.textContent = "AI 检查中…";
+        try {
+          if (!window.Account || typeof Account.call !== "function") throw new Error("反馈服务还在加载，请稍后重试，或先点「复制反馈」");
+          const r = await Account.call("POST", "/report", {
+            questionId: q.id, title: q.title || "", categoryName: q.catName || "", detail: detail,
+            contact: (contact.value || "").trim(), pageUrl: location.origin + "/question/" + q.id,
+            hp: (hp.value || "").trim()
+          });
+          if (!r || !r.ok) throw new Error((r && r.error) || "提交失败");
+          saveTicket({ id: r.id, token: r.token || "", questionId: q.id, title: q.title || "", status: "open", createdAt: Date.now() });
+          m.body.innerHTML = `<div style="text-align:center;padding:22px 6px"><div style="font-size:44px;line-height:1">✅</div>
+            <h3 style="margin:10px 0 6px">已收到反馈</h3>
+            <p class="muted" style="margin:0">编号 <b>#${r.id || "-"}</b>。查询码已保存在本机，可在「我的反馈」查看处理进度。</p>
+            ${r.warning ? `<p class="muted" style="margin:8px 0 0;color:var(--c-warning)">${U.esc(r.warning)}</p>` : ""}</div>`;
+          m.foot.innerHTML = "";
+          const fb = document.createElement("button");
+          fb.className = "btn"; fb.type = "button"; fb.textContent = "查看我的反馈"; fb.onclick = () => { m.close(); App.go("/feedback"); };
+          const done = document.createElement("button");
+          done.className = "btn btn-primary"; done.type = "button"; done.textContent = "关闭"; done.onclick = () => m.close();
+          m.foot.appendChild(fb); m.foot.appendChild(done);
+        } catch (e) {
+          submit.disabled = false; submit.textContent = "检查并提交";
+          const msg = (e && e.message) || "提交失败，可先复制反馈";
+          if (e && (e.status === 403 || e.status === 429)) {
+            m.body.innerHTML = `<div class="empty" style="padding:18px 6px"><div class="em-ic">${U.icon("shield")}</div><h3>暂时无法提交反馈</h3><p class="muted">${U.esc(msg)}</p></div>`;
+            m.foot.innerHTML = "";
+            const done = document.createElement("button");
+            done.className = "btn btn-primary"; done.type = "button"; done.textContent = "关闭"; done.onclick = () => m.close();
+            m.foot.appendChild(done);
+          } else {
+            U.toast(msg, "warn");
+          }
+        }
+      };
+      m.foot.appendChild(close); m.foot.appendChild(copy); m.foot.appendChild(submit);
+    };
+
+    /* ================= AI 变式训练（20260927e） =================
+       把原题内容发给服务端（POST /ai/variant），由 Worker 调 DeepSeek 生成
+       3 道同考点变式题（KV 全局缓存，同一道题全站只生成一次）。
+       本机逐题自评：「没答上」自动把原题加入错题重练（艾宾浩斯）。
+       变式与作答记录只存本机 localStorage，不入正式题库。 */
+    const vBox = $("#variant-box");
+    $("#variant-btn").onclick = () => {
+      if (vBox.style.display === "block") { vBox.style.display = "none"; return; }
+      vBox.style.display = "block";
+      if (!vBox.dataset.loaded) openVariantPanel();
+    };
+    function openVariantPanel() {
+      vBox.dataset.loaded = "1";
+      const stat = vStatsGet(q.id);
+      const statLine = (stat.ok || stat.bad) ? `<span class="muted" style="font-size:12px">已练 ${(stat.ok || 0) + (stat.bad || 0)} 题 · 答上 ${stat.ok || 0}</span>` : "";
+      vBox.innerHTML = `<div class="card" style="margin-top:12px">
+        <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:15px">${U.icon("sparkles")} AI 变式训练</h2>${statLine}</div>
+        <div id="v-body"><div class="muted" style="padding:16px 0;text-align:center">正在加载变式题…（首次生成约 10~30 秒，结果全站共享，生成过的题秒开）</div></div>
+      </div>`;
+      openVariantChallenge(vBox.querySelector("#v-body"), q, {
+        onAssess(good) {
+          if (good) return;
+          assess("unknown");
+        },
+      });
+    }
+
+    /* ================= AI 改卷（20260927g） =================
+       写下自己的回答 → 服务端 DeepSeek 以面试官视角按
+       正确性/完整性/表达打分 → 分数+总评+缺失点+改进版。
+       作答与评分只存本机 localStorage，不入题库。 */
+    const gBox = $("#grade-box");
+    const G_HIST_KEY = "grade_hist_v1";
+    const gHistGet = (id) => { try { return JSON.parse(localStorage.getItem(G_HIST_KEY) || "{}")[id] || null; } catch (e) { return null; } };
+    const gHistSet = (id, rec) => { try { const all = JSON.parse(localStorage.getItem(G_HIST_KEY) || "{}"); all[id] = rec; localStorage.setItem(G_HIST_KEY, JSON.stringify(all)); } catch (e) {} };
+    const gVerdictTag = v => v === "优秀" ? '<span class="tag tag-success">优秀</span>'
+      : v === "合格" ? '<span class="tag tag-warning">合格</span>'
+      : '<span class="tag" style="color:#dc2626;border-color:#dc2626">不合格</span>';
+    $("#grade-btn").onclick = () => {
+      if (gBox.style.display === "block") { gBox.style.display = "none"; return; }
+      gBox.style.display = "block";
+      if (!gBox.dataset.loaded) openGradePanel();
+    };
+    function openGradePanel() {
+      gBox.dataset.loaded = "1";
+      const hist = gHistGet(q.id);
+      const histLine = hist ? `<span class="muted" style="font-size:12px">上次：${hist.score} 分 · ${gVerdictTag(hist.verdict)} · ${new Date(hist.at).toLocaleDateString()}</span>` : "";
+      gBox.innerHTML = `<div class="card" style="margin-top:12px">
+        <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:15px">✍️ AI 改卷</h2>${histLine}</div>
+        <div class="muted" style="font-size:12px;margin-bottom:8px">不看标准答案，用自己的话写下回答（面试口述就写提纲+关键词），AI 面试官从<b>正确性 / 完整性 / 表达</b>三维度打分，指出缺失点并给改进版。每天 20 次。</div>
+        <textarea id="grade-input" rows="6" placeholder="在这里作答…（10 字以上）" style="width:100%;box-sizing:border-box;border:1px solid var(--c-border,#e2e8f0);border-radius:8px;padding:10px;font:inherit;resize:vertical">${hist && hist.my ? U.esc(hist.my) : ""}</textarea>
+        <div class="pill-row" style="margin-top:8px">
+          <button class="btn btn-primary btn-sm" id="grade-go">交卷评分</button>
+          <span class="muted" style="font-size:12px">评分只存本机 · 需登录</span>
+        </div>
+        <div id="grade-res"></div>
+      </div>`;
+      $("#grade-go").onclick = async () => {
+        const btn = $("#grade-go"), res = $("#grade-res");
+        const my = $("#grade-input").value.trim();
+        if (my.length < 10) { U.toast("再写多一点（至少 10 个字），太短评不出东西", "warn"); return; }
+        btn.disabled = true; btn.textContent = "AI 评卷中…（约 10~30 秒）";
+        res.innerHTML = "";
+        try {
+          const j = await Account.call("POST", "/ai/grade", { id: q.id, title: q.title, answer: q.answer, catName: q.catName, my });
+          if (!j || typeof j.score !== "number") {
+            res.innerHTML = `<div class="muted" style="padding:8px 0">${U.esc((j && j.error) || "评分结果异常，请重试")}</div>`;
+            btn.disabled = false; btn.textContent = "交卷评分"; return;
+          }
+          renderGradeResult(res, j);
+          gHistSet(q.id, { at: Date.now(), my, score: j.score, verdict: j.verdict });
+          await recordCompletions([q.id]);
+          btn.disabled = false; btn.textContent = "改一改，重新交卷";
+        } catch (e) {
+          btn.disabled = false; btn.textContent = "交卷评分";
+          if (e && e.status === 401) res.innerHTML = `<div style="padding:10px 0;line-height:2">AI 改卷为<b>登录用户免费功能</b>。<br><a class="btn btn-primary" href="/account">登录 / 注册后使用 →</a></div>`;
+          else res.innerHTML = `<div class="muted" style="padding:8px 0">${U.esc((e && e.message) || "评分失败，请稍后重试")}</div>`;
+        }
+      };
+    }
+    function renderGradeResult(res, j) {
+      const dim = (name, v) => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span class="muted" style="font-size:12px;width:48px">${name}</span><div style="flex:1;height:8px;background:var(--c-border,#e2e8f0);border-radius:4px;overflow:hidden"><div style="width:${Math.max(0, Math.min(100, v))}%;height:100%;background:${v >= 80 ? "var(--c-ok,#16a34a)" : v >= 60 ? "#f59e0b" : "#ef4444"}"></div></div><span style="font-size:12px;width:32px;text-align:right">${v}</span></div>`;
+      const d = j.dims || {};
+      res.innerHTML = `<div style="border-top:1px dashed var(--c-border,#e2e8f0);margin-top:12px;padding-top:12px">
+        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+          <b style="font-size:30px">${j.score}<span class="muted" style="font-size:14px"> / 100</span></b>
+          ${gVerdictTag(j.verdict)}
+          ${j.cached ? '<span class="muted" style="font-size:12px">（同一回答已评过，直接复用结果）</span>' : ""}
+        </div>
+        <div style="margin-top:8px">${dim("正确性", d.correct || 0)}${dim("完整性", d.complete || 0)}${dim("表达", d.clarity || 0)}</div>
+        ${j.comment ? `<div style="margin-top:10px;line-height:1.8">${U.esc(j.comment)}</div>` : ""}
+        ${j.missing && j.missing.length ? `<div style="margin-top:10px"><b style="font-size:13px">缺失 / 加分点</b><ul style="margin:6px 0 0;padding-left:18px;line-height:1.8">${j.missing.map(m => `<li>${U.esc(m)}</li>`).join("")}</ul></div>` : ""}
+        ${j.improved ? `<div style="margin-top:10px"><b style="font-size:13px">参考改进版</b><div class="md" style="margin-top:6px">${U.md(j.improved)}</div></div>` : ""}
+        <div class="muted" style="font-size:12px;margin-top:8px">评语仅代表 AI 视角，以标准答案为准 · 改完可以再交一次看分数变化</div>
+      </div>`;
+      U.highlightAll(res);
+    }
+
+    /* 分享弹窗：生成题目卡片预览，支持「分享/保存图片」与「复制链接」 */
+    async function openShareDialog(q) {
+      /* 分享前先确认线上题号（2026-10-19）：
+         编辑端本地可能有「同标题但 id 不同」的旧题/重复题，直接拿 q.id 会生成
+         q/1815 这类线上不存在的链接，卡片标题与打开的页面自然对不上。
+         优先查 manifest：当前 id 存在就用它；不存在则按归一化标题匹配线上同名题；
+         manifest 不可用时退回本地「同标题、已发布、id 更小」的候选。 */
+      let shareId = Number(q.id);
+      let publicKnown = null;
+      try {
+        const idx = await Cloud.fetchManifestIndex({ timeout: 4000 });
+        if (idx) {
+          if (idx[shareId]) publicKnown = true;
+          else {
+            const key = normTitleKey(q.title);
+            const hit = Object.values(idx).find(x => normTitleKey(x.title) === key);
+            if (hit) { shareId = Number(hit.id); publicKnown = true; }
+            else publicKnown = false;
+          }
+        }
+      } catch (e) {}
+      if (publicKnown == null) {
+        const key = normTitleKey(q.title);
+        const dup = (Services.questions || [])
+          .filter(x => Number(x.id) !== Number(q.id) && x.status === "published" && normTitleKey(x.title) === key)
+          .sort((a, b) => a.id - b.id)[0];
+        if (dup) shareId = Number(dup.id);
+      }
+      /* 卡片用「线上对应题」的内容，保证图片里的标题/答案与打开的页面一致 */
+      const cardQ = (shareId !== Number(q.id) ? (Services.questions.find(x => Number(x.id) === shareId) || q) : q);
+      const url = location.origin + "/q/" + shareId;
+      const m = U.modal({ title: "分享这道题", closable: true });
+      const linkNote = shareId !== Number(q.id)
+        ? `<div class="note" style="font-size:12px;margin-top:6px;text-align:center">已匹配线上第 <b>#${shareId}</b> 题，分享链接按线上题号生成</div>`
+        : (publicKnown === false
+          ? `<div class="note" style="font-size:12px;margin-top:6px;text-align:center;color:#b45309">⚠️ 当前线上题库找不到这道题，分享页可能打不开；请先在管理端发布/同步</div>`
+          : "");
+      m.body.innerHTML = `<div id="sc-preview" class="muted" style="text-align:center;padding:30px 0">正在生成卡片…</div>
+        ${linkNote}
+        <div id="sc-qr-wrap" style="display:none;align-items:center;justify-content:center;gap:10px;margin:12px auto 0;padding:10px;border:1px solid var(--border);border-radius:10px;width:max-content;max-width:100%">
+          <div id="sc-qr" aria-label="题目分享二维码"></div>
+          <div style="font-size:12px;color:var(--muted);line-height:1.7;max-width:150px">扫码在手机上打开这道题<br><span style="font-size:11px">微信扫一扫 / 手机相机</span></div>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:10px;text-align:center">手机上点「分享图片」可直接发到微信；电脑推荐「复制图片」后到微信聊天框 Ctrl+V 粘贴发送</div>`;
+      /* 分享二维码（20261022）：本地 vendor/qrcode.min.js，不依赖外部二维码服务 */
+      (async () => {
+        try {
+          await U.loadScript("QRCode", "/vendor/qrcode.min.js");
+          const qrBox = m.body.querySelector("#sc-qr");
+          const wrap = m.body.querySelector("#sc-qr-wrap");
+          if (qrBox && wrap && window.QRCode) {
+            new QRCode(qrBox, { text: url, width: 112, height: 112, colorDark: "#0f172a", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+            wrap.style.display = "flex";
+          }
+        } catch (e) { /* 二维码加载失败不影响图片/链接分享 */ }
+      })();
+      const btnShare = document.createElement("button");
+      btnShare.className = "btn btn-primary"; btnShare.textContent = "分享图片"; btnShare.disabled = true;
+      const btnSave = document.createElement("button");
+      btnSave.className = "btn"; btnSave.textContent = "保存图片"; btnSave.disabled = true;
+      const btnCopy = document.createElement("button");
+      btnCopy.className = "btn"; btnCopy.textContent = "复制链接";
+      /* 微信内置浏览器：navigator.share 文件分享不可用、a[download] 也不可靠；
+         正确姿势是长按预览大图 →「发送给朋友/保存图片」，全屏大图点击可关闭 */
+      /* 微信内置浏览器：手机端 navigator.share 文件分享不可用、a[download] 也不可靠，
+         走「点图放大 → 长按发送给朋友」专属路径；电脑微信（WindowsWechat）按普通桌面处理 */
+      const isWx = /MicroMessenger/i.test(navigator.userAgent);
+      const isWxMobile = isWx && /Mobile|Android|iPhone|iPad/i.test(navigator.userAgent);
+      if (isWxMobile) {
+        btnSave.style.display = "none"; btnShare.style.display = "none";
+      }
+      /* 电脑端最顺滑路径：卡片图进剪贴板，微信聊天框 Ctrl+V 直接粘贴发送 */
+      const canClipboardImg = !!(navigator.clipboard && window.ClipboardItem);
+      const btnCopyImg = document.createElement("button");
+      btnCopyImg.className = "btn"; btnCopyImg.textContent = "复制图片"; btnCopyImg.disabled = true;
+      if (!canClipboardImg || isWxMobile) btnCopyImg.style.display = "none";
+      m.foot.appendChild(btnCopy);
+      m.foot.appendChild(btnCopyImg);
+      m.foot.appendChild(btnSave);
+      m.foot.appendChild(btnShare);
+
+      btnCopy.onclick = async () => {
+        const ok = await U.copyText(url);
+        U.toast(ok ? "链接已复制，粘贴即可分享给朋友" : "复制失败，请手动复制地址栏链接", ok ? "success" : "error");
+      };
+
+      btnCopyImg.onclick = async () => {
+        if (!file) return;
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
+          U.toast("卡片图已复制，到微信聊天框 Ctrl+V 粘贴即可发送", "success");
+        } catch (e) {
+          U.toast("复制图片被浏览器拦截，请改用「保存图片」后发送", "error");
+        }
+      };
+      let file = null;
+      try {
+        const { canvas } = await window.ShareCard.render(cardQ, url);
+        const box = m.body.querySelector("#sc-preview");
+        box.innerHTML = "";
+        const img = document.createElement("img");
+        img.src = canvas.toDataURL("image/png");
+        img.alt = "题目分享卡片预览";
+        img.style.cssText = "width:100%;max-width:300px;border-radius:12px;box-shadow:0 8px 24px rgba(15,23,42,.18)";
+        box.appendChild(img);
+        file = await window.ShareCard.toFile(canvas, "IT面试题库-" + (cardQ.title || "题目").slice(0, 20) + ".png");
+        if (isWxMobile) {
+          /* 微信环境：点击预览图放大为全屏图（长按即可发送给朋友/保存到相册） */
+          const hint = document.createElement("div");
+          hint.className = "muted"; hint.style.cssText = "font-size:13px;margin-top:6px;text-align:center";
+          hint.textContent = "👆 点击图片放大后，长按选择「发送给朋友」直接分享到微信";
+          box.appendChild(hint);
+          img.style.cursor = "zoom-in";
+          img.onclick = () => {
+            const ov = document.createElement("div");
+            ov.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.92);z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;padding:16px;cursor:zoom-out";
+            const big = document.createElement("img");
+            big.src = img.src;
+            big.style.cssText = "max-width:94vw;max-height:82vh;border-radius:12px";
+            const tip = document.createElement("div");
+            tip.style.cssText = "color:#e2e8f0;font-size:14px;margin-top:12px;text-align:center";
+            tip.innerHTML = "长按图片 → <b>发送给朋友</b> 或 <b>保存图片</b><br><span style='font-size:12px;opacity:.75'>点击任意处关闭</span>";
+            ov.appendChild(big); ov.appendChild(tip);
+            ov.onclick = () => ov.remove();
+            document.body.appendChild(ov);
+          };
+        } else {
+          btnSave.disabled = false; btnShare.disabled = false;
+          if (canClipboardImg) btnCopyImg.disabled = false;
+        }
+      } catch (e) {
+        m.body.querySelector("#sc-preview").innerHTML = `<div class="muted">卡片生成失败，可直接复制链接分享。</div>`;
+      }
+
+      btnSave.onclick = () => {
+        if (!file) return;
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(file); a.download = file.name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        U.toast("图片已保存", "success");
+      };
+      btnShare.onclick = async () => {
+        if (!file) return;
+        const payload = { files: [file], title: cardQ.title + " · IT面试题库", text: cardQ.title };
+        if (navigator.canShare && navigator.canShare(payload)) {
+          try { await navigator.share(payload); return; }
+          catch (e) {
+            if (e && e.name === "AbortError") return;   // 用户主动取消不算失败
+            /* 系统分享不可用（如电脑上没有微信分享目标）→ 降级为保存，绝不空手而归 */
+            btnSave.click();
+            U.toast("系统分享不可用，已保存卡片图片，可直接发送给微信朋友", "info");
+          }
+        }
+        // 不支持文件分享（多数桌面浏览器）→ 降级为保存
+        btnSave.click();
+      };
+    }
+    if (Auth.isAdmin()) {
+      $("#del-btn").onclick = async () => {
+        if (await U.confirm("确定删除该题？此操作不可逆。", { danger: true, okText: "删除" })) {
+          await Services.deleteQuestion(q.id); U.toast("已删除", "success"); App.go("/questions");
+        }
+      };
+      $("#opt-btn").onclick = () => openOptimizeModal(q);
+    }
+    const publishedIds = interview && new Set(Services.published().map(item => item.id));
+    const siblings = daily ? App.dailyList : routeId ? Roadmap.build(sourcePos).weeks.flatMap(w => w.ids) :
+      interview ? interviewIds.filter(id => publishedIds.has(id)) :
+      Services.questions.filter(x => x.categoryId === q.categoryId).map(x => x.id).sort((a, b) => a - b);
+    const sibIdx = siblings.indexOf(q.id);
+    if (sibIdx >= 0 && (daily || interview || siblings.length > 1)) {
+      /* 消费方是**两组**翻页（答案区下方 + 页面最底），所以按类遍历绑定，
+         不能再用 $("#next-btn").onclick —— 那样只有第一组生效。 */
+      const saveQdScroll = () => { try { sessionStorage.setItem("qd_scroll_" + q.id, String(window.scrollY)); } catch (e) {} };
+      const go = delta => {
+        saveQdScroll();
+        const i = sibIdx + delta;
+        if (daily) App.go(siblings[i] && dateKey() === params.daily ? dailyLink(siblings[i]) : "/");
+        else if (interview) App.go(siblings[i] ? `/question/${siblings[i]}?interview=1` : interviewPath);
+        else if (routeId) App.go(siblings[i] ? `/question/${siblings[i]}?roadmap=${routeId}` : `/roadmap/${routeId}`);
+        else App.go("/question/" + siblings[(i + siblings.length) % siblings.length]);
+      };
+      $$(".qd-pager .js-next").forEach(b => {
+        if (daily && sibIdx === siblings.length - 1) b.textContent = "返回今日题单";
+        else if (interview && sibIdx === siblings.length - 1) b.textContent = "返回面试实录";
+        else if (routeId && sibIdx === siblings.length - 1) b.textContent = "返回学习路线";
+        b.onclick = () => go(1);
+      });
+      $$(".qd-pager .js-prev").forEach(b => {
+        b.disabled = (daily || interview || !!routeId) && !sibIdx;
+        b.onclick = () => go(-1);
+      });
+      /* 空闲时预取下一题的答案分片：点「下一题」时少等一次网络（20261020） */
+      try {
+        const nextId = daily || interview || routeId ? siblings[sibIdx + 1] : siblings[(sibIdx + 1) % siblings.length];
+        if (nextId && nextId !== q.id && window.Cloud && Cloud.ensureQuestionBody) {
+          const prefetch = () => Cloud.ensureQuestionBody(nextId).catch(() => {});
+          if ("requestIdleCallback" in window) window.requestIdleCallback(prefetch, { timeout: 3000 });
+          else setTimeout(prefetch, 1500);
+        }
+      } catch (e) {}
+    } else {
+      /* 该题没有同分类邻居：两组翻页一起藏（原来只处理了带 id 的那一组） */
+      $$(".qd-pager").forEach(el => { el.style.display = "none"; });
+    }
+    /* 从同组上一题/下一题返回时恢复滚动位置（只恢复一次，恢复后删除） */
+    try {
+      const sk = "qd_scroll_" + q.id;
+      const savedY = sessionStorage.getItem(sk);
+      if (savedY != null) {
+        sessionStorage.removeItem(sk);
+        const y = parseInt(savedY, 10) || 0;
+        setTimeout(() => { try { window.scrollTo(0, y); } catch (e) {} }, 30);
+      }
+    } catch (e) {}
+    setPageKeys(e => {
+      if (typingInField(e)) return;
+      if (document.querySelector("#modal-root .modal-mask, #modal-root .modal, #lightbox[open]") || e.target.closest(".diagram-preview")) return;
+      if (e.key === "ArrowLeft" && $("#prev-btn").style.display !== "none") { $("#prev-btn").click(); }
+      else if (e.key === "ArrowRight" && $("#next-btn").style.display !== "none") { $("#next-btn").click(); }
+      else if (e.key === " " || e.code === "Space") { e.preventDefault(); $("#show-answer").click(); }
+      else if (e.key === "s" || e.key === "S") { $("#fav-btn").click(); }
+    });
+  }
+
+  /* ==================== AI 变式共享层（详情页训练 + 复习闯关共用，20260927f） ====================
+     本机缓存/统计与 /ai/variant 请求收敛到这里，两个入口复用同一份代码与同一份缓存。 */
+  const V_CACHE_KEY = "variant_cache_v1", V_STAT_KEY = "variant_stats_v1";
+  const V_CACHE_TTL = 7 * 86400e3;   // 本机缓存 7 天，过期重新请求（服务端 KV 仍是同一份，秒回）
+  function vStatsGet(id) {
+    try { const s = JSON.parse(localStorage.getItem(V_STAT_KEY) || "{}")[id]; return s || { ok: 0, bad: 0 }; }
+    catch (e) { return { ok: 0, bad: 0 }; }
+  }
+  function vStatsAdd(id, ok) {
+    try {
+      const all = JSON.parse(localStorage.getItem(V_STAT_KEY) || "{}");
+      const s = all[id] || { ok: 0, bad: 0 };
+      ok ? s.ok++ : s.bad++; s.at = Date.now();
+      all[id] = s;
+      localStorage.setItem(V_STAT_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
+  function vCacheGet(id) {
+    try {
+      const c = JSON.parse(localStorage.getItem(V_CACHE_KEY) || "{}")[id];
+      return (c && Array.isArray(c.variants) && c.variants.length && Date.now() - c.at < V_CACHE_TTL) ? c : null;
+    } catch (e) { return null; }
+  }
+  function vCacheSet(id, variants) {
+    try {
+      const all = JSON.parse(localStorage.getItem(V_CACHE_KEY) || "{}");
+      all[id] = { at: Date.now(), variants };
+      localStorage.setItem(V_CACHE_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
+  /* 打开变式面板：登录检查 → 取本机缓存 → 调 /ai/variant → 渲染。
+     opts.onAssess(good) 逐题自评回调；opts.tagFor(good) 自定义结果标签；
+     opts.footer 自定义底部说明；opts.onReady(total) 渲染完成（闯关计总数）；
+     opts.loginAlt 未登录/失败时的兜底提示。 */
+  function openVariantChallenge(vBody, q, opts = {}) {
+    const loginHint = () => {
+      vBody.innerHTML = `<div style="padding:14px 0;line-height:2">AI 变式为<b>登录用户免费功能</b>（防滥用限额，每天可生成 20 题）。<br>
+        <a class="btn btn-primary" href="/account" style="margin-top:6px">登录 / 注册后使用 →</a>${opts.loginAlt || ""}</div>`;
+    };
+    const retryHint = (msg) => {
+      vBody.innerHTML = `<div class="muted" style="padding:12px 0">${U.esc(msg || "加载失败，请稍后重试")}<div style="margin-top:10px"><button class="btn btn-sm" id="v-retry">重试</button></div>${opts.loginAlt || ""}</div>`;
+      const r = vBody.querySelector("#v-retry");
+      if (r) r.onclick = () => start();
+    };
+    const start = () => {
+      if (!(window.Account && Account.isLoggedIn())) { loginHint(); return; }
+      const cached = vCacheGet(q.id);
+      if (cached) { renderVariantItems(vBody, q, cached.variants, opts); return; }
+      vBody.innerHTML = `<div class="muted" style="padding:16px 0;text-align:center">${opts.loadingMsg || "正在加载变式题…（首次生成约 10~30 秒，结果全站共享，生成过的题秒开）"}</div>`;
+      (async () => {
+        try {
+          const j = await Account.call("POST", "/ai/variant", {
+            id: q.id, title: q.title, answer: q.answer, catName: q.catName, tags: q.tags || [],
+          });
+          if (!j || !Array.isArray(j.variants) || !j.variants.length) { retryHint((j && j.error) || "未生成出有效变式"); return; }
+          vCacheSet(q.id, j.variants);
+          renderVariantItems(vBody, q, j.variants, opts);
+        } catch (e) {
+          if (e && e.status === 401) loginHint();
+          else retryHint(e && e.message);
+        }
+      })();
+    };
+    start();
+  }
+  function renderVariantItems(vBody, q, list, opts = {}) {
+    vBody.innerHTML = list.map((v, i) => `
+      <div class="v-item" style="border:1px solid var(--c-border,#e2e8f0);border-radius:10px;padding:12px 14px;margin-top:10px">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="tag tag-primary">变式 ${i + 1}</span>
+          ${v.focus ? `<span class="tag tag-outline">${U.esc(v.focus)}</span>` : ""}
+        </div>
+        <div style="margin:8px 0;font-weight:600;line-height:1.7">${U.esc(v.title)}</div>
+        <div class="pill-row">
+          <button class="btn btn-sm v-show">${U.icon("eye")} 看参考答案</button>
+          <button class="btn btn-sm btn-primary v-ok">${U.icon("check")} 答上了</button>
+          <button class="btn btn-sm v-bad">${U.icon("alert")} 没答上</button>
+        </div>
+        <div class="v-answer md" style="display:none;margin-top:8px;border-top:1px dashed var(--c-border,#e2e8f0);padding-top:8px">${U.md(v.answer)}</div>
+      </div>`).join("")
+      + (opts.footer || `<div class="muted" style="font-size:12px;margin-top:8px">先自己答再看答案 · 自评只存本机 · 「没答上」会把原题加入错题重练</div>`);
+    if (opts.onReady) opts.onReady(list.length);
+    const items = vBody.querySelectorAll(".v-item");
+    list.forEach((v, i) => {
+      const item = items[i];
+      if (!item) return;
+      const showBtn = item.querySelector(".v-show"), ansBox = item.querySelector(".v-answer");
+      showBtn.onclick = () => {
+        ansBox.style.display = ansBox.style.display === "none" ? "block" : "none";
+        U.highlightAll(ansBox);
+      };
+      const okBtn = item.querySelector(".v-ok"), badBtn = item.querySelector(".v-bad");
+      const done = (good) => {
+        okBtn.disabled = true; badBtn.disabled = true;
+        item.querySelector(".pill-row").insertAdjacentHTML("afterbegin",
+          opts.tagFor ? opts.tagFor(good) : (good ? '<span class="tag tag-success">✓ 这题算是真会了</span>' : '<span class="tag tag-warning">已记入错题重练</span>'));
+        vStatsAdd(q.id, good);
+        if (opts.onAssess) opts.onAssess(good, item);
+      };
+      okBtn.onclick = () => done(true);
+      badBtn.onclick = () => done(false);
+    });
+  }
+
+  /* ============================ 错题重练（艾宾浩斯记忆曲线） ============================ */
+  /* —— 复习打卡（20261005a）：每次点「会了」（含 AI 闯关成功）记 1 次今日复习完成，
+     连续打卡天数由 review_days 日期表推导。localStorage 存储即可——打卡是轻量激励，
+     不值得为它加一张 IndexedDB 表；换设备丢失也不影响复习调度本身。 —— */
+  function reviewStats() {
+    let days = [];
+    try { days = JSON.parse(learningValue("review_days") || "[]"); } catch (e) {}
+    const has = new Set(days);
+    let streak = 0;
+    const d = new Date();
+    if (!has.has(dateKey(d))) d.setDate(d.getDate() - 1);
+    while (has.has(dateKey(d))) { streak++; d.setDate(d.getDate() - 1); }
+    let done = 0;
+    try { done = parseInt(learningValue("review_done_" + dateKey())) || 0; } catch (e) {}
+    return { streak, done };
+  }
+  function markReviewDone() {
+    const today = dateKey();
+    try {
+      const n = (parseInt(learningValue("review_done_" + today)) || 0) + 1;
+      saveLearningValue("review_done_" + today, String(n), "今日复习次数");
+      let days = [];
+      try { days = JSON.parse(learningValue("review_days") || "[]"); } catch (e) {}
+      if (days.indexOf(today) < 0) { days.push(today); saveLearningValue("review_days", JSON.stringify(days.slice(-400)), "复习打卡"); }
+    } catch (e) { U.toast("复习打卡未保存，请检查浏览器存储", "warn"); }
+    return reviewStats();
+  }
+
+  async function pageReview() {
+    document.title = "错题重练 · IT面试题库";
+    if (stopSessionTimer) { stopSessionTimer(); stopSessionTimer = null; }
+    const { due, upcoming } = await Services.weakList();
+    if (parseHash().path !== "/review") return;
+    App.reviewDue = due.length;
+    renderSidebar(parseHash());
+    // 一道题今天可能复习多次，进度分母包含已完成、当前到期及稍后的次数。
+    const rv0 = reviewStats();
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const later = upcoming.filter(w => w.dueAt < midnight.getTime()).length;
+    const dueTotal = due.length + later + rv0.done;
+    const fmtTime = ts => { const d = new Date(ts); return (dateKey(d) === dateKey() ? "今天" : (d.getMonth() + 1) + "/" + d.getDate()) + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    const rvPct = Math.min(100, Math.round((rv0.done / Math.max(1, dueTotal)) * 100));
+    const rvHeader = dueTotal ? `<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px">
+      <div style="font-size:22px">📆</div>
+      <div style="flex:1;min-width:200px">
+          <div style="font-weight:600;font-size:14px">今日复习进度 <span id="rv-done" style="color:var(--primary,#2563EB)">${rv0.done}</span> / ${dueTotal}${due.length || later ? "" : " · 今日任务已清空 🎉"}</div>
+        <div style="height:6px;background:var(--border,#e2e8f0);border-radius:99px;margin-top:6px;overflow:hidden"><div id="rv-bar" style="height:100%;width:${rvPct}%;background:linear-gradient(90deg,#10b981,#3b82f6);border-radius:99px;transition:width .4s"></div></div>
+      </div>
+      <span id="rv-streak" class="tag ${rv0.streak >= 3 ? "tag-warning" : ""}" title="每天完成至少 1 次复习即打卡，中断清零">🔥 连续复习 ${rv0.streak} 天</span>
+    </div>` : "";
+    const scheduleBucket = (offset) => {
+      const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + offset);
+      const end = new Date(d);
+      const next = end.setDate(end.getDate() + 1);
+      return [...due, ...upcoming].filter(w => (w.dueAt || 0) >= d.getTime() && (w.dueAt || 0) < next).length;
+    };
+    const scheduleHtml = (due.length || upcoming.length) ? `<div class="card" id="review-schedule" style="padding:12px 16px;margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <b style="font-size:13px">复习计划</b>
+      <span class="tag tag-warning">当前到期 ${due.length}</span>
+      <span class="tag">今天稍后 ${later}</span>
+      <span class="tag">明天 ${scheduleBucket(1)}</span>
+      <span class="tag">后天 ${scheduleBucket(2)}</span>
+      <span class="tag">近 7 天 ${[...due, ...upcoming].filter(w => (w.dueAt || 0) < Date.now() + 7 * 864e5).length}</span>
+      ${upcoming.length ? `<span class="muted">下次复习 ${fmtTime(upcoming[0].dueAt)}</span>` : ""}
+    </div>` : "";
+    /* 一次性取出全部批注建索引（避免每张卡片各查一次库） */
+    let noteByQ = new Map();
+    try { noteByQ = new Map((await DB.notesAll()).map(n => [n.questionId, n])); } catch (e) {}
+    const noteLine = (qid) => {
+      const n = noteByQ.get(qid);
+      if (!n || !n.text) return "";
+      const txt = n.text.length > 60 ? n.text.slice(0, 60) + "…" : n.text;
+      return `<div class="note-mini">✍️ <b>我的批注</b>：${U.esc(txt)}</div>`;
+    };
+    const cardOf = (w, isDue) => {
+      const q = w._q;
+      return `<div class="card rv-card" data-qid="${q.id}">
+        <div style="display:flex;align-items:center;gap:10px">
+          <a class="rv-title" href="/question/${q.id}">${U.esc(q.title)}</a>
+          <span class="tag ${isDue ? "tag-warning" : ""}">${isDue ? "第 " + ((w.box || 0) + 1) + " 次 · 待复习" : fmtTime(w.dueAt)}</span>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${Roadmap.isMastered(q.id) ? "已掌握 · 定期巩固" : Services.weakLabel(w)}${isDue ? " · 排期 " + fmtTime(w.dueAt) : ""}${w.lastOkAt ? " · 上次会了 " + fmtTime(w.lastOkAt) : ""}</div>
+        ${noteLine(q.id)}
+        <div class="pill-row" style="margin-top:10px">
+          ${isDue ? `<button class="btn btn-success btn-sm" data-act="ok">${U.icon("check")} 会了</button>
+          <button class="btn btn-warning btn-sm" data-act="again">还不会，稍后再来</button>
+          <button class="btn btn-sm" data-act="challenge" title="AI 出 3 道同考点变式，先答再看，全对自动顺延记忆间隔">⚡ AI 闯关</button>` : ""}
+          <button class="btn btn-sm" data-act="del">${U.icon("x")} 移出</button>
+        </div>
+      </div>`;
+    };
+    await Roadmap.load();
+    if (parseHash().path !== "/review") return;
+    const panels = $$("#main .rv-card .vc-panel").map(node => [node.closest(".rv-card").dataset.qid, node]);
+    const active = document.activeElement;
+    const scroll = window.scrollY;
+    setMain(`
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>错题重练</span></div>
+      <div class="section-head" style="flex-wrap:wrap"><h2>🧠 错题重练</h2><span class="muted">艾宾浩斯记忆曲线</span></div>
+      ${rvHeader}
+      ${scheduleHtml}
+      ${due.length
+        ? `<h3 class="review-group-title" style="margin:14px 0 10px">📌 待复习（${due.length}）</h3><div style="display:grid;gap:10px">${due.map(w => cardOf(w, true)).join("")}</div>`
+        : `<div class="empty">
+             <div class="em-ic" style="margin-inline:auto">${U.icon("check")}</div>
+             <div class="em-title">当前没有到期的复习任务</div>
+             ${upcoming.length ? "" : `<div class="em-desc">标记为「不会」或「不熟悉」的题目会按记忆曲线安排复习。</div>`}
+             <div class="empty-cta">
+               <a class="btn btn-primary" href="/practice?scope=weak">${U.icon("refresh")} 练薄弱题</a>
+               <a class="btn" href="/questions">${U.icon("layers")} 去题库标记</a>
+             </div>
+           </div>`}
+      ${upcoming.length ? `<h3 class="review-group-title" style="margin:22px 0 10px">🕒 已排程（${upcoming.length}）</h3><div style="display:grid;gap:10px">${upcoming.map(w => cardOf(w, false)).join("")}</div>` : ""}
+      ${due.length && U.canHover() ? `<div class="muted kbd-hint" style="font-size:12px;margin-top:14px">快捷键：回车 确认「会了」· Esc 关闭弹窗</div>` : ""}
+    `);
+    // 到期或跨天重排列表时保留正在作答的变式题、已揭示的答案和自评。
+    for (const [id, panel] of panels) {
+      const host = $(`.rv-card[data-qid="${id}"]`);
+      if (!host) continue;
+      if (!host.querySelector('[data-act="challenge"]') && !panel.querySelector(".vc-close")) {
+        const close = document.createElement("button");
+        close.className = "btn btn-sm vc-close";
+        close.textContent = "收起变式题";
+        close.onclick = () => panel.remove();
+        panel.appendChild(close);
+      }
+      host.appendChild(panel);
+    }
+    if (panels.length) {
+      if (active?.isConnected) active.focus({ preventScroll: true });
+      window.scrollTo(0, scroll);
+    }
+    const refresh = () => {
+      if (parseHash().path !== "/review") return;
+      if ($(".rv-card [data-act]:disabled")) {
+        updateTimer = setTimeout(refresh, 1000);
+        return;
+      }
+      const y = window.scrollY;
+      pageReview().then(() => { if (parseHash().path === "/review") window.scrollTo(0, y); });
+    };
+    let updateTimer = setTimeout(refresh, Math.max(50, Math.min(midnight.getTime(), upcoming[0]?.dueAt || Infinity) - Date.now() + 50));
+    stopSessionTimer = () => clearTimeout(updateTimer);
+    const wByQid = new Map([...due, ...upcoming].map(w => [w._q.id, w]));
+    $$("#main .rv-card [data-act]").forEach(b => b.onclick = async () => {
+      const card = b.closest(".rv-card");
+      const qid = parseInt(card.dataset.qid);
+      const act = b.dataset.act;
+      if (act === "challenge") {
+        const w = wByQid.get(qid);
+        if (!w) { U.toast("数据未就绪，请刷新页面重试", "warn"); return; }
+        let panel = card.querySelector(".vc-panel");
+        if (panel) { panel.style.display = panel.style.display === "none" ? "block" : "none"; return; }
+        panel = document.createElement("div");
+        panel.className = "vc-panel";
+        panel.innerHTML = `<div class="card" style="margin-top:10px">
+          <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:15px">${U.icon("sparkles")} 复习闯关 · AI 变式</h2><span class="muted" id="vc-prog"></span></div>
+          <div class="vc-body"><div class="muted" style="padding:12px 0;text-align:center">正在加载变式题…</div></div>
+        </div>`;
+        card.appendChild(panel);
+        const prog = panel.querySelector("#vc-prog");
+        let graded = false, okN = 0, badN = 0, total = 0;
+        openVariantChallenge(panel.querySelector(".vc-body"), w._q, {
+          loginAlt: `<div class="muted" style="margin-top:8px;font-size:12px">暂时不想登录？直接用上方「会了 / 还不会」自评也可以</div>`,
+          loadingMsg: "正在加载变式题…（首次生成约 10~30 秒，生成过的题秒开）",
+          tagFor: good => good ? '<span class="tag tag-success">✓ 答上了</span>' : '<span class="tag tag-warning">❌ 未通过</span>',
+          footer: `<div class="muted" style="font-size:12px;margin-top:8px">全部答上 = 闯关成功，记忆间隔自动顺延；任意一题没答上 = 本关未通过，间隔重置 5 分钟后重来</div>`,
+          onReady(n) { total = n; prog.textContent = "已答 0/" + n; },
+          onAssess(good) {
+            if (graded) return;
+            good ? okN++ : badN++;
+            prog.textContent = "已答 " + (okN + badN) + "/" + total;
+            if (badN > 0 || (total && okN === total)) {
+              graded = true;
+              panel.closest(".rv-card")?.querySelector(badN ? '[data-act="again"]' : '[data-act="ok"]')?.click();
+            }
+          },
+        });
+        return;
+      }
+      const controls = card.querySelectorAll("[data-act]");
+      controls.forEach(el => el.disabled = true);
+      try {
+        if (act === "del") { await Services.removeWeak(qid); U.toast("已移出错题本", "info"); }
+        else {
+          await recordAssessments({ [qid]: act === "ok" ? "master" : "unknown" });
+          if (act === "ok") markReviewDone();
+          const review = await Services.weakInfo(qid);
+          const minutes = review && Math.max(1, Math.ceil((review.dueAt - Date.now()) / 60000));
+          U.toast(act === "ok" ? "👍 已掌握，下次复习时间已顺延" : minutes ? "好的，" + minutes + " 分钟后再次提醒" : "复习安排已更新", act === "ok" ? "success" : "warn");
+        }
+      } catch (_) {
+        controls.forEach(el => el.disabled = false);
+        U.toast("复习进度未保存，请重试", "warn");
+        return;
+      }
+      if (card.isConnected) {
+        const panel = card.querySelector(".vc-panel");
+        if (panel && panel.style.display === "none") panel.remove();
+        pageReview();
+      }
+    });
+  }
+
+  /* ============================ 收藏夹 ============================ */
+  async function pageFavorites() {
+    document.title = "收藏夹 · IT面试题库";
+    const favs = await Services.getFavorites();
+    const PAGE = 40; let shown = Math.min(PAGE, favs.length);
+    const renderGrid = () => {
+      $("#fav-grid").innerHTML = favs.length
+        ? favs.slice(0, shown).map(q => qCard(q)).join("") + (shown < favs.length ? `<div class="pill-row" style="grid-column:1/-1;justify-content:center"><button class="btn" id="fav-more">加载更多（${favs.length - shown}）</button></div>` : "")
+        : '<div class="empty">还没有收藏任何题目</div>';
+      const mb = $("#fav-more");
+      if (mb) mb.onclick = () => { shown = Math.min(shown + PAGE, favs.length); renderGrid(); };
+    };
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>收藏夹</span></div>
+      <div class="section-head record-head"><h2>我的收藏（${favs.length}）</h2>
+        <div class="pill-row"><button class="btn btn-sm" id="exp-md">${U.icon("download")} 导出MD</button>
+        <button class="btn btn-sm" id="print-fav">${U.icon("layers")} 打印</button>
+        <button class="btn btn-sm btn-danger" id="clear-fav">${U.icon("trash")} 清空</button></div></div>
+      <div class="grid grid-cols-2" id="fav-grid"></div>`);
+    renderGrid();
+    $("#exp-md").onclick = () => exportFavMarkdown(favs);
+    $("#print-fav").onclick = () => window.print();
+    $("#clear-fav").onclick = async () => { if (await U.confirm("确定清空全部收藏？", { danger: true })) { await db.favorites.clear(); await Services.reload(); U.toast("已清空收藏", "success"); pageFavorites(); } };
+  }
+  function exportFavMarkdown(favs) {
+    let md = "# 我的收藏题目\n\n";
+    favs.forEach(q => { md += `## ${q.title}\n\n**难度**：${q.difficulty} **题型**：${q.type}\n\n${q.body}\n\n**答案**\n\n${q.answer}\n\n---\n\n`; });
+    U.download("我的收藏题目.md", md, "text/markdown");
+  }
+
+  /* ============================ 浏览历史 ============================ */
+  async function pageHistory() {
+    document.title = "浏览历史 · IT面试题库";
+    const all = await Services.getHistories();   /* [{q, at, views}] 按浏览时间倒序 */
+    const [weakRows, favRows, days] = await Promise.all([
+      DB.db.weakBank.toArray(), DB.db.favorites.toArray(), DB.db.dailyDone.toArray(), Roadmap.load()
+    ]);
+    const practiced = new Set(days.flatMap(row => row.ids || []));
+    const mastered = Services.published().filter(q => Roadmap.isMastered(q.id)).length;
+    const weakSet = new Set(weakRows.map(w => w.questionId));
+    const favSet = new Set(favRows.map(f => f.questionId));
+    const PAGE = 40; let shown = Math.min(PAGE, all.length);
+    let term = "";
+
+    const hisCard = ({ q, at, views }) => {
+      const badges = [];
+      if (weakSet.has(q.id)) badges.push('<span class="tag tag-warning">📅 复习中</span>');
+      if (favSet.has(q.id)) badges.push('<span class="tag tag-primary">★ 已收藏</span>');
+      if ((views || 1) > 1) badges.push(`<span class="tag">看过 ${views} 次</span>`);
+      return `<div class="card card-hover" style="position:relative;cursor:pointer" onclick="App.go('/question/${q.id}')">
+        <button class="icon-btn" data-del="${q.id}" title="删除这条记录" aria-label="删除这条浏览记录" style="position:absolute;top:10px;right:10px;z-index:2">${U.icon("x")}</button>
+        ${qCard(q).replace('href="/question/' + q.id + '"', '').replace('class="card card-hover q-card"', 'class="q-card"')}
+        <div class="muted" style="font-size:12px;margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span>浏览于 ${U.fmtDate(at)}</span>${badges.join("")}</div>
+      </div>`;
+    };
+    const groupOf = (at) => {
+      const now = new Date();
+      const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      if (at >= day0) return "今天";
+      if (at >= day0 - 86400000) return "昨天";
+      if (at >= day0 - 6 * 86400000) return "本周更早";
+      return "更早";
+    };
+    const renderGrid = () => {
+      const t = term.trim().toLowerCase();
+      const view = !t ? all : all.filter(({ q }) => ((q.title || "") + " " + (q.tags || []).join(" ")).toLowerCase().indexOf(t) >= 0);
+      const gCounts = {};
+      view.forEach(item => { const g = groupOf(item.at); gCounts[g] = (gCounts[g] || 0) + 1; });
+      let html = "";
+      if (!view.length) {
+        html = term
+          ? '<div class="empty" style="grid-column:1/-1">没有匹配的浏览记录</div>'
+          : `<div class="empty" style="grid-column:1/-1"><div class="em-ic">${U.icon("history")}</div>暂无浏览记录<div style="margin-top:12px"><a class="btn btn-primary" href="/questions">去看几道题试试 →</a></div></div>`;
+      } else {
+        let last = null;
+        view.slice(0, shown).forEach(item => {
+          const g = groupOf(item.at);
+          if (g !== last) {
+            html += `<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:10px">
+              <h2 class="tag tag-primary history-group">${g}</h2>
+              <span style="flex:1;height:1px;background:var(--border)"></span>
+              <span class="muted" style="font-size:11px;flex:none">${gCounts[g] || 0} 题</span>
+            </div>`;
+            last = g;
+          }
+          html += hisCard(item);
+        });
+        if (shown < view.length) html += `<div class="pill-row" style="grid-column:1/-1;justify-content:center"><button class="btn" id="his-more">加载更多（${view.length - shown}）</button></div>`;
+      }
+      $("#his-grid").innerHTML = html;
+      const mb = $("#his-more");
+      if (mb) mb.onclick = () => { shown = Math.min(shown + PAGE, view.length); renderGrid(); };
+      $$("#his-grid [data-del]").forEach(b => b.onclick = async (e) => {
+        e.stopPropagation();
+        await Services.removeHistory(parseInt(b.dataset.del));
+        U.toast("已删除该条记录", "info");
+        pageHistory();
+      });
+    };
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>浏览历史</span></div>
+      <div class="section-head record-head"><h2>浏览历史（${all.length}）</h2>
+        <div class="pill-row">
+          <a class="btn btn-sm btn-primary" href="/practice?scope=hist" title="把历史题目作为题池开始刷题">${U.icon("play")} 重刷历史</a>
+          <button class="btn btn-sm btn-danger" id="clear-h">${U.icon("trash")} 清空</button></div></div>
+      <div class="history-tools">
+        <input id="his-q" class="full" placeholder="在历史中搜索标题 / 标签…" />
+        <span class="muted" id="study-totals">浏览 ${all.length} 题 · 练习 ${practiced.size} 题 · 已掌握 ${mastered} 题</span>
+      </div>
+      <div class="grid grid-cols-2" id="his-grid"></div>`);
+    $("#his-q").addEventListener("input", U.debounce(e => { term = e.target.value; shown = PAGE; renderGrid(); }, 250));
+    $("#clear-h").onclick = async () => {
+      if (!all.length) return;
+      if (!(await U.confirm("确定清空全部浏览历史？（8 秒内可撤销）", { danger: true }))) return;
+      const undoOwner = window.Account?.getUser()?.id;
+      const backup = await DB.db.histories.toArray();
+      await DB.db.histories.clear();
+      U.toast("已清空浏览历史（8 秒内可撤销）", "info", 8000);
+      const root = document.getElementById("toast-root");
+      if (root && backup.length) {
+        const el = document.createElement("div");
+        el.className = "toast";
+        el.style.borderLeftColor = "var(--c-warning)";
+        el.innerHTML = '<span style="flex:1">误删了？点这撤销</span><button class="btn btn-sm" type="button">撤销清空</button>';
+        el.querySelector("button").onclick = async () => {
+          if (window.Account?.getUser()?.id !== undoOwner || (window.Account && !Account.learningActive())) {
+            el.remove();
+            return;
+          }
+          try { await DB.db.histories.bulkAdd(backup); } catch (e) {}
+          el.remove();
+          U.toast("已恢复 " + backup.length + " 条浏览记录", "success");
+          if (parseHash().path === "/history" || parseHash().path === "/") pageHistory();
+        };
+        root.appendChild(el);
+        setTimeout(() => { el.remove(); }, 8000);
+      }
+      pageHistory();
+    };
+    renderGrid();
+  }
+
+  /* ============================ 面试实录 ============================ */
+  const interviewGroups = [
+    { title: "大模型与知识库", ids: [2294, 2295, 86, 87, 471] },
+    { title: "Linux 与 Java 诊断", ids: [2296, 2297, 940, 2298] },
+    { title: "Kubernetes 调度", ids: [226] },
+    { title: "前端与网关", ids: [2299, 2300, 2301] },
+    { title: "重大活动保障", ids: [2302, 2303] }
+  ];
+  const interviewIds = interviewGroups.flatMap(g => g.ids);
+  const interviewPath = "/practice/interviews";
+  function isInterview(scope, ids) {
+    // 首次分享使用了小测重练链接，仅兼容这一套题的完整原序。
+    return scope === "interview" || (scope === "quiz" && ids === interviewIds.join(","));
+  }
+  function interviewUrl(ids) {
+    return "/practice?" + new URLSearchParams({ scope: "interview", ids: ids.join(",") });
+  }
+  function interviewLabel(ids) {
+    const group = interviewGroups.find(g => g.ids.join(",") === ids.join(","));
+    const suffix = group?.title || (ids.join(",") === interviewIds.join(",") ? "" : "专项补练");
+    return "云运维面试实录" + (suffix ? " · " + suffix : "");
+  }
+  async function pageInterviews() {
+    document.title = "云运维面试实录 · IT面试题库";
+    setCanonical(interviewPath);
+    const [status, favorites] = await Promise.all([studyStatus(), Services.getFavorites()]);
+    if (parseHash().parts.join("/") !== "practice/interviews") return;
+    const byId = new Map(Services.published().map(q => [q.id, q]));
+    const fav = new Set(favorites.map(q => q.id));
+    const ids = interviewIds.filter(id => byId.has(id));
+    const sessions = unfinishedSessions(byId).filter(s => s.kind === "interview-set" &&
+      new URL(s.url, location.origin).searchParams.get("ids") === s.ids.join(","));
+    const subset = state => ids.filter(id => status(id) === state);
+    const weak = subset("weak"), fresh = subset("new"), done = subset("done");
+    const start = (list, label, primary = false) => {
+      if (!list.length) return "";
+      const saved = sessions.find(s => s.ids.join(",") === list.join(","));
+      const text = saved ? `继续${label} · ${saved.i + 1}/${list.length}` : `${label} · ${list.length} 题`;
+      return `<a class="btn ${primary ? "btn-primary" : "btn-sm"}" href="${U.esc(saved?.url || interviewUrl(list))}">${U.icon("play")} ${text}</a>`;
+    };
+    const favorite = id => {
+      const label = fav.has(id) ? "取消收藏" : "收藏";
+      return `<button class="icon-btn" data-fav="${id}" title="${label}" aria-label="${label}：${U.esc(byId.get(id).title)}" aria-pressed="${fav.has(id)}">${U.icon(fav.has(id) ? "bookmarkFill" : "bookmark")}</button>`;
+    };
+    const groups = interviewGroups.map(group => {
+      const list = group.ids.filter(id => byId.has(id));
+      if (!list.length) return "";
+      return `<section class="card interview-group" style="margin-top:16px">
+        <div class="pf-card-head"><h2>${group.title}</h2>${start(list, "分组练习")}</div>
+        ${list.map(id => `<div class="resume-row">
+          <div class="interview-item">
+            <span class="interview-number">${interviewIds.indexOf(id) + 1}.</span>
+            <a class="interview-question" href="/question/${id}?interview=1">${U.esc(byId.get(id).title)}</a>
+            <div class="muted">${studyTag(status(id))} ${U.esc(byId.get(id).difficulty)}</div>
+          </div>
+          ${favorite(id)}</div>`).join("")}
+      </section>`;
+    }).join("");
+    const recent = sessions[0];
+    setMain(`<div class="breadcrumb"><a href="/practice">刷题练习</a><span class="sep">/</span><span>面试实录</span></div>
+      <h1>云运维面试实录</h1>
+      ${ids.length < interviewIds.length ? `<p class="secondary">部分题目暂不可用，当前题库有 ${ids.length}/${interviewIds.length} 题。<button class="btn btn-sm" id="interview-retry">${U.icon("refresh")} 重新加载</button></p>` : ""}
+      ${ids.length ? `<p class="secondary">共 ${ids.length} 题 · 已掌握 ${subset("mastered").length} · 待加强 ${weak.length} · 未作答 ${fresh.length}${done.length ? " · 已练习 " + done.length : ""}</p>
+        <div class="pill-row" style="align-items:center">
+          ${start(ids, ids.length === interviewIds.length ? "整套练习" : "练习可用题目", true)}
+          ${weak.length && weak.length < ids.length ? start(weak, "练薄弱题") : ""}
+          ${fresh.length && fresh.length < ids.length ? start(fresh, "补练未答题") : ""}
+          ${ids.length === interviewIds.length ? `<button class="btn btn-sm" id="interview-fav"></button>` : ""}
+          <button class="btn btn-sm" id="interview-share">${U.icon("copy")} 分享题单</button>
+        </div>
+        ${recent && recent.ids.length < ids.length ? `<p class="secondary"><a href="${U.esc(recent.url)}">继续上次：${U.esc(recent.label)} · 第 ${recent.i + 1}/${recent.ids.length} 题</a></p>` : ""}
+        ${groups}` : ""}`);
+    if ($("#interview-retry")) $("#interview-retry").onclick = () => location.reload();
+    if (!ids.length) return;
+    $("#interview-share").onclick = async () => {
+      const ok = await U.copyText(location.origin + interviewPath);
+      U.toast(ok ? "题单链接已复制" : "复制失败，请复制地址栏链接", ok ? "success" : "warn");
+    };
+    const all = $("#interview-fav"), buttons = $$("#main [data-fav]");
+    const refreshAll = () => {
+      if (!all) return;
+      all.disabled = ids.every(id => fav.has(id));
+      all.innerHTML = all.disabled ? U.icon("bookmarkFill") + " 已全部收藏" : U.icon("bookmark") + " 收藏整套";
+    };
+    refreshAll();
+    const save = async id => {
+      buttons.forEach(button => button.disabled = true);
+      if (all) all.disabled = true;
+      try {
+        if (!id) {
+          const count = await Services.addFavorites(ids);
+          ids.forEach(item => fav.add(item));
+          U.toast(`新增收藏 ${count} 题`, "success");
+        } else {
+          const added = await Services.toggleFavorite(id);
+          if (added) fav.add(id); else fav.delete(id);
+          U.toast(added ? "已收藏" : "已取消收藏", "success");
+        }
+        for (const button of buttons) {
+          const qid = Number(button.dataset.fav);
+          const added = fav.has(qid);
+          button.title = added ? "取消收藏" : "收藏";
+          button.setAttribute("aria-label", button.title + "：" + byId.get(qid).title);
+          button.setAttribute("aria-pressed", String(added));
+          button.innerHTML = U.icon(added ? "bookmarkFill" : "bookmark");
+        }
+      } catch (_) { U.toast("收藏未保存，请重试", "warn"); }
+      finally {
+        buttons.forEach(button => button.disabled = false);
+        refreshAll();
+      }
+    };
+    if (all) all.onclick = () => save();
+    buttons.forEach(button => button.onclick = () => save(Number(button.dataset.fav)));
+  }
+
+  /* ============================ 练习进度 ============================ */
+  const practiceKey = "iti_practice_v1";
+  const mockKey = "iti_mock_v1";
+  const pendingWrites = new Map();
+  function saveLearningValue(key, value, label, notify = true) {
+    if (window.Account && !Account.learningActive()) return false;
+    const previous = pendingWrites.get(key);
+    try {
+      if (value == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      if (notify || previous) window.Account?.learningChanged();
+      if (previous) {
+        previous.notice?.remove();
+        pendingWrites.delete(key);
+        U.toast(label + "已保存", "success");
+      }
+      return true;
+    } catch (_) {
+      const entry = { value, notice: previous?.notice };
+      pendingWrites.set(key, entry);
+      if (!entry.notice?.isConnected) {
+        entry.notice = U.toast(label + "未保存，请检查浏览器存储", "warn", 0, {
+          action: { label: "重试", onClick: () => {
+            const latest = pendingWrites.get(key);
+            if (!latest) return;
+            latest.notice = null;
+            saveLearningValue(key, latest.value, label);
+          } }
+        });
+      }
+      return false;
+    }
+  }
+  function learningValue(key) {
+    return pendingWrites.has(key) ? pendingWrites.get(key).value : localStorage.getItem(key);
+  }
+  function readSessions(key) {
+    try {
+      const raw = JSON.parse(learningValue(key) || "[]");
+      // 旧版只有一份未交卷记录，单场继续兼容原格式。
+      const rows = key === quizKey && !Array.isArray(raw) ? [raw] : raw;
+      return rows.filter(s => s && Array.isArray(s.ids) && Number.isInteger(s.i) &&
+        s.i >= 0 && Number.isInteger(s.ids[s.i]));
+    } catch (_) { return []; }
+  }
+  function writeSessions(key, rows, notify = true) {
+    const value = rows.length ? JSON.stringify(key === quizKey && rows.length === 1 ? rows[0] : rows) : null;
+    return saveLearningValue(key, value, key === quizKey ? "小测进度" : key === mockKey ? "面试进度" : "练习进度", notify);
+  }
+  function savedPractices() {
+    return readSessions(practiceKey).filter(s => typeof s.url === "string" && s.url.startsWith("/practice?") &&
+      (!s.sheet || (/^[a-z0-9]+-[a-z0-9]+$/.test(s.sheet.id) && Array.isArray(s.sheet.all) &&
+        Number.isInteger(s.sheet.offset) && s.sheet.offset >= 0 && s.sheet.offset < s.sheet.all.length)));
+  }
+  function savePractice(url, state) {
+    const rows = savedPractices().filter(s => s.url !== url && (!state?.sheet || s.sheet?.id !== state.sheet.id));
+    if (state) rows.unshift({ ...state, url, at: Date.now() });
+    return writeSessions(practiceKey, rows);
+  }
+  function unfinishedSessions(byId) {
+    const rows = [];
+    for (const s of savedPractices()) {
+      if (s.complete) continue;
+      const params = new URL(s.url, location.origin).searchParams;
+      const scope = params.get("scope");
+      if (isInterview(scope, params.get("ids"))) {
+        rows.push({ ...s, label: interviewLabel(s.ids), kind: "interview-set", remove: () => savePractice(s.url, null) });
+        continue;
+      }
+      const pos = Services.getPosition(Number(params.get("pos")));
+      const name = Services.posFullName(pos);
+      const labels = {
+        all: "全库练习", weak: "薄弱题本", hist: "浏览历史", pos: "岗位练习", featured: "岗位精选",
+        roadmap: `第 ${Number(params.get("week"))} 周${params.has("all") ? "重练" : "计划"}`,
+        mock: "面试补练", quiz: "小测错题重练", jd: "JD 专项练习", cat: Services.catName(Number(params.get("cat"))) || "技术分类"
+      };
+      if (!Object.hasOwn(labels, scope) || (["roadmap","featured","pos"].includes(scope) && !pos)) continue;
+      let item = s;
+      if (s.sheet && !s.ids.some(id => byId.has(id))) item = nextJobGroup(s.sheet);
+      if (!item) continue;
+      const group = item.sheet ? `第 ${1 + Math.floor(item.sheet.offset / 10)} 组 · 共 ${item.sheet.all.length} 题` : "";
+      const mode = params.get("mode");
+      const label = [name, labels[scope], params.get("diff"), group,
+        mode && scope !== "roadmap" ? (mode === "seq" ? "顺序" : "随机") : ""].filter(Boolean).join(" · ");
+      rows.push({ ...item, at: s.at, label, kind: scope === "quiz" ? "quiz-review" : scope, remove: () => savePractice(s.url, null) });
+    }
+    for (const s of savedMocks()) {
+      const pos = Services.getPosition(s.posId);
+      rows.push({ ...s, kind: "interview", label: `模拟面试 · ${Services.posFullName(pos)} · ${s.years}`,
+        url: mockUrl(s), remove: () => forgetMock(s.id) });
+    }
+    for (const draft of savedQuizzes()) {
+      const quiz = Services.resumeQuiz(draft, byId);
+      if (!quiz) continue;
+      const [, posid, cat, diff, n] = quiz.key.split("|");
+      const params = new URLSearchParams({ n, resume: quiz.attempt || 1 });
+      if (posid) params.set("posid", posid);
+      if (cat) params.set("cat", cat);
+      if (diff) params.set("diff", diff);
+      const name = Services.posFullName(Services.getPosition(Number(posid))) || (cat && Services.catName(Number(cat))) || "全库";
+      rows.push({ ...quiz, kind: "quiz", url: "/quiz?" + params, label: `限时小测 · ${name}${diff ? " · " + diff : ""}`,
+        at: quiz.at || Number(quiz.attempt) || 0, remove: () => saveQuiz(quiz.attempt, null) });
+    }
+    return rows.flatMap(s => {
+      const ids = s.ids.filter(id => byId.has(id));
+      if (!ids.length) return [];
+      const i = Math.min(ids.length - 1, s.ids.slice(0, s.i).filter(id => byId.has(id)).length);
+      return [{ ...s, ids, i }];
+    }).sort((a, b) => (b.at || 0) - (a.at || 0));
+  }
+  function sessionList(rows, byId, completed = false, title = "未完成练习") {
+    if (!rows.length) return "";
+    const item = (s, i) => `<div class="resume-row" data-kind="${s.kind}">
+      <div><span class="record-title">${U.esc(s.label)}</span>
+        ${s.sheet || s.kind === "quiz" || s.kind === "interview-set" ? `<div class="muted resume-title">${U.esc(byId.get(s.ids[s.i])?.title || "")}</div>` : ""}
+        <div class="muted">${completed ? "已练完" : `第 ${s.i + 1}/${s.ids.length} 题`}${s.kind === "quiz" ? " · 剩余 " + mockTime(s.left * 1000) : ""}${s.at ? " · " + U.fmtDate(s.at) : ""}</div>
+      </div>
+      <a class="btn btn-sm" href="${U.esc(s.url)}">${completed ? "重练" : "继续"}</a>
+      <button class="icon-btn" data-remove="${i}" title="删除进度" aria-label="删除进度 ${U.esc(s.label)}">${U.icon("trash")}</button>
+    </div>`;
+    return `<section class="card" id="${completed ? "saved-jobs" : "unfinished"}">
+      <div class="pf-card-head"><h2>${completed ? "已完成的 JD 题单" : title}</h2><span class="tag">${rows.length} 组</span></div>
+      ${rows.slice(0, 4).map(item).join("")}
+      ${rows.length > 4 ? `<details><summary>其余 ${rows.length - 4} 组</summary>${rows.slice(4).map((s, i) => item(s, i + 4)).join("")}</details>` : ""}
+    </section>`;
+  }
+  function clearWeekPractice(posId, week) {
+    for (const row of savedPractices()) {
+      const params = new URL(row.url, location.origin).searchParams;
+      if (params.get("scope") === "roadmap" && Number(params.get("pos")) === posId &&
+          (!week || Number(params.get("week")) === week)) savePractice(row.url, null);
+    }
+  }
+  async function pagePractice(q) {
+    document.title = "刷题练习 · IT面试题库";
+    if (isInterview(q.scope, q.ids)) {
+      const ids = String(q.ids ?? interviewIds.join(",")).split(",").map(Number);
+      if (ids.length > interviewIds.length || new Set(ids).size !== ids.length || ids.some(id => !interviewIds.includes(id))) {
+        return setMain(`<div class="empty">题单无效，<a href="${interviewPath}">返回面试实录</a></div>`);
+      }
+      const byId = new Map(Services.published().map(item => [item.id, item]));
+      const list = ids.map(id => byId.get(id)).filter(Boolean);
+      if (list.length !== ids.length) {
+        return setMain(`<div class="empty">题单尚未载入完整，进度已保留。<a href="${interviewPath}">查看可用题目</a></div>`);
+      }
+      // 继续使用已有记录的同步键，避免老链接和新入口产生两个断点。
+      const saved = savedPractices().find(s => {
+        const params = new URL(s.url, location.origin).searchParams;
+        return isInterview(params.get("scope"), params.get("ids")) && params.get("ids") === ids.join(",");
+      });
+      document.title = interviewLabel(ids) + " · IT面试题库";
+      return runPractice(list, saved?.url || interviewUrl(ids), saved);
+    }
+    const diffs = ["初级", "中级", "高级", "专家"];
+    const scope = q.scope || (q.cat ? "cat" : q.pos ? "pos" : "all");
+    const mode = q.mode || (["weak", "roadmap"].includes(scope) ? "seq" : "random");
+    const params = new URLSearchParams({ scope });
+    const custom = ["jd", "mock", "quiz"].includes(scope);
+    if (custom) params.set("ids", String(q.ids || "").split(",").slice(0, scope === "quiz" ? 50 : scope === "mock" ? 20 : 10).map(Number).join(","));
+    if (scope === "jd" && /^[a-z0-9]+-[a-z0-9]+$/.test(q.sheet)) params.set("sheet", q.sheet);
+    for (const k of ["cat", "pos", "week"]) if (q[k]) params.set(k, String(Number(q[k])));
+    if (!custom && scope !== "featured") {
+      params.set("mode", mode);
+      if (scope === "roadmap" && q.all === "1") params.set("all", "1");
+      if (q.diff) params.set("diff", q.diff);
+      params.set("run", "1");
+    }
+    let url = "/practice?" + params.toString();
+    let saved = savedPractices().find(s => params.has("sheet") ? s.sheet?.id === q.sheet : s.url === url);
+    if (custom) {
+      const byId = new Map(Services.published().map(item => [item.id, item]));
+      if (saved?.sheet) {
+        if (!saved.ids.some(id => byId.has(id))) {
+          const next = nextJobGroup(saved.sheet);
+          if (!next) savePractice(saved.url, null);
+          saved = next;
+        }
+        if (saved) {
+          url = saved.url;
+          history.replaceState(null, "", url);
+        }
+      }
+      const ids = new Set(saved?.sheet ? saved.ids : params.get("ids").split(",").map(Number));
+      const list = Array.from(ids, id => byId.get(id)).filter(Boolean);
+      if (!list.length) return setMain(`<div class="empty">题单已失效，<a href="${scope === "mock" ? "/mock" : scope === "quiz" ? "/quiz" : "/"}">重新组题</a></div>`);
+      return runPractice(list, url, saved, scope === "mock" ? Services.getPosition(Number(q.pos)) : null);
+    }
+    if (scope === "featured") {
+      const pos = Services.getPosition(Number(q.pos));
+      const plan = Services.positionPlan(Services.positionPool(pos));
+      if (!plan.all.length) return setMain(`<div class="empty">暂无可练习的题目，<a href="/position">重新选择岗位</a></div>`);
+      return runPractice(plan.all, url, saved, pos);
+    }
+    if (scope === "roadmap") {
+      await Roadmap.load();
+      const pos = Services.getPosition(Number(q.pos));
+      const week = Roadmap.build(pos).weeks[Number(q.week) - 1];
+      if (!week) return setMain(`<div class="empty">未找到该周计划，<a href="/roadmap">返回刷题计划</a></div>`);
+      const list = week.questions.filter(item => (!q.diff || q.diff === item.difficulty) &&
+        (q.all === "1" || !Roadmap.isMastered(item.id, pos.id)));
+      if (!list.length) {
+        savePractice(url, null);
+        return setMain(`<div class="empty"><h2>${q.diff ? "该难度暂无待练题目" : "本周已全部掌握"}</h2>
+          <a class="btn btn-primary" href="/roadmap/${pos.id}">返回计划</a>
+          <a class="btn" href="${weekUrl(pos.id, week.n, true)}">重练整周</a></div>`);
+      }
+      let checkpoint;
+      if (saved) {
+        // 用题号恢复位置。旧版断点可能是按分类排序的，不能沿用它的题序。
+        const available = new Set(list.map(item => item.id));
+        const focus = saved.ids.slice(saved.i).find(id => available.has(id));
+        const index = list.findIndex(item => item.id === focus);
+        checkpoint = { ...saved, ids: list.map(item => item.id), i: Math.max(0, index) };
+      }
+      Roadmap.start(pos.id);
+      await saveRouteProgress();
+      if (parseHash().parts[0] !== "practice") return;
+      history.replaceState(null, "", url);
+      return runPractice(list, url, checkpoint, pos, week.n);
+    }
+
+    /* 构建分类树 options */
+    const buildCatOpts = (nodes, depth = 0) => nodes.map(c =>
+      `<option value="${c.id}" ${q.cat == c.id ? "selected" : ""}>${"　".repeat(depth)}${U.esc(c.name)} (${c.count || 0})</option>` +
+      buildCatOpts(c.children || [], depth + 1)
+    ).join("");
+    const catOpts = buildCatOpts(Services.categoryTree());
+
+    /* 构建岗位 options（按 stage 分组，排除隐藏/伪岗位，同名去重） */
+    const byStage = Services.positionsByStage();
+    const posSeen = new Set();
+    const posOpts = byStage.map(s => {
+      const uniq = s.list.filter(p => {
+        if (Services.isHiddenPosition(p)) return false;
+        const key = Services.posKey(p);
+        if (posSeen.has(key)) return false;
+        posSeen.add(key);
+        return true;
+      });
+      if (!uniq.length) return "";
+      return `<optgroup label="${U.esc(s.stage)}">${uniq.map(p => `<option value="${p.id}" ${q.pos == p.id ? "selected" : ""}>${U.esc(Services.posFullName(p))} (${Services.positionPool(p).length})</option>`).join("")}</optgroup>`;
+    }).join("");
+
+    /* 计算题目池 */
+    let pool = [];
+    if (scope === "weak") {
+      pool = await Services.getWeakQuestions();
+    } else if (scope === "hist") {
+      /* 浏览历史作为题池：最近看过的在前，重刷温故 */
+      pool = (await Services.getHistories()).map(h => h.q);
+    } else {
+      pool = Services.published().slice();
+      if (scope === "cat" && q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); pool = pool.filter(x => ids.indexOf(x.categoryId) >= 0); }
+      if (scope === "pos" && q.pos) { const pos = Services.getPosition(parseInt(q.pos)); pool = pool.filter(x => Services.matchPosition(x, pos)); }
+    }
+    if (q.diff) pool = pool.filter(x => x.difficulty === q.diff);
+
+    const start = (order, resume) => {
+      let list = pool.slice();
+      if (scope === "weak") {
+        // 薄弱题本：保持「最近标记优先」原序（getWeakQuestions 已按 updatedAt 倒序），
+        // 仅随机模式打乱；顺序模式不按分类重排，确保刚标记的题立即可见
+        if (order === "random") list.sort(() => Math.random() - 0.5);
+      } else {
+        if (order === "random") list.sort(() => Math.random() - 0.5);
+        if (order === "seq") list.sort((a, b) => (a.categoryId || 0) - (b.categoryId || 0));
+      }
+      if (!list.length) return U.toast("没有可用题目", "warn");
+      history.replaceState(null, "", url);
+      runPractice(list, url, resume, scope === "pos" ? Services.getPosition(Number(q.pos)) : null);
+    };
+    if (q.run === "1" && pool.length && saved) return start(mode, saved);
+    if (!pool.length && saved) savePractice(url, null);
+
+    const scopeUrl = (s) => {
+      const p = new URLSearchParams();
+      p.set("mode", $("#pm").value);
+      if ($("#pd").value) p.set("diff", $("#pd").value);
+      if (s !== "all") p.set("scope", s);
+      if (s === "cat" && $("#pcat").value) p.set("cat", $("#pcat").value);
+      if (s === "pos" && $("#ppos").value) p.set("pos", $("#ppos").value);
+      return "/practice?" + p.toString();
+    };
+
+    const weakN = Services.weakCount || 0;
+    const byId = new Map(Services.published().map(item => [item.id, item]));
+    const sessions = unfinishedSessions(byId);
+    const completedJobs = savedPractices().filter(s => s.complete && s.sheet?.keep).map(s => ({
+      ...s, kind: "jd", label: `JD 专项练习 · 共 ${s.sheet.all.length} 题`, remove: () => savePractice(s.url, null)
+    }));
+
+    const selectedCatLabel = scope === "cat" && q.cat ? U.esc(Services.catName(parseInt(q.cat))) : "";
+    const selectedPosLabel = scope === "pos" && q.pos ? U.esc(Services.posFullName(Services.getPosition(parseInt(q.pos)))) : "";
+
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>刷题练习</span></div>
+      <h1>刷题练习</h1>
+      <p class="secondary">共 ${pool.length} 道可用题目。选择模式开始。</p>
+      <!-- 两栏布局（2026-09-24 评审 P1-5）：原先表单卡固定 560px 靠左，右栏约 600px 全空，
+           整页看着像「没做完」。右侧补上真实可用的入口卡片，把空白变成有价值的信息。 -->
+      <div class="page-form">
+      <div class="page-form-main">
+      <div class="card">
+        <label class="field"><span>刷题模式</span>
+          <select id="pm" class="full">
+            <option value="random" ${mode === "random" ? "selected" : ""}>随机刷题</option>
+            <option value="seq" ${mode === "seq" ? "selected" : ""}>顺序刷题（按分类）</option>
+          </select></label>
+
+        <div class="field" style="margin-bottom:14px"><span>练习范围</span>
+          <div class="scope-seg" id="psc">
+            <button type="button" class="btn btn-sm ${scope === "all" ? "btn-primary" : "btn-secondary"}" data-scope="all">全部题目</button>
+            <button type="button" class="btn btn-sm ${scope === "cat" ? "btn-primary" : "btn-secondary"}" data-scope="cat">${U.icon("layers")} 技术体系</button>
+            <button type="button" class="btn btn-sm ${scope === "pos" ? "btn-primary" : "btn-secondary"}" data-scope="pos">${U.icon("briefcase")} 岗位体系</button>
+            <button type="button" class="btn btn-sm ${scope === "weak" ? "btn-primary" : "btn-secondary"}" data-scope="weak">${U.icon("alert")} 薄弱题本 (${weakN})</button>
+          </div>
+          ${scope === "weak" ? `<div class="row" style="margin-top:10px"><span class="muted" style="font-size:12px">仅练习标记为「不熟悉」或「不会」的题目。${weakN ? "" : " 当前为空，去全部题目里标记吧。"}</span>${weakN ? `<button class="btn btn-sm btn-danger" id="clear-weak" style="margin-left:auto">清空薄弱题本</button>` : ""}</div>` : ""}
+        </div>
+
+        <div id="cat-panel" class="field ${scope === "cat" ? "" : "hidden"}">
+          <span>选择技术分类 ${selectedCatLabel ? `<span class="tag tag-primary">${selectedCatLabel}</span>` : ""}</span>
+          <input id="pcat-search" class="full" type="search" placeholder="搜索分类名称…" style="margin-bottom:8px">
+          <select id="pcat" class="full" size="6">${catOpts}</select>
+        </div>
+
+        <div id="pos-panel" class="field ${scope === "pos" ? "" : "hidden"}">
+          <span>选择岗位 ${selectedPosLabel ? `<span class="tag tag-primary">${selectedPosLabel}</span>` : ""}</span>
+          <input id="ppos-search" class="full" type="search" placeholder="搜索岗位名称或方向…" style="margin-bottom:8px">
+          <select id="ppos" class="full" size="6">${posOpts}</select>
+        </div>
+
+        <label class="field"><span>难度筛选（可选）</span>
+          <select id="pd" class="full"><option value="">全部</option>${diffs.map(d => `<option ${q.diff === d ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+        ${saved && pool.length ? `<button class="btn full" id="resume-p" style="margin-bottom:10px">继续上次（第 ${saved.i + 1}/${saved.ids.length} 题）</button>` : ""}
+        <button class="btn btn-primary btn-lg full" id="start-p">${U.icon("play")} ${saved ? "重新开始" : "开始刷题"}</button>
+      </div>
+      </div>
+      <aside class="page-form-side">
+        ${sessionList(sessions, byId)}
+        ${sessionList(completedJobs, byId, true)}
+        <div class="card">
+          <div class="pf-card-head"><h2>薄弱题本</h2><span class="tag ${weakN ? "tag-warning" : ""}">${weakN} 题</span></div>
+          <p class="pf-card-desc">${weakN
+            ? "标记为「不熟悉 / 不会」的题目，会按艾宾浩斯记忆曲线安排复习。"
+            : "还没标记过题目。在题目详情点「不太会」，这里就会攒下你的薄弱点。"}</p>
+          <div class="pf-card-actions">
+            ${weakN ? `<button type="button" class="btn btn-sm" id="side-weak">${U.icon("alert")} 练薄弱题</button>` : ""}
+            <a class="btn btn-sm" href="/review">${U.icon("clock")} 错题重练</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="pf-card-head"><h2>换个方式练</h2></div>
+          <div class="pf-card-actions">
+            <a class="btn btn-sm" href="/practice/interviews">${U.icon("fileText")} 面试实录</a>
+            <a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
+            <a class="btn btn-sm" href="/mock">${U.icon("play")} 模拟面试</a>
+            <a class="btn btn-sm" href="/quiz">${U.icon("clock")} 限时小测</a>
+            <a class="btn btn-sm" href="/roadmap">${U.icon("map")} 刷题计划</a>
+            <a class="btn btn-sm" href="/history">${U.icon("history")} 浏览历史</a>
+          </div>
+        </div>
+      </aside>
+      </div>`);
+
+    $$(".resume-row [data-remove]").forEach(button => button.onclick = async () => {
+      const rows = button.closest("#saved-jobs") ? completedJobs : sessions;
+      const row = rows[Number(button.dataset.remove)];
+      if (!await U.confirm(`删除「${row.label}」的题单和本轮进度？已记录的掌握、错题和打卡会保留。`, { danger: true })) return;
+      if (button.isConnected && row.remove()) pagePractice(q);
+    });
+
+    /* 范围切换 */
+    $$("#psc button").forEach(b => b.onclick = () => App.go(scopeUrl(b.dataset.scope)));
+
+    /* 分类/岗位选择后更新 URL */
+    const $cat = $("#pcat"), $pos = $("#ppos");
+    if ($cat) $cat.onchange = () => App.go(scopeUrl("cat"));
+    if ($pos) $pos.onchange = () => App.go(scopeUrl("pos"));
+
+    /* 搜索过滤 select 选项（不影响已选值） */
+    function bindSearch(inputId, selectId) {
+      const input = $(inputId), sel = $(selectId);
+      if (!input || !sel) return;
+      input.oninput = () => {
+        const v = input.value.trim().toLowerCase();
+        Array.from(sel.options).forEach(opt => {
+          if (opt.disabled) return;
+          opt.style.display = !v || opt.textContent.toLowerCase().includes(v) ? "" : "none";
+        });
+        Array.from(sel.getElementsByTagName("optgroup")).forEach(g => {
+          const visible = Array.from(g.querySelectorAll("option")).some(o => o.style.display !== "none");
+          g.style.display = visible ? "" : "none";
+        });
+      };
+    }
+    bindSearch("#pcat-search", "#pcat");
+    bindSearch("#ppos-search", "#ppos");
+
+    const $clearWeak = $("#clear-weak");
+    if ($clearWeak) $clearWeak.onclick = async () => {
+      if (!(await U.confirm("确定清空薄弱题本？所有「不熟悉 / 不会」标记将移除", { danger: true }))) return;
+      await Services.clearWeak();
+      U.toast("已清空薄弱题本", "success");
+      pagePractice({ mode: $("#pm").value, scope: "all" });
+    };
+
+    $("#pd").onchange = e => App.go(scopeUrl(scope));
+    $("#pm").onchange = e => App.go(scopeUrl(scope));
+    $("#start-p").onclick = () => start($("#pm").value);
+    if ($("#resume-p")) $("#resume-p").onclick = () => start($("#pm").value, saved);
+    const sideWeak = $("#side-weak");
+    if (sideWeak) sideWeak.onclick = () => App.go(scopeUrl("weak"));
+  }
+
+  /* 题库首次启动只含元数据，切题后不再更新原来的节点。 */
+  // 仅记录展开状态，不缓存答案正文。切换账号时与本机私有记录一起切换。
+  function bindAnswer(q, reveal, body, answer, mark, sessionKey) {
+    const viewKey = "iti_answer_view_v1";
+    const state = JSON.stringify([sessionKey, q.id]);
+    let wasOpen = false;
+    try {
+      wasOpen = localStorage.getItem(viewKey) === state;
+      if (!wasOpen) localStorage.removeItem(viewKey);
+    } catch (_) {}
+    let loading;
+    function ensureText() {
+      if (q.answer) return Promise.resolve(q);
+      if (!loading) loading = Cloud.ensureQuestionBody(q.id).catch(() => null).then(full => {
+        if (full && full.body && body.isConnected) {
+          body.innerHTML = U.md(full.body);
+          U.highlightAll(body);
+        }
+        if (!full || !full.answer) loading = null;
+        return full;
+      });
+      return loading;
+    }
+    if (!q.answer) ensureText();
+    reveal.onclick = async () => {
+      reveal.disabled = true;
+      reveal.textContent = "正在加载答案…";
+      const full = await ensureText();
+      if (!reveal.isConnected) return;
+      if (!full || !full.answer) {
+        reveal.disabled = false;
+        reveal.textContent = "答案未加载，重试";
+        return;
+      }
+      reveal.style.display = "none";
+      answer.innerHTML = U.md(full.answer);
+      answer.style.display = "block";
+      mark.style.display = "flex";
+      U.highlightAll(answer);
+      try { localStorage.setItem(viewKey, state); } catch (_) {}
+    };
+    if (wasOpen) reveal.click();
+  }
+
+  function runPractice(list, url, saved, position, week, sheet = saved?.sheet) {
+    if (!list.length) { U.toast("没有可用题目", "warn"); return; }
+    const original = list;
+    const params = new URL(url, location.origin).searchParams;
+    const isJob = params.get("scope") === "jd";
+    const interview = isInterview(params.get("scope"), params.get("ids"));
+    let i = 0, marks = {};
+    if (saved) {
+      const byId = new Map(list.map(q => [q.id, q]));
+      const resumed = saved.ids.map(id => byId.get(id)).filter(Boolean);
+      if (resumed.length) {
+        list = resumed;
+        i = Math.min(saved.ids.slice(0, saved.i).filter(id => byId.has(id)).length, list.length - 1);
+        marks = saved.marks || {};
+      }
+    }
+    const ids = list.map(q => q.id);
+    const show = () => {
+      const q = list[i];
+      savePractice(url, { ids, i, marks, sheet });
+      const weakTag = q._weakMarked ? `<div class="tag tag-warning" style="margin:0 0 10px">来自薄弱题本</div>` : "";
+      const source = interview ? `<a href="${interviewPath}">${interviewLabel(ids)}</a>`
+        : isJob ? `<a href="/">首页</a><span class="sep">/</span><span>JD 专项练习</span>`
+        : week ? `<a href="/roadmap/${position.id}">${U.esc(Services.posFullName(position))} · 第 ${week} 周</a>`
+        : position ? `<a href="/position/${position.id}">${U.esc(Services.posFullName(position))}</a>` : `<a href="/practice">刷题练习</a>`;
+      setMain(`<div class="breadcrumb">${source}<span class="sep">/</span><span>第 ${i + 1}/${list.length} 题</span></div>
+        ${marks[q.id] ? `<span class="tag ${marks[q.id] === "master" ? "tag-success" : "tag-warning"}" data-study="${marks[q.id] === "master" ? "mastered" : "weak"}">本轮自评 · ${marks[q.id] === "master" ? "已掌握" : marks[q.id] === "familiar" ? "不熟悉" : "不会"}</span>` : weakTag}
+        <div class="card qd-body md"><b class="prompt-title" role="heading" aria-level="2">${U.esc(q.title)}</b><div id="practice-body">${U.md(q.body || "")}</div></div>
+        <div style="margin:12px 0"><button class="btn btn-primary" id="sa">${U.icon("eye")} 显示答案</button></div>
+        <div class="qd-answer md" id="ab" style="display:none"></div>
+        <div id="mark" style="display:none;margin-top:12px" class="pill-row">
+          <button class="btn btn-success" data-m="master">${U.icon("check")} 已掌握</button>
+          <button class="btn btn-warning" data-m="familiar">不熟悉</button>
+          <button class="btn btn-danger" data-m="unknown">不会</button>
+        </div>
+        <div class="pill-row" style="margin-top:14px"><button class="btn" id="prev">← 上一题</button><button class="btn btn-primary" id="next">下一题 →</button>
+          <button class="btn btn-sm" id="restart-practice">${U.icon("refresh")} 重新开始</button></div>`);
+      U.highlightAll(main);
+      $("#sa").dataset.learningKey = "practices:" + (sheet?.id || url);
+      bindAnswer(q, $("#sa"), $("#practice-body"), $("#ab"), $("#mark"), "practice:" + url);
+      $("#prev").disabled = i === 0;
+      if (i === list.length - 1) $("#next").textContent = "完成练习";
+      $("#restart-practice").onclick = () => {
+        try { localStorage.removeItem("iti_answer_view_v1"); } catch (_) {}
+        runPractice(original, url, null, position, week, sheet);
+      };
+      const mark = async (m) => {
+        const buttons = $$("#mark button, #next, #prev, #restart-practice");
+        const step = $("#next");
+        buttons.forEach(b => b.disabled = true);
+        try {
+          if (marks[q.id] !== m || Roadmap.isMastered(q.id, position?.id) !== (m === "master")) await recordAssessments({ [q.id]: m }, position?.id);
+          marks[q.id] = m;
+          if (!step.isConnected) return;
+          U.toast(m === "master" ? "已标记为掌握" : "已加入错题重练", m === "master" ? "success" : "warn");
+          next();
+        } catch (e) {
+          buttons.forEach(b => b.disabled = b.id === "prev" && !i);
+          U.toast("自评未保存，请重试", "error");
+        }
+      };
+      $$("#mark button").forEach(b => b.onclick = () => mark(b.dataset.m));
+      $("#next").onclick = next; $("#prev").onclick = () => { if (i > 0) { i--; show(); } };
+      function next() {
+        if (i < list.length - 1) { i++; show(); return; }
+        if (isJob) return finishJobPractice(ids, marks, sheet, url);
+        savePractice(url, null);
+        if (interview) return finishInterview(ids, marks);
+        const rated = ids.filter(id => marks[id]);
+        const mastered = rated.filter(id => marks[id] === "master").length;
+        finishPractice(list.length, mastered, rated.length - mastered, week && position);
+      }
+    };
+    show();
+  }
+  function finishInterview(ids, marks) {
+    const weak = ids.filter(id => marks[id] && marks[id] !== "master");
+    const skipped = ids.filter(id => !marks[id]);
+    history.replaceState(null, "", interviewPath);
+    try { localStorage.removeItem("iti_answer_view_v1"); } catch (_) {}
+    setMain(`<div class="empty jd-summary" id="interview-summary"><div class="em-ic">${U.icon("check")}</div>
+      <h2>实录练习完成</h2><div class="muted">${interviewLabel(ids)}</div>
+      <p>本轮共 ${ids.length} 题 · 掌握 ${ids.length - weak.length - skipped.length} · 待加强 ${weak.length} · 未作答 ${skipped.length}</p>
+      <div class="empty-cta">
+        ${weak.length ? `<a class="btn btn-primary" id="interview-weak" href="${interviewUrl(weak)}">重练薄弱题 · ${weak.length}</a>` : ""}
+        ${skipped.length ? `<a class="btn" id="interview-skipped" href="${interviewUrl(skipped)}">补练未作答 · ${skipped.length}</a>` : ""}
+        <a class="btn" href="${interviewUrl(interviewIds)}">${U.icon("refresh")} ${ids.length === interviewIds.length ? "整套重练" : "整套练习"}</a>
+        <a class="btn" href="${interviewPath}">返回面试实录</a>
+      </div></div>`);
+  }
+  function finishJobPractice(ids, marks, sheet, url) {
+    const skipped = ids.filter(id => !marks[id]);
+    const weak = ids.filter(id => marks[id] && marks[id] !== "master");
+    const next = sheet && nextJobGroup(sheet);
+    if (next) {
+      if (savePractice(next.url, next)) history.replaceState(null, "", next.url);
+    } else {
+      // 主动保存的题单在完结后仍可整套重练，临时题单只保留到练完为止。
+      const first = sheet?.keep && nextJobGroup(sheet, 0);
+      if (first) savePractice(first.url, { ...first, complete: true });
+      else savePractice(url, null);
+      history.replaceState(null, "", "/practice");
+    }
+    const repeat = subset => {
+      const row = jobGroup(sheet || { id: sessionId(), all: ids, offset: 0 }, subset);
+      if (savePractice(row.url, row)) App.go(row.url);
+    };
+    setMain(`<div class="empty jd-summary"><div class="em-ic">${U.icon("check")}</div>
+      <h2>JD 专项练习完成</h2><p>本组共 ${ids.length} 题 · 掌握 ${ids.length - skipped.length - weak.length} · 待加强 ${weak.length} · 未作答 ${skipped.length}</p>
+      <div class="empty-cta">
+        ${next ? `<button class="btn btn-primary" id="jd-continue">下一组 · ${next.ids.length} 题 ${U.icon("chevronRight")}</button>` : ""}
+        ${weak.length ? `<button class="btn" id="jd-weak">重练薄弱题 · ${weak.length}</button>` : ""}
+        ${skipped.length ? `<button class="btn" id="jd-skipped">补练未作答 · ${skipped.length}</button>` : ""}
+        ${weak.length === ids.length || skipped.length === ids.length ? "" : `<button class="btn" id="jd-repeat">${U.icon("refresh")} 重练本组</button>`}
+        <button class="btn" id="jd-rematch">重新组题</button>
+      </div></div>`);
+    if (next) $("#jd-continue").onclick = () => App.go(next.url);
+    if (weak.length) $("#jd-weak").onclick = () => repeat(weak);
+    if (skipped.length) $("#jd-skipped").onclick = () => repeat(skipped);
+    if ($("#jd-repeat")) $("#jd-repeat").onclick = () => repeat(ids);
+    $("#jd-rematch").onclick = openJobPractice;
+  }
+  function finishPractice(total, mastered, weak, route) {
+    setMain(`<div class="empty"><div class="em-ic">${U.icon("check")}</div>
+      <h2>刷题完成</h2><p>共 ${total} 题 · 掌握 ${mastered} · 待加强 ${weak} · 未作答 ${total - mastered - weak}</p>
+      ${weak ? `<p class="muted">${weak} 道已加入薄弱题本，<a href="/practice">返回练习页</a>选择「薄弱题本」可专练这些题。</p>` : ""}
+      ${route ? `<a class="btn btn-primary" href="/roadmap/${route.id}">${U.icon("map")} 返回学习路线</a>` :
+      `<a class="btn btn-primary" href="/practice">${U.icon("refresh")} 再来一轮</a>`}</div>`);
+  }
+
+  /* ============================ 模拟面试 ============================ */
+  function mockCoverageHtml(q, row, isFollowup = false) {
+    const spec = MockDepth.rubric(q);
+    const content = isFollowup ? row.follow : row.draft;
+    const criteria = isFollowup ? spec?.followup?.criteria : spec?.criteria;
+    if (!spec || !criteria?.length || !content?.trim()) return "";
+    const result = MockDepth.coverage(content, criteria);
+    return `<div class="mock-rubric" data-testid="mock-rubric">
+      <strong>${isFollowup ? "追问" : "主问题"}考点核对 · 提及 ${result.count}/${result.total}</strong>
+      <p class="muted">只检查关键词有没有出现，不能判断答案正确性、逻辑或能力；按参考答案人工核对。</p>
+      <ul>${result.rows.map(x => `<li><span class="tag ${x.matched ? "tag-success" : "tag-outline"}">${x.matched ? "检测到提及" : "未检测到"}</span> ${U.esc(x.label)}${x.hits.length ? `<small> · ${U.esc(x.hits.join("、"))}</small>` : ""}</li>`).join("")}</ul></div>`;
+  }
+  function mockAIHtml(data) {
+    const j=MockDepth.sanitizeGrade(data);
+    if(!j)return "";
+    return `<div class="mock-ai-result">
+      <b>AI 参考评分：${j.score}/100</b> ${U.esc(j.verdict)}${j.cached?" · 复用此前评价":""}
+      <div class="pill-row">${[["正确性","correct"],["完整性","complete"],["表达","clarity"]].filter(([,k])=>j.dims[k]!=null).map(([name,k])=>`<span class="tag">${name} ${j.dims[k]}</span>`).join("")}</div>
+      ${j.comment?`<p>${U.esc(j.comment)}</p>`:""}
+      ${j.missing.length?`<b>建议补足</b><ul>${j.missing.map(x=>`<li>${U.esc(x)}</li>`).join("")}</ul>`:""}
+      ${j.improved?`<details><summary>参考改进版</summary><div class="mock-user-answer">${U.esc(j.improved)}</div></details>`:""}
+      <small class="muted">仅 AI 对主问题的建议；不是录用判断，也不会修改你的自评与错题记录。</small></div>`;
+  }
+  function mockDepthReport(pool, record) {
+    const stats=MockDepth.summary(pool,record), duration=mockTime(record.elapsed||0);
+    const statsHtml=`<div class="mock-depth-summary card">
+      <div class="pf-card-head"><h2>实战作答复盘</h2><span class="tag">本机 · 原回答不自动上传</span></div>
+      <div class="mock-depth-stats">
+        <div><b>${stats.answers}/${pool.length}</b><span>已提交主回答</span></div>
+        <div><b>${stats.followups}/${pool.length}</b><span>已完成追问</span></div>
+        <div><b>${stats.total ? stats.matched+"/"+stats.total : "—"}</b><span>精选题关键词覆盖</span></div>
+        <div><b>${stats.ai}</b><span>主动 AI 评卷题</span></div>
+      </div>
+      <p class="secondary">本次总用时 ${duration}（含作答、阅读与复盘）。关键词覆盖仅统计有专用考点且已作答的题目，不是考试得分；未检测到不等于不会。</p>
+      ${stats.rows.map(({q,r,mark})=>`<details class="mock-review-row"><summary><span>${U.esc(q.title)}</span><span class="tag tag-outline">${mockTime(r.ms)} · ${r.locked&&!r.skipped?"有作答":"未作答"}</span></summary>
+        <p class="muted">自评：${({master:"掌握",familiar:"不熟悉",unknown:"不会"})[mark]||"未自评"} · <a href="/question/${q.id}">查看完整参考答案 ↗</a></p>
+        <b>你的主问题答案</b><div class="mock-user-answer">${U.esc(r.draft||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r)}
+        <b>追问：${U.esc(MockDepth.followup(q,r.draft).prompt)}</b>${MockDepth.followup(q,r.draft).probe?`<p class="muted">${U.esc(MockDepth.followup(q,r.draft).probe)}</p>`:""}<div class="mock-user-answer">${U.esc(r.follow||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r,true)}
+        <details><summary>追问参考 / ${MockDepth.followup(q).curated?"专用参考":"通用反思"}</summary><div class="mock-user-answer">${U.esc(MockDepth.followup(q).reference)}</div></details>
+        ${mockAIHtml(r.grade)}
+      </details>`).join("")}
+    </div>`;
+    const indent=s=>String(s||"（未填写）").split(/\r?\n/).map(x=>"    "+x).join("\n");
+    const md=`\n## 实战作答复盘（包含本机原回答，请勿随意转发）\n\n主回答 ${stats.answers}/${pool.length}，追问 ${stats.followups}/${pool.length}，精选题关键词覆盖 ${stats.total?stats.matched+"/"+stats.total:"无专用考点"}（并非评分），主动 AI 评卷 ${stats.ai} 题。\n\n${stats.rows.map(({q,r,main,extra})=>`### ${q.title}\n\n- 用时：${mockTime(r.ms)}\n- 主回答：\n\n${indent(r.draft)}\n\n- 追问：${MockDepth.followup(q,r.draft).prompt}\n${MockDepth.followup(q,r.draft).probe||""}\n\n${indent(r.follow)}\n\n- 追问参考：${MockDepth.followup(q).reference}\n${main?("- 主问题未检测到："+main.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${extra?("- 追问未检测到："+extra.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${r.grade?("- AI参考评分："+r.grade.score+"/100；"+r.grade.comment+"\n"):""}- 题目参考：${location.origin}/question/${q.id}\n`).join("\n")}`;
+    return {html:statsHtml,md};
+  }
+  function renderMockReview(record) {
+    const available=new Map(Services.published().map(q=>[q.id,q]));
+    const pool=record.ids.map(id=>available.get(id)).filter(Boolean);
+    const pos=Services.getPosition(record.posId);
+    const name=pos?Services.posFullName(pos):"历史岗位";
+    const report=mockDepthReport(pool,record);
+    setMain(`<div class="mock-page"><div class="breadcrumb"><a href="/mock">模拟面试</a><span class="sep">/</span><span>本机复盘</span></div>
+      <h1>${U.esc(name)} · 实战复盘</h1><p class="secondary">${U.fmtDate(record.completedAt)} · ${U.esc(record.years)}${pool.length<record.ids.length?" · 部分原题已不可用":""}</p>
+      ${report.html}<div class="pill-row"><button class="btn btn-primary" id="mock-review-export">导出含原回答的报告</button><button class="btn" id="mock-review-remove">删除本机复盘</button><a class="btn" href="/mock">再面一次</a></div></div>`);
+    $("#mock-review-export").onclick=()=>U.download("实战面试复盘.md","# "+name+" · 实战复盘\n"+report.md,"text/markdown");
+    $("#mock-review-remove").onclick=async()=>{
+      if(!(await U.confirm("删除这份本机实战作答和复盘？云端自评摘要不受影响。",{danger:true})))return;
+      if(!MockDepth.remove(record.id)){U.toast("删除本机复盘失败","error");return;}
+      App.go("/mock");
+    };
+  }
+  function mockDepthStage(q,r) {
+    if(!r.locked) return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">1/3 · 独立作答</span><span class="muted">建议先口述，再用自己的话写要点。</span></div>
+      <label class="field"><span>你的回答（10 字以上）</span><textarea id="mock-draft" rows="6" maxlength="${MockDepth.MAX_MAIN}" placeholder="先说判断，再写原理/证据、操作顺序、取舍和验证。不确定也可以写思路。">${U.esc(r.draft)}</textarea></label>
+      <div class="mock-privacy">作答自动保存在当前浏览器、当前账号的本机记录，不随面试成绩同步。请勿填写真实客户信息、密钥或内部日志。</div>
+      <div class="pill-row"><button class="btn btn-primary" id="mock-submit-main" disabled>提交作答，接受追问 →</button><button class="btn btn-ghost" id="mock-skip-main">不会，查看参考</button></div></div>`;
+    const follow=MockDepth.followup(q,r.draft);
+    if(!r.reviewed) return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">2/3 · 面试官追问</span><span class="tag tag-outline">${follow.curated?"本题专用追问":"通用进阶追问"}</span></div>
+      <details><summary>已提交主回答（锁定）</summary><div class="mock-user-answer">${U.esc(r.draft)}</div></details>
+      <p class="mock-follow-prompt">${U.esc(follow.prompt)}</p>
+      ${follow.probe?`<p class="mock-privacy">${U.esc(follow.probe)}</p>`:""}
+      <label class="field"><span>追问回答</span><textarea id="mock-follow" rows="5" maxlength="${MockDepth.MAX_FOLLOW}" placeholder="给出具体情境、依据和实际验证。">${U.esc(r.follow)}</textarea></label>
+      <div class="pill-row"><button class="btn btn-primary" id="mock-submit-follow">提交追问，查看参考 →</button><button class="btn btn-ghost" id="mock-skip-follow">跳过追问，查看参考</button></div></div>`;
+    return `<div class="mock-stage">
+      <div class="mock-step"><span class="tag tag-success">3/3 · 核对反馈</span><span class="muted">回顾自己讲过的内容，对照参考，再自评。</span></div>
+      <details open><summary>你的原回答${r.skipped?"（未作答）":""}</summary><div class="mock-user-answer">${U.esc(r.draft||"（未填写）")}</div></details>
+      ${mockCoverageHtml(q,r)}
+      <div class="mock-reference" id="mock-reference"><b>主问题参考答案</b><div id="mock-reference-body" class="qd-answer md">正在加载…</div></div>
+      <div class="mock-reference"><b>追问：${U.esc(follow.prompt)}</b><div class="mock-user-answer">${U.esc(r.follow||"（未填写）")}</div>
+        ${mockCoverageHtml(q,r,true)}
+        <b>${follow.curated?"追问参考答案":"通用反思提示"}</b><p>${U.esc(follow.reference)}</p></div>
+      ${!r.skipped&&r.draft.trim().length>=10?`<div class="mock-privacy"><p>可选 AI 评卷：点击才会将主问题及你的回答发送至现有 AI 服务，评卷结果可能缓存。不要输入敏感资料。</p>
+        <button class="btn btn-sm" id="mock-deep-ai" disabled>AI 参考评卷（需登录）</button><div id="mock-deep-ai-result">${mockAIHtml(r.grade)}</div></div>`:""}
+    </div>`;
+  }
+
+  const mockYears = ["校招/实习", "0-1年", "1-3年", "3-5年", "5年以上"];
+  const mockUrl = s => `/mock?pos=${s.posId}&resume=${s.id}`;
+  function savedMocks() {
+    return readSessions(mockKey).flatMap(s => {
+      const pos = Services.getPosition(s.posId);
+      if (!pos || !/^[a-z0-9]+-[a-z0-9]+$/.test(s.id) || !mockYears.includes(s.years) ||
+          !Number.isFinite(s.elapsed) || s.elapsed < 0 || s.ids.length > 20 || new Set(s.ids).size !== s.ids.length) return [];
+      const available = new Set(Services.positionPool(pos).map(q => q.id));
+      const ids = s.ids.filter(id => available.has(id));
+      const i = s.ids.slice(0, s.i).filter(id => available.has(id)).length;
+      if (i >= ids.length) return [];
+      const marks = {};
+      for (const id of ids.slice(0, i)) {
+        if (["master", "familiar", "unknown"].includes(s.marks?.[id])) marks[id] = s.marks[id];
+      }
+      return [{ ...s, ids, i, marks }];
+    });
+  }
+  function forgetMock(id, keepReview = false) {
+    const ok = writeSessions(mockKey, readSessions(mockKey).filter(s => s.id !== id));
+    if (ok && !keepReview && !MockDepth.load(id)?.completedAt) MockDepth.remove(id);
+    return ok;
+  }
+  function mockTime(ms) {
+    const seconds = Math.floor(ms / 1000);
+    return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
+  }
+  async function pageMock() {
+    document.title = "模拟面试 · IT面试题库";
+    const byStage = Services.positionsByStage();
+    const seen = new Set(); const allPos = [];
+    for (const s of byStage) {
+      for (const p of s.list) {
+        if (Services.isHiddenPosition(p)) continue;
+        const key = Services.posKey(p);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        allPos.push(p);
+      }
+    }
+    /* 按岗位名排序，便于搜索匹配 */
+    allPos.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    const years = mockYears;
+    const url = new URL(location.href);
+    const profile = getProfile();
+    const posId = url.searchParams.get("pos") || profile.posid;
+    const pending = savedMocks();
+    const review = url.searchParams.get("review");
+    if (review) {
+      const record = MockDepth.load(review);
+      if (record?.completedAt) return renderMockReview(record);
+      history.replaceState(null,"","/mock");
+      U.toast("这份复盘仅保存在原浏览器，或已经删除","info");
+    }
+    const localReviews = MockDepth.recent();
+    const resume = url.searchParams.get("resume");
+    if (resume) {
+      const session = pending.find(s => s.id === resume);
+      if (session) return runMock(session);
+      history.replaceState(null, "", "/mock");
+      U.toast("这场面试已结束或题单已失效", "info");
+    }
+    const recent = pending.find(s => s.posId === Number(posId)) || pending[0];
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>模拟面试</span></div>
+      <h1>模拟面试</h1><p class="secondary">像真实面试一样，先独立回答，再接受追问，最后按参考答案和明确考点复盘。</p>
+      <!-- 两栏布局（2026-09-24 评审 P1-5）：表单原先固定 560px 靠左、右栏约 600px 全空。
+           右侧放「面试流程说明」与热身入口，都是这张表单真正缺少的上下文。 -->
+      <div class="page-form">
+      <div class="page-form-main">
+      ${recent ? `<div class="card" style="margin-bottom:14px;overflow-wrap:anywhere">
+        <div class="pf-card-head"><h2>未完成的面试</h2><a href="/practice">管理进度</a></div>
+        <p class="pf-card-desc">${U.esc(Services.posFullName(Services.getPosition(recent.posId)))} · ${U.esc(recent.years)}
+          · 第 ${recent.i + 1}/${recent.ids.length} 题 · ${mockTime(recent.elapsed)} · ${MockDepth.load(recent.id)?"实战模拟":"快速自评（仅进度）"}</p>
+        <a class="btn btn-sm" id="m-resume" href="${mockUrl(recent)}">${U.icon("play")} 继续面试</a>
+      </div>` : ""}
+      <div class="card">
+        <label class="field"><span>目标岗位</span>
+          <input id="m-pos-input" class="full" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-describedby="m-pos-hint" placeholder="输入岗位名或关键词搜索…" autocomplete="off">
+          <input type="hidden" id="m-pos" value="">
+          <div id="m-pos-hint" class="muted" aria-live="polite" style="font-size:12px;margin-top:4px"></div>
+        </label>
+        <label class="field"><span>工作年限</span><select id="m-year" class="full">${years.map(y => `<option>${y}</option>`).join("")}</select></label>
+        <label class="field"><span>面试方式</span><select id="m-mode" class="full"><option value="deep">实战模拟 · 独立作答 + 追问 + 复盘（推荐）</option><option value="quick">快速自评 · 查看答案后自评</option></select></label>
+        <p class="muted mock-privacy">实战回答仅保存在本机浏览器；登录同步只包含进度和自评成绩。AI 参考评卷完全可选，点击时才发送主回答。</p>
+        <label class="field"><span>题目数量</span><select id="m-num" class="full" disabled><option>请选择岗位</option></select></label>
+        <button class="btn btn-primary btn-lg full" id="m-start">${U.icon("play")} ${recent ? "开始新面试" : "开始模拟面试"}</button>
+      </div>
+      </div>
+      <aside class="page-form-side">
+        <div class="card">
+          <div class="pf-card-head"><h2>这场面试怎么进行</h2></div>
+          <ol class="pf-steps">
+            <li>按岗位技术栈与年限抽题，实战模式优先场景和故障排查，并尽量覆盖不同技能；每轮最多 20 题。</li>
+            <li>锁定自己的回答，再接受本题专用或通用进阶追问；不看参考答案也可以练。</li>
+            <li>核对参考答案、考点提及情况和改进建议。关键词覆盖不是评分；自评和可选 AI 建议分开。</li>
+            <li>结束后查看用时、实际作答、技术覆盖及薄弱项，再针对性补练。原回答只在本机复盘。</li>
+          </ol>
+        </div>
+        ${localReviews.length ? `<div class="card">
+          <div class="pf-card-head"><h2>本机实战复盘</h2><span class="tag">最近 ${localReviews.length} 场</span></div>
+          <div class="mock-local-reviews">${localReviews.slice(0,5).map(r=>`<a href="/mock?review=${r.id}">${U.esc(Services.posFullName(Services.getPosition(r.posId))||"历史岗位")} · ${U.fmtDate(r.completedAt)} · ${r.ids.length} 题 →</a>`).join("")}</div>
+          <p class="muted">只保存在此浏览器和账号下，保留最近8份完成复盘；请按需导出，清除浏览器数据会丢失。</p>
+        </div>` : ""}
+        <div class="card">
+          <div class="pf-card-head"><h2>先热身再来</h2></div>
+          <div class="pf-card-actions">
+            <a class="btn btn-sm" href="/questions?quality=curated">精选实战题</a><a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
+            <a class="btn btn-sm" href="/practice">${U.icon("refresh")} 刷题练习</a>
+            <a class="btn btn-sm" href="/roadmap">${U.icon("map")} 刷题计划</a>
+          </div>
+        </div>
+      </aside>
+      </div>`);
+    const posInput = $("#m-pos-input");
+    const posHidden = $("#m-pos");
+    const posHint = $("#m-pos-hint");
+    const countSelect = $("#m-num");
+    let preferredCount = 10;
+    countSelect.onchange = () => { preferredCount = Number(countSelect.value); };
+    const updateCounts = pos => {
+      const size = Services.positionPool(pos).length;
+      const counts = Services.mockCounts(size);
+      countSelect.disabled = !counts.length;
+      countSelect.innerHTML = counts.length
+        ? counts.map(n => `<option value="${n}">${n}</option>`).join("")
+        : `<option value="">${pos ? "暂无可用题目" : "请选择岗位"}</option>`;
+      if (counts.length) countSelect.value = String(counts.find(n => n >= preferredCount) || counts.at(-1));
+      if (pos) posHint.textContent = `本岗位 ${size} 题可用`;
+    };
+    const clean = s => s.toLowerCase().replace(/\s+/g, "");
+    const resolve = () => allPos.find(p => clean(Services.posFullName(p)) === clean(posInput.value));
+    let active = -1;
+    const close = () => {
+      $("#m-pos-dropdown")?.remove();
+      active = -1;
+      posInput.setAttribute("aria-expanded", "false");
+      posInput.removeAttribute("aria-controls");
+      posInput.removeAttribute("aria-activedescendant");
+    };
+    const select = p => {
+      posHidden.value = p.id;
+      posInput.value = Services.posFullName(p);
+      updateCounts(p);
+      close();
+    };
+    const search = () => {
+      close();
+      const val = clean(posInput.value);
+      const exact = resolve();
+      posHidden.value = exact ? exact.id : "";
+      const matches = allPos.filter(p => clean(Services.posFullName(p)).includes(val));
+      posHint.textContent = !val || exact ? "" : matches.length ? `找到 ${matches.length} 个岗位` : "未找到匹配岗位";
+      updateCounts(exact);
+      if (matches.length) renderDropdown(matches);
+    };
+    posInput.oninput = search;
+    posInput.onfocus = search;
+    posInput.onblur = close;
+    posInput.addEventListener("keydown", e => {
+      if (e.isComposing) return;
+      if (e.key === "Escape") return close();
+      if (!["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+      e.preventDefault();
+      if (!$("#m-pos-dropdown")) search();
+      const choices = $$("#m-pos-dropdown .mpos-item");
+      if (!choices.length) return;
+      if (e.key === "Enter") {
+        if (active < 0 && resolve()) return select(resolve());
+        return choices[Math.max(active, 0)].click();
+      }
+      active = e.key === "ArrowDown" ? (active + 1) % choices.length : (active <= 0 ? choices.length : active) - 1;
+      choices.forEach((item, i) => {
+        item.classList.toggle("active", i === active);
+        item.setAttribute("aria-selected", String(i === active));
+      });
+      posInput.setAttribute("aria-activedescendant", choices[active].id);
+      choices[active].scrollIntoView({ block: "nearest" });
+    });
+    function renderDropdown(items) {
+      const dd = document.createElement("div");
+      dd.id = "m-pos-dropdown";
+      dd.setAttribute("role", "listbox");
+      dd.style.cssText = "position:absolute;left:0;z-index:100;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-md);max-height:240px;overflow-y:auto;width:100%;";
+      posInput.parentElement.style.position = "relative";
+      posInput.parentElement.appendChild(dd);
+      posInput.setAttribute("aria-controls", dd.id);
+      posInput.setAttribute("aria-expanded", "true");
+      dd.innerHTML = items.map(p => `<div class="mpos-item" id="m-option-${p.id}" role="option" data-id="${p.id}">${U.esc(Services.posFullName(p))}</div>`).join("");
+      dd.onmousedown = e => e.preventDefault();
+      dd.onclick = e => {
+        e.preventDefault();
+        const item = e.target.closest(".mpos-item");
+        if (item) select(Services.getPosition(Number(item.dataset.id)));
+      };
+    }
+    const initial = allPos.find(p => p.id === Number(posId));
+    if (initial) select(initial);
+    if (years.includes(profile.years)) $("#m-year").value = profile.years;
+    $("#m-start").onclick = () => {
+      const pos = resolve();
+      if (!pos) { U.toast("请先选择一个目标岗位", "warn"); posInput.focus(); return; }
+      select(pos);
+      startMock(pos.id, $("#m-year").value, parseInt($("#m-num").value), $("#m-mode").value);
+    };
+  }
+
+  async function startMock(posId, years, num, mode = "deep") {
+    const pos = Services.getPosition(posId);
+    const skills = Services.skillsOf(posId).map(s => ({
+      matches: Services.skillMatcher(s), weight: (Number(s.stars) || 1) * (s.required ? 2 : 1)
+    }));
+    const matched = Services.positionPool(pos);
+    if (!matched.length) { U.toast("该岗位暂无已发布题目，请更换岗位", "warn"); return; }
+    const preferred = planPool({ posid: posId, years: years === "校招/实习" ? "0-1年" : years });
+    // 实战模式优先场景与未覆盖技能；始终只在真实岗位题池内无放回抽取。
+    const pool=MockDepth.select(preferred,matched,skills,num,mode==="deep");
+    if(!pool.length){U.toast("请选择有效的题目数量","warn");return;}
+    if(pool.length<num)U.toast(`该岗位共 ${pool.length} 道可用题目，本轮全部抽取`,"info");
+    const session = { id: sessionId(), posId, years, ids: pool.map(q => q.id), i: 0, marks: {}, elapsed: 0 };
+    if(mode==="deep"&&!MockDepth.create(session)){U.toast("本机作答存储不可用，请检查浏览器空间或使用快速自评","warn");return;}
+    history.pushState(null, "", mockUrl(session));
+    runMock(session);
+  }
+
+  function runMock(session) {
+    const { posId, years, ids, marks } = session;
+    const pos = Services.getPosition(posId);
+    const byId = new Map(Services.positionPool(pos).map(q => [q.id, q]));
+    const pool = ids.map(id => byId.get(id));
+    if (!pool.length || pool.some(q=>!q)) { U.toast("题单已变化，请重新开始","warn");return pageMock(); }
+    let deep = MockDepth.load(session.id);
+    if(deep?.completedAt)deep=null;
+    if(deep){
+      // 跨设备只同步进度和自评；本机私有回答按题号保留，其他设备作答不会凭空显示。
+      deep.ids=ids.slice();deep.marks={...marks};
+      for(const id of ids)deep.rows[id]=MockDepth.cleanRow(deep.rows[id]);
+    }
+    let i = session.i, elapsed = session.elapsed;
+    let since = document.hidden ? null : performance.now(), stopped = false;
+    const duration = () => elapsed + (since === null ? 0 : performance.now() - since);
+    let phaseStart=duration(), phaseMs=deep?.rows?.[ids[i]]?.ms||0;
+    let editedAt = Date.now();
+    const saveDepth = (quiet=false) => {
+      if (!deep) return true;
+      const row=deep.rows[ids[i]];
+      if(row)row.ms=Math.max(0,Math.round(phaseMs+duration()-phaseStart));
+      deep.marks={...marks};deep.at=Date.now();
+      const ok=MockDepth.save(deep);
+      const el=$("#mock-save-state");
+      if(el)el.textContent=ok?"作答已保存在本机":"本机存储不足或不可用，请复制回答并重试。";
+      if(!ok&&!quiet)U.toast("本机作答未保存，请先复制答案或清理浏览器存储","warn");
+      return ok;
+    };
+    const persist = (tick = false) => {
+      if (stopped) return false;
+      if (!tick) editedAt = Date.now();
+      if(!saveDepth(tick))return false;
+      const row = { ...session, i, elapsed: Math.round(duration()), at: editedAt };
+      return writeSessions(mockKey, [row, ...readSessions(mockKey).filter(s => s.id !== session.id)]);
+    };
+    const pause = () => {
+      if (since === null) return;
+      elapsed = duration(); since = null; persist();
+    };
+    const visibility = () => {
+      if (document.hidden) pause();
+      else if (since === null) since = performance.now();
+    };
+    const tick = setInterval(() => {
+      if (since === null) return;
+      const timer = $("#timer");
+      if (timer) timer.textContent = mockTime(duration());
+      if (Math.floor(duration() / 1000) % 5 === 0) persist(true);
+    }, 1000);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", pause);
+    window.addEventListener("pageshow", visibility);
+    const stop = () => {
+      stopped = true;clearInterval(tick);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", visibility);
+      stopSessionTimer = null;
+    };
+    stopSessionTimer = (superseded = false) => { if (!superseded) pause(); stop(); };
+    const next = () => {
+      if (stopped) return false;
+      if(deep&&!deep.rows[ids[i]].reviewed){U.toast("先提交本题作答和追问，或选择跳过","warn");return false;}
+      if(!persist())return false;
+      if (i < pool.length - 1) {
+        i++;phaseStart=duration();phaseMs=deep?.rows?.[ids[i]]?.ms||0;show();
+      } else {
+        const ms = duration();
+        if(deep&&!MockDepth.complete(deep,ms,marks)){U.toast("本机复盘未保存，请重试","warn");return false;}
+        stop();forgetMock(session.id,true);
+        history.replaceState(null, "", `/mock?pos=${pos.id}`);
+        $$("#mark button, #next, #sa, #m-pause, #mock-deep-ai").forEach(b => b.disabled = true);
+        finishMock(pos, years, pool, ms, marks, session.id, deep);
+      }
+      return true;
+    };
+    const show = () => {
+      const q = pool[i], row=deep?.rows?.[q.id];
+      persist();
+      setMain(`<div class="mock-page"><div class="breadcrumb"><a href="/mock?pos=${pos.id}">模拟面试</a><span class="sep">/</span><span>${U.esc(Services.posFullName(pos))} · 第 ${i + 1}/${pool.length} 题</span></div>
+        <div class="card mock-question"><div class="mock-question-top"><span class="tag diff-${U.esc(q.difficulty)}">${U.esc(q.difficulty)}</span><span class="tag tag-outline">${U.esc(q.type||"面试题")}</span>
+          <span class="muted">${U.icon("clock")} <span id="timer">${mockTime(duration())}</span></span><button class="btn btn-sm" id="m-pause">暂停面试</button></div>
+          <div class="progress-bar mock-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${pool.length}" aria-valuenow="${i+1}" aria-label="面试题目进度"><span style="width:${Math.round((i+1)*100/pool.length)}%"></span></div>
+          <div class="qd-body md" data-q="${q.id}"><b class="prompt-title" role="heading" aria-level="2">${U.esc(q.title)}</b><div id="mock-body">${U.md(q.body || (deep?"正在加载题干…":""))}</div></div>
+          ${deep?mockDepthStage(q,row):`<div style="margin-top:12px"><button class="btn btn-primary" id="sa">${U.icon("eye")} 查看答案</button></div><div class="qd-answer md" id="ab" style="display:none"></div>`}
+          ${deep?'<div id="mock-save-state" class="muted" aria-live="polite">本机作答记录</div>':""}
+          <div id="mark" style="display:none;margin-top:12px" class="pill-row">
+            ${deep?'<span class="muted">对照参考后自评：</span>':""}
+            <button class="btn btn-success" data-m="master">${U.icon("check")} 掌握</button>
+            <button class="btn btn-warning" data-m="familiar">不熟悉</button>
+            <button class="btn btn-danger" data-m="unknown">不会</button>
+          </div>
+          <div class="pill-row" style="margin-top:14px"><button class="btn btn-primary" id="next" ${deep&&!row.reviewed?"hidden disabled":""}>${i === pool.length - 1 ? "提交面试" : "下一题 →"}${deep?"（不自评）":""}</button></div>
+        </div></div>`);
+      U.highlightAll(main);
+      $("#m-pause").dataset.learningKey = "mocks:" + session.id;
+      $("#m-pause").onclick = () => {
+        if (!persist()) return;
+        history.replaceState(null, "", `/mock?pos=${pos.id}`); route();
+      };
+      if (!deep) {
+        bindAnswer(q, $("#sa"), $("#mock-body"), $("#ab"), $("#mark"), "mock:" + session.id);
+      } else {
+        const body=$("#mock-body"), card=$(".mock-question");
+        saveDepth(true);
+        let full=null;
+        const bindInput=(selector,key)=>{
+          const el=$(selector);
+          if(el)el.oninput=()=>{row[key]=el.value;saveDepth(true);};
+        };
+        bindInput("#mock-draft","draft");bindInput("#mock-follow","follow");
+        const ready=async()=>{
+          if(!body.isConnected)return;
+          try{
+            full=q.answer ? q : await Cloud.ensureQuestionBody(q.id);
+            if(!full || !full.answer)throw new Error("题目正文暂不可用");
+            if(!body.isConnected)return;
+            body.innerHTML=U.md(full.body || "");U.highlightAll(body);
+            const submit=$("#mock-submit-main");if(submit)submit.disabled=false;
+            const reference=$("#mock-reference-body");
+            if(reference){reference.innerHTML=U.md(full.answer);U.highlightAll(reference);$("#mark").style.display="flex";}
+            const ai=$("#mock-deep-ai");if(ai)ai.disabled=false;
+          }catch(_){
+            if(!body.isConnected)return;
+            body.innerHTML='<p class="muted">题干或答案暂未加载。<button class="btn btn-sm" id="mock-load-retry">重试加载</button></p>';
+            $("#mock-load-retry").onclick=ready;
+            if($("#mock-reference-body"))$("#mock-reference-body").textContent="尚未加载参考答案，请重试。";
+          }
+        };
+        ready();
+        const advanceStage=(change)=>{
+          const backup={...row};
+          change();
+          if(!saveDepth()){Object.assign(row,backup);return;}
+          show();
+        };
+        const mainSubmit=$("#mock-submit-main");
+        if(mainSubmit)mainSubmit.onclick=()=>{
+          row.draft=$("#mock-draft").value.trim();
+          if(row.draft.length<10){U.toast("至少写10个字，或明确选择不会","warn");return;}
+          advanceStage(()=>{row.locked=true;row.skipped=false;});
+        };
+        const mainSkip=$("#mock-skip-main");
+        if(mainSkip)mainSkip.onclick=async()=>{
+          if(row.draft.trim()&&!(await U.confirm("放弃已输入的主回答，查看参考答案？",{danger:true})))return;
+          if(!card.isConnected)return;
+          advanceStage(()=>{row.draft="";row.locked=true;row.skipped=true;row.followSkipped=true;row.reviewed=true;});
+        };
+        const followSubmit=$("#mock-submit-follow");
+        if(followSubmit)followSubmit.onclick=()=>{
+          row.follow=$("#mock-follow").value.trim();
+          if(row.follow.length<5){U.toast("补充具体思路，或明确跳过追问","warn");return;}
+          advanceStage(()=>{row.reviewed=true;row.followSkipped=false;});
+        };
+        const followSkip=$("#mock-skip-follow");
+        if(followSkip)followSkip.onclick=async()=>{
+          if(row.follow.trim()&&!(await U.confirm("放弃已输入的追问回答？",{danger:true})))return;
+          if(!card.isConnected)return;
+          advanceStage(()=>{row.follow="";row.reviewed=true;row.followSkipped=true;});
+        };
+        const ai=$("#mock-deep-ai");
+        if(ai)ai.onclick=async()=>{
+          if(!card.isConnected||!full)return;
+          const res=$("#mock-deep-ai-result");
+          if(!window.Account||!Account.isLoggedIn()){
+            res.innerHTML='<p class="muted">AI 评卷需要登录。游客原回答不会自动迁移到其他账号；建议先完成并导出这次复盘，再登录。也可直接使用本机考点核对和自评。</p>';return;
+          }
+          ai.disabled=true;ai.textContent="AI 评卷中…";
+          try{
+            const data=await Account.call("POST","/ai/grade",{id:q.id,title:q.title,answer:full.answer,catName:q.catName,my:row.draft});
+            if(!card.isConnected||stopped)return;
+            const grade=MockDepth.sanitizeGrade(data);
+            if(!grade)throw new Error(data?.error||"评卷结果异常");
+            row.grade=grade;saveDepth();res.innerHTML=mockAIHtml(grade);
+          }catch(e){if(card.isConnected)res.innerHTML=`<p class="muted">${U.esc(e?.message||"AI 暂不可用，请使用参考答案自评。")}</p>`;}
+          finally{if(ai.isConnected){ai.disabled=false;ai.textContent="AI 参考评卷（主动提交）";}}
+        };
+      }
+      const mk = async (m) => {
+        const step = $("#next");
+        const buttons = $$("#mark button, #next, #m-pause");
+        buttons.forEach(b => b.disabled = true);
+        try { await recordAssessments({ [q.id]: m }, pos.id); }
+        catch (_) { U.toast("自评未保存，请重试", "error");buttons.forEach(b=>b.disabled=false);return; }
+        if (stopped || !step.isConnected) return;
+        marks[q.id] = m;
+        if(!next())buttons.forEach(b=>b.disabled=false);
+      };
+      $$("#mark button").forEach(b => b.onclick = () => mk(b.dataset.m));
+      $("#next").onclick = next;
+    };
+    show();
+  }
+
+  async function finishMock(pos, years, pool, ms, marks, id, deep = null) {
+    const screen = $("#next");
+    const name = Services.posFullName(pos);
+    const sec = Math.floor(ms / 1000);
+    const mastery = { master: 0, familiar: 0, unknown: 0 };
+    const cov = Object.create(null);
+    for (const q of pool) {
+      if (marks[q.id]) mastery[marks[q.id]]++;
+      for (const tag of q.tags || []) cov[tag] = (cov[tag] || 0) + 1;
+    }
+    const covKeys = Object.keys(cov);
+    /* 逐题结果：mark 是本次面试的原始判断，用于报告建议；skip 表示未标记 */
+    const results = pool.map(q => ({ q: q, mark: (marks || {})[q.id] || "skip" }));
+    const weak = results.filter(r => r.mark === "familiar" || r.mark === "unknown");
+    const skipped = results.filter(r => r.mark === "skip");
+    const retry = rows => `/practice?scope=mock&pos=${pos.id}&ids=${rows.map(r => r.q.id).join(",")}`;
+    const weakCat = new Map();
+    weak.forEach(r => {
+      const name = r.q.catName || "未分类";
+      const cur = weakCat.get(name) || { name: name, id: r.q.categoryId, count: 0 };
+      cur.count++; weakCat.set(name, cur);
+    });
+    const topCats = [...weakCat.values()].sort((a, b) => b.count - a.count).slice(0, 3);
+    /* 覆盖缺口只代表“本次没抽到”，不代表不会；避免误导用户 */
+    const rolePool = Services.positionPool(pos);
+    const gaps = Services.skillsOf(pos.id).filter(s => s.required && !pool.some(Services.skillMatcher(s)));
+    const missed = gaps.filter(s => rolePool.some(Services.skillMatcher(s)));
+    const unavailable = gaps.filter(s => !missed.includes(s));
+    const statusText = m => m === "master" ? "掌握" : m === "familiar" ? "不熟悉" : m === "unknown" ? "不会" : deep ? "未自评" : "未作答";
+    const statusCls = m => m === "master" ? "tag-success" : m === "familiar" ? "tag-warning" : m === "unknown" ? "tag-danger" : "tag-outline";
+    const weakLink = "/review";
+    const recItems = [];
+    if (skipped.length) recItems.push(`<li>还有 ${skipped.length} 题${deep?"未标记自评":"未作答"}。<a id="mock-skipped" href="${retry(skipped)}">补练未作答题 →</a></li>`);
+    if (weak.length) recItems.push(`<li>本次有 ${weak.length} 道薄弱题。<a id="mock-weak" href="${retry(weak)}">重练本次薄弱题 →</a></li>`);
+    if (mastery.master === pool.length) recItems.push(`<li>本轮已全部掌握。<a href="/quiz?posid=${pos.id}&n=20">继续岗位小测 →</a></li>`);
+    const topics = new Map();
+    for (const row of results) {
+      if (row.mark === "skip") continue;
+      for (const tag of new Set(row.q.tags?.length ? row.q.tags : [row.q.catName || "未分类"])) {
+        if (!topics.has(tag)) topics.set(tag, { tag, total: 0, rows: [], score: 0 });
+        const topic = topics.get(tag);
+        topic.total++;
+        if (row.mark === "master") continue;
+        topic.rows.push(row);
+        topic.score += row.mark === "unknown" ? 2 : 1;
+      }
+    }
+    const seenTopics = new Set();
+    for (const t of [...topics.values()].sort((a, b) => b.score - a.score || b.rows.length / b.total - a.rows.length / a.total)) {
+      if (!t.rows.length || seenTopics.size === 3) break;
+      const href = retry(t.rows);
+      if (seenTopics.has(href)) continue;
+      seenTopics.add(href);
+      recItems.push(`<li><b>薄弱知识点 · ${U.esc(t.tag)}</b>（${t.rows.length}/${t.total} 题待巩固）：<a data-mock-topic href="${href}">专项重练 →</a></li>`);
+    }
+    topCats.slice(0, 2).forEach(c => {
+      const href = c.id != null ? `/practice?scope=cat&cat=${c.id}&mode=seq` : `/questions?q=${encodeURIComponent(c.name)}`;
+      recItems.push(`<li><b>薄弱分类 · ${U.esc(c.name)}</b>（${c.count} 题）：<a href="${href}">按该分类顺序刷 →</a></li>`);
+    });
+    recItems.push(`<li><a href="/position/${pos.id}">${U.esc(name)}岗位题单 →</a></li>`);
+    if (missed.length) recItems.push(`<li><b>本次未抽到的必考技术栈</b>：${missed.map(s => `<a href="${U.esc(skillUrl(s))}">${U.esc(s.techName)}</a>`).join("、")}</li>`);
+    if (unavailable.length) recItems.push(`<li><b>本岗位暂无对应题目</b>：${unavailable.map(s => U.esc(s.techName)).join("、")}</li>`);
+    const resultHtml = `<details class="card mock-results" style="max-width:640px;margin:12px auto 0;text-align:left">
+      <summary>逐题结果（${results.length} 题）</summary>
+      ${results.map(r => `<div class="mock-result-row">
+        <span class="tag ${statusCls(r.mark)}">${statusText(r.mark)}</span>
+        <a href="/question/${r.q.id}">${U.esc(r.q.title)}</a>
+      </div>`).join("")}
+    </details>`;
+    const depthReport=deep?mockDepthReport(pool,deep):null;
+    const md = `# 模拟面试报告\n\n- 岗位：${name}\n- 年限：${years}\n- 题目数：${pool.length}\n- 用时：${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}\n- 掌握：${mastery.master} 不熟悉：${mastery.familiar} 不会：${mastery.unknown} ${deep?"未自评":"未作答"}：${skipped.length}\n- 抽题范围：${covKeys.join("、")}\n\n## 下一步建议\n${recItems.map(x => "- " + x.replace(/<[^>]+>/g, "")).join("\n")}\n\n## 逐题结果\n${results.map(r => `- [${statusText(r.mark)}] ${r.q.title}（${location.origin}/question/${r.q.id}）`).join("\n")}\n`;
+    /* 云端保存：登录后写入，失败静默，绝不打断面试结果展示 */
+    let saved = false;
+    try {
+      if (skipped.length < pool.length && window.Account && Account.isLoggedIn()) {
+        saved = await Account.saveReport({
+          id, position: name, years: String(years || ""),
+          total: pool.length, master: mastery.master, familiar: mastery.familiar,
+          unknown: mastery.unknown, duration: sec, coverage: covKeys.join("、"),
+        });
+      }
+    } catch (e) { saved = false; }
+    /* 历次成绩趋势：拉取云端历史做对比（未登录或接口不可用时静默跳过） */
+    let histHtml = "";
+    try {
+      const all = saved ? (await Account.getReports()).filter(r => r.position === name) : [];
+      const pct = r => (r.total ? Math.round(r.master / r.total * 100) : 0);
+      if (all.length > 1) {
+        const rowHtml = r => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border)">
+            <span class="muted" style="font-size:12px;min-width:84px">${U.fmtDate(r.at)}</span>
+            <span style="flex:1;height:7px;border-radius:4px;background:rgba(128,128,128,.18);overflow:hidden"><span style="display:block;height:100%;width:${pct(r)}%;background:var(--c-success,#16A34A)"></span></span>
+            <b style="min-width:40px;text-align:right">${pct(r)}%</b>
+            <span class="muted" style="font-size:12px;min-width:70px;text-align:right">${r.master}/${r.total}</span>
+          </div>`;
+        const collapsed = all.length > 6;
+        const rows = all.slice(0, 6).map(rowHtml).join("");
+        const delta = pct(all[0]) - pct(all[all.length - 1]);
+        histHtml = `<div style="max-width:520px;margin:20px auto 0;text-align:left">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+            <b style="font-size:17px">历次自评掌握趋势</b>
+            <span class="tag ${delta > 0 ? "tag-success" : delta < 0 ? "tag-danger" : "tag-warning"}">${delta > 0 ? "↑ 提升 " + delta + " 个百分点" : delta < 0 ? "↓ 下降 " + Math.abs(delta) + " 个百分点" : "持平"}</span>
+          </div>
+          ${rows}
+          ${collapsed ? `<div id="hist-extra" style="display:none">${all.slice(6).map(rowHtml).join("")}</div>` : ""}
+          <div class="muted" style="font-size:12px;margin-top:8px">共 ${all.length} 次记录 · <span data-learning-status>${Account.learningStatus()}</span>${collapsed ? ` · <a href="#" id="hist-more" style="color:var(--c-primary)">查看全部</a>` : ""}</div>
+        </div>`;
+      } else if (saved) {
+        histHtml = `<div style="max-width:520px;margin:16px auto 0;padding:12px 14px;border:1px solid var(--c-primary,#2563EB);background:rgba(37,99,235,.08);border-radius:10px;font-size:14px;line-height:1.6"><b style="color:var(--c-primary,#2563EB)">本次成绩 · </b><span data-learning-status>${Account.learningStatus()}</span>，再面一次就能看到趋势对比</div>`;
+      } else {
+        /* 未登录：结果页云端功能处原本「隐身」，补引导避免用户困惑；升级为醒目提示条，避免低调灰字被忽略 */
+        histHtml = `<div style="max-width:520px;margin:16px auto 0;padding:12px 14px;border:1px solid var(--c-primary,#2563EB);background:rgba(37,99,235,.08);border-radius:10px;font-size:14px;line-height:1.6"><b style="color:var(--c-primary,#2563EB)">账户提示 · </b>登录后可保存成绩到云端，并留存历次趋势对比 · <a href="/account" style="color:var(--c-primary,#2563EB);font-weight:600">去登录 →</a></div>`;
+      }
+    } catch (e) {}
+    if (!screen.isConnected) return;
+    if (skipped.length === pool.length) histHtml = `<p class="muted">本轮未标记自评，不计入自评趋势；实战原回答仍可本机复盘。</p>`;
+    else if (!saved && window.Account && Account.isLoggedIn()) histHtml = `<p class="muted">本轮报告未同步，可导出到本机。</p>`;
+    setMain(`<div style="max-width:640px;margin:0 auto;text-align:left;overflow-wrap:anywhere">
+      <h2>${U.icon("check")} ${U.esc(name)} · 面试报告</h2>
+      <div class="grid" style="margin:16px auto;grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div class="card"><div class="num">${pool.length}</div><div class="label">题目</div></div>
+        <div class="card"><div class="num">${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}</div><div class="label">用时</div></div>
+        <div class="card"><div class="num" style="color:var(--c-success)">${mastery.master}</div><div class="label">掌握</div></div>
+        <div class="card"><div class="num" style="color:var(--c-danger)">${mastery.unknown}</div><div class="label">不会</div></div>
+        <div class="card"><div class="num" style="color:var(--c-warning)">${mastery.familiar}</div><div class="label">不熟悉</div></div>
+        <div class="card"><div class="num" id="mock-skip-count">${skipped.length}</div><div class="label">${deep?"未自评":"未作答"}</div></div>
+      </div>
+      <p class="secondary">${U.esc(years)} · 已自评 ${pool.length - skipped.length}/${pool.length} 题${skipped.length === pool.length ? "" : ` · 自评掌握率 ${Math.round(mastery.master / pool.length * 100)}%`}</p>
+      <div class="card" style="max-width:640px;margin:12px auto;text-align:left">
+        <div class="pf-card-head"><h2>下一步建议</h2><span class="muted" style="font-size:12px">按优先级排序</span></div>
+        <ol class="mock-suggestions" style="margin:0;padding-left:20px;font-size:14px;line-height:1.8">${recItems.join("")}</ol>
+      </div>
+      ${weak.length ? `<div class="note" style="max-width:640px;margin:0 auto 10px">已自动加入错题本 <b>${weak.length}</b> 题 · <a href="${weakLink}">去错题本复习 →</a></div>` : ""}
+      ${resultHtml}
+      ${depthReport?.html || ""}
+      <p class="secondary">抽题范围：${U.esc(covKeys.join("、") || "—")}</p>
+      ${histHtml}
+      <div class="pill-row" style="justify-content:center">
+        <button class="btn btn-primary" id="exp">${U.icon("download")} ${deep?"导出报告（含原回答）":"导出报告(MD)"}</button>
+        <a class="btn" href="/mock?pos=${pos.id}">${U.icon("refresh")} 再面一次</a>
+      </div></div>`);
+    $("#exp").onclick = () => U.download("模拟面试报告.md", md+(depthReport?.md||""), "text/markdown");
+    const histMore = $("#hist-more");
+    if (histMore) histMore.onclick = (e) => {
+      e.preventDefault();
+      const ex = $("#hist-extra");
+      const open = ex.style.display === "none";
+      ex.style.display = open ? "block" : "none";
+      histMore.textContent = open ? "收起" : "查看全部";
+    };
+  }
+
+  /* ============================ 管理员：登录 ============================ */
+  async function openAdminLogin() {
+    if (!(await Auth.hasAdmin())) {
+      const m = U.modal({ title: "设置管理员密码", closable: true });
+      m.body.innerHTML = `<div class="note">首次使用，请设置管理员密码。该密码仅用于当前浏览器本地权限隔离，使用浏览器 Crypto API 哈希后保存，不会以明文存储，也非服务端安全认证。</div>
+        <label class="field"><span>管理员密码</span><input type="password" id="pw1" /></label>
+        <label class="field"><span>确认密码</span><input type="password" id="pw2" /></label>`;
+      const ok = document.createElement("button"); ok.className = "btn btn-primary"; ok.textContent = "设置并登录";
+      const cancel = document.createElement("button"); cancel.className = "btn"; cancel.textContent = "取消";
+      m.foot.appendChild(cancel); m.foot.appendChild(ok);
+      const doSetup = async () => {
+        const a = $("#pw1").value, b = $("#pw2").value;
+        if (a.length < 6) { U.toast("密码至少 6 位", "warn"); return; }
+        if (a !== b) { U.toast("两次输入不一致", "error"); return; }
+        await Auth.setup(a); Auth.login(); m.close(); U.toast("管理员已设置并登录", "success"); renderTopbar(); route();
+      };
+      ok.onclick = doSetup; cancel.onclick = m.close;
+      return;
+    }
+    const m = U.modal({ title: "管理员登录", closable: true });
+    m.body.innerHTML = `<label class="field"><span>管理员密码</span><input type="password" id="pw" /></label>
+      <div class="note">提示：管理员密码仅用于本机权限隔离。忘记密码可在浏览器开发者工具清除 IndexedDB 中 settings 表的 adminHash 后重新设置。</div>`;
+    const ok = document.createElement("button"); ok.className = "btn btn-primary"; ok.textContent = "登录";
+    const cancel = document.createElement("button"); cancel.className = "btn"; cancel.textContent = "取消";
+    m.foot.appendChild(cancel); m.foot.appendChild(ok);
+    const login = async () => {
+      const okv = await Auth.verify($("#pw").value);
+      if (!okv) { U.toast("密码错误", "error"); return; }
+      Auth.login(); m.close(); U.toast("登录成功", "success"); renderTopbar(); route();
+    };
+    ok.onclick = login; $("#pw").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+  }
+
+  /* ============================ 管理员操作审计（本机） ============================ */
+  const Audit = (() => {
+    const KEY = "iti_admin_audit_v1";
+    const MAX = 300;
+    const read = () => { try { const a = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+    const log = (action, detail) => {
+      if (!action) return;
+      const user = (window.Account && Account.getUser && Account.getUser()) || null;
+      const rows = read();
+      rows.unshift({ at: Date.now(), action: String(action).slice(0, 60), detail: String(detail || "").slice(0, 500), user: user ? (user.email || user.nick || "") : "本机管理员" });
+      try { localStorage.setItem(KEY, JSON.stringify(rows.slice(0, MAX))); } catch (e) {}
+    };
+    return { log, all: read, clear: () => { try { localStorage.removeItem(KEY); } catch (e) {} } };
+  })();
+  window.Audit = Audit;
+
+  async function pageAdminAudit() {
+    document.title = "审计日志 · IT面试题库";
+    const render = (filter) => {
+      const rows = Audit.all().filter(x => !filter || ((x.action || "") + " " + (x.detail || "") + " " + (x.user || "")).toLowerCase().includes(filter.toLowerCase()));
+      const body = $("#audit-body");
+      if (!body) return;
+      body.innerHTML = rows.length ? `<table class="data"><thead><tr><th>时间</th><th>操作</th><th>详情</th><th>操作人</th></tr></thead><tbody>${rows.map(r => `<tr><td class="muted" style="white-space:nowrap">${U.fmtDate(r.at)}</td><td><span class="tag tag-outline">${U.esc(r.action)}</span></td><td>${U.esc(r.detail || "")}</td><td class="muted">${U.esc(r.user || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty"><div class="em-ic">${U.icon("fileText")}</div><p>暂无审计记录</p></div>`;
+      const count = $("#audit-count"); if (count) count.textContent = rows.length + " 条";
+    };
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>审计日志</span></div>
+      <h1>审计日志 <span class="muted" id="audit-count" style="font-size:16px"></span></h1>
+      <p class="secondary">记录本机管理员在报错反馈、内容质量等页面的关键操作，最多保留 300 条；用于回溯，不作为服务端安全审计。</p>
+      <div class="toolbar"><input id="audit-q" class="full" style="max-width:300px" placeholder="搜索操作/详情/操作人…"><span class="spacer"></span><button class="btn btn-sm" id="audit-export">${U.icon("download")} 导出 JSON</button><button class="btn btn-sm btn-danger" id="audit-clear">清空</button></div>
+      <div id="audit-body" class="muted" style="padding:12px 0">加载中…</div>`);
+    render("");
+    $("#audit-q").addEventListener("input", U.debounce(e => render(e.target.value.trim()), 200));
+    $("#audit-export").onclick = () => U.download("admin-audit-" + new Date().toISOString().slice(0, 10) + ".json", JSON.stringify(Audit.all(), null, 2), "application/json");
+    $("#audit-clear").onclick = async () => {
+      if (!(await U.confirm("清空本机审计日志？不可恢复。", { okText: "清空" }))) return;
+      Audit.clear(); render(""); U.toast("审计日志已清空", "info");
+    };
+  }
+
+  /* ============================ 管理员：内容质量 ============================ */
+  async function pageAdminQuality() {
+    document.title = "内容质量 · IT面试题库";
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>内容质量</span></div>
+      <h1>内容质量</h1>
+      <p class="secondary">由 <code>python3 tools/content-audit.py</code> 生成的全库体检报告：近重复、来源失效、答案偏短、无来源。报告只做初筛，不自动下架题目；复核/忽略状态保存在本机。</p>
+      <div id="cq-body" class="muted" style="padding:18px 0">加载中…</div>`);
+    const box = document.getElementById("cq-body");
+    if (!box) return;
+    let r;
+    try {
+      const res = await fetch("/data/quality-report.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      r = await res.json();
+    } catch (e) {
+      box.innerHTML = `<div class="empty"><div class="em-ic">${U.icon("alert")}</div><h3>报告还没生成</h3><p class="muted">在仓库执行：<code>python3 tools/content-audit.py</code>，然后重新发布。</p></div>`;
+      return;
+    }
+    const CK_IGNORED = "iti_quality_ignored_v1";
+    const CK_REVIEWED = "iti_quality_reviewed_v1";
+    const loadSet = (k) => { try { const a = JSON.parse(localStorage.getItem(k) || "[]"); return new Set(Array.isArray(a) ? a : []); } catch (e) { return new Set(); } };
+    const saveSet = (k, set) => { try { localStorage.setItem(k, JSON.stringify([...set])); } catch (e) {} };
+    const ignored = loadSet(CK_IGNORED);
+    const reviewed = loadSet(CK_REVIEWED);
+    let showIgnored = false;
+    const keyOf = (kind, d) => kind === "dup" ? `dup:${d.a.id}:${d.b.id}` : `${kind}:${d.id}`;
+    const rowActions = (key) => `<span style="margin-left:8px;white-space:nowrap"><button class="btn btn-sm" data-cq="review" data-key="${U.esc(key)}">${reviewed.has(key) ? "✓ 已复核" : "标记复核"}</button> <button class="btn btn-sm" data-cq="ignore" data-key="${U.esc(key)}">${ignored.has(key) ? "恢复" : "忽略"}</button></span>`;
+    const allKeys = [];
+    (r.duplicates || []).forEach(d => allKeys.push(keyOf("dup", d)));
+    (r.brokenSources || []).forEach(d => allKeys.push(keyOf("src", d)));
+    (r.shortAnswers || []).forEach(d => allKeys.push(keyOf("short", d)));
+    (r.noSource || []).forEach(d => allKeys.push(keyOf("nosrc", d)));
+    const card = (n, label, cls) => `<div class="stat"><div class="num" style="${cls ? "color:var(--c-" + cls + ")" : ""}">${n ?? 0}</div><div class="label">${label}</div></div>`;
+    const qlink = (x) => `<a href="/admin/question/${x.id}">#${x.id} ${U.esc((x.title || "").slice(0, 60))}</a>`;
+    const section = (title, list, kind, render, empty) => {
+      const visible = (list || []).filter(d => showIgnored || !ignored.has(keyOf(kind, d)));
+      const hidden = (list || []).length - visible.length;
+      return `<div class="card" style="margin-top:16px"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">${title}</h2><span class="muted" style="font-size:12px">${visible.length} 条${hidden ? " · 已忽略 " + hidden : ""}</span></div>${visible.length ? `<div class="muted" style="font-size:13px;line-height:1.9">${visible.slice(0, 60).map(render).join("")}</div>` : `<div class="muted">${hidden ? "已全部忽略（可点上方“显示已忽略”）" : empty}</div>`}</div>`;
+    };
+    const render = () => {
+      const s = r.summary || {};
+      const ignoredTotal = [...new Set(allKeys)].filter(k => ignored.has(k)).length;
+      box.innerHTML = `<div class="stat-grid">
+          ${card(s.total, "总题数")}${card(s.nearDuplicates, "近重复对", "warning")}${card(s.brokenSources, "来源失效", "danger")}
+          ${card(s.shortAnswers, "答案偏短", "warning")}${card(s.noSource, "无来源", "warning")}${card(reviewed.size, "已复核")}
+        </div>
+        <div class="pill-row" style="margin:10px 0 0;align-items:center">
+          <span class="muted" style="font-size:12px">生成时间：${U.esc(r.generatedAt || "—")} · 来源 404/410 计“失效”，403/超时计“未知”；状态仅存本机。</span>
+          <span class="spacer"></span>
+          <button class="btn btn-sm" id="cq-toggle">${showIgnored ? "隐藏已忽略" : "显示已忽略"} (${ignoredTotal})</button>
+        </div>
+        ${section("近重复（建议人工合并）", r.duplicates || [], "dup", d => `<div>相似度 <b>${d.similarity}</b>：${qlink(d.a)} ↔ ${qlink(d.b)} <span class="muted">· ${U.esc(d.category || "")}</span>${rowActions(keyOf("dup", d))}</div>`, "本次没有发现 ≥0.82 的近重复。")}
+        ${section("来源失效（404/410）", r.brokenSources || [], "src", d => `<div>${qlink(d)} <span class="tag tag-danger">${U.esc(d.status)}</span> <span class="muted">${U.esc(d.url)}</span>${rowActions(keyOf("src", d))}</div>`, "没有发现 404/410 来源。")}
+        ${section("答案偏短（<200 字）", r.shortAnswers || [], "short", d => `<div>${qlink(d)} <span class="muted">· ${d.length} 字 · ${U.esc(d.category || "")}</span>${rowActions(keyOf("short", d))}</div>`, "没有偏短答案。")}
+        ${section("无来源（非 http）", r.noSource || [], "nosrc", d => `<div>${qlink(d)} <span class="muted">· ${U.esc(d.source || "空")}</span>${rowActions(keyOf("nosrc", d))}</div>`, "所有题都有 http 来源。")}`;
+      $("#cq-toggle").onclick = () => { showIgnored = !showIgnored; render(); };
+      box.querySelectorAll("[data-cq]").forEach(b => {
+        b.onclick = () => {
+          const key = b.dataset.key;
+          if (b.dataset.cq === "review") {
+            if (reviewed.has(key)) reviewed.delete(key); else reviewed.add(key);
+            saveSet(CK_REVIEWED, reviewed);
+            if (window.Audit) Audit.log("quality.review", (reviewed.has(key) ? "标记已复核 " : "取消复核 ") + key);
+          } else {
+            if (ignored.has(key)) ignored.delete(key); else ignored.add(key);
+            saveSet(CK_IGNORED, ignored);
+            if (window.Audit) Audit.log("quality.ignore", (ignored.has(key) ? "忽略 " : "恢复 ") + key);
+          }
+          render();
+        };
+      });
+    };
+    render();
+  }
+
+  /* ============================ 管理员：仪表盘 ============================ */
+  async function pageAdminDashboard() {
+    const s = await Services.stats();
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>仪表盘</span></div>
+      <h1>管理员仪表盘</h1>
+      <div class="stat-grid">
+        <div class="stat"><div class="num">${s.total}</div><div class="label">题目总数</div></div>
+        <div class="stat"><div class="num" style="color:var(--c-success)">${s.published}</div><div class="label">已发布</div></div>
+        <div class="stat"><div class="num" style="color:var(--c-warning)">${s.draft}</div><div class="label">草稿</div></div>
+        <div class="stat ai"><div class="num">${s.ai}</div><div class="label">AI 生成</div></div>
+      </div>
+      <div class="card" id="data-health" style="margin-top:20px">
+        <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">数据健康（发布版本 / 分片 / 页面）</h2></div>
+        <div id="dh-body" class="muted">正在读取线上版本…</div>
+      </div>
+      <div class="card" id="quality-todo" style="margin-top:20px">
+        <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">内容质量待办</h2><a class="more" href="/admin/quality">完整报告 →</a></div>
+        <div id="quality-body" class="muted">统计中…</div>
+      </div>
+      <div class="grid grid-cols-2" style="margin-top:20px">
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">技术体系分布</h2></div><div id="c1" style="height:280px" role="img" aria-label="技术体系题目分布图"></div></div>
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">难度分布</h2></div><div id="c2" style="height:280px" role="img" aria-label="题目难度分布图"></div></div>
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">题型分布</h2></div><div id="c3" style="height:280px" role="img" aria-label="题型分布图"></div></div>
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">AI 评分分布</h2></div><div id="c4" style="height:280px" role="img" aria-label="AI 评分分布图"></div></div>
+      </div>
+      <div class="grid grid-cols-2" style="margin-top:20px">
+        <div class="card"><h2 style="font-size:16px">题目不足的分类（<5题）</h2>${s.insufficient.length ? `<table class="data">${s.insufficient.map(x => `<tr><td>${U.esc(x.name)}</td><td>${x.count}</td></tr>`).join("")}</table>` : '<div class="muted">无</div>'}</div>
+        <div class="card"><h2 style="font-size:16px">空分类</h2>${s.empty.length ? `<div class="pill-row">${s.empty.map(n => `<span class="tag tag-warning">${U.esc(n)}</span>`).join("")}</div>` : '<div class="muted">无</div>'}</div>
+      </div>
+      <div class="grid grid-cols-2" style="margin-top:20px">
+        <div class="card"><h2 style="font-size:16px">最近 AI 生成</h2>${s.aiLogs.length ? `<table class="data">${s.aiLogs.map(l => `<tr><td>${U.esc(l.positionName || "-")}</td><td>${l.genCount || 0}题</td><td class="muted">${U.fmtDate(l.createdAt)}</td></tr>`).join("")}</table>` : '<div class="muted">暂无</div>'}</div>
+        <div class="card"><h2 style="font-size:16px">收藏排行</h2>${s.topFav.length ? `<table class="data">${s.topFav.map(q => `<tr><td><a href="/question/${q.id}">${U.esc(q.title)}</a></td><td>${q.favorites}</td></tr>`).join("")}</table>` : '<div class="muted">暂无</div>'}</div>
+      </div>
+      <div class="grid grid-cols-2" style="margin-top:20px">
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">访问统计</h2></div>
+          ${Stats.cfEnabled()
+            ? `<div class="muted" style="margin-bottom:8px">已接入云端统计（Cloudflare Worker），下方为访客地域分布。</div>`
+            : `<div style="text-align:center;padding:24px 16px"><div style="font-size:48px;margin-bottom:8px">${U.icon("barChart")}</div><p class="muted" style="margin-bottom:16px">配置云端统计接口后可查看访客地域分布与浏览量</p><a class="btn" href="/admin/settings">前往配置 →</a></div>`}
+          ${Stats.cfEnabled() ? `<div id="c-geo" style="height:240px;margin-top:12px" role="img" aria-label="访客地域分布图"><div class="muted" style="text-align:center;padding:40px 0">正在加载访客数据…</div></div>` : ""}
+        </div>
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">本机浏览最多题目 Top</h2></div><div id="c-topq"></div></div>
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">搜索反馈</h2></div><div id="c-searches"></div></div>
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">转化漏斗</h2></div><div id="c-funnel"></div></div>
+        <div class="card"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">搜索收录监控</h2></div>
+          <div class="pill-row" style="flex-wrap:wrap">
+            <a class="btn btn-sm" href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a>
+            <a class="btn btn-sm" href="https://ziyuan.baidu.com/site" target="_blank" rel="noopener">百度搜索资源平台</a>
+            <a class="btn btn-sm" href="/sitemap.xml" target="_blank" rel="noopener">Sitemap</a>
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:8px">收录与点击数据以平台后台为准；每周记录一次覆盖率、点击量与 Top 查询。</div>
+        </div>
+      </div>
+    `, () => {
+      const axisColor = App.getTheme() === "dark" ? "#aeb9c9" : "#475569";
+      /* 数据健康卡（20261020）：读构建产物 build-info + 线上 version/manifest，三套版本必须一致。
+         线上任何一项对不上就用红字提示，不再靠人肉发现。 */
+      (async function loadDataHealth() {
+        const box = document.getElementById("dh-body");
+        if (!box) return;
+        const j = async (u) => { const r = await fetch(u + (u.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
+        try {
+          const [bi, ver, man] = await Promise.all([
+            j("/data/build-info.json"), j("/data/version.json"), j("/data/manifest.json")
+          ]);
+          const checks = [
+            ["version.json", ver.version === bi.version && ver.publishedAt === bi.publishedAt],
+            ["manifest", man.version === bi.version && man.publishedAt === bi.publishedAt],
+            ["题数", bi.qPages === bi.count],
+            ["分片", bi.shards >= 1],
+            ["sitemap", bi.sitemapEntries > 0],
+          ];
+          const bad = checks.filter(x => !x[1]);
+          box.innerHTML = `<div class="pill-row" style="margin-bottom:10px">` +
+            checks.map(([n, ok]) => `<span class="tag ${ok ? "tag-success" : "tag-danger"}">${ok ? "✓" : "✗"} ${n}</span>`).join("") +
+            `</div><table class="data"><tbody>
+              <tr><td>线上 version</td><td><b>${ver.version}</b> · ${U.fmtDate(ver.publishedAt)}</td></tr>
+              <tr><td>发布题数</td><td>${bi.count}（q 页 ${bi.qPages} / 分类页 ${bi.cPages} / 岗位页 ${bi.pPages}）</td></tr>
+              <tr><td>manifest / 分片</td><td>${man.version} / ${bi.shards} 片</td></tr>
+              <tr><td>sitemap</td><td>${bi.sitemapEntries} 条</td></tr>
+              <tr><td>构建时间</td><td>${bi.builtAt ? U.fmtDate(Date.parse(bi.builtAt)) : "—"}</td></tr>
+            </tbody></table>` +
+            (bad.length ? `<p class="muted" style="color:var(--c-danger);margin:8px 0 0">发现 ${bad.length} 项不一致：${bad.map(x => x[0]).join("、")}。请检查发布链路或重新构建。</p>`
+              : `<p class="muted" style="color:var(--c-success);margin:8px 0 0">三套版本一致，线上数据健康。</p>`);
+        } catch (e) {
+          box.innerHTML = `<div class="muted">读取失败：${U.esc(e && e.message || e)}。如果这是旧版构建，重新发一次版即可生成 build-info.json。</div>`;
+        }
+      })();
+      /* 内容质量待办（20261020）：先把最容易翻车的几类挑出来，管理端不用逐题翻。
+         只看已发布题；答案 <80 字、无来源 URL、AI 分 0/未复核、归一化标题重复。 */
+      (function renderQualityTodo() {
+        const box = document.getElementById("quality-body");
+        if (!box) return;
+        const qs = (Services.questions || []).filter(q => q.status === "published");
+        const shortAns = qs.filter(q => (q.answer || "").trim().length > 0 && (q.answer || "").trim().length < 80);
+        const noSrc = qs.filter(q => !/^https?:\/\//i.test(String(q.source || "").trim()));
+        const noReview = qs.filter(q => !q.reviewedAt || !(q.aiScore || 0));
+        const norm = (t) => String(t || "").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+        const seen = new Map(), dups = [];
+        qs.forEach(q => { const k = norm(q.title); if (!k) return; if (seen.has(k)) dups.push(q); else seen.set(k, q); });
+        const row = (label, arr, cls) => `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap">
+          <span class="tag ${cls}">${label}</span><b>${arr.length}</b>
+          ${arr.slice(0, 4).map(q => `<a class="tag tag-outline" href="/admin/question/${q.id}" title="${U.esc(q.title)}">#${q.id} ${U.esc((q.title || "").slice(0, 18))}</a>`).join("")}
+        </div>`;
+        box.innerHTML = row("答案过短", shortAns, "tag-warning") + row("无来源链接", noSrc, "tag-outline") + row("AI 未复核/0 分", noReview, "tag-outline") + row("疑似重复标题", dups, "tag-danger")
+          + `<div class="muted" style="font-size:12px;margin-top:6px">提示：答案过短、无来源、疑似重复都可能被用户报错；处理完刷新即可。</div>`;
+      })();
+
+      /* 本地浏览最多题目（不依赖 echarts，同步渲染） */
+      const localStats = Stats.getLocalStats();
+      const tq = localStats.topQuestions || [];
+      const topBox = document.getElementById("c-topq");
+      if (topBox) {
+        if (!tq.length) topBox.innerHTML = '<div class="muted">暂无浏览记录</div>';
+        else topBox.innerHTML = `<table class="data"><thead><tr><th>#</th><th>题目</th><th>浏览</th></tr></thead><tbody>${tq.slice(0, 15).map((x, i) => { const q = Services.questions.find(z => z.id === parseInt(x.id)); return `<tr><td>${i + 1}</td><td>${q ? `<a href="/question/${q.id}">${U.esc(q.title)}</a>` : "题目#" + U.esc(x.id)}</td><td>${x.views}</td></tr>`; }).join("")}</tbody></table>`;
+      }
+      const searchBox = document.getElementById("c-searches");
+      if (searchBox) {
+        const zero = (localStats.searches || []).filter(x => !x.count).slice(0, 15);
+        searchBox.innerHTML = zero.length
+          ? `<div class="muted" style="margin-bottom:8px">零结果关键词（本机最近记录）</div><div class="pill-row">${zero.map(x => `<span class="tag tag-warning">${U.esc(x.term)}</span>`).join("")}</div>`
+          : '<div class="muted">暂无零结果搜索</div>';
+      }
+      const funnelBox = document.getElementById("c-funnel");
+      if (funnelBox) {
+        const eventCount = (name) => (localStats.events || []).filter(x => x.name === name).length;
+        const searches = (localStats.searches || []).length;
+        const roleEntries = eventCount("role_entry");
+        const quizStarts = eventCount("quiz_start");
+        const questionViews = eventCount("quiz_question");
+        const quizDone = (localStats.quizzes || []).length;
+        const rows = [
+          ["访问", localStats.total || 0],
+          ["搜索/选岗位", searches + roleEntries],
+          ["开始小测", quizStarts],
+          ["进入答题", questionViews],
+          ["完成小测", quizDone]
+        ];
+        const base = rows[0][1] || 1;
+        funnelBox.innerHTML = rows.map(([name, value], i) => `<div style="display:flex;align-items:center;gap:10px;margin:7px 0"><span style="width:82px;color:var(--muted);font-size:12px">${name}</span><div style="flex:1;height:8px;background:var(--border);border-radius:99px;overflow:hidden"><div style="height:100%;width:${Math.max(2, Math.round(value / (i ? base : 1) * 100))}%;background:${i === rows.length - 1 ? "#10b981" : "#2563eb"}"></div></div><b style="min-width:38px;text-align:right">${value}</b></div>`).join("");
+      }
+      /* 图表区统一走按需加载的 echarts（失败静默，不影响面板其余内容） */
+      U.loadScript("echarts", U.ECHARTS_URL).then(() => {
+        const mk = (id, type, data, name) => { const box = $(id); box.classList.add("chart-fade"); const c = echarts.init(box); charts.push(c); c.setOption({ tooltip: { trigger: type === "pie" ? "item" : "axis" }, legend: type === "pie" ? { textStyle: { color: axisColor } } : undefined, xAxis: type === "bar" ? { type: "category", data: data.map(d => d[0]), axisLabel: { color: axisColor, rotate: 30 } } : undefined, yAxis: type === "bar" ? { type: "value", axisLabel: { color: axisColor } } : undefined, series: [{ type, data: type === "pie" ? data.map(d => ({ name: d[0], value: d[1] })) : data.map(d => d[1]), name, itemStyle: { color: type === "pie" ? undefined : "#2563EB" }, label: { color: axisColor } }] }); };
+        mk("#c1", "bar", Object.entries(s.byCat).filter(([, v]) => v > 0).slice(0, 12), "题目数");
+        mk("#c2", "pie", Object.entries(s.byDiff), "难度");
+        mk("#c3", "bar", Object.entries(s.byType), "题型");
+        mk("#c4", "pie", Object.entries(s.byAiBand), "AI评分");
+        /* 可选 Cloudflare Worker 地域分布（20260927d：加载/失败状态可视化，失败可重试。
+           旧版失败时静默吞掉 → 该区域永远空白，看起来像「没显示」。 */
+        if (Stats.cfEnabled()) {
+          const drawGeo = (st) => {
+            const geo = (st && st.byCountry) || {};
+            const geoArr = Object.entries(geo).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 12);
+            const geoBox = document.getElementById("c-geo");
+            if (!geoBox) return;
+            if (geoArr.length) { geoBox.classList.add("chart-fade"); const c = echarts.init(geoBox); charts.push(c); c.setOption({ tooltip: { trigger: "item" }, series: [{ type: "pie", radius: ["42%", "70%"], data: geoArr.map(([k, v]) => ({ name: countryName(k), value: v })), label: { color: axisColor } }] }); }
+            else geoBox.innerHTML = '<div class="muted" style="text-align:center;padding:40px 0">暂无访客数据</div>';
+          };
+          const geoFail = () => {
+            const geoBox = document.getElementById("c-geo");
+            if (!geoBox) return;
+            geoBox.innerHTML = '<div class="muted" style="text-align:center;padding:32px 0">云端访客数据加载失败（网络或接口暂时不可用）<br><a href="javascript:void(0)" id="geo-retry">重试</a>　<a href="/admin/settings">检查接口设置 →</a></div>';
+            const r = document.getElementById("geo-retry");
+            if (r) r.onclick = loadGeo;
+          };
+          const loadGeo = () => {
+            const geoBox = document.getElementById("c-geo");
+            if (geoBox && !geoBox.dataset.ready) geoBox.innerHTML = '<div class="muted" style="text-align:center;padding:40px 0">正在加载访客数据…</div>';
+            Stats.cfGetStats(true).then(st => { if (st) { const b = document.getElementById("c-geo"); if (b) b.dataset.ready = "1"; drawGeo(st); } else geoFail(); }).catch(geoFail);
+          };
+          loadGeo();
+        }
+      }).catch(() => {
+        /* echarts 加载失败时，地域分布卡片也不能留在「加载中」假状态 */
+        const geoBox = document.getElementById("c-geo");
+        if (geoBox && !geoBox.dataset.ready) geoBox.innerHTML = '<div class="muted" style="text-align:center;padding:40px 0">图表组件加载失败，请检查网络后刷新重试</div>';
+      });
+    });
+  }
+
+  /* ============================ 管理员：题目管理 ============================ */
+  async function pageAdminQuestions() {
+    const qs = Services.questions.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>题目管理</span></div>
+      <div class="section-head"><h2>题目管理（${qs.length}）</h2>
+        <div><a class="btn btn-ai" href="/admin/question/new">${U.icon("plus")} 新增题目</a>
+        <a class="btn" href="/admin/ai">${U.icon("sparkles")} AI 出题</a></div></div>
+      <div class="toolbar"><input id="f" class="full" style="max-width:300px" placeholder="筛选标题…" /></div>
+      <div class="card" style="padding:0"><table class="data"><thead><tr><th>标题</th><th>分类</th><th>难度</th><th>题型</th><th>状态</th><th>来源</th><th>AI</th><th>操作</th></tr></thead><tbody id="tb"></tbody></table></div>`);
+    const render = (filter) => {
+      const tb = $("#tb");
+      const arr = qs.filter(q => !filter || q.title.indexOf(filter) >= 0).slice(0, 100);
+      tb.innerHTML = arr.map(q => `<tr>
+        <td><a href="/question/${q.id}">${U.esc(q.title)}</a></td>
+        <td>${U.esc(q.catName || "-")}</td>
+        <td><span class="tag diff-${q.difficulty}">${q.difficulty}</span></td>
+        <td>${U.esc(q.type)}</td>
+        <td><span class="tag ${q.status === "published" ? "tag-success" : q.status === "draft" ? "tag-warning" : "tag-danger"}">${q.status === "published" ? "已发布" : q.status === "draft" ? "草稿" : "下线"}</span></td>
+        <td>${U.esc(q.source)}</td><td>${q.aiScore || 0}</td>
+        <td class="row">
+          <a class="btn btn-sm" href="/admin/question/${q.id}">${U.icon("edit")}</a>
+          <button class="btn btn-sm" data-dup="${q.id}">${U.icon("copy")}</button>
+          <button class="btn btn-sm btn-danger" data-del="${q.id}">${U.icon("trash")}</button>
+        </td></tr>`).join("");
+      $$("#tb [data-del]").forEach(b => b.onclick = async () => { if (await U.confirm("删除该题？不可逆。", { danger: true })) { await Services.deleteQuestion(parseInt(b.dataset.del)); await Services.reload(); U.toast("已删除", "success"); render($("#f").value); } });
+      $$("#tb [data-dup]").forEach(b => b.onclick = async () => { const nid = await Services.duplicateQuestion(parseInt(b.dataset.dup)); await Services.reload(); U.toast("已复制为草稿", "success"); App.go("/admin/question/" + nid); });
+    };
+    $("#f").addEventListener("input", U.debounce(e => render(e.target.value.trim()), 300));
+    render("");
+  }
+
+  /* ============================ 标题查重（新增/AI生成入库前提示，不强制拦截） ============================ */
+  function normTitleKey(t) { return String(t || "").replace(/\s+/g, "").replace(/[？?！!，,。．.；;：:、·\-—＿_（）()\[\]【】"]/g, "").toLowerCase(); }
+  function findTitleDups(titles, excludeId) {
+    const lib = new Map();
+    Services.questions.forEach(q => { const k = normTitleKey(q.title); if (!lib.has(k)) lib.set(k, []); lib.get(k).push(q); });
+    const statusText = s => s === "published" ? "已发布" : (s === "draft" ? "草稿" : "已下线");
+    const seen = new Set();
+    const dups = [];
+    titles.forEach(t => {
+      const k = normTitleKey(t);
+      const reasons = [];
+      (lib.get(k) || []).forEach(q => { if (q.id !== excludeId) reasons.push("题库已有 ID " + q.id + "《" + q.title + "》（" + statusText(q.status) + "）"); });
+      if (seen.has(k)) reasons.push("与本批次其它题目重复");
+      seen.add(k);
+      if (reasons.length) dups.push({ title: t, reasons: reasons });
+    });
+    return dups;
+  }
+  async function confirmTitleDups(dups, okText) {
+    if (!dups || !dups.length) return true;
+    const lines = dups.slice(0, 8).map(d => "·《" + d.title + "》" + d.reasons.map(r => " → " + r).join("；"));
+    const more = dups.length > 8 ? "（其余 " + (dups.length - 8) + " 条略）" : "";
+    return U.confirm("发现 " + dups.length + " 个疑似重复标题" + (dups.length > 8 ? "（仅列前 8 条）" : "") + "：", { okText: okText || "仍要保存", note: lines.join("；") + more });
+  }
+
+  /* ============================ 管理员：题目编辑 ============================ */
+  async function pageAdminQuestionEdit(id) {
+    const isNew = !id || id === "new";
+    const q = isNew ? { title: "", body: "", answer: "", difficulty: "中级", type: "简答题", status: "draft", tags: [], positionNames: [], years: "", remark: "", categoryId: null } : await Services.getQuestion(parseInt(id));
+    if (!q) { setMain(`<div class="empty">未找到题目</div>`); return; }
+    const catOpts = (sel) => { const build = (pid, depth) => Services.childrenOf(pid).map(c => `<option value="${c.id}" ${sel === c.id ? "selected" : ""}>${"　".repeat(depth)}${U.esc(c.name)}</option>` + build(c.id, depth + 1)).join(""); return `<option value="">未分类</option>` + build(0, 0); };
+    const flatCats = []; (function walk(nodes, prefix) { nodes.forEach(n => { const path = prefix ? prefix + " / " + n.name : n.name; flatCats.push({ id: n.id, name: n.name, path: path }); if (n.children && n.children.length) walk(n.children, path); }); })(Services.categoryTree(), "");
+    const diffs = ["初级", "中级", "高级", "专家"];
+    const types = Search.questionTypes;
+    const allPos = Services.positions;
+    const tagInput = (arr) => `<div class="tag-input" id="tag-box">${arr.map(t => `<span class="chip">${U.esc(t)}<span class="x" data-t="${U.esc(t)}">${U.icon("x")}</span></span>`).join("")}<input id="tag-add" placeholder="输入标签回车添加" /></div>`;
+    const posByName = new Map(allPos.map(p => [Services.posFullName(p), p]));
+    const posSelIds = (q.positionIds || []).slice();
+    if (!posSelIds.length) (q.positionNames || []).forEach(n => { const pos = posByName.get(n); if (pos && posSelIds.indexOf(pos.id) < 0) posSelIds.push(pos.id); });
+    const posInput = () => {
+      const byStage = Services.positionsByStage();
+      return byStage.map(s => {
+        const seen = new Set();
+        const uniq = s.list.filter(p => { if (Services.isHiddenPosition(p)) return false; if (seen.has(Services.posKey(p))) return false; seen.add(Services.posKey(p)); return true; });
+        if (!uniq.length) return "";
+        return `<div style="margin-bottom:10px"><div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px">${U.esc(s.stage)}</div><div class="row" style="flex-wrap:wrap;gap:8px">${uniq.map(p => `<label class="chip" style="cursor:pointer;user-select:none"><input type="checkbox" name="f-pos" value="${p.id}" ${posSelIds.indexOf(p.id) >= 0 ? "checked" : ""} style="margin-right:4px">${U.esc(Services.posFullName(p))}</label>`).join("")}</div></div>`;
+      }).join("");
+    };
+
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><a href="/admin/questions">题目管理</a><span class="sep">/</span><span>${isNew ? "新增" : "编辑"}</span></div>
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <h1>${isNew ? "新增题目" : "编辑题目"}</h1>
+        <div class="pill-row">
+          <button class="btn" id="save-draft">保存草稿</button>
+          <button class="btn btn-primary" id="save-pub">发布/保存</button>
+          <button class="btn btn-ai" id="ai-opt">${U.icon("sparkles")} AI辅助</button>
+        </div>
+      </div>
+      <label class="field"><span>题目标题</span><input id="f-title" value="${U.esc(q.title)}" /></label>
+      <div id="f-title-dup" class="dup-hint" style="display:none"></div>
+      <div class="grid grid-cols-2" style="gap:16px">
+        <label class="field"><span>技术分类（可搜索）</span>
+          <div class="combo" id="cat-combo">
+            <input id="f-cat-text" class="full" placeholder="输入关键词搜索分类…" autocomplete="off" />
+            <input type="hidden" id="f-cat" value="${q.categoryId != null ? q.categoryId : ""}" />
+            <div class="combo-list" id="cat-list" style="display:none"></div>
+          </div></label>
+        <label class="field"><span>难度</span><select id="f-diff" class="full">${diffs.map(d => `<option ${q.difficulty === d ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+        <label class="field"><span>题型</span><select id="f-type" class="full">${types.map(t => `<option ${Search.questionType(q.type) === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="field"><span>工作年限</span><input id="f-years" value="${U.esc(q.years || "")}" placeholder="如 1-3年" /></label>
+        <label class="field"><span>状态</span><select id="f-status" class="full"><option value="draft" ${q.status === "draft" ? "selected" : ""}>草稿</option><option value="published" ${q.status === "published" ? "selected" : ""}>已发布</option><option value="offline" ${q.status === "offline" ? "selected" : ""}>下线</option></select></label>
+        <label class="field"><span>技术标签</span>${tagInput(q.tags || [])}</label>
+      </div>
+      <label class="field"><span>适用岗位</span>${posInput()}</label>
+      <div class="grid grid-cols-2" style="gap:16px">
+        <div class="field"><span>题目正文（Markdown，支持直接粘贴图片）</span><div class="editor-split">
+          <div class="editor-pane"><div class="pane-head"><span>编辑（可直接粘贴图片）</span></div><textarea id="f-body">${U.esc(q.body || "")}</textarea></div>
+          <div class="editor-pane"><div class="pane-head"><span>预览</span></div><div class="preview-pane md" id="prev-body"></div></div>
+        </div></div>
+        <div class="field"><span>参考答案（Markdown，支持直接粘贴图片）</span><div class="editor-split">
+          <div class="editor-pane"><div class="pane-head"><span>编辑（可直接粘贴图片）</span></div><textarea id="f-answer">${U.esc(q.answer || "")}</textarea></div>
+          <div class="editor-pane"><div class="pane-head"><span>预览</span></div><div class="preview-pane md" id="prev-answer"></div></div>
+        </div></div>
+      </div>
+      <label class="field"><span>管理员备注</span><input id="f-remark" value="${U.esc(q.remark || "")}" /></label>
+      <div class="note">每次保存会自动创建版本记录，可在题目详情页恢复历史版本。</div>
+    `, () => {
+      const upd = () => { $("#prev-body").innerHTML = U.md($("#f-body").value); $("#prev-answer").innerHTML = U.md($("#f-answer").value); U.highlightAll($("#prev-answer")); };
+      $("#f-body").addEventListener("input", upd); $("#f-answer").addEventListener("input", upd); upd();
+      wireImagePaste("#f-body"); wireImagePaste("#f-answer");
+      wireTagInput("#tag-box", "#tag-add");
+      wireCombo("#f-cat-text", "#f-cat", "#cat-list", flatCats);
+      /* 实时相似题提示（20260919m）：此前手动新增只有「保存时」的精确标题比对（findTitleDups），
+         输入过程中毫无提醒 —— 等保存弹窗才发现重复，题已经写完了。这里复用投稿页同一套
+         二元组 Dice（Submit.dupMatches，submit.js 提供），停键 250ms 就地提示相似题，
+         **不拦截保存**：拦截仍由 save() 里的 findTitleDups 兜底，两层语义不同（提示 vs 确认）。 */
+      const dupBox = $("#f-title-dup");
+      let dupTimer = null;
+      const checkTitleDup = () => {
+        if (dupTimer) clearTimeout(dupTimer);
+        dupTimer = setTimeout(() => {
+          if (!dupBox) return;
+          const fn = window.Submit && Submit.dupMatches;
+          const t = $("#f-title").value.trim();
+          if (!fn || t.length < 4) { dupBox.style.display = "none"; dupBox.innerHTML = ""; return; }
+          const hits = fn(t, Services.questions || [], 0.6, isNew ? null : q.id).slice(0, 3);
+          if (!hits.length) { dupBox.style.display = "none"; dupBox.innerHTML = ""; return; }
+          dupBox.style.display = "";
+          dupBox.innerHTML = "⚠️ 题库里有 " + hits.length + " 道相似题："
+            + hits.map(h => ` <a href="/question/${h.id}">《${U.esc(h.title)}》${Math.round(h.d * 100)}%</a>`).join("、")
+            + "（保存前会再拦一次）";
+        }, 250);
+      };
+      $("#f-title").addEventListener("input", checkTitleDup);
+      checkTitleDup();
+    });
+
+    async function save(status) {
+      const tags = $$("#tag-box .chip").map(c => c.dataset.t);
+      const posBoxes = $$("input[name='f-pos']:checked");
+      const posIds = posBoxes.map(cb => parseInt(cb.value));
+      const posNames = posBoxes.map(cb => { const pos = Services.getPosition(parseInt(cb.value)); return pos ? Services.posFullName(pos) : ""; }).filter(Boolean);
+      const data = {
+        title: $("#f-title").value.trim() || "未命名题目",
+        body: $("#f-body").value, answer: $("#f-answer").value,
+        categoryId: $("#f-cat").value ? parseInt($("#f-cat").value) : null,
+        difficulty: $("#f-diff").value, type: $("#f-type").value, years: $("#f-years").value.trim(),
+        status: status, tags: tags, positionIds: posIds, positionNames: posNames, remark: $("#f-remark").value.trim()
+      };
+      const dup = findTitleDups([data.title], isNew ? null : q.id);
+      if (dup.length && !(await confirmTitleDups(dup))) { U.toast("已取消保存，请检查重复题目", "warn"); return; }
+      if (isNew) { const nid = await Services.addQuestion(Object.assign(data, { source: "manual" })); await Services.reload(); U.toast("已保存", "success"); App.go("/admin/question/" + nid); }
+      else { await Services.updateQuestion(q.id, data); await Services.reload(); U.toast("已保存并生成版本", "success"); }
+    }
+    $("#save-draft").onclick = () => save("draft");
+    $("#save-pub").onclick = () => save($("#f-status").value || "published");
+    $("#ai-opt").onclick = () => openOptimizeModal(q, true);
+  }
+  /* ---------- 编辑器粘贴图片：压缩为 JPEG data URL，以 Markdown 图片插入光标处 ---------- */
+  function pasteLoadImage(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); res(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("图片文件无法读取")); };
+      img.src = url;
+    });
+  }
+  function pasteCompress(file, maxDim, quality) {
+    return pasteLoadImage(file).then(img => {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      return { dataUrl: c.toDataURL("image/jpeg", quality), w: w, h: h };
+    });
+  }
+  function pasteInsert(ta, text) {
+    const s = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+    const e = ta.selectionEnd == null ? ta.value.length : ta.selectionEnd;
+    ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+    const pos = s + text.length;
+    ta.selectionStart = ta.selectionEnd = pos;
+    ta.focus();
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  /* ---------- 图片外置助手：data URL → 二进制 → 仓库文件 assets/q/ ---------- */
+  function dataUrlToBytes(dataUrl) {
+    const b64 = dataUrl.split(",")[1] || "";
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  const IMG_EXT = { "jpeg": "jpg", "jpg": "jpg", "png": "png", "webp": "webp", "gif": "gif", "svg+xml": "svg" };
+  async function uploadImageAsset(dataUrl, qId) {
+    const m = /^data:image\/([a-z+.-]+);/i.exec(dataUrl);
+    const ext = IMG_EXT[(m && m[1] || "jpeg").toLowerCase()] || "jpg";
+    const name = (qId ? "q" + qId + "-" : "") + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6) + "." + ext;
+    const path = "assets/q/" + name;
+    await Cloud.putFile(path, dataUrlToBytes(dataUrl), "外置题目图片 " + name);
+    return path;   // 站内相对路径；本站部署在根路径（Cloudflare Pages），相对路径即线上 URL
+  }
+  function wireImagePaste(sel) {
+    const ta = $(sel); if (!ta) return;
+    ta.addEventListener("paste", e => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      let file = null;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        if (it.kind === "file" && it.type && it.type.indexOf("image/") === 0) { file = it.getAsFile(); if (file) break; }
+      }
+      if (!file) return;  // 纯文本粘贴走默认行为
+      e.preventDefault();
+      pasteCompress(file, 1400, 0.85)
+        .then(r => r.dataUrl.length > 500 * 1024 ? pasteCompress(file, 1000, 0.7) : r)
+        .then(r => {
+          if (r.dataUrl.length > 500 * 1024) { U.toast("图片过大（" + U.fmtSize(r.dataUrl.length) + "），已尝试压缩仍超 500KB，请缩小后再粘贴", "warn"); return null; }
+          return r;
+        })
+        .then(async r => {
+          if (!r) return;
+          /* 编辑端（已配置发布 Token）：图片外置为仓库文件，Markdown 引用 URL，
+             避免快照膨胀且可被浏览器缓存；上传失败或非编辑端回退内嵌 data URL（与旧版一致） */
+          if (Cloud.isEditor()) {
+            try {
+              U.toast("正在上传图片到仓库 assets/q/…", "info");
+              const url = await uploadImageAsset(r.dataUrl);
+              pasteInsert(ta, "\n![粘贴图片](" + url + ")\n");
+              U.toast("已外置插入 " + r.w + "×" + r.h + "（" + U.fmtSize(r.dataUrl.length) + " → " + url + "）", "success");
+              return;
+            } catch (err) {
+              console.warn("图片外置失败，回退内嵌 data URL", err);
+              U.toast("图片上传失败，已回退内嵌模式：" + (err.message || err), "warn");
+            }
+          }
+          pasteInsert(ta, "\n![粘贴图片](" + r.dataUrl + ")\n");
+          U.toast("已插入图片 " + r.w + "×" + r.h + "（" + U.fmtSize(r.dataUrl.length) + "）", "success");
+        })
+        .catch(err => U.toast("图片处理失败：" + err.message, "error"));
+    });
+  }
+  function wireTagInput(boxSel, inputSel) {
+    const box = $(boxSel); if (!box) return;
+    // 事件委托：无论初始渲染还是动态添加的标签，点击 .x 即可删除对应 chip（覆盖 SVG 命中/穿透问题）
+    box.addEventListener("click", e => {
+      const x = e.target.closest(".x");
+      if (x) { const chip = x.closest(".chip"); if (chip) chip.remove(); }
+    });
+    const input = inputSel ? $(inputSel) : null;
+    if (input) input.addEventListener("keydown", e => {
+      if (e.key === "Enter" && input.value.trim()) {
+        const v = input.value.trim(); e.preventDefault();
+        const chip = document.createElement("span"); chip.className = "chip"; chip.dataset.t = v;
+        chip.innerHTML = U.esc(v) + `<span class="x">${U.icon("x")}</span>`;
+        box.insertBefore(chip, input); input.value = "";
+      }
+    });
+  }
+
+  // 可搜索分类组合框：input 显示路径（父/子/孙），隐藏 input 存 categoryId
+  function wireCombo(inputSel, hiddenSel, listSel, items) {
+    const input = $(inputSel), hidden = $(hiddenSel), list = $(listSel);
+    if (!input || !hidden || !list) return;
+    let picked = hidden.value ? parseInt(hidden.value) : null;
+    const dataOf = (id) => items.find(it => String(it.id) === String(id));
+    function render(q) {
+      q = (q || "").trim().toLowerCase();
+      const filtered = items.filter(it => !q || it.name.toLowerCase().indexOf(q) >= 0 || it.path.toLowerCase().indexOf(q) >= 0);
+      const head = `<div class="combo-item ${picked == null ? "active" : ""}" data-id="">未分类</div>`;
+      const body = filtered.length
+        ? filtered.map(it => `<div class="combo-item ${it.id === picked ? "active" : ""}" data-id="${it.id}">${U.esc(it.path)}</div>`).join("")
+        : `<div class="combo-item muted" style="cursor:default">无匹配分类</div>`;
+      list.innerHTML = head + body;
+      list.querySelectorAll(".combo-item[data-id]").forEach(el => {
+        el.onclick = () => {
+          const id = el.dataset.id;
+          if (id === "") { picked = null; hidden.value = ""; input.value = ""; }
+          else { picked = parseInt(id); hidden.value = id; input.value = el.textContent; }
+          list.style.display = "none";
+        };
+      });
+    }
+    input.addEventListener("focus", () => { render(""); list.style.display = "block"; });
+    input.addEventListener("input", () => { picked = null; render(input.value); list.style.display = "block"; });
+    input.addEventListener("blur", () => {
+      setTimeout(() => {
+        list.style.display = "none";
+        const it = dataOf(hidden.value);
+        input.value = it ? it.path : "";
+      }, 150);
+    });
+    const init = dataOf(hidden.value);
+    if (init) input.value = init.path;
+  }
+
+  /* AI 优化弹窗（题目详情/编辑通用） */
+  function openOptimizeModal(q, fromEdit) {
+    const actions = [["optimize", "优化题目表述"], ["answer", "补充标准答案"], ["followup", "生成面试追问"], ["similar", "生成相似题"], ["difficulty", "评估难度"], ["check", "检查答案准确性"], ["rubric", "生成评分标准"]];
+    const m = U.modal({ title: "AI 题目优化", wide: true });
+    m.body.innerHTML = `<div class="note ai">${U.icon("sparkles")} 调用 DeepSeek Harness 对题目进行优化。请确保已在「系统设置」填写可用的 API Key。</div>
+      <div class="pill-row" id="acts">${actions.map(a => `<button class="btn btn-ai btn-sm" data-a="${a[0]}">${a[1]}</button>`).join("")}</div>
+      <div class="ai-log" id="opt-log"></div>
+      <div class="ai-stream" id="out" style="margin-top:12px;min-height:120px">选择上方操作开始…</div>`;
+    m.foot.innerHTML = `<button class="btn" id="apply" style="display:none">${U.icon("check")} 应用到编辑区</button>`;
+    let lastResult = null;
+    function normalizeResult(v) {
+      if (Array.isArray(v)) {
+        return v.map((item, i) => {
+          if (typeof item === "string") return (i + 1) + ". " + item;
+          const lines = [];
+          if (item.title) lines.push("**" + (i + 1) + ". " + item.title + "**");
+          if (item.body) lines.push(item.body);
+          if (item.question && !item.body) lines.push(item.question);
+          if (item.answer) lines.push("**参考答案：**\n" + item.answer);
+          return lines.join("\n\n");
+        }).join("\n\n---\n\n");
+      }
+      return String(v);
+    }
+    $$("#acts button", m.body).forEach(b => b.onclick = async () => {
+      if (!API.getKey()) { U.toast("请先到系统设置填写 API Key", "warn"); App.go("/admin/settings"); return; }
+      const out = $("#out"); out.classList.add("cursor-blink"); out.textContent = "生成中…";
+      const olog = makeLog($("#opt-log"));
+      olog("info", "开始执行：" + (b.textContent || b.dataset.a));
+      try {
+        const parsed = await API.optimize(q, b.dataset.a,
+          (delta, full) => { out.textContent = full; out.scrollTop = out.scrollHeight; },
+          (ev, p) => aiEvent(olog, ev, p)
+        );
+        lastResult = parsed && parsed.result ? parsed.result : (parsed && parsed.raw ? parsed.raw : String(parsed));
+        const displayText = normalizeResult(lastResult);
+        out.classList.remove("cursor-blink"); out.innerHTML = U.md(displayText);
+        olog("ok", "优化完成");
+        const apply = $("#apply"); apply.style.display = fromEdit ? "inline-flex" : "none";
+      } catch (e) {
+        out.classList.remove("cursor-blink");
+        olog("err", errMsg(e));
+        out.innerHTML = `<span class="tag tag-danger">出错</span> ` + errMsg(e);
+        if (e.code === "CORS") out.innerHTML += `<div class="note">当前 API 服务不允许浏览器跨域直接调用，纯静态项目无法绕过该限制，请确认接口支持 CORS 或使用本地代理。</div>`;
+      }
+    });
+    const apply = $("#apply"); if (apply) apply.onclick = () => {
+      if (lastResult == null) return;
+      if (b && 0) {}
+      // 仅编辑模式可写回：尝试更新 body/answer 文本域
+      const ta = document.getElementById("f-body"), aa = document.getElementById("f-answer");
+      if (ta && aa) { aa.value = normalizeResult(lastResult); aa.dispatchEvent(new Event("input")); }
+      m.close(); U.toast("已应用到参考答案", "success");
+    };
+  }
+  /* ============================ AI 实时进度日志 ============================ */
+  // 创建一个写入指定容器的日志函数：log(type, msg)，type ∈ info|ok|warn|err|spin
+  function makeLog(el) {
+    const label = { info: "信息", ok: "完成", warn: "警告", err: "错误", spin: "进行" };
+    let autoScroll = true;
+    if (el && el.parentNode) {
+      const bar = document.createElement("div");
+      bar.className = "ai-log-toolbar";
+      bar.innerHTML = `<button type="button" class="log-btn" data-act="copy">${U.icon("copy")} 复制日志</button>
+        <button type="button" class="log-btn active" data-act="auto">${U.icon("arrowDown")} 自动滚动</button>`;
+      el.parentNode.insertBefore(bar, el);
+      const copyBtn = bar.querySelector('[data-act="copy"]');
+      const autoBtn = bar.querySelector('[data-act="auto"]');
+      autoBtn.onclick = () => {
+        autoScroll = !autoScroll;
+        autoBtn.classList.toggle("active", autoScroll);
+        if (autoScroll && el) el.scrollTop = el.scrollHeight;
+      };
+      copyBtn.onclick = () => {
+        const text = Array.prototype.map.call(el.querySelectorAll(".log-line"), l => l.textContent).join("\n");
+        const done = () => { copyBtn.classList.add("copied"); copyBtn.innerHTML = U.icon("check") + " 已复制"; setTimeout(() => { copyBtn.classList.remove("copied"); copyBtn.innerHTML = U.icon("copy") + " 复制日志"; }, 1400); };
+        const fallback = () => { try { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.top = "-9999px"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.focus(); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); done(); } catch (e2) { U.toast("复制失败，请手动选择文本", "error"); } };
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+          else fallback();
+        } catch (e) { fallback(); }
+      };
+    }
+    return function log(type, msg) {
+      if (!el) return;
+      const line = document.createElement("div");
+      line.className = "log-line" + (type && type !== "info" ? " " + type : "");
+      const ts = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      const tsEl = document.createElement("span"); tsEl.className = "log-ts"; tsEl.textContent = ts;
+      const dotEl = document.createElement("span"); dotEl.className = "log-dot";
+      const msgEl = document.createElement("span"); msgEl.className = "log-msg";
+      if (label[type]) msgEl.textContent = "[" + label[type] + "] " + (msg || ""); else msgEl.textContent = msg || "";
+      line.appendChild(tsEl); line.appendChild(dotEl); line.appendChild(msgEl);
+      el.appendChild(line);
+      if (autoScroll) el.scrollTop = el.scrollHeight;
+    };
+  }
+  function errCodeLabel(code) {
+    const m = { NO_KEY: "未配置 API Key", INVALID_KEY: "API Key 无效", TIMEOUT: "请求超时", CORS: "跨域被拒绝", HTTP: "接口返回错误" };
+    return m[code] || code;
+  }
+  function aiEvent(log, ev, p) {
+    if (!log) return;
+    p = p || {};
+    if (ev === "connecting") log("info", "正在连接 DeepSeek Harness API（模型 " + (p.model || "默认") + "）…");
+    else if (ev === "connected") log("ok", "API 连接成功，开始生成");
+    else if (ev === "first") log("info", "已收到首个响应片段，开始流式输出");
+    else if (ev === "tick") log("muted", "仍在生成中… 已耗时 " + (p.elapsed || 0) + " 秒，已接收 " + (p.chars || 0) + " 字符");
+    else if (ev === "done") log("ok", "流式输出完成，共接收 " + (p.chars || 0) + " 字符" + (p.elapsed ? "，耗时 " + p.elapsed + " 秒" : ""));
+    else if (ev === "error") log("err", "请求出错（" + errCodeLabel(p.code) + (p.status ? " " + p.status : "") + "）");
+  }
+  function errMsg(e) { const map = { NO_KEY: "未配置 API Key", INVALID_KEY: "API Key 无效，请检查是否正确填写", TIMEOUT: "请求超时，请检查网络或增大超时时间", CORS: "跨域请求被拒绝（CORS）", HTTP: "接口返回错误 " + (e.status || "") }; return map[e.code] || ("请求失败：" + (e.message || e.code || "")); }
+
+  /* ============================ 管理员：分类管理 ============================ */
+  async function pageAdminCategories() {
+    const tree = Services.categoryTree();
+    const render = () => {
+      const node = (c) => `<div class="tree-node"><div class="tree-row open" data-id="${c.id}">
+        <span>${U.esc(c.icon || "📁")} ${U.esc(c.name)}</span><span class="tree-count">${c.count}</span>
+        <span class="row" style="margin-left:auto;gap:4px">
+          <button class="icon-btn" data-add="${c.id}" title="新增子分类">${U.icon("plus")}</button>
+          <button class="icon-btn" data-edit="${c.id}" title="编辑">${U.icon("edit")}</button>
+          <button class="icon-btn" data-del="${c.id}" title="删除">${U.icon("trash")}</button>
+        </span></div>
+        ${c.children.length ? `<div class="tree-children">${c.children.map(node).join("")}</div>` : ""}</div>`;
+      setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>分类管理</span></div>
+        <div class="section-head"><h2>技术分类管理</h2><button class="btn btn-primary btn-sm" id="add-root">${U.icon("plus")} 新增一级分类</button></div>
+        <div class="card" id="cat-tree">${tree.map(node).join("")}</div>
+        <div class="note">支持多级分类；删除含题目的分类会先提示题目数量，需先移动或删除题目。AI 补全技术体系请前往「AI 出题 → 检查题库完整度」。</div>`);
+      $("#add-root").onclick = () => editCat(null);
+      $$("#cat-tree [data-add]").forEach(b => b.onclick = e => { e.stopPropagation(); editCat(null, parseInt(b.dataset.add)); });
+      $$("#cat-tree [data-edit]").forEach(b => b.onclick = e => { e.stopPropagation(); editCat(parseInt(b.dataset.edit)); });
+      $$("#cat-tree [data-del]").forEach(b => b.onclick = async e => {
+        e.stopPropagation();
+        const r = await Services.deleteCategory(parseInt(b.dataset.del));
+        if (r && r.error === "hasQuestions") { U.toast(`该分类下还有 ${r.count} 道题目，无法删除`, "error"); return; }
+        await Services.reload(); U.toast("已删除分类", "success"); render(); renderSidebar(parseHash());
+      });
+    };
+    function editCat(id, parentId) {
+      const c = id != null ? Services.getCategory(id) : null;
+      const m = U.modal({ title: c ? "编辑分类" : "新增分类" });
+      m.body.innerHTML = `<label class="field"><span>分类名称</span><input id="cn" value="${c ? U.esc(c.name) : ""}" /></label>
+        <label class="field"><span>图标（emoji）</span><input id="ci" value="${c ? U.esc(c.icon || "📁") : "📁"}" style="max-width:80px" /></label>
+        <label class="field"><span>年代/说明</span><input id="ce" value="${c ? U.esc(c.era || "") : ""}" placeholder="如 1990s-至今" /></label>
+        <label class="field"><span>描述</span><textarea id="cd">${c ? U.esc(c.description || "") : ""}</textarea></label>`;
+      const ok = document.createElement("button"); ok.className = "btn btn-primary"; ok.textContent = "保存";
+      const cancel = document.createElement("button"); cancel.className = "btn"; cancel.textContent = "取消";
+      m.foot.appendChild(cancel); m.foot.appendChild(ok);
+      ok.onclick = async () => {
+        const data = { name: $("#cn").value.trim(), icon: $("#ci").value.trim() || "📁", era: $("#ce").value.trim(), description: $("#cd").value.trim() };
+        if (!data.name) { U.toast("请输入名称", "warn"); return; }
+        if (c) await Services.updateCategory(c.id, data); else await Services.addCategory(parentId != null ? parentId : (id != null ? c.parentId : 0), data);
+        await Services.reload(); m.close(); U.toast("已保存", "success"); render(); renderSidebar(parseHash());
+      };
+      cancel.onclick = m.close;
+    }
+    render();
+  }
+
+  /* ============================ 管理员：岗位管理 ============================ */
+  async function pageAdminPositions() {
+    const byStage = Services.positionsByStage();
+    const hiddenIds = new Set(Services.positions.filter(p => Services.isHiddenPosition(p)).map(p => p.id));
+    const fakeIds = new Set(Services.positions.filter(p => Services.isFakePosition(p)).map(p => p.id));
+    const totalHidden = hiddenIds.size;
+    const notice = totalHidden > 0 ? `<div style="margin-bottom:12px;padding:8px 12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;color:#0369a1;font-size:13px">已隐藏 ${totalHidden} 条与分类同名的无效岗位（其中 ${fakeIds.size} 条可安全清理），可在「岗位体系」页点击清理。</div>` : "";
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>岗位管理</span></div>
+      <div class="section-head"><h2>岗位管理</h2><button class="btn btn-primary btn-sm" id="add-pos">${U.icon("plus")} 新增岗位</button></div>${notice}
+      <div id="pos-wrap">${byStage.map(s => { const seen = new Set(); const uniq = s.list.filter(p => { if (hiddenIds.has(p.id)) return false; if (seen.has(Services.posKey(p))) return false; seen.add(Services.posKey(p)); return true; }); if (!uniq.length) return ""; return `<div class="section-head" style="margin:18px 0 8px"><h2 style="font-size:16px">${U.esc(s.stage)}</h2></div>
+        <div class="grid grid-cols-auto">${uniq.map(p => `<div class="card"><div class="row" style="justify-content:space-between"><b>${U.esc(Services.posFullName(p))}</b>
+          <span class="row" style="gap:4px"><button class="icon-btn" data-sk="${p.id}" title="技术栈">${U.icon("star")}</button><button class="icon-btn" data-edit="${p.id}">${U.icon("edit")}</button><button class="icon-btn" data-del="${p.id}">${U.icon("trash")}</button></span></div>
+          <div class="muted" style="font-size:12px">${U.esc(p.category || "")} · 题目 ${Services.questionCountForPosition(p)} · 技术栈 ${Services.skillsOf(p.id).length}</div></div>`).join("")}</div>`;
+    }).join("")}</div>`);
+    $("#add-pos").onclick = () => editPos(null);
+    $$("[data-edit]").forEach(b => b.onclick = () => editPos(parseInt(b.dataset.edit)));
+    $$("[data-del]").forEach(b => b.onclick = async () => { if (await U.confirm("删除该岗位？关联技术栈也会删除。", { danger: true })) { await Services.deletePosition(parseInt(b.dataset.del)); await Services.reload(); U.toast("已删除", "success"); pageAdminPositions(); renderSidebar(parseHash()); } });
+    $$("[data-sk]").forEach(b => b.onclick = () => editSkills(parseInt(b.dataset.sk)));
+    function editPos(id) {
+      const p = id != null ? Services.getPosition(id) : null;
+      const m = U.modal({ title: p ? "编辑岗位" : "新增岗位" });
+      const catOptions = (sel) => { const build = (pid, depth) => Services.childrenOf(pid).map(c => `<option value="${c.id}" ${sel === c.id ? "selected" : ""}>${"　".repeat(depth)}${U.esc(c.name)}</option>` + build(c.id, depth + 1)).join(""); return build(0, 0); };
+      m.body.innerHTML = `<label class="field"><span>岗位名称</span><input id="pn" value="${p ? U.esc(p.name) : ""}" /></label>
+        <label class="field"><span>细分方向</span><input id="pdir" value="${p ? U.esc(p.direction || "") : ""}" placeholder="可选，如 大客户答疑 / 监控运维" /></label>
+        <label class="field"><span>所属阶段</span><input id="ps" value="${p ? U.esc(p.stage) : ""}" placeholder="如 互联网时代" /></label>
+        <label class="field"><span>分类/方向</span><select id="pcat" class="full"><option value="">未选择</option>${catOptions(p && p.categoryId)}</select></label>
+        <label class="field"><span>市场需求热度</span><select id="pdmd" class="full"><option value="高" ${p && p.demand === "高" ? "selected" : ""}>高</option><option value="中" ${p && p.demand !== "高" && p.demand !== "低" ? "selected" : ""}>中</option><option value="低" ${p && p.demand === "低" ? "selected" : ""}>低</option></select></label>
+        <label class="field"><span>描述</span><textarea id="pdesc">${p ? U.esc(p.description || "") : ""}</textarea></label>`;
+      const ok = document.createElement("button"); ok.className = "btn btn-primary"; ok.textContent = "保存";
+      const cancel = document.createElement("button"); cancel.className = "btn"; cancel.textContent = "取消";
+      m.foot.appendChild(cancel); m.foot.appendChild(ok);
+      ok.onclick = async () => {
+        const categoryId = $("#pcat").value ? parseInt($("#pcat").value) : null;
+        const data = { name: $("#pn").value.trim(), direction: $("#pdir").value.trim(), stage: $("#ps").value.trim() || "未分类", categoryId: categoryId, demand: $("#pdmd").value, description: $("#pdesc").value.trim() };
+        if (!data.name) { U.toast("请输入名称", "warn"); return; }
+        const conflictCat = Services.getCategoryByName(data.name);
+        if (conflictCat) {
+          const linkedToItself = data.categoryId === conflictCat.id;
+          if (!linkedToItself || !p) {
+            U.toast(`「${data.name}」是技术分类名称，不能作为岗位名。请改为具体岗位（如「公有云售后技术支持」）`, "warn");
+            return;
+          }
+        }
+        if (p) await Services.updatePosition(p.id, data); else await Services.addPosition(data);
+        await Services.reload(); m.close(); U.toast("已保存", "success"); pageAdminPositions(); renderSidebar(parseHash());
+      };
+      cancel.onclick = m.close;
+    }
+    function editSkills(posId) {
+      const p = Services.getPosition(posId);
+      const skills = Services.skillsOf(posId);
+      const m = U.modal({ title: p.name + " · 技术栈", wide: true });
+      const row = (s) => `<tr data-id="${s.id || ""}"><td><input class="full sk-tech" value="${U.esc(s.techName || "")}" /></td>
+        <td><select class="full sk-req"><option value="1" ${s.required ? "selected" : ""}>必考</option><option value="0" ${!s.required ? "selected" : ""}>加分</option></select></td>
+        <td><select class="full sk-stars">${[1,2,3,4,5].map(n => `<option ${s.stars === n ? "selected" : ""}>${n}</option>`).join("")}</select></td>
+        <td><select class="full sk-depth"><option ${s.depth === "了解" ? "selected" : ""}>了解</option><option ${s.depth === "熟悉" ? "selected" : ""}>熟悉</option><option ${s.depth === "精通" ? "selected" : ""}>精通</option></select></td>
+        <td><button class="icon-btn sk-del">${U.icon("trash")}</button></td></tr>`;
+      m.body.innerHTML = `<div class="note">技术名称尽量与系统分类名一致，便于自动关联题目。</div>
+        <table class="data"><thead><tr><th>技术名称</th><th>类型</th><th>重要度</th><th>掌握深度</th><th></th></tr></thead><tbody id="sk-tb">${skills.map(row).join("")}</tbody></table>
+        <button class="btn btn-sm" id="sk-add">${U.icon("plus")} 添加一行</button>`;
+      const ok = document.createElement("button"); ok.className = "btn btn-primary"; ok.textContent = "保存";
+      const cancel = document.createElement("button"); cancel.className = "btn"; cancel.textContent = "取消";
+      m.foot.appendChild(cancel); m.foot.appendChild(ok);
+      const refresh = () => { $$("#sk-tb tr").forEach(tr => { const del = tr.querySelector(".sk-del"); del.onclick = () => { tr.remove(); }; }); };
+      refresh();
+      $("#sk-add").onclick = () => { const tb = $("#sk-tb"); const tmp = document.createElement("tbody"); tmp.innerHTML = row({ required: true, stars: 3, depth: "了解" }); tb.appendChild(tmp.firstChild); refresh(); };
+      ok.onclick = async () => {
+        const rows = [];
+        $$("#sk-tb tr").forEach(tr => {
+          const tech = tr.querySelector(".sk-tech").value.trim(); if (!tech) return;
+          const old = skills.find(s => s.id === Number(tr.dataset.id));
+          const categoryId = old?.techName === tech && old.categoryId != null ? old.categoryId : Services.getCategoryByName(tech)?.id ?? null;
+          rows.push({ ...(old || {}), positionId: posId, categoryId, techName: tech, required: tr.querySelector(".sk-req").value === "1", stars: parseInt(tr.querySelector(".sk-stars").value), depth: tr.querySelector(".sk-depth").value });
+        });
+        if (new Set(rows.map(s => s.techName)).size !== rows.length) return U.toast("技术名称不能重复", "warn");
+        const table = DB.db.positionSkills;
+        await DB.db.transaction("rw", table, async () => {
+          await table.where("positionId").equals(posId).delete();
+          if (rows.length) await table.bulkAdd(rows);
+        });
+        await Services.reload(); m.close(); U.toast("已保存技术栈", "success"); pageAdminPositions();
+      };
+      cancel.onclick = m.close;
+    }
+  }
+
+  /* ============================ 管理员：AI 出题 ============================ */
+  async function pageAdminAI() {
+    const byStage = Services.positionsByStage();
+    const posOpts = byStage.map(s => { const seen = new Set(); const uniq = s.list.filter(p => { if (Services.isHiddenPosition(p)) return false; if (seen.has(Services.posKey(p))) return false; seen.add(Services.posKey(p)); return true; }); return `<optgroup label="${U.esc(s.stage)}">${uniq.map(p => `<option value="${p.id}">${U.esc(Services.posFullName(p))}</option>`).join("")}</optgroup>`; }).join("");
+    const steps = ["粘贴JD", "AI解析", "配置参数", "生成中", "预览入库"];
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>AI 出题</span></div>
+      <div class="steps" id="steps">${steps.map((s, i) => `<div class="step" data-i="${i}"><span class="dot">${i + 1}</span>${s}</div>`).join("")}</div>
+      <div class="card" id="ai-main"></div>`);
+    function setStep(i) {
+      const steps = $$("#steps .step");
+      const total = steps.length || 1;
+      const prog = total > 1 ? (i / (total - 1)) * 100 : 0;
+      const wrap = $("#steps");
+      if (wrap) wrap.style.setProperty("--step-progress", prog + "%");
+      steps.forEach(s => { const n = parseInt(s.dataset.i); s.classList.toggle("active", n === i); s.classList.toggle("done", n < i); });
+    }
+    const main = $("#ai-main");
+    if (!API.getKey()) {
+      main.innerHTML = `<div class="note ai">${U.icon("sparkles")} 尚未配置 DeepSeek Harness API Key。请先在系统设置填写后使用 AI 功能。</div>
+        <a class="btn btn-primary" href="/admin/settings">前往系统设置</a>`;
+      return;
+    }
+    // Step 1
+    setStep(0);
+    main.innerHTML = `<h2>方式一：粘贴岗位 JD 生成</h2>
+      <label class="field"><span>岗位名称</span><input id="jd-name" placeholder="如 Java后端工程师" /></label>
+      <label class="field"><span>工作年限</span><select id="jd-year" class="full">${["校招/实习","0-1年","1-3年","3-5年","5年以上"].map(y => `<option>${y}</option>`).join("")}</select></label>
+      <label class="field"><span>岗位 JD 原文</span><textarea id="jd-text" style="min-height:160px" placeholder="粘贴招聘 JD 全文…"></textarea></label>
+      <div class="pill-row"><button class="btn btn-ai" id="jd-parse">${U.icon("sparkles")} 开始 AI 解析</button>
+      <span style="align-self:center">— 或 —</span>
+      <button class="btn" id="by-pos">${U.icon("briefcase")} 按已有岗位生成</button></div>`;
+    $("#jd-parse").onclick = () => doParse($("#jd-name").value.trim(), $("#jd-year").value, $("#jd-text").value.trim());
+    $("#by-pos").onclick = () => {
+      main.innerHTML = `<h2>方式二：按岗位生成</h2><label class="field"><span>选择岗位</span><select id="sel-pos" class="full">${posOpts}</select></label>
+        <label class="field"><span>工作年限</span><select id="sel-year" class="full">${["0-1年","1-3年","3-5年","5年以上"].map(y => `<option>${y}</option>`).join("")}</select></label>
+        <label class="field"><span>生成数量</span><select id="sel-num" class="full"><option>5</option><option selected>10</option><option>20</option><option>30</option></select></label>
+        <button class="btn btn-ai" id="gen-pos">${U.icon("sparkles")} 生成题目</button>`;
+      $("#gen-pos").onclick = () => generateByPos(parseInt($("#sel-pos").value), $("#sel-year").value, parseInt($("#sel-num").value));
+    };
+
+    async function doParse(name, years, jd) {
+      if (!jd) { U.toast("请粘贴岗位 JD", "warn"); return; }
+      setStep(1);
+      main.innerHTML = `<h2>AI 解析中…</h2><div class="ai-log" id="parse-log"></div><details class="ai-raw"><summary>查看流式原始输出</summary><div class="ai-stream" id="parse-out">调用 DeepSeek Harness 解析 JD…</div></details>`;
+      const plog = makeLog($("#parse-log"));
+      plog("info", "开始解析岗位 JD（工作年限：" + years + "）");
+      try {
+        const res = await API.analyzeJD(jd, years,
+          (d, f) => { const o = $("#parse-out"); if (o) { o.textContent = f; o.scrollTop = o.scrollHeight; } },
+          (ev, p) => aiEvent(plog, ev, p)
+        );
+        if (!res || res.raw) throw new Error("解析失败");
+        setStep(2);
+        plog("ok", "JD 解析完成，已提取技术栈与软技能标签");
+        const tagsHtml = (arr, key) => (arr || []).map(t => `<span class="chip" data-k="${key}" data-v="${U.esc(t)}">${U.esc(t)}<span class="x">${U.icon("x")}</span></span>`).join("");
+        main.innerHTML = `<h2>解析结果（可增删标签）</h2>
+          <div class="field"><span>岗位名称</span><input id="p-name" value="${U.esc(res.positionName || name)}" /></div>
+          <div class="field"><span>工作年限</span><input id="p-years" value="${U.esc(res.years || years)}" /></div>
+          <div class="field"><span>必备技术栈</span><div class="tag-input" id="req-box">${tagsHtml(res.required, "req")}</div></div>
+          <div class="field"><span>加分技术栈</span><div class="tag-input" id="bon-box">${tagsHtml(res.bonus, "bon")}</div></div>
+          <div class="field"><span>软技能</span><div class="tag-input" id="soft-box">${tagsHtml(res.soft, "soft")}</div></div>
+          <div class="field"><span>生成总数</span><select id="p-num" class="full"><option>5</option><option selected>10</option><option>20</option><option>30</option><option>自定义</option></select></div>
+          <button class="btn btn-ai" id="gen">${U.icon("sparkles")} 立即生成</button>`;
+        [["#req-box"], ["#bon-box"], ["#soft-box"]].forEach(([sel]) => {
+          const box = $(sel); if (!box) return;
+          box.addEventListener("click", e => { const x = e.target.closest(".x"); if (x) { const c = x.closest(".chip"); if (c) c.remove(); } });
+        });
+        $("#gen").onclick = () => {
+          const pname = $("#p-name").value.trim();
+          const matchedPos = Services.positions.find(p => p.name === pname);
+          const spec = {
+            positionName: pname, positionId: matchedPos ? matchedPos.id : null,
+            years: $("#p-years").value.trim(),
+            count: parseInt($("#p-num").value) || 10,
+            techList: $$("#req-box .chip").map(c => c.dataset.v).concat($$("#bon-box .chip").map(c => c.dataset.v)),
+            answer: true, followup: true
+          };
+          generate(spec, jd);
+        };
+      } catch (e) {
+        plog("err", errMsg(e));
+        $("#parse-out").innerHTML = `<span class="tag tag-danger">解析出错</span> ` + errMsg(e) + (e.code === "CORS" ? `<div class="note">当前 API 服务不允许浏览器跨域直接调用，纯静态项目无法绕过该限制，请确认接口支持 CORS 或使用本地代理。</div>` : "");
+      }
+    }
+
+    async function generateByPos(posId, years, num) {
+      const pos = Services.getPosition(posId);
+      const skills = Services.skillsOf(posId);
+      const techList = skills.map(s => ({ tech: s.techName, n: s.stars }));
+      setStep(3);
+      main.innerHTML = `<h2>生成中…</h2><div class="progress"><span id="pg" style="width:0%"></span></div><div class="progress-text" id="pg-t">准备中</div><div class="ai-log" id="gen-log"></div><details class="ai-raw"><summary>查看流式原始输出</summary><div class="ai-stream" id="gen-out"></div></details>`;
+      try {
+        await runGenerate({ positionName: Services.posFullName(pos), positionId: pos.id, years, count: num, techList, answer: true, followup: true }, null);
+      } catch (e) { $("#gen-out").innerHTML = `<span class="tag tag-danger">出错</span> ` + errMsg(e); }
+    }
+
+    async function generate(spec, jd) {
+      setStep(3);
+      main.innerHTML = `<h2>生成中…</h2><div class="progress"><span id="pg" style="width:0%"></span></div><div class="progress-text" id="pg-t">准备中</div><div class="ai-log" id="gen-log"></div><details class="ai-raw"><summary>查看流式原始输出</summary><div class="ai-stream" id="gen-out"></div></details>`;
+      try { await runGenerate(spec, jd); }
+      catch (e) { $("#gen-out").innerHTML = `<span class="tag tag-danger">出错</span> ` + errMsg(e) + (e.code === "CORS" ? `<div class="note">跨域受限：请确认 DeepSeek Harness 接口支持 CORS，或使用本地代理。</div>` : ""); }
+    }
+
+    async function runGenerate(spec, jd) {
+      const log = makeLog($("#gen-log"));
+      log("info", "准备生成：岗位「" + (spec.positionName || "-") + "」，目标 " + (spec.count || 10) + " 题");
+      const out = $("#gen-out");
+      let qCount = 0, cancelled = false;
+      // 取消按钮
+      const cancelBtn = document.createElement("button");
+      cancelBtn.className = "btn btn-sm btn-danger";
+      cancelBtn.id = "gen-cancel";
+      cancelBtn.textContent = U.icon("x") + " 取消生成";
+      cancelBtn.style.cssText = "margin-top:8px";
+      const toolbar = out ? out.previousElementSibling : null;
+      if (toolbar && toolbar.classList.contains("ai-log-toolbar")) toolbar.appendChild(cancelBtn);
+      // 已耗时计时器
+      let t0 = Date.now(), elapsedTimer = null;
+      const startElapsed = () => {
+        elapsedTimer = setInterval(() => {
+          if (cancelled) return;
+          const el = Math.round((Date.now() - t0) / 1000);
+          const pt = $("#pg-t"); if (pt) pt.textContent = "流式接收中 " + (out ? out.textContent.length : 0) + " 字符 · 已耗时 " + el + "s";
+        }, 1000);
+      };
+      const stopElapsed = () => { if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null; } };
+      let ctrlRef = null;
+      cancelBtn.onclick = () => {
+        cancelled = true;
+        if (ctrlRef) ctrlRef.abort();
+        stopElapsed();
+        log("warn", "用户取消了生成操作");
+        U.toast("已取消生成", "warning");
+        cancelBtn.disabled = true;
+        cancelBtn.textContent = "已取消";
+      };
+      startElapsed();
+      let res;
+      try {
+        res = await API.generate(Object.assign({ jd }, spec),
+          (d, f) => {
+            if (cancelled) return;
+            if (out) { out.textContent = f; out.scrollTop = out.scrollHeight; }
+            const pct = Math.min(95, Math.floor((f.length / Math.max(50, (spec.count || 10) * 120)) * 100));
+            const pg = $("#pg"); if (pg) pg.style.width = pct + "%";
+            const n = (f.match(/标题/g) || []).length;
+            if (n !== qCount) { qCount = n; log("info", "已检测到 " + n + " 个题目…"); }
+          },
+          (ev, p) => { if (!cancelled) aiEvent(log, ev, p); },
+          { onCtrl: c => { ctrlRef = c; } }
+        );
+      } catch (e) {
+        stopElapsed();
+        if (cancelBtn.parentNode) cancelBtn.remove();
+        if (cancelled || (e && e.code === "CANCELLED")) {
+          out.innerHTML = `<span class="tag tag-warning">生成已取消</span><div class="note">已接收部分内容，可复制后手动保存。</div><pre style="white-space:pre-wrap">${U.esc(out ? out.textContent : "")}</pre>`;
+          return;
+        }
+        log("err", errMsg(e));
+        out.innerHTML = `<span class="tag tag-danger">生成失败</span><div class="note">${U.esc(errMsg(e))}</div>`;
+        return;
+      }
+      stopElapsed();
+      if (cancelBtn.parentNode) cancelBtn.remove();
+      const pg = $("#pg"); if (pg) pg.style.width = "100%";
+      log("ok", "正在解析返回内容…");
+      // 尽力提取成功（但可能不完整）
+      if (res && res._extracted && Array.isArray(res.questions) && res.questions.length) {
+        log("ok", "通过尽力提取恢复 " + res.questions.length + " 道题目（原始 JSON 可能被截断）");
+        setStep(4);
+        showResult(res, spec, log);
+        return;
+      }
+      if (!res || res.raw || !Array.isArray(res.questions) || !res.questions.length) {
+        log("warn", "AI 未返回有效题目，已展示原始内容");
+        const dump = res && res.raw ? res.raw : (res ? JSON.stringify(res, null, 2) : "");
+        const head = dump.slice(0, 500);
+        const tail = dump.length > 500 ? " …（共 " + dump.length + " 字符，尾部省略）" : "";
+        out.innerHTML = `<span class="tag tag-warning">AI 未返回有效题目</span>
+          <div class="note">已展示原始内容（前500字符），您可复制后手动编辑保存为题目。如果内容被截断，可尝试减少题目数量后重新生成。</div>
+          <details open><summary style="cursor:pointer;font-weight:600;margin-bottom:6px">查看原始输出 (${dump.length} 字符)</summary><pre style="white-space:pre-wrap;max-height:400px;overflow:auto">${U.esc(head)}${U.esc(tail)}</pre></details>`;
+        return;
+      }
+      log("ok", "解析成功，共 " + ((res.questions || []).length) + " 道题目");
+      setStep(4);
+      showResult(res, spec, log);
+    }
+
+    function showResult(res, spec, log) {
+      const questions = res.questions || [];
+      const missing = res.missingCategories || [];
+      const nameToCat = new Map(); Services.categories.forEach(c => nameToCat.set(c.name, c.id));
+      const resolvePath = (path) => { if (!path || !path.length) return null; for (let i = path.length - 1; i >= 0; i--) if (nameToCat.has(path[i])) return nameToCat.get(path[i]); for (const n of path) if (nameToCat.has(n)) return nameToCat.get(n); return null; };
+      // 初始化每行状态
+      const rows = questions.map((q, i) => {
+        const catId = resolvePath(q.categoryPath);
+        return { q, catId, chosen: catId, selected: true, status: catId != null ? "matched" : "missing" };
+      });
+      const renderRows = () => {
+        main.innerHTML = `<h2>生成结果（${rows.length} 题）</h2>
+          <div class="pill-row" style="margin-bottom:10px">
+            <button class="btn btn-sm" id="sel-all">全选</button>
+            <button class="btn btn-sm" id="sel-inv">反选</button>
+            <button class="btn btn-sm" id="sel-matched">仅已归类</button>
+          </div>
+          <div id="rows">${rows.map((r, i) => `<div class="card" style="margin-bottom:10px">
+            <div class="row" style="justify-content:space-between">
+              <label class="checkbox"><input type="checkbox" data-i="${i}" ${r.selected ? "checked" : ""}/> <b>${U.esc(r.q.title)}</b></label>
+              <span class="tag ${r.status === "matched" ? "tag-success" : "tag-warning"}">${r.status === "matched" ? "已归类" : "待分类"}</span>
+            </div>
+            <div class="muted" style="font-size:12px">难度 ${U.esc(r.q.difficulty || "-")} · 题型 ${U.esc(r.q.type || "-")} · ${U.esc((r.q.tags || []).filter(t => t != null && String(t).trim()).join(","))}</div>
+            <details style="margin-top:6px"><summary style="cursor:pointer">查看内容</summary><div class="qd-body md" style="margin-top:8px">${U.md((r.q.body || "") + "\n\n**答案**\n" + (r.q.answer || ""))}</div></details>
+            ${r.status === "missing" ? `<div class="note">系统未发现匹配分类，请手动选择：<select class="sel-cat" data-i="${i}">${catOptions()}</select></div>` : ""}
+          </div>`).join("")}</div>
+          ${missing.length ? `<div class="note ai"><b>发现缺失技术分类建议：</b>${missing.map(m => `<div>· ${U.esc(m.name)}（父：${U.esc(m.parentPath || "-")}）— ${U.esc(m.reason || "")} <button class="btn btn-sm" data-miss="${U.esc(m.name)}">一键新增</button></div>`).join("")}</div>` : ""}
+          <div class="pill-row" style="margin-top:14px"><button class="btn btn-success btn-lg" id="batch">${U.icon("check")} 批量入库选中题目</button></div>`;
+        U.highlightAll(main);
+        $$("#rows input[type=checkbox]").forEach(c => c.onchange = () => { rows[parseInt(c.dataset.i)].selected = c.checked; });
+        $$(".sel-cat").forEach(s => s.onchange = () => { const i = parseInt(s.dataset.i); rows[i].chosen = s.value ? parseInt(s.value) : null; rows[i].status = s.value ? "matched" : "missing"; });
+        $$("[data-miss]").forEach(b => b.onclick = async () => { await Services.addCategory(0, { name: b.dataset.miss, icon: "🆕" }); await Services.reload(); U.toast("已新增分类", "success"); showResult(res, spec, log); });
+        $("#sel-all").onclick = () => { rows.forEach(r => r.selected = true); renderRows(); };
+        $("#sel-inv").onclick = () => { rows.forEach(r => r.selected = !r.selected); renderRows(); };
+        $("#sel-matched").onclick = () => { rows.forEach(r => r.selected = r.status === "matched"); renderRows(); };
+        $("#batch").onclick = async () => {
+          const sel = rows.filter(r => r.selected);
+          const dups = findTitleDups(sel.map(r => r.q.title), null);
+          if (dups.length && !(await confirmTitleDups(dups, "仍要全部入库"))) { if (log) log("warn", "已取消入库：存在 " + dups.length + " 个疑似重复标题"); return; }
+          let okN = 0;
+          const total = sel.length;
+          if (log) log("info", "开始批量入库，共选中 " + total + " 题");
+          for (const r of rows) {
+            if (!r.selected) continue;
+            const q = r.q;
+            const name = spec.positionName || res.positionName;
+            const pos = Services.getPosition(Number(spec.positionId)) || Services.positions.find(p => Services.posFullName(p) === name);
+            const posNames = pos ? [Services.posFullName(pos)] : (name ? [name] : []);
+            const posIds = pos ? [pos.id] : [];
+            await Services.addQuestion({
+              categoryId: r.chosen, title: q.title, body: q.body, answer: q.answer,
+              difficulty: ["初级", "中级", "高级", "专家"].indexOf(q.difficulty) >= 0 ? q.difficulty : "中级",
+              type: Search.questionType(q.type) || "简答题", positionNames: posNames, positionIds: posIds,
+              years: q.years || (spec && spec.years) || "", tags: q.tags || [], source: "ai", aiScore: 85, status: "published"
+            });
+            okN++;
+            if (log && (okN % 5 === 0 || okN === total)) log("ok", "已入库 " + okN + " / " + total + " 题");
+          }
+          await Services.reload();
+          await Services.logAI({ positionName: res.positionName, genCount: okN, techStack: (res.techStack || []).join(",") });
+          if (log) log("ok", "全部完成，成功入库 " + okN + " 道题目");
+          U.toast(`成功入库 ${okN} 道题目`, "success");
+          App.go("/admin/questions");
+        };
+      };
+      const catOptions = () => `<option value="">（待分类）</option>` + Services.childrenOf(0).map(c => `<option value="${c.id}">${U.esc(c.name)}</option>`).join("");
+      renderRows();
+    }
+  }
+
+  /* ============================ 管理员：批量导入 ============================ */
+  async function pageAdminImport() {
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>批量导入</span></div>
+      <h1>批量导入题目</h1>
+      <div class="card"><div class="section-head" style="margin:0 0 10px"><h2 style="font-size:16px">步骤一：下载模板</h2></div>
+        <p class="secondary">支持 Excel(xlsx)、CSV、JSON、Markdown 导入。先下载标准模板填写。</p>
+        <div class="pill-row">
+          <button class="btn" id="dl-xlsx">${U.icon("download")} 下载Excel模板</button>
+          <button class="btn" id="dl-md">${U.icon("download")} 下载Markdown示例</button>
+        </div></div>
+      <div class="card" style="margin-top:16px"><div class="section-head" style="margin:0 0 10px"><h2 style="font-size:16px">步骤二：上传文件</h2></div>
+        <div class="dropzone" id="dz">${U.icon("upload")}<div style="margin-top:8px">点击或拖拽文件到此处（xlsx / csv / json / md）</div><input type="file" id="file" accept=".xlsx,.xls,.csv,.json,.md,.txt" style="display:none" /></div>
+        <div id="map-area"></div>
+      </div>`);
+    $("#dl-xlsx").onclick = downloadTemplateXlsx;
+    $("#dl-md").onclick = () => U.download("题目导入示例.md", sampleMd(), "text/markdown");
+    const dz = $("#dz"), fileInput = $("#file");
+    dz.onclick = () => fileInput.click();
+    dz.ondragover = e => { e.preventDefault(); dz.classList.add("drag"); };
+    dz.ondragleave = () => dz.classList.remove("drag");
+    dz.ondrop = e => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
+    fileInput.onchange = () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); };
+
+    async function handleFile(file) {
+      try {
+        const parsed = await IE.parseFile(file);
+        let rows = [], headers = [];
+        if (parsed.kind === "excel" || parsed.kind === "csv") { rows = parsed.rows; headers = parsed.headers; }
+        else if (parsed.kind === "json") {
+          const j = parsed.raw; const arr = Array.isArray(j) ? j : (j.questions || []);
+          // 把对象数组转成带表头行
+          const map = { title: "题目标题", body: "题目内容", answer: "参考答案", c1: "一级技术分类", c2: "二级技术分类", c3: "三级技术分类", difficulty: "难度", type: "题型", positions: "适用岗位", years: "工作年限", tags: "技术标签", status: "状态", remark: "管理员备注" };
+          rows = arr.map(o => { const r = {}; for (const k in map) r[map[k]] = Array.isArray(o[k]) ? o[k].join(",") : (o[k] != null ? o[k] : ""); if (o.categoryPath) { r["一级技术分类"] = o.categoryPath[0] || ""; r["二级技术分类"] = o.categoryPath[1] || ""; r["三级技术分类"] = o.categoryPath[2] || ""; } return r; });
+          headers = Object.values(map);
+        } else if (parsed.kind === "md") { rows = parseMd(parsed.raw); headers = ["题目标题", "题目内容", "参考答案", "难度", "题型", "适用岗位", "技术标签"]; }
+        if (!rows.length) { U.toast("未解析到任何数据行", "warn"); return; }
+        const map = IE.autoMap(headers);
+        showMapping(rows, map);
+      } catch (e) { U.toast("解析失败：" + e.message, "error"); }
+    }
+
+    function showMapping(rows, map) {
+      const fields = ["title", "body", "answer", "c1", "c2", "c3", "difficulty", "type", "positions", "years", "tags", "status", "remark"];
+      const labels = { title: "题目标题", body: "题目内容", answer: "参考答案", c1: "一级分类", c2: "二级分类", c3: "三级分类", difficulty: "难度", type: "题型", positions: "适用岗位", years: "工作年限", tags: "技术标签", status: "状态", remark: "备注" };
+      const sel = (f) => `<select class="sel-f" data-f="${f}"><option value="">（不映射）</option>${headers.map(h => `<option ${map[f] === h ? "selected" : ""}>${U.esc(h)}</option>`).join("")}</select>`;
+      const preview = rows.slice(0, 10).map((r, i) => `<tr>${fields.map(f => `<td>${U.esc(String(r[map[f] || ""] || "").slice(0, 40))}</td>`).join("")}</tr>`).join("");
+      const valid = rows.filter(r => IE.buildRecord(r, map).ok).length;
+      const invalid = rows.length - valid;
+      $("#map-area").innerHTML = `<div class="card" style="margin-top:16px"><div class="section-head" style="margin:0 0 8px"><h2 style="font-size:16px">步骤三：字段映射与预览</h2></div>
+        <div class="note">有效数据 ${valid} 条 · 格式错误 ${invalid} 条</div>
+        <table class="data"><thead><tr>${fields.map(f => `<th>${labels[f]}<br/>${sel(f)}</th>`).join("")}</tr></thead><tbody>${preview}</tbody></table>
+        <div class="field" style="margin-top:12px"><span>重复题处理</span><select id="dup" class="full"><option value="skip">跳过重复题</option><option value="overwrite">覆盖已有</option><option value="new">导入为新题</option></select></div>
+        <label class="field"><span>默认技术分类（题目未填分类时使用）</span><select id="def-cat" class="full"><option value="">未分类</option>${Services.childrenOf(0).map(c => `<option value="${c.id}">${U.esc(c.name)}</option>`).join("")}</select></label>
+        <button class="btn btn-primary btn-lg" id="do-import">${U.icon("upload")} 执行导入（${rows.length} 行）</button>
+        <div id="import-result"></div></div>`;
+      $$(".sel-f").forEach(s => s.onchange = () => { const f = s.dataset.f; if (s.value) map[f] = s.value; else delete map[f]; });
+      $("#do-import").onclick = async () => {
+        const btn = $("#do-import"); btn.disabled = true; btn.textContent = "导入中…";
+        const res = await IE.importRows(rows, map, { dup: $("#dup").value });
+        await Services.logImport({ fileName: "import", total: rows.length, success: res.success, fail: res.fail });
+        let html = `<div class="note ${res.fail ? "tag-warning" : "tag-success"}" style="margin-top:12px">成功 ${res.success} · 跳过 ${res.skip} · 失败 ${res.fail}</div>`;
+        if (res.errors.length) html += `<details><summary>错误明细（${res.errors.length}）</summary><div class="note">${res.errors.map(e => U.esc(e)).join("<br/>")}</div></details>`;
+        if (res.fail) html += `<button class="btn btn-sm" id="dl-fail">下载失败数据</button>`;
+        $("#import-result").innerHTML = html;
+        U.toast(`导入完成：成功 ${res.success}`, "success");
+        renderSidebar(parseHash());
+        if (res.fail) { const fails = rows.filter((r, i) => !IE.buildRecord(r, map).ok); $("#dl-fail").onclick = () => U.download("导入失败数据.json", JSON.stringify(fails, null, 2), "application/json"); }
+      };
+    }
+  }
+  async function downloadTemplateXlsx() {
+    await U.loadScript("XLSX", U.XLSX_URL).catch(() => {});   /* xlsx 大库按需加载 */
+    const headers = ["题目标题", "题目内容", "参考答案", "一级技术分类", "二级技术分类", "三级技术分类", "难度", "题型", "适用岗位", "工作年限", "技术标签", "状态", "管理员备注"];
+    const ws = XLSX.utils.aoa_to_sheet([headers, ["示例：什么是索引", "请解释数据库索引的作用", "索引用于加速查询…", "数据库与数据存储", "关系型数据库", "MySQL", "初级", "简答题", "Java后端工程师", "0-1年", "MySQL,索引", "published", ""]]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "题目");
+    const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    U.download("it-interview-import-template.xlsx", new Blob([out]), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  }
+  function sampleMd() {
+    return `# 题目导入示例（Markdown）
+
+## 什么是 Redis 缓存穿透？
+标签: Redis,缓存
+难度: 中级
+题型: 简答题
+
+缓存穿透是指查询不存在的数据…
+
+**答案**
+使用布隆过滤器或缓存空值…
+
+## 简述 TCP 三次握手
+标签: TCP,网络
+难度: 中级
+题型: 简答题
+
+**答案**
+第一次…`;
+  }
+  function parseMd(text) {
+    const blocks = text.split(/^##\s+/m).slice(1);
+    return blocks.map(b => {
+      const lines = b.split("\n"); const title = lines.shift().trim();
+      let body = [], answer = [], tags = [], diff = "中级", type = "简答题";
+      let inAns = false;
+      for (const ln of lines) {
+        if (/^标签\s*[:：]/.test(ln)) tags = ln.split(/[:：]/)[1].split(/[,，、]/).map(s => s.trim()).filter(Boolean);
+        else if (/^难度\s*[:：]/.test(ln)) diff = ln.split(/[:：]/)[1].trim();
+        else if (/^题型\s*[:：]/.test(ln)) type = ln.split(/[:：]/)[1].trim();
+        else if (/^\*\*?答案\*?/.test(ln)) { inAns = true; const t = ln.replace(/^\*\*?答案\*?\s*[:：]?/, "").trim(); if (t) answer.push(t); }
+        else if (inAns) answer.push(ln);
+        else body.push(ln);
+      }
+      return { "题目标题": title, "题目内容": body.join("\n").trim(), "参考答案": answer.join("\n").trim(), "难度": diff, "题型": type, "适用岗位": "", "技术标签": tags.join(","), "工作年限": "", "状态": "published", "管理员备注": "" };
+    }).filter(r => r["题目标题"]);
+  }
+
+  /* ============================ 管理员：备份恢复 ============================ */
+  async function pageAdminBackup() {
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>备份恢复</span></div>
+      <h1>备份与恢复</h1>
+      <div class="grid grid-cols-2">
+        <div class="card"><h2 style="font-size:16px">导出备份</h2>
+          <p class="secondary">导出全部数据（不含 API Key）为 JSON，便于迁移与恢复；也可导出 Excel / Markdown 便于查看编辑。</p>
+          <div class="pill-row">
+            <button class="btn btn-primary" id="bk-json">${U.icon("download")} 全量备份(JSON)</button>
+            <button class="btn" id="bk-xlsx">${U.icon("download")} 导出Excel</button>
+            <button class="btn" id="bk-md">${U.icon("download")} 导出Markdown</button>
+          </div></div>
+        <div class="card"><h2 style="font-size:16px">恢复备份</h2>
+          <p class="secondary">上传此前导出的 JSON 备份文件，支持合并导入或全量覆盖。</p>
+          <div class="dropzone" id="rz-dz">${U.icon("upload")}<div style="margin-top:8px">点击或拖拽备份 JSON 到此处</div><input type="file" id="rz-file" accept=".json" style="display:none" /></div>
+          <div id="rz-area"></div></div>
+      </div>`);
+    $("#bk-json").onclick = async () => { const n = await IE.exportBackup(); U.toast("已备份：" + n, "success"); };
+    $("#bk-xlsx").onclick = () => IE.exportExcel();
+    $("#bk-md").onclick = () => IE.exportMarkdown();
+    const dz = $("#rz-dz"), fi = $("#rz-file");
+    dz.onclick = () => fi.click();
+    dz.ondragover = e => { e.preventDefault(); dz.classList.add("drag"); };
+    dz.ondragleave = () => dz.classList.remove("drag");
+    dz.ondrop = e => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer.files[0]) handleRestore(e.dataTransfer.files[0]); };
+    fi.onchange = () => { if (fi.files[0]) handleRestore(fi.files[0]); };
+    async function handleRestore(file) {
+      let payload;
+      try { payload = await IE.parseBackup(file); } catch (e) { U.toast(e.message, "error"); return; }
+      const info = `备份时间：${U.fmtDate(payload.exportedAt)} · 分类 ${payload.categories ? payload.categories.length : 0} · 岗位 ${payload.positions ? payload.positions.length : 0} · 题目 ${payload.questions ? payload.questions.length : 0}`;
+      $("#rz-area").innerHTML = `<div class="card" style="margin-top:12px"><div class="note">${U.esc(info)}</div>
+        <label class="field"><span>恢复方式</span><select id="rz-mode" class="full"><option value="merge">合并导入（保留现有，追加备份）</option><option value="overwrite">全量覆盖（清除现有再导入）</option></select></label>
+        <button class="btn btn-primary" id="rz-do">${U.icon("database")} 执行恢复</button></div>`;
+      $("#rz-do").onclick = async () => {
+        const mode = $("#rz-mode").value;
+        if (mode === "overwrite") {
+          const ok = await U.confirm("全量覆盖将清除当前所有数据！系统会先导出一份临时备份供您保存。确认继续？", { danger: true, okText: "确认覆盖", note: "此操作不可逆，建议先手动下载上面的全量备份。" });
+          if (!ok) return;
+          try { await IE.exportBackup(); } catch (e) {}
+        }
+        const btn = $("#rz-do"); btn.disabled = true; btn.textContent = "恢复中…";
+        try { await IE.restore(payload, mode); U.toast("恢复完成", "success"); renderSidebar(parseHash()); App.go("/admin/dashboard"); }
+        catch (e) { U.toast("恢复失败：" + e.message, "error"); btn.disabled = false; btn.textContent = "执行恢复"; }
+      };
+    }
+  }
+
+  /* ============================ 管理员：系统设置 ============================ */
+  async function pageAdminSettings() {
+    const cfg = API.getConfig();
+    const theme = App.getTheme();
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>管理</span><span class="sep">/</span><span>系统设置</span></div>
+      <h1>系统设置</h1>
+      <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">外观主题</h2>
+        <div class="seg" id="theme-seg">
+          ${ITITheme.options.map(([id,label])=>`<button data-t="${id}" aria-pressed="${theme === id}" class="${theme === id ? "active" : ""}">${label}</button>`).join("")}
+        </div>
+        <div style="margin-top:12px" class="secondary">节日背景（春节/中秋/国庆等按日期自动切换）</div>
+        <div class="seg" id="festival-seg">
+          <button data-f="on" class="${!App.getFestivalOff() ? "active" : ""}">${U.icon("check")} 开启</button>
+          <button data-f="off" class="${App.getFestivalOff() ? "active" : ""}">${U.icon("x")} 关闭</button>
+        </div></div>
+
+      <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("sparkles")} AI 设置（DeepSeek Harness）</h2>
+        <div class="note ai">请使用个人或权限受控的 API Key。本系统为纯静态网页，API Key 保存在您的浏览器本地（sessionStorage 或 localStorage），请勿在公共设备上使用。若接口不支持 CORS，纯静态项目无法绕过，请确认接口支持跨域或使用本地代理。</div>
+        <label class="field"><span>API Key</span>
+          <div class="input-with-action"><input type="password" id="ai-key" value="${API.getKey() ? "************" : ""}" placeholder="粘贴 DeepSeek Harness API Key" />
+          <button class="icon-btn trail" id="ai-show">${U.icon("eye")}</button></div></label>
+        <label class="field"><span>接口地址 BaseURL</span><input id="ai-base" value="${U.esc(cfg.base)}" /></label>
+        <label class="field"><span>模型名称</span><input id="ai-model" value="${U.esc(cfg.model)}" /></label>
+        <div class="grid grid-cols-3">
+          <label class="field"><span>超时(秒)</span><input id="ai-timeout" type="number" value="${cfg.timeout}" /></label>
+          <label class="field"><span>温度</span><input id="ai-temp" type="number" step="0.1" value="${cfg.temp}" /></label>
+          <label class="field"><span>单次最大题数</span><input id="ai-max" type="number" value="${cfg.max}" /></label>
+        </div>
+        <label class="field"><span>API Key 存储方式</span><select id="ai-store" class="full"><option value="local" ${cfg.store === "local" ? "selected" : ""}>本机长期保存(localStorage)</option><option value="session" ${cfg.store === "session" ? "selected" : ""}>仅本次会话(sessionStorage)</option></select></label>
+        <div class="pill-row">
+          <button class="btn btn-primary" id="ai-save">${U.icon("check")} 保存配置</button>
+          <button class="btn" id="ai-test">${U.icon("play")} 测试连接</button>
+          <button class="btn btn-danger" id="ai-clear">${U.icon("trash")} 清除 Key</button>
+        </div>
+        <div id="ai-test-out" class="muted" style="margin-top:8px"></div></div>
+
+      <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("upload")} 云端共享题库（发布）</h2>
+        <p class="secondary">所有访客共享同一份题库：配置发布 Token 后，点「发布题库」将当前本机题库推送到 GitHub，约 1-2 分钟后所有访客自动看到最新版。仅持有仓库写权限的 Token 才能发布，访客为只读。</p>
+        <div class="note ai">Token 请使用 GitHub Fine-grained Token，仅授权本仓库的 Contents 读写权限，保存在当前浏览器本地，请勿在公共设备使用。创建步骤见仓库 README 或询问管理员。</div>
+        <label class="field"><span>发布 Token（GitHub Fine-grained PAT）</span>
+          <div class="input-with-action"><input type="password" id="pub-token" value="${Cloud.token() ? "************" : ""}" placeholder="github_pat_ 开头，仅授权本仓库 Contents 读写" />
+          <button class="icon-btn trail" id="pub-show">${U.icon("eye")}</button></div></label>
+        <div class="grid grid-cols-2">
+          <label class="field"><span>仓库（owner/repo）</span><input id="pub-repo" value="${U.esc(Cloud.repo())}" /></label>
+          <label class="field"><span>分支</span><input id="pub-branch" value="${U.esc(Cloud.branch())}" /></label>
+        </div>
+        <div class="pill-row">
+          <button class="btn btn-primary" id="pub-save">${U.icon("check")} 保存配置</button>
+          <button class="btn" id="pub-publish">${U.icon("upload")} 发布题库到线上</button>
+          <button class="btn" id="pub-sync">${U.icon("refresh")} 从云端拉取到本机</button>
+        </div>
+        <div id="pub-out" class="muted" style="margin-top:8px"></div></div>
+
+      <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("refresh")} 自动发布</h2>
+        <p class="secondary">开启后，题目/分类/岗位的任何增删改（含 AI 出题、批量导入）在停止操作 10 秒后自动推送到 GitHub，无需手动点「发布」。关闭或刷新页面前请留意顶栏状态徽章，确保显示「已同步云端」再离开。</p>
+        <div class="pill-row">
+          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="auto-pub-toggle" ${Cloud.autoEnabled() ? "checked" : ""} style="width:16px;height:16px" />
+            <span>改动后自动发布到云端</span>
+          </label>
+        </div>
+        <div id="auto-pub-out" class="muted" style="margin-top:8px">${Cloud.isEditor() ? "" : "提示：需先在上方配置发布 Token 后生效。"}</div></div>
+
+      <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("refresh")} 自动同步</h2>
+        <p class="secondary">开启后，每次启动会自动与云端快照比对：<strong>云端新增的题目自动补入本机</strong>（本机已有内容一律保留）；本机某题答案明显短于云端时，判定为历史降质/截断并<strong>自动恢复完整版</strong>（浏览计数保留）。想手动精简某题答案时，建议先关闭此项。</p>
+        <div class="pill-row">
+          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="auto-restore-toggle" ${Cloud.autoRestoreEnabled() ? "checked" : ""} style="width:16px;height:16px" />
+            <span>自动补齐云端新题并恢复降质答案</span>
+          </label>
+        </div>
+        <div id="auto-restore-out" class="muted" style="margin-top:8px"></div></div>
+
+      <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("fileText")} 题目图片外置</h2>
+        <p class="secondary">把题目里内嵌的 base64 图片（data URL）迁移为仓库独立文件 <code>assets/q/</code>，Markdown 改为 URL 引用：显著减小 data/published.json 体积，图片可被浏览器缓存。新粘贴的图片在配置发布 Token 后会自动外置，此工具用于迁移<strong>历史存量</strong>图片。迁移可重复执行，已迁移的自动跳过。</p>
+        <div class="pill-row">
+          <button class="btn" id="img-scan">${U.icon("search")} 扫描内嵌图片</button>
+          <button class="btn btn-primary" id="img-migrate" style="display:none">${U.icon("upload")} 一键迁移</button>
+        </div>
+        <div id="img-out" class="muted" style="margin-top:8px">${Cloud.isEditor() ? "" : "提示：迁移需先在上方配置发布 Token。"}</div></div>
+
+      <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("shield")} 本地数据加密云备份 <span id="bk-chip" class="vis-chip bk ok" style="display:none"></span></h2>
+        <p class="secondary">把只存在本机、清缓存即丢的数据——发布 Token、AI 配置与 Key、管理员密码、统计配置、收藏、浏览历史——用密码加密后备份到仓库 <code>data/local-backup.json</code>。仓库是公开的，但文件为 AES-256-GCM 密文，无密码无法解密。清缓存/换设备后，凭<strong>备份密码</strong>即可一键恢复全部配置。<strong>设好密码后完全自动</strong>：题目改动、设置修改、收藏/历史更新都会在 12 秒后自动加密备份，无需手动。顶栏/标题处的徽章显示备份状态。</p>
+        <div class="note ai"><strong>请牢记备份密码</strong>：密码只存在本机，不随备份上传（密文由它解开）。忘记密码 = 备份无法恢复。建议同时把密码记到密码管理器。</div>
+        <label class="field"><span>备份密码（至少 6 位）</span>
+          <div class="input-with-action"><input type="password" id="bk-pass" value="${Backup.hasPassphrase() ? "************" : ""}" placeholder="用于加密本地数据备份" />
+          <button class="icon-btn trail" id="bk-show">${U.icon("eye")}</button></div></label>
+        <div class="pill-row">
+          <button class="btn btn-primary" id="bk-save">${U.icon("check")} 保存备份密码</button>
+          <button class="btn" id="bk-now">${U.icon("upload")} 立即备份到云端</button>
+          <button class="btn" id="bk-restore">${U.icon("refresh")} 从云端恢复到本机</button>
+        </div>
+        <div id="bk-out" class="muted" style="margin-top:8px"></div></div>
+
+      <div class="card"><h2 style="font-size:16px">${U.icon("shield")} Cloudflare Worker（可选·高级）</h2>
+        <p class="secondary">可选：配置 Worker 后端后，仪表盘可显示云端访客地域分布，并提供账号登录 / 云同步。顶栏人数为本地计数，不依赖此接口。Worker 代码见仓库 cloudflare/ 目录。<br><b>提示：</b>Cloudflare 的 workers.dev 域名在国内网络常被拦截（表现为登录时提示「API 暂不可达」）。站点已内置<b>多入口自动择优</b>：每次打开页面会静默挑出当前网络能连通的入口（候选来自同源 <code>api-endpoints.json</code>，改这个文件即可全量切换后端、无需发版，备份入口为国内可直连的中转桥），通常无需手动干预；若仍连不上，可点下方「自动选择可用入口」立即重测。</p>
+        <label class="field"><span>Worker 接口地址</span><input id="stats-api" value="${U.esc(Stats.cfApi())}" placeholder="https://your-worker.xxx.workers.dev" /></label>
+        <label class="field"><span>访问密钥(可选)</span><input id="stats-key" value="${U.esc((typeof localStorage !== "undefined" && localStorage.getItem("stats_key")) || "")}" placeholder="与 Worker 的 STATS_KEY 一致" /></label>
+        <div class="pill-row">
+          <button class="btn" id="stats-save">${U.icon("check")} 保存</button>
+          <button class="btn" id="stats-test">${U.icon("play")} 测试连接</button>
+        <button class="btn" id="stats-autopick">${U.icon("refresh")} 自动选择可用入口</button>
+        </div>
+        <div id="stats-out" class="muted" style="margin-top:8px"></div></div>
+
+      <div class="card"><h2 style="font-size:16px">数据管理</h2>
+        <p class="secondary">首次初始化已写入示例数据。可追加恢复初始示例题目（不会覆盖现有数据）。</p>
+        <button class="btn" id="restore-seed">${U.icon("refresh")} 恢复初始示例数据（追加）</button>
+        <span class="muted" style="margin-left:10px">题目总数：${Services.questions.length}</span></div>`);
+    $$("#theme-seg button").forEach(b => b.onclick = () => App.setTheme(b.dataset.t));
+    $$("#festival-seg button").forEach(b => b.onclick = () => { App.setFestivalOff(b.dataset.f === "off"); $$("#festival-seg button").forEach(x => x.classList.remove("active")); b.classList.add("active"); });
+    const keyInput = $("#ai-key"); let keyTouched = false;
+    keyInput.addEventListener("input", () => keyTouched = true);
+    $("#ai-show").onclick = () => { keyInput.type = keyInput.type === "password" ? "text" : "password"; };
+    $("#ai-save").onclick = () => {
+      API.saveConfig({ base: $("#ai-base").value.trim() || API.defaults.base, model: $("#ai-model").value.trim() || API.defaults.model, timeout: parseInt($("#ai-timeout").value) || 60, temp: parseFloat($("#ai-temp").value) || 0.7, max: parseInt($("#ai-max").value) || 20, store: $("#ai-store").value });
+      if (keyTouched && keyInput.value && keyInput.value !== "************") API.setKey(keyInput.value.trim());
+      else if (!keyTouched && API.getKey()) { API.setKey(API.getKey()); }
+      U.toast("AI 配置已保存", "success");
+    };
+    $("#ai-clear").onclick = async () => { if (await U.confirm("清除当前 API Key？", { danger: true })) { API.clearKey(); keyInput.value = ""; U.toast("已清除", "success"); } };
+    $("#ai-test").onclick = async () => {
+      const out = $("#ai-test-out"); out.textContent = "测试中…";
+      if (keyTouched && keyInput.value && keyInput.value !== "************") API.setKey(keyInput.value.trim());
+      if (!API.getKey()) { out.innerHTML = `<span class="tag tag-warning">未填写 API Key</span>`; return; }
+      const t0 = Date.now();
+      try { const r = await API.testConnection(); out.innerHTML = `<span class="tag tag-success">连接成功</span> 响应 ${Date.now() - t0}ms`; }
+      catch (e) { out.innerHTML = `<span class="tag tag-danger">失败</span> ` + errMsg(e) + (e.code === "CORS" ? `<div class="note">接口未开启 CORS 跨域，纯静态无法绕过，请用支持 CORS 的接口或本地代理。</div>` : ""); }
+    };
+    /* 云端共享题库 */
+    const pubTokenInput = $("#pub-token"); let pubTokenTouched = false;
+    pubTokenInput.addEventListener("input", () => pubTokenTouched = true);
+    $("#pub-show").onclick = () => { pubTokenInput.type = pubTokenInput.type === "password" ? "text" : "password"; };
+    $("#pub-save").onclick = () => {
+      const tok = pubTokenTouched && pubTokenInput.value && pubTokenInput.value !== "************" ? pubTokenInput.value.trim() : Cloud.token();
+      Cloud.saveConfig(tok, $("#pub-repo").value.trim(), $("#pub-branch").value.trim());
+      U.toast("发布配置已保存", "success");
+    };
+    $("#pub-publish").onclick = async () => {
+      const out = $("#pub-out");
+      if (!Cloud.token()) { out.innerHTML = '<span class="tag tag-warning">请先填写并保存发布 Token</span>'; return; }
+      if (!(await U.confirm("将当前本机题库发布到线上？发布后约 1-2 分钟所有访客可见（以本机数据为准覆盖云端）。", { okText: "发布" }))) return;
+      out.textContent = "正在导出并提交到 GitHub…";
+      try {
+        const r = await Cloud.publish();
+        out.innerHTML = `<span class="tag tag-success">发布成功</span> ${r.count} 题 / ${r.positions} 岗位已上线，约 1-2 分钟后对所有访客生效`;
+        U.toast("题库已发布", "success");
+      } catch (e) {
+        const blocked = e && e.guardBlocked;
+        out.innerHTML = `<span class="tag tag-danger">${blocked ? "已阻止发布" : "发布失败"}</span> ` + U.esc(String(e && e.message || e)) +
+          (blocked
+            ? `<div class="note">正确做法：先点右侧「从云端拉取到本机」，确认题量正常后再删题/发布。</div>`
+            : `<div class="note">请确认 Token 有效（Fine-grained，勾选本仓库 Contents: Read and write）、仓库名与分支正确。</div>`);
+      }
+    };
+    $("#pub-sync").onclick = async () => {
+      const out = $("#pub-out");
+      if (!(await U.confirm("用云端题库覆盖本机题库？本机的题目改动将丢失（收藏与浏览历史保留）。", { danger: true, okText: "覆盖同步" }))) return;
+      out.textContent = "正在拉取云端题库…";
+      try {
+        const d = await Cloud.syncNow();
+        await Services.reload();
+        renderSidebar(parseHash());
+        out.innerHTML = `<span class="tag tag-success">同步成功</span> 云端版本（${(d.questions || []).length} 题）已覆盖本机`;
+        U.toast("已从云端同步题库", "success");
+      } catch (e) {
+        out.innerHTML = `<span class="tag tag-danger">同步失败</span> ` + U.esc(String(e && e.message || e));
+      }
+    };
+    $("#stats-save").onclick = () => { if (typeof localStorage !== "undefined") { localStorage.setItem("stats_api", $("#stats-api").value.trim()); localStorage.setItem("stats_key", $("#stats-key").value.trim()); } U.toast("Worker 接口已保存", "success"); renderTopbar(); };
+    /* 自动发布开关 */
+    $("#auto-pub-toggle").onchange = function () {
+      Cloud.setAutoEnabled(this.checked);
+      $("#auto-pub-out").textContent = this.checked ? "已开启：改动停止 10 秒后自动发布。" : "已关闭：请手动点「发布题库到线上」。";
+      U.toast(this.checked ? "自动发布已开启" : "自动发布已关闭", "success");
+      Cloud._renderChip();
+    };
+    $("#auto-restore-toggle").onchange = function () {
+      Cloud.setAutoRestore(this.checked);
+      $("#auto-restore-out").textContent = this.checked
+        ? "已开启：下次启动即自动补齐云端新题并修复降质答案。"
+        : "已关闭：仅自动补入新题，本机已有答案不再被改动。";
+      U.toast(this.checked ? "自动同步已开启" : "自动同步已关闭（仍会补新题）", "success");
+    };
+    /* ---------- 题目图片外置：扫描 + 迁移 ---------- */
+    const IMG_INLINE_RE = /!\[[^\]]*\]\(data:image\/([a-zA-Z+.-]+);base64,([A-Za-z0-9+/=]+)\)/g;
+    const scanInlineImages = () => {
+      const found = [];
+      Services.questions.forEach(q => {
+        ["body", "answer"].forEach(k => {
+          const text = q[k] || "";
+          IMG_INLINE_RE.lastIndex = 0;
+          let m;
+          while ((m = IMG_INLINE_RE.exec(text))) {
+            found.push({ q, field: k, full: m[0], mime: m[1], b64: m[2], size: Math.round(m[2].length * 0.75) });
+          }
+        });
+      });
+      return found;
+    };
+    $("#img-scan").onclick = () => {
+      const out = $("#img-out"), btn = $("#img-migrate");
+      if (!Cloud.isEditor()) { out.innerHTML = "<span class='tag tag-warning'>尚未配置发布 Token</span> 请先在上方「云端共享题库」配置 Token 再扫描迁移。"; return; }
+      const list = scanInlineImages();
+      if (!list.length) {
+        out.innerHTML = "<span class='tag tag-success'>未发现内嵌 base64 图片</span> 题库很干净。";
+        btn.style.display = "none"; return;
+      }
+      const total = list.reduce((s, x) => s + x.size, 0);
+      out.innerHTML = "发现 <b>" + list.length + "</b> 张内嵌图片（约 " + U.fmtSize(total) + "），将逐张上传到 <code>assets/q/</code> 并替换为 URL 引用。";
+      btn.style.display = "";
+    };
+    $("#img-migrate").onclick = async () => {
+      const out = $("#img-out"), btn = $("#img-migrate");
+      if (!Cloud.isEditor()) { U.toast("请先配置发布 Token", "warn"); return; }
+      if (!(await U.confirm("确认迁移内嵌图片？将逐张上传到仓库 assets/q/ 并更新对应题目，完成后自动发布。", { okText: "开始迁移" }))) return;
+      const list = scanInlineImages();
+      if (!list.length) { out.textContent = "没有需要迁移的图片。"; btn.style.display = "none"; return; }
+      btn.disabled = true;
+      let done = 0;
+      for (const item of list) {
+        out.textContent = "迁移中… " + (done + 1) + "/" + list.length;
+        try {
+          const url = await uploadImageAsset("data:image/" + item.mime + ";base64," + item.b64, item.q.id);
+          const patch = {};
+          patch[item.field] = (item.q[item.field] || "").split(item.full).join("![图片](" + url + ")");
+          await Services.updateQuestion(item.q.id, patch);
+          done++;
+        } catch (e) {
+          console.warn("图片迁移失败", e);
+          out.innerHTML = "<span class='tag tag-danger'>迁移中断</span> 第 " + (done + 1) + " 张失败：" + U.esc(String(e && e.message || e)) +
+            "。已完成 " + done + " 张；稍后可重试，已迁移的会自动跳过。";
+          btn.disabled = false;
+          return;
+        }
+      }
+      btn.disabled = false;
+      const pubTip = Cloud.autoEnabled() ? "稍后自动发布生效" : "请手动点「发布题库到线上」生效";
+      out.innerHTML = "<span class='tag tag-success'>迁移完成</span> 共 " + done + " 张图片外置到 assets/q/，" + pubTip + "。";
+      U.toast("图片外置迁移完成：" + done + " 张", "success");
+    };
+    /* 本地数据加密备份 */
+    const bkPassInput = $("#bk-pass"); let bkPassTouched = false;
+    bkPassInput.addEventListener("input", () => bkPassTouched = true);
+    $("#bk-show").onclick = () => { bkPassInput.type = bkPassInput.type === "password" ? "text" : "password"; };
+    $("#bk-save").onclick = () => {
+      const v = bkPassTouched && bkPassInput.value && bkPassInput.value !== "************" ? bkPassInput.value : (Backup.hasPassphrase() ? Backup.getPassphrase() : "");
+      if (v && v.length < 6) { U.toast("备份密码至少 6 位", "error"); return; }
+      const firstSet = v && !Backup.hasPassphrase();
+      Backup.setPassphrase(v);
+      U.toast(v ? "备份密码已保存：本机数据改动将自动加密备份到云端" : "已清除备份密码", "success");
+      if (firstSet && Cloud.isEditor()) Backup.scheduleBackup();   // 首次设密码立即备一份当前状态
+    };
+    $("#bk-now").onclick = async () => {
+      const out = $("#bk-out");
+      if (!Cloud.token()) { out.innerHTML = '<span class="tag tag-warning">请先在上方配置发布 Token</span>'; return; }
+      if (!Backup.hasPassphrase()) { out.innerHTML = '<span class="tag tag-warning">请先填写并保存备份密码</span>'; return; }
+      out.textContent = "正在加密并上传备份…";
+      try {
+        const r = await Backup.publishBackup();
+        out.innerHTML = `<span class="tag tag-success">备份成功</span> ${new Date(r.savedAt).toLocaleString("zh-CN")} 的本机数据已加密上传`;
+        U.toast("本地数据已加密备份到云端", "success");
+      } catch (e) { out.innerHTML = `<span class="tag tag-danger">备份失败</span> ` + U.esc(String(e && e.message || e)); }
+    };
+    $("#bk-restore").onclick = async () => {
+      const out = $("#bk-out");
+      let pass = Backup.hasPassphrase() ? Backup.getPassphrase() : "";
+      pass = prompt("请输入备份密码（恢复云端加密备份到本机）", pass);
+      if (pass == null || pass === "") return;
+      if (!(await U.confirm("从云端解密备份并覆盖本机配置（Token、AI 配置、管理员密码、收藏、历史）？", { okText: "恢复" }))) return;
+      out.textContent = "正在拉取并解密云端备份…";
+      try {
+        const r = await Backup.restore(pass);
+        Backup.setPassphrase(pass);
+        out.innerHTML = `<span class="tag tag-success">恢复成功</span> ${new Date(r.savedAt).toLocaleString("zh-CN")} 的备份：${r.settings} 项设置 / ${r.favorites} 收藏 / ${r.histories} 历史${r.hasToken ? "（含发布 Token，刷新后本机即恢复为编辑端）" : ""}。<b>3 秒后自动刷新页面…</b>`;
+        U.toast("本地数据已从云端恢复", "success");
+        setTimeout(() => location.reload(), 3000);
+      } catch (e) { out.innerHTML = `<span class="tag tag-danger">恢复失败</span> ` + U.esc(String(e && e.message || e)); }
+    };
+    $("#stats-test").onclick = async () => { const out = $("#stats-out"); if (!Stats.cfApi()) { out.innerHTML = '<span class="tag tag-warning">请先填写接口地址</span>'; return; } out.textContent = "测试中…"; const j = await Stats.cfGetStats(true); out.innerHTML = j ? `<span class="tag tag-success">连接成功</span> 累计 ${j.total || 0} · 今日 ${j.today || 0}` : `<span class="tag tag-danger">连接失败</span>`; };
+    const apBtn = $("#stats-autopick");
+    if (apBtn) apBtn.onclick = async () => {
+      const out = $("#stats-out");
+      if (!window.Account || !Account.probeEndpoints) { out.textContent = "当前版本不支持自动选择"; return; }
+      apBtn.disabled = true; out.textContent = "正在探测可用入口…";
+      try {
+        const res = await Account.probeEndpoints();
+        const hit = res.filter(x => x.ok)[0];
+        out.innerHTML = res.map(x => `<div>${x.ok ? '<span class="tag tag-success">可用</span>' : '<span class="tag tag-danger">不可达</span>'} <code>${U.esc(x.base)}</code> <span class="muted">${x.ms}ms</span></div>`).join("")
+          + (hit ? `<div style="margin-top:6px"><b>已切换到：</b><code>${U.esc(hit.base)}</code></div>` : '<div style="margin-top:6px" class="tag tag-warning">所有入口都不可达，请换网络（Wi-Fi / 代理）后再试</div>');
+        renderTopbar();
+      } catch (e) { out.textContent = "探测失败：" + (e && e.message || e); }
+      apBtn.disabled = false;
+    };
+    $("#restore-seed").onclick = async () => {
+      if (await U.confirm("将初始示例题目追加合并到当前题库（不覆盖现有数据）？", { okText: "追加" })) {
+        const n = await DB.resetSeedAppend(); await Services.reload(); U.toast("已追加 " + n + " 道示例题目", "success"); renderSidebar(parseHash());
+      }
+    };
+  }
+
+  /* ============================ 启动 ============================ */
+  /* ============================ 首次进入加载动效 ============================ */
+  const Boot = (() => {
+    let started = 0, target = 0, raf = 0, rainRaf = 0, finished = false, revealed = false, capTimer = 0, readyResolve;
+    const ready = new Promise(r => readyResolve = r);
+    const el = id => document.getElementById(id);
+    const NAMES = ["前端工程师","后端工程师","全栈工程师","测试工程师","测试开发工程师","运维工程师","SRE工程师","DevOps工程师","数据分析师","算法工程师","机器学习工程师","深度学习工程师","数据科学家","产品经理","网络安全工程师","渗透测试工程师","大数据开发工程师","云架构师","解决方案架构师","数据库管理员","人工智能工程师","移动端开发","iOS开发","Android开发","游戏开发工程师","嵌入式工程师","区块链工程师","爬虫工程师","推荐算法工程师","搜索算法工程师","音视频开发","性能测试工程师","自动化测试工程师","UI设计师","交互设计师","售前工程师","技术项目经理","视觉算法工程师","鸿蒙开发工程师","Go开发工程师","Java开发工程师","Python开发工程师","C++开发工程师","前端架构师","后端架构师","数据工程师","ETL工程师","BI工程师","运维开发工程师","大模型应用工程师","AIGC工程师"];
+    function start() {
+      const ov = el("boot-loader"); if (!ov) return;
+      /* 回访（本会话已看过开场动画）直接跳过，不再强制等待 3.2s */
+      let seen = false;
+      try { seen = sessionStorage.getItem("iti_boot_seen") === "1"; } catch (_) {}
+      /* 深链进入（分享卡/扫码经 q/<id>.html 跳转 #/question/<id> 等）直接进正题：
+         用户带着明确目的而来，再播 3.2s 开场会形成「题目→动效→又回题目」的绕圈体验；
+         同样按已看过标记，本会话内不再补播 */
+      let deepLink = false;
+      try {
+        deepLink = (location.pathname && location.pathname !== "/") ||
+          (!!location.hash && location.hash !== "#/" && location.hash !== "#");
+      } catch (_) {}
+      if (seen || deepLink || isHubPage(parseHash())) {
+        try { sessionStorage.setItem("iti_boot_seen", "1"); } catch (_) {}
+        ov.style.display = "none";
+        reveal();
+        return;
+      }
+      try { sessionStorage.setItem("iti_boot_seen", "1"); } catch (_) {}
+      ov.style.display = "flex"; started = Date.now();
+      let reduced = false;
+      try { reduced = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) {}
+      try { if (!reduced) initRain(); initNames(); } catch (e) { console.warn("boot fx", e); }
+      loop();
+      /* 弱网下初始化可能要几十秒：最多挡 3s（2026-11-19 由 5s 缩短），之后先撤掉加载屏，数据就绪后 route() 再渲染正文 */
+      capTimer = setTimeout(reveal, 3000);
+      ov.addEventListener("click", reveal);
+    }
+    function initRain() {
+      const c = el("boot-rain"); if (!c) return;
+      const ctx = c.getContext("2d");
+      const resize = () => { c.width = innerWidth; c.height = innerHeight; };
+      resize();
+      const chars = "01ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾍ{}[]<>+=*/;constfunctionreturnimportexportclassasyncawait".split("");
+      const fontSize = 14;
+      let drops = [];
+      const reset = () => { const cols = Math.floor(c.width / fontSize); drops = new Array(cols).fill(1); };
+      reset();
+      let last = 0;
+      const draw = (ts) => {
+        rainRaf = requestAnimationFrame(draw);
+        if (ts && ts - last < 50) return; // 约 20fps，够用且省电
+        last = ts || 0;
+        ctx.fillStyle = "rgba(6,10,16,0.10)"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = "#1fae74"; ctx.font = fontSize + "px monospace";
+        for (let i = 0; i < drops.length; i++) {
+          const t = chars[Math.floor(Math.random() * chars.length)];
+          ctx.fillText(t, i * fontSize, drops[i] * fontSize);
+          if (drops[i] * fontSize > c.height && Math.random() > 0.975) drops[i] = 0;
+          drops[i]++;
+        }
+      };
+      draw();
+      addEventListener("resize", reset);
+    }
+    function initNames() {
+      const box = el("boot-names"); if (!box) return;
+      const N = Math.min(24, Math.max(12, Math.floor(innerWidth / 88)));
+      for (let i = 0; i < N; i++) {
+        const s = document.createElement("span");
+        s.className = "boot-name";
+        s.textContent = NAMES[Math.floor(Math.random() * NAMES.length)];
+        s.style.top = (Math.random() * 100) + "vh";
+        s.style.animationDuration = (13 + Math.random() * 18) + "s";
+        s.style.animationDelay = (-Math.random() * 26) + "s";
+        s.style.fontSize = (12 + Math.random() * 18) + "px";
+        s.style.opacity = (0.16 + Math.random() * 0.30).toFixed(2);
+        box.appendChild(s);
+      }
+    }
+    function set(pct, status) {
+      target = Math.max(target, pct);
+      const s = el("boot-status"); if (s && status) s.textContent = status;
+    }
+    function loop() {
+      const fill = el("boot-bar-fill"); const pctEl = el("boot-pct");
+      const cur = parseFloat((fill && fill.dataset.v) || "0");
+      const next = cur + (target - cur) * 0.09;
+      if (fill) { fill.dataset.v = next; fill.style.width = next + "%"; }
+      if (pctEl) pctEl.textContent = Math.round(next) + "%";
+      raf = requestAnimationFrame(loop);
+    }
+    function reveal() {
+      if (revealed) return; revealed = true;
+      finished = true;
+      clearTimeout(capTimer);
+      /* 提前撤屏（3s 上限 / 点击跳过）时正文可能还没渲染，先放个占位，route() 会覆盖 */
+      const main = el("main");
+      if (main && !main.innerHTML.trim()) {
+        main.innerHTML = `<div class="container"><p role="status">正在准备题库…</p>
+          <div class="skeleton" style="height:120px"></div><button hidden id="boot-retry">重新加载</button></div>`;
+        const retry = el("boot-retry");
+        retry.onclick = () => location.reload();
+        setTimeout(() => { if (retry.isConnected) retry.hidden = false; }, 5000);
+      }
+      target = 100;
+      setTimeout(() => {
+        const fill = el("boot-bar-fill"); const pctEl = el("boot-pct");
+        if (fill) fill.style.width = "100%"; if (pctEl) pctEl.textContent = "100%";
+        const o = el("boot-loader");
+        cancelAnimationFrame(raf); cancelAnimationFrame(rainRaf);
+        if (o) { o.classList.add("done"); setTimeout(() => { o.style.display = "none"; }, 360); }
+        if (readyResolve) readyResolve();
+      }, 200);
+    }
+    function finish() {
+      if (finished) return; finished = true;
+      const skip = el("boot-skip"); if (skip) skip.style.opacity = "1";
+      const elapsed = Date.now() - started;
+      /* 2026-10-07（用户拍板）：开场动画从强制 3.2s 缩到 0.8s。
+         原值 MIN=3200 的理由是「确保动效能看完」，但它是「加载慢」体感里
+         固定的一段——网络再快它也在。0.8s 够看清开场一瞬（雨滴+职业名），
+         数据就绪后立即进入正题；数据未就绪时动画仍会继续（finish 由 init
+         完成时调用，wait 只补足到 MIN，不会提前露馅）。 */
+      const MIN = 800;
+      const wait = Math.max(0, MIN - elapsed);
+      target = Math.min(target, 92); // 加载期间进度停在 ~92%，结束瞬间补满，避免早早钉在 100%
+      setTimeout(reveal, wait);
+    }
+    return { start, set, finish, ready };
+  })();
+
+  /* ============================ 访客统计（本地计数 + 可选 Cloudflare Worker） ============================
+     站内统计两条通道：本地计数（localStorage，用于打卡/热力图）与 Cloudflare Worker（全局访问与题目浏览计数）。
+     注：百度统计已于 2026-09-23 按用户要求整体移除（含 index.html 里的 hm.js 上报脚本与后台配置入口）。 */
+  const Stats = (() => {
+    /* --- 本地计数（localStorage） --- */
+    function readLocal() {
+      try { return JSON.parse(learningValue("local_stats") || '{"total":0,"daily":{},"views":{}}'); }
+      catch (e) { return { total: 0, daily: {}, views: {} }; }
+    }
+    function writeLocal(d, quiz = false) {
+      if (quiz || pendingWrites.has("local_stats")) return saveLearningValue("local_stats", JSON.stringify(d), "小测统计");
+      try { localStorage.setItem("local_stats", JSON.stringify(d)); } catch (e) {}
+    }
+    function recordVisit() {
+      const today = dateKey();   /* 本地日期（原 UTC 会导致早 8 点前记到昨天） */
+      const d = readLocal();
+      d.total = (d.total || 0) + 1;
+      d.daily[today] = (d.daily[today] || 0) + 1;
+      writeLocal(d);
+      cfPost("/visit");   /* 上报全局访问到 Cloudflare Worker（fire-and-forget） */
+    }
+    function recordView(id) {
+      if (id == null) return;
+      const d = readLocal();
+      const k = String(id);
+      const today = dateKey();
+      d.daily[today] = (d.daily[today] || 0) + 1;
+      d.views[k] = (d.views[k] || 0) + 1;
+      writeLocal(d);
+      cfPost("/view", { id });   /* 上报题目浏览到 Cloudflare Worker（fire-and-forget） */
+    }
+    function recordSearch(term, count) {
+      if (!term) return;
+      const d = readLocal();
+      d.searches = d.searches || [];
+      d.searches.unshift({ term: String(term).slice(0, 80), count: count || 0, at: Date.now() });
+      d.searches = d.searches.slice(0, 100);
+      writeLocal(d);
+      cfPost("/event", { type: "search", term: String(term).slice(0, 80), count: count || 0 });
+    }
+    function recordQuiz(r) {
+      if (!r || !r.total) return;
+      const d = readLocal();
+      d.quizzes = d.quizzes || [];
+      d.quizzes.unshift(Object.assign({ at: Date.now() }, r));
+      d.quizzes = d.quizzes.slice(0, 100);
+      writeLocal(d, true);
+      cfPost("/event", { type: "quiz", scope: r.scope, total: r.total, ok: r.ok, bad: r.bad, score: r.score });
+    }
+    function recordAction(name, detail) {
+      if (!name) return;
+      const d = readLocal();
+      d.events = d.events || [];
+      d.events.unshift({ name: String(name).slice(0, 40), detail: detail == null ? "" : String(detail).slice(0, 120), at: Date.now() });
+      d.events = d.events.slice(0, 200);
+      writeLocal(d);
+      cfPost("/event", { type: String(name), detail: detail == null ? "" : String(detail) });
+    }
+    function getLocalStats() {
+      const today = dateKey();
+      const d = readLocal();
+      const views = Object.entries(d.views || {})
+        .map(([id, n]) => ({ id, views: n }))
+        .sort((a, b) => b.views - a.views)
+        .slice(0, 20);
+      /* 保留访问统计，学习打卡另取每日完成记录。 */
+      const quizzes = (d.quizzes || []).slice(0, 20);
+      const week = Date.now() - 7 * 864e5;
+      const weekQuizzes = quizzes.filter(x => (x.at || 0) >= week);
+      const quizTotal = weekQuizzes.reduce((a, x) => a + (x.total || 0), 0);
+      const quizOk = weekQuizzes.reduce((a, x) => a + (x.ok || 0), 0);
+      const quizDuration = weekQuizzes.reduce((a, x) => a + (x.duration || 0), 0);
+      return {
+        total: d.total || 0, todayCount: d.daily[today] || 0, topQuestions: views, daily: d.daily || {},
+        searches: d.searches || [], events: d.events || [],
+        quizzes,
+        quizWeek: {
+          count: weekQuizzes.length,
+          total: quizTotal,
+          ok: quizOk,
+          score: quizTotal ? Math.round(quizOk / quizTotal * 100) : 0,
+          avgSec: quizTotal ? Math.round(quizDuration / quizTotal) : 0
+        }
+      };
+    }
+    /* --- 可选 Cloudflare Worker（2026-08-27 起已部署，默认启用） ---
+       默认地址指向本站官方 Worker（it-interview-stats.iti-interview.workers.dev）；
+       管理员仍可在系统设置里用自己的地址覆盖（localStorage.stats_api）。 */
+    const DEFAULT_STATS_API = "https://it-interview-stats.iti-interview.workers.dev";
+    /* 与帐号系统共用入口解析（2026-09-08）：手填地址 → 上次探测成功的入口 → 远程配置 → 内置。
+       account.js 尚未加载时退回原逻辑，行为不变。 */
+    const cfApi = () => {
+      if (typeof localStorage !== "undefined") {
+        const manual = localStorage.getItem("stats_api");
+        if (manual) return manual;
+      }
+      try { if (window.Account && window.Account.apiBase) return window.Account.apiBase(); } catch (e) {}
+      return DEFAULT_STATS_API;
+    };
+    function cfEnabled() { return !!cfApi(); }
+    function fetchWithTimeout(url, opts = {}, ms = 3000) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(t));
+    }
+    /* 超时跟随入口（20260927d）：Netlify 桥冷启动实测 13s+，给 20s；
+       其余入口（workers.dev 直连等）给 10s。
+       旧的统一 3s 超时会把冷启动中的桥误判为失败 → 静默 catch →
+       管理后台「访客地域分布」整块空白无任何提示。 */
+    function cfTimeout(base) {
+      return /netlify\.app/i.test(base || "") ? 20000 : 10000;
+    }
+    async function cfPost(path, params) {
+      const b = cfApi().replace(/\/+$/, ""); if (!b) return null;
+      try {
+        const u = new URL(b + path);
+        const k = localStorage.getItem("stats_key") || "";
+        if (k) u.searchParams.set("k", k);
+        if (params) for (const kk in params) u.searchParams.set(kk, String(params[kk]));
+        const r = await fetchWithTimeout(u.toString(), { method: "POST", mode: "cors" }, cfTimeout(b));
+        return await r.json().catch(() => null);
+      } catch (e) { return null; }
+    }
+    let cfCache = null, cfCacheAt = 0;
+    /* 成功返回聚合 JSON；失败（网络/超时/CORS/密钥不符）返回 null（无缓存可回退时）。
+       调用方以 null 判定「加载失败」，与「连接成功但暂无数据」区分开。
+       20260927d：多入口回退 —— 首选入口失败时自动尝试帐号系统的其余候选
+       （api-endpoints.json 的桥 / workers.dev 等），读路径不再绑死单点。 */
+    async function cfGetStats(force) {
+      const bases = [];
+      const push = (u) => { const s = String(u || "").trim().replace(/\/+$/, ""); if (s && bases.indexOf(s) < 0) bases.push(s); };
+      push(cfApi());
+      try { if (window.Account && window.Account.endpoints) window.Account.endpoints().forEach(push); } catch (e) {}
+      if (!bases.length) return null;
+      if (!force && cfCache && Date.now() - cfCacheAt < 60000) return cfCache;
+      for (const b of bases) {
+        try {
+          const u = new URL(b + "/stats");
+          const k = localStorage.getItem("stats_key") || "";
+          if (k) u.searchParams.set("k", k);
+          const r = await fetchWithTimeout(u.toString(), { mode: "cors" }, cfTimeout(b));
+          const j = await r.json();
+          cfCache = j; cfCacheAt = Date.now();
+          return j;
+        } catch (e) { /* 换下一个入口 */ }
+      }
+      return cfCache;
+    }
+    function enabled() { return true; }
+    return { enabled, recordVisit, recordView, recordSearch, recordQuiz, recordAction, getLocalStats, cfEnabled, cfApi, cfPost, cfGetStats };
+  })();
+
+  const COUNTRY_NAMES = { CN: "中国", HK: "中国香港", TW: "中国台湾", MO: "中国澳门", US: "美国", JP: "日本", KR: "韩国", SG: "新加坡", GB: "英国", DE: "德国", FR: "法国", IN: "印度", CA: "加拿大", AU: "澳大利亚", RU: "俄罗斯", BR: "巴西", NL: "荷兰", ES: "西班牙", IT: "意大利", TH: "泰国", MY: "马来西亚", VN: "越南", ID: "印度尼西亚", PH: "菲律宾", NZ: "新西兰", SE: "瑞典", CH: "瑞士", AE: "阿联酋", ZA: "南非", XX: "未知地区" };
+  function countryName(code) { return COUNTRY_NAMES[code] || code; }
+
+  function flashVis(el) { if (!el) return; el.classList.remove("vis-flash"); void el.offsetWidth; el.classList.add("vis-flash"); }
+  async function refreshVisitorStats() {
+    const j = Stats.getLocalStats();
+    const t = document.getElementById("vis-today"); const tot = document.getElementById("vis-total");
+    const tv = (j.todayCount || 0).toLocaleString();
+    const tt = (j.total || 0).toLocaleString();
+    if (t && t.textContent !== tv) { t.textContent = tv; flashVis(t); }
+    if (tot && tot.textContent !== tt) { tot.textContent = tt; flashVis(tot); }
+  }
+
+  function bindMobileKeyboard() {
+    if (App._keyboardBound) return;
+    App._keyboardBound = true;
+    const sync = () => {
+      const vv = window.visualViewport;
+      const inset = vv ? Math.max(0, window.innerHeight - vv.height) : 0;
+      const open = inset > 120;
+      document.body.classList.toggle("keyboard-open", open);
+      document.documentElement.style.setProperty("--keyboard-inset", (open ? Math.min(inset, 280) : 0) + "px");
+    };
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", sync);
+      window.visualViewport.addEventListener("scroll", sync);
+    }
+    document.addEventListener("focusin", e => {
+      if (!e.target.matches("input, textarea, select")) return;
+      sync();
+      setTimeout(() => { try { e.target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (err) {} }, 250);
+    });
+    document.addEventListener("focusout", () => setTimeout(sync, 120));
+    sync();
+  }
+
+  /* ---- 弱网首次题库拉取失败的恢复（2026-09-13 P1 修复）----
+     访客首次打开时若 data/published.json（约 1.5MB）拉取失败，本机只剩 seed 的
+     99 道题，界面上却没有任何提示、也不会再自动重试。这里：
+     ① 常驻提示条（带「立即重试」按钮）；② 网络恢复 / 页面重新可见时自动重试；
+     ③ 启动完成后补一次延迟自动重试；④ 补全成功就原位刷新界面（失败回退整页刷新）。 */
+  function armSyncRecovery() {
+    if (App._syncRecoveryArmed) return;
+    App._syncRecoveryArmed = true;
+    let busy = false, done = false;
+    const off = () => {
+      window.removeEventListener("online", onAuto);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    const finish = async (count) => {
+      done = true; off(); App._syncRecoveryArmed = false;
+      U.toast("已补全题库：共 " + count + " 题", "success", 5000);
+      try {
+        await Services.reload();
+        App.dailyList = await buildDailyList();
+        if (!videoActive()) { renderTopbar(); renderSidebar(parseHash()); route(); }
+      } catch (e) { console.warn("refresh after sync recovery failed", e); if (!videoActive()) location.reload(); }
+    };
+    const attempt = async (fromUser) => {
+      if (busy || done) return;
+      /* 启动流程未结束时不自动重试，避免与 init() 的 reload 竞态（用户手动点击不受限） */
+      if (!fromUser && (!App.dailyList || deferForVideo(onAuto))) return;
+      busy = true;
+      try {
+        const r = await Cloud.recoverIncompleteSync();
+        if (r && r.applied) await finish(r.count);
+        else if (fromUser) {
+          if (r && r.failed) U.toast("仍无法连接云端题库，请检查网络后重试", "error", 5000);
+          else U.toast("本机题库已完整，无需补全", "info", 4000);
+        }
+      } catch (e) {
+        if (fromUser) U.toast("重试失败：" + ((e && e.message) || e), "error", 5000);
+      } finally { busy = false; }
+    };
+    function onAuto() { attempt(false); }
+    function onVisible() { if (document.visibilityState === "visible") attempt(false); }
+    window.addEventListener("online", onAuto);
+    document.addEventListener("visibilitychange", onVisible);
+    /* 启动完成后 20 秒补一次自动重试（应对「一开始几个请求都慢」的弱网） */
+    setTimeout(() => attempt(false), 20000);
+    /* 提示里的题数必须读 IndexedDB：armSyncRecovery 是在 boot 早期被调用的，
+       此刻 Services.questions 还没装载（boot 后面才 await Services.reload()），
+       用它会在提示里显示「0 题」。异步取真实条数，期间若已恢复成功就不打扰用户。 */
+    (async () => {
+      let n = (Services.questions || []).length;
+      try { if (DB.db && DB.db.questions) n = await DB.db.questions.count(); } catch (_) {}
+      if (done) return;
+      U.toast("题库未完整下载（当前只有本机示例 " + n + " 题），多半是网络较慢。请检查网络后重试", "warn", 0,
+        { action: { label: "立即重试", onClick: () => attempt(true) } });
+    })();
+  }
+
+  async function init() {
+    applyTheme();
+    bindMobileKeyboard();
+    const first = parseHash();
+    videoToolOnly = isVideoTool(first);
+    window.__itiVideoToolOnly = videoToolOnly;
+    if (!window.indexedDB && !isHubPage(first)) {
+      document.body.innerHTML = `<div class="empty" style="padding:80px"><div class="em-ic">${U.icon("alert")}</div><h3>当前浏览器不支持 IndexedDB</h3><p>请使用 Chrome / Firefox / Edge 等现代浏览器。</p></div>`;
+      return;
+    }
+    main = $("#main"); sidebar = $("#sidebar"); topbar = $("#topbar");
+    /* 移动端抽屉的三条「自助关闭」通道（只绑一次，别跟着 renderTopbar 重复挂监听）：
+       ① 点抽屉里任意站内链接 → 跳走的同时收起抽屉（这是用户反馈的主问题）；
+       ② 点侧栏外的遮罩 → 收起（此前遮罩被写死 hidden，点了没反应）；
+       ③ Esc 键 / 路由变化 → 兜底收起。
+       注意技术分类树的 `展开/收起` 是 div 不是 a，所以不会被①误关，展开时抽屉保持打开。 */
+    sidebar.addEventListener("click", (e) => { if (e.target.closest('a[href^="/"]')) closeDrawer(); });
+    const dmask = document.getElementById("drawer-mask");
+    if (dmask) dmask.addEventListener("click", closeDrawer);
+    document.addEventListener("click", e => closeNavMenus(e.target.closest(".learn-nav details")));
+    document.addEventListener("focusin", e => closeNavMenus(e.target.closest(".learn-nav details")));
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      document.querySelector("#interview-subnav .learn-nav details[open] summary")?.focus();
+      closeNavMenus();
+      if (drawerOpen()) { closeDrawer(); $("#menu-toggle").focus(); }
+    });
+    window.matchMedia("(max-width: 1024px)").addEventListener?.("change", closeDrawer);
+    window.matchMedia("(max-width: 720px)").addEventListener?.("change", closeDrawer);
+    window.addEventListener("hashchange", closeDrawer);
+    renderTopbar();
+    const footEl = document.getElementById("footer");
+    if (footEl && !footEl.dataset.filled) {
+      footEl.dataset.filled = "1";
+      footEl.innerHTML = `
+        <div class="f-bottom">
+          <a href="/">IT智汇</a>
+          <a href="/learn">IT学习</a>
+          <a href="/interview">IT面试</a>
+          <a href="/tools">IT工具</a>
+          <a href="/about">关于本站</a>
+          <a href="/help">使用指南</a>
+          <a href="/submit">投稿面试题</a>
+          <a href="/privacy">隐私政策</a>
+          <a href="/terms">用户协议</a>
+          <a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a>
+          <a href="/admin/dashboard">管理后台</a>
+        </div>`;
+    }
+    /* 待复习数预载（供侧边栏角标） */
+    if (!videoToolOnly) Services.weakList().then(r => { App.reviewDue = r.due.length; }).catch(() => {});
+    /* 标签点击即搜（事件委托；首页热词区有独立处理，跳过） */
+    document.getElementById("main").addEventListener("click", (e) => {
+      const tg = e.target.closest(".tag[data-tag]");
+      if (tg && !e.target.closest(".hot-tags")) { e.preventDefault(); e.stopPropagation(); shPush(tg.dataset.tag); App.go("/questions?q=" + encodeURIComponent(tg.dataset.tag)); }
+    });
+    Boot.start();
+    if (videoToolOnly) {
+      // The video ratio tool requires no interview DB, seed, cloud sync, answers, or deferred account bundle.
+      // Continue using the same document for the video tool and its directory.
+      // Leaving for question/learning pages starts the full application as before.
+      try { await route(); try { Stats.recordVisit(); } catch (_) {} }
+      finally { Boot.finish(); }
+      const localRoute = () => {
+        if (!isVideoShell(location.pathname + location.search)) {
+          if (!mayLeaveVideo()) { history.pushState(null, "", "/tools/video-ratio"); return; }
+          location.reload(); return;
+        }
+        renderTopbar(); route();
+      };
+      window.addEventListener("popstate", localRoute);
+      window.addEventListener("hashchange", localRoute);
+      document.addEventListener("click", e => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const a = e.target.closest?.('a[href^="/"]');
+        if (!a || a.target === "_blank" || a.hasAttribute("download") || !isVideoShell(a.getAttribute("href"))) return;
+        e.preventDefault(); App.go(a.getAttribute("href"));
+      });
+      window.__ITI_APP_NAV_READY__ = true;
+      return;
+    }
+    // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
+    if (isHubPage(first)) {
+      // Fast hub already rendered and bound its real interactions. Preserve search
+      // text, local stage state and lab answers entered while full scripts downloaded.
+      const fast = window.__ITI_FAST_HUB__;
+      if (fast && fast.url === location.pathname + location.search + location.hash && main.querySelector("#hub-content")) {
+        renderSidebar(first);
+        bindSwipeNav();
+        setCanonical(first.parts[0] === "portal" ? "/" : "/" + first.parts[0]);
+      } else await route();
+      if (!window.indexedDB) return;
+    }
+    let cloudPending = null;
+    try {
+      /* 启动阶段打点（2026-10-06）：首屏「一直转圈」必须能定位到具体阶段。
+         实测不限速下脚本 1.1s 就绪、CPU 仅占 0.8s，却有 6 秒空白 —— 靠猜改不对地方。
+         这些 mark 几乎零成本（performance.mark 是纳秒级的），
+         用 tools/mobile-perf.mjs 或 devtools 的 performance.getEntriesByType("mark") 即可读出。 */
+      const _pm = (n) => {
+        try {
+          performance.mark(n);
+          window.itiLoad?.log(n, 0, "成功");
+        } catch (_) {}
+      };
+      _pm("boot:start");
+      Boot.set(8, "检查本机题库…");
+      let justSeeded = false;
+      /* 回访快速路径（20261022）：本机已有完整题库时，先直接渲染本机数据，
+         云端更新放到首屏之后后台做；不再为一次 meta 探测白等 6 秒（常见卡在 0%）。 */
+      let localCount = 0;
+      try { localCount = await DB.db.questions.count(); } catch (_) {}
+      const localFast = localCount >= 400 && (!Cloud.isEditor() || location.pathname === "/");
+      if (localCount) Cloud.reviewReady = Cloud.repairReviews().catch(e => console.warn("复核记录暂未同步", e));
+      if (localFast) { Boot.set(25, "从本机载入题库…"); _pm("boot:local-fast"); }
+      /* 跳过无谓的 seed（2026-10-06 移动端优化，实测省 1.6s）
+         原先首访一定要先把 seed 的 99 题写进 IndexedDB，紧接着 Cloud.syncIfNeeded
+         又把云端的 1540 题整包覆盖上去 —— 那 99 题从头到尾没人看过，却要付出
+         「解析 seed.js + 逐条建索引 + 事务提交」约 1.6 秒（移动端更久）。
+         现在先花约 120 字节探一下云端指纹：
+           · 云端可达且有数据 → 直接走云端，不写那 99 题；
+           · 云端不可达/无数据 → 老老实实 seed，保证离线首访也有内容（原有兜底不变）。
+         `justSeeded = true` 在这里表示「本机没有需要保护的数据，可直接采用云端」，
+         正是 syncIfNeeded 判定「全新访客」所用的语义，因此下游逻辑无需改动。 */
+      let cloudProbe = null;
+      if (!localFast) Boot.set(15, "检查云端题库…");
+      if (!localFast) {
+        try {
+          if (!Cloud.isEditor()) cloudProbe = await Cloud.fetchMeta({ timeout: 2500 });
+        } catch (_) { /* 探测失败按「云端不可用」处理，走 seed */ }
+      }
+      /* data/seed.js 有 111KB（gzip 约 40KB），里面是 99 道兜底题目。
+         云端可达时它一行都用不上，却要在首屏下载并解析 —— 实测这笔开销不小。
+         所以改成「要用才加载」：只有走 seed 兜底这条路时才把它取进来。
+         加载失败就按没有种子数据处理（下面 try 会捕获，不会白屏）。 */
+      const loadSeedJs = () => new Promise((resolve) => {
+        if (window.SEED) return resolve(true);
+        const el = document.createElement("script");
+        el.src = window.itiAsset?window.itiAsset("/data/seed.js"):"/data/seed.js?v=" + (window.PAGE_VER || "");
+        el.onload = () => resolve(true);
+        el.onerror = () => resolve(false);
+        document.head.appendChild(el);
+      });
+      if (localFast) {
+        Boot.set(35, "从本机载入题库…");
+        _pm("boot:seed-local");
+      } else if (cloudProbe && cloudProbe.count > 0) {
+        justSeeded = true;
+        Boot.set(35, "从云端载入题库…");
+        _pm("boot:seed-skipped");
+      } else {
+        try {
+          await loadSeedJs();
+          justSeeded = await DB.seed();
+        } catch (e) { console.error("seed error", e); U.toast("初始化数据出错", "error"); }
+      }
+      _pm("boot:seed-done");
+      Boot.set(35, "加载岗位与技术体系…");
+      try { const n = await DB.migrateDedupPositions(); if (n > 0) console.log("已清理", n, "条重复岗位记录"); } catch (_) {}
+      try { const n = await DB.migrateRemoveFakePositions(); if (n > 0) { console.log("已清理", n, "条伪岗位记录"); U.toast("已自动清理 " + n + " 条与分类同名的空岗位", "info"); } } catch (_) {}
+      try { const n = await DB.migrateSeedDirectionExamples(); if (n > 0) console.log("已为公有云售后技术支持预置", n, "个细分方向示例岗位"); } catch (_) {}
+      try { const n = await DB.migrateMergeDuplicateCategories(); if (n > 0) { console.log("已合并", n, "个重复分类"); U.toast("已自动合并 " + n + " 个重复分类", "info"); } } catch (_) {}
+      _pm("boot:migrate-done");
+      Boot.set(55, localFast ? "本机题库就绪，后台检查更新…" : "检查云端题库更新…");
+      async function syncLibrary() {
+        const r = await Cloud.syncIfNeeded(justSeeded);
+        _pm("boot:sync-done");
+        if (r && r.applied && !justSeeded) U.toast(r.recovered ? "题库补全完成：共 " + r.count + " 题" : "已同步云端题库最新版（共 " + r.count + " 题）", "success");
+        if (r && r.pending) cloudPending = r;
+        /* 网络失败（而非「云端没有快照」）：访客可能只有 seed 的 99 题，安排提示与重试 */
+        if (r && r.failed) { console.warn("cloud sync fetch failed:", r.detail, "attempts=", r.attempts); armSyncRecovery(); }
+        /* 编辑端（配置过 Token）：不做全量同步，但增量吸收云端自动扩充的新题，
+           避免本地题库落后于线上而不自知。失败不影响启动。 */
+        if (r && r.skipped && r.reason === "editor") {
+          let changed = false;
+          try {
+            const a = await Cloud.absorbRemote();
+            /* 自动同步结果：补新题 + 自动修复降质答案分别告知，
+               两个都有值时合并成一条提示，避免弹两下 */
+            if (a && (a.added > 0 || a.restored > 0 || a.posFixed > 0 || a.skillsAdded > 0)) {
+              changed = true;
+              const parts = [];
+              if (a.added > 0) parts.push("补入 " + a.added + " 道新题");
+              if (a.restored > 0) parts.push("同步 " + a.restored + " 道修订题目");
+              if (a.posFixed > 0) parts.push("更新 " + a.posFixed + " 道题的岗位关联");
+              if (a.skillsAdded > 0) parts.push("补齐 " + a.skillsAdded + " 条岗位技能");
+              U.toast("已自动同步云端最新题库：" + parts.join("、"), "success", 8000);
+              console.log("absorbRemote: +" + a.added + " new, " + a.restored + " restored, " + a.posFixed + " positions from cloud snapshot");
+            }
+            /* 编辑端落后提示（2026-09-09）：本机比云端少的题「吸收」补不回来时
+               （如云端做过全量恢复），明确告知去设置页拉取，而不是让用户困惑
+               「库里怎么少了这么多题」 */
+            try {
+              const cmp = await Cloud.localVsRemote();
+              if (cmp && cmp.remote && cmp.remote > cmp.local) {
+                U.toast("云端题库 " + cmp.remote + " 题，本机只有 " + cmp.local + " 题（少 " +
+                  (cmp.remote - cmp.local) + " 题）。到「设置 → 发布 → 从云端拉取到本机」同步最新版",
+                  "warn", 12000);
+              }
+            } catch (e3) { console.warn("localVsRemote error", e3); }
+          } catch (e2) { console.warn("absorbRemote error", e2); }
+          return changed;
+        }
+        return r && r.applied;
+      }
+      if (!localFast) await syncLibrary().catch(e => console.warn("cloud sync error", e));
+      /* 兜底（配合上面的「跳过 seed」）：探测云端成功但真正拉取时失败
+         （弱网中途断、远端 5xx 等），本机就会是一张空库 —— 那比「慢」更糟。
+         这里检查题库是否真的落到了本机，为空就补跑 seed，保证任何情况下
+         首访都有内容可看。isInitialized 只在真的 seed 过之后才为 true。 */
+      if (justSeeded) {
+        try {
+          const n = await DB.db.questions.count();
+          if (n === 0) {
+            console.warn("云端题库未落到本机，回退 seed 兜底");
+            await loadSeedJs();          /* 兜底路径同样要先把种子数据取进来 */
+            await DB.seed();
+            _pm("boot:seed-fallback");
+          }
+        } catch (_) {}
+      }
+      Boot.set(60, "迁移与预置数据…");
+      try { const n = await Services.repairHistoryIds(); if (n > 0) console.log("已修复", n, "条字符串 id 的浏览历史记录"); } catch (_) {}
+      _pm("boot:repair-done");
+      await Services.reload();
+      _pm("boot:reload-done");
+      App.dailyList = await buildDailyList();   /* 今日清单（含可选的温故知新混入），供首页与打卡判定共用 */
+      _pm("boot:daily-done");
+      Boot.set(85, "渲染界面…");
+      window.addEventListener("hashchange", () => { renderTopbar(); route(); });
+      window.addEventListener("popstate", () => { renderTopbar(); route(); });
+      /* 站内链接统一走 history 路由；旧 #/ 链接仍兼容。 */
+      document.addEventListener("click", (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const a = e.target.closest && e.target.closest('a[href^="#/"], a[href^="/"]');
+        if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+        e.preventDefault();
+        App.go(a.getAttribute("href"));
+      });
+      window.__ITI_APP_NAV_READY__ = true;
+      try {
+        if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash === "#/" ? "/interview" : location.hash.slice(1));
+      } catch (e) {}
+      _pm("boot:route-start");
+      Stats.recordVisit();
+      if (isHubPage(first) && document.querySelector("#hub-content")) Hub.refresh(homeRoles);
+      else await route();
+      _pm("boot:route-called");
+      /* 本机快速路径：首屏已出，后台再检查/吸收云端更新；成功则静默重载数据并重绘当前页 */
+      if (localFast) {
+        const backgroundUpdate = async () => {
+          if (deferForVideo(backgroundUpdate)) return;
+          try {
+            if (await syncLibrary()) {
+              await Services.reload();
+              App.dailyList = await buildDailyList();
+              Hub.refresh(homeRoles);
+              if (document.querySelector("#hero-search, #interview-retry") && !document.querySelector(".modal")) route();
+            }
+          } catch (e) { console.warn("background sync error", e); }
+        };
+        setTimeout(backgroundUpdate, 1200);
+      }
+      // 首访、回访和重新联网共用同一份进度，首屏渲染后再补缺片。
+      if (!Cloud.isEditor()) {
+        let retry;
+        const resume = async (again = true) => {
+          clearTimeout(retry);
+          if (navigator.onLine === false || deferForVideo(resume)) return;
+          try {
+            const result = await Cloud.hydrateAnswers();
+            if (result.failed && again) {
+              clearTimeout(retry);
+              retry = setTimeout(() => resume(false), 10000);
+            }
+          } catch (e) { console.warn("answer sync error", e); }
+        };
+        window.addEventListener("online", () => resume());
+        if ("requestIdleCallback" in window) {
+          window.requestIdleCallback(() => resume(), { timeout: 4000 });
+        } else {
+          setTimeout(() => resume(), 2000);
+        }
+      }
+      if (cloudPending) U.toast("检测到云端共享题库（" + cloudPending.count + " 题）。本机已有数据未自动覆盖，如需使用共享题库请到「系统设置 → 云端共享题库」手动同步", "info");
+      refreshVisitorStats();
+      setInterval(refreshVisitorStats, 60000);
+      try { Cloud.initAuto(); } catch (e) { console.warn("autopub init error", e); }
+      try { Backup.initAuto(); } catch (e) { console.warn("auto backup init error", e); }
+      try { Account.autoSyncIfDue(); } catch (e) { console.warn("account autosync error", e); }   // 登录用户静默云同步个人数据
+      try { startReviewWatcher(); } catch (e) { console.warn("review watcher error", e); }   // 艾宾浩斯到期复习提醒
+      window.dispatchEvent(new Event("iti:app-ready"));
+    } catch (e) {
+      console.error("init error", e);
+      window.itiLoad?.log("boot:init", 0, "初始化失败");
+      if (document.querySelector("#hub-content")) return;
+      setMain(`<div class="empty" role="alert"><p>题库加载失败，请检查网络或浏览器存储设置。</p>
+        <button class="btn btn-primary" id="init-retry">重新加载</button>${loadReport()}</div>`);
+      bindLoadReport();
+      $("#init-retry").onclick = () => location.reload();
+    } finally {
+      Boot.finish();
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+
+  /* ============================ 到期复习提醒 ============================
+   * 艾宾浩斯到期题目前只是侧边栏角标数字，用户不点开就不知道该复习了。
+   * 启动 + 每 5 分钟轮询：发现新到期题（相对上次提醒增量）时 toast 提醒，
+   * 并给侧边栏「错题重练」角标加脉冲动画。会话内同题只提醒一次，避免打扰。 */
+  let reviewWatchTimer = null;
+  function startReviewWatcher() {
+    if (reviewWatchTimer) return;
+    const notified = new Set();   // 同一题每次重新到期后再提醒
+    let firstRun = true;
+    const check = async () => {
+      try {
+        if (!Services.questions || !Services.questions.length) return;
+        const { due } = await Services.weakList();
+        const key = w => w.questionId + ":" + w.dueAt;
+        const fresh = firstRun ? [] : due.filter(w => !notified.has(key(w)));
+        notified.clear();
+        due.forEach(w => notified.add(key(w)));
+        firstRun = false;
+        if (fresh.length && parseHash().path !== "/review") {
+          U.toast("📚 有 " + fresh.length + " 道题到复习时间了，去「错题重练」巩固记忆", "info", 6000);
+        }
+        const item = document.querySelector('.side-nav-item[href="/review"]');
+        if (item && due.length) item.classList.add("nav-pulse");
+        /* 徽章数字实时更新：用户停留在任意页面时，新到期的题也能反映到侧边栏 */
+        if (App.reviewDue !== due.length) { App.reviewDue = due.length; renderSidebar(parseHash()); }
+      } catch (_) {}
+    };
+    check();
+    reviewWatchTimer = setInterval(check, 5 * 60 * 1000);
+  }
+
+  /* ============================ 关于本站 ============================ */
+  /* 关于本站/站长/联系信息；题数、分类数、岗位数、最近更新时间均从 Services 实时读取，
+     每天 10:00 自动扩充流水线跑完后这些数字会自动更新，无需手动维护。 */
+  /* ============================ 我的反馈 ============================
+     匿名用户：提交时返回 id + token，本机保存 ticket，按 token 查状态；
+     登录用户：直接 GET /me/feedback（服务端按 user_id），不暴露 token。
+     管理员在「报错反馈」里标记 fixed/rejected 后，这里能看到进度与备注。 */
+  async function pageFeedback() {
+    document.title = "我的反馈 · IT面试题库";
+    setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>我的反馈</span></div>
+      <h1>我的反馈</h1>
+      <p class="secondary">提交过的题目纠错都在这里；管理员标记「已修复 / 未通过」后，刷新即可看到进度。</p>
+      <div id="fb-list" class="muted" style="padding:18px 0">加载中…</div>`);
+    const box = document.getElementById("fb-list");
+    if (!box) return;
+    const localTickets = (() => {
+      try { return JSON.parse(localStorage.getItem("iti_feedback_tickets") || "[]"); } catch (e) { return []; }
+    })();
+    const server = [];
+    let logged = false;
+    if (window.Account && Account.isLoggedIn()) {
+      logged = true;
+      try {
+        const r = await Account.call("GET", "/me/feedback");
+        (r && r.reports || []).forEach(x => server.push({
+          id: x.id, questionId: x.question_id, title: x.question_title || "",
+          status: x.status, note: x.admin_note || "", ai: x.ai_verdict || "",
+          createdAt: x.created_at, updatedAt: x.updated_at, source: "server"
+        }));
+      } catch (e) { /* 离线/未登录降级到本机 ticket */ }
+    }
+    const byId = new Map(server.map(x => [x.id, x]));
+    const pending = localTickets.filter(t => t && t.id && !byId.has(t.id));
+    await Promise.all(pending.map(async (t) => {
+      if (!t.token) {
+        byId.set(t.id, { id: t.id, questionId: t.questionId, title: t.title || "", status: "unknown", note: "升级前提交的旧反馈，无法查询状态", ai: "", createdAt: t.createdAt, source: "local" });
+        return;
+      }
+      try {
+        const r = await Account.call("GET", "/report/status?id=" + encodeURIComponent(t.id) + "&token=" + encodeURIComponent(t.token));
+        const x = r && r.report;
+        if (x) byId.set(t.id, {
+          id: x.id, questionId: x.question_id, title: x.question_title || t.title || "",
+          status: x.status, note: x.admin_note || "", ai: x.ai_verdict || "",
+          createdAt: x.created_at, updatedAt: x.updated_at, source: "local"
+        });
+      } catch (e) {
+        byId.set(t.id, { id: t.id, questionId: t.questionId, title: t.title || "", status: "unknown", note: "查询失败或查询码已失效", ai: "", createdAt: t.createdAt, source: "local" });
+      }
+    }));
+    const items = Array.from(byId.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (!items.length) {
+      box.innerHTML = `<div class="empty"><div class="em-ic">${U.icon("check")}</div><h3>还没有提交过反馈</h3>
+        <p class="muted">在题目详情页点「更多 → 报错」即可提交；${logged ? "提交后会自动出现在这里。" : "提交成功后会生成反馈编号和查询码，保存在这台设备上。"}</p>
+        <a class="btn" href="/questions">去刷题</a></div>`;
+      return;
+    }
+    const tag = (st) => st === "fixed" ? '<span class="tag tag-success">已修复</span>'
+      : st === "rejected" ? '<span class="tag tag-danger">未通过</span>'
+      : st === "open" ? '<span class="tag tag-warning">待处理</span>'
+      : '<span class="tag tag-outline">未知</span>';
+    box.innerHTML = items.map(x => `<div class="card" style="margin-bottom:12px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        ${tag(x.status)}
+        <a href="/question/${x.questionId}" style="font-weight:600">#${x.questionId} ${U.esc(x.title || "（题目）")}</a>
+        <span class="spacer"></span><span class="muted" style="font-size:12px">提交 ${U.fmtDate(x.createdAt)}</span>
+      </div>
+      ${x.note ? `<div class="muted" style="font-size:13px;margin-top:8px;white-space:pre-wrap">处理备注：${U.esc(x.note)}</div>` : ""}
+      ${x.ai === "irrelevant" || x.ai === "spam" || x.ai === "abuse" ? `<div class="muted" style="font-size:12px;margin-top:6px">AI 判定：与本题无关</div>` : ""}
+      <div class="muted" style="font-size:12px;margin-top:8px">编号 #${x.id}${x.updatedAt && x.updatedAt !== x.createdAt ? " · 更新 " + U.fmtDate(x.updatedAt) : ""}${x.source === "local" ? " · 本机记录" : ""}</div>
+    </div>`).join("") + `<button class="btn" id="fb-refresh">刷新状态</button>`;
+    const rf = document.getElementById("fb-refresh");
+    if (rf) rf.onclick = () => pageFeedback();
+  }
+
+  function loadReport() {
+    return window.itiLoad ? `<details id="load-report" style="margin-top:12px">
+      <summary>加载诊断</summary>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-size:12px"></pre>
+      <button class="btn btn-sm" id="copy-load-report">${U.icon("copy")} 复制诊断信息</button>
+    </details>` : "";
+  }
+  function bindLoadReport() {
+    const panel = $("#load-report");
+    if (!panel) return;
+    const refresh = () => panel.querySelector("pre").textContent = window.itiLoad.report();
+    panel.ontoggle = refresh;
+    $("#copy-load-report").onclick = async () => {
+      const ok = await U.copyText(refresh());
+      U.toast(ok ? "诊断信息已复制" : "复制失败，请手动选择诊断信息", ok ? "success" : "warn");
+    };
+  }
+  function pageAbout() {
+    document.title = "关于本站 · IT智汇";
+    const qs = (Services.questions || []);
+    const published = qs.filter(q => q.status === "published" || q.status == null);
+    const qCount = published.length;
+    const catCount = (Services.categories || []).length;
+    const posCount = (Services.positions || []).length;
+    const updatedAt = qs.reduce((m, q) => Math.max(m, q.updatedAt || q.createdAt || 0), 0);
+    const updStr = updatedAt ? U.fmtDate(updatedAt).slice(0, 10) : "—";
+
+    const stat = (icon, num, label, accent, sm) => `
+      <div class="about-stat" style="--accent:${accent}">
+        <span class="about-stat-ico">${U.icon(icon)}</span>
+        <div class="about-stat-num${sm ? " about-stat-num-sm" : ""}">${num}</div>
+        <div class="about-stat-label">${label}</div>
+      </div>`;
+    const tile = (icon, title, desc, accent) => `
+      <div class="about-tile" style="--accent:${accent}">
+        <span class="about-tile-ico">${U.icon(icon)}</span>
+        <div class="about-tile-title">${title}</div>
+        <div class="about-tile-desc">${desc}</div>
+      </div>`;
+
+    const html = `
+      <div class="about-page">
+        <div class="about-hero">
+          <span class="about-hero-chip">${U.icon("sparkles")} ABOUT · 关于本站</span>
+          <h1 class="about-hero-title">IT智汇</h1>
+          <p class="about-hero-sub"><a href="/interview">IT 面试</a> 提供岗位题单、在线练习和模拟面试。<a href="/learn">IT 学习</a> 提供招聘导向的岗位路线及模拟练习。<a href="/tools">IT 工具</a> 收录开发、文本处理和电脑维护工具。</p>
+        </div>
+
+        <div class="about-stats">
+          ${stat("layers", qCount, "题目", "#2563EB")}
+          ${stat("grid", catCount, "技术分类", "#7C3AED")}
+          ${stat("briefcase", posCount, "岗位", "#0EA5A5")}
+          ${stat("clock", updStr, "最近更新", "#F59E0B", true)}
+        </div>
+
+        <section class="about-card">
+          <div class="about-card-head">
+            <span class="about-card-ico" style="--accent:#2563EB">${U.icon("database")}</span>
+            <div>
+              <div class="about-card-title">IT 面试</div>
+              <div class="about-card-sub">持续更新的实战题库</div>
+            </div>
+          </div>
+          <p class="about-prose">这里是一份持续更新的 IT 面试题库，覆盖 <b>运维、开发、AI</b> 等方向。题目整理自真实面试场景、公开资料与官方文档，持续抽检与修订，部分题目已人工复核。</p>
+          <div class="about-lead">希望帮你做到三件事：</div>
+          <div class="about-grid3">
+            ${tile("grid", "系统梳理", "按技术体系归类高频考点，告别零散刷题", "#2563EB")}
+            ${tile("search", "快速备战", "按岗位、按分类精准检索，面试前高效突击", "#0EA5A5")}
+            ${tile("barChart", "查漏补缺", "从入门到进阶，清楚自己还差在哪一环", "#F59E0B")}
+          </div>
+          <div class="about-fit">
+            <span class="about-fit-item">${U.icon("briefcase")} 准备跳槽的工程师</span>
+            <span class="about-fit-item">${U.icon("star")} 即将毕业的应届生</span>
+            <span class="about-fit-item">${U.icon("sparkles")} 想转岗进阶的 IT 人</span>
+          </div>
+          <!-- 本机访问统计（2026-09-24 评审 P2-11）：原先挂在顶栏、每次浏览都在右上角，
+               但它是「这台设备打开过几次」的自家口径，不是全站 PV —— 放到关于页才解释得清楚。 -->
+          <p class="about-prose" style="font-size:12.5px;margin-top:14px;color:var(--text-muted)">
+            你在本机的访问：今日 <b id="vis-today" class="vis-num">–</b> 次 · 累计 <b id="vis-total" class="vis-num">–</b> 次
+            <span class="muted">（只记录这台设备上的打开次数，不跨设备，也不是全站访问量）</span>
+          </p>
+          ${loadReport()}
+        </section>
+
+        <section class="about-card">
+          <div class="about-card-head">
+            <span class="about-card-ico" style="--accent:#7C3AED">${U.icon("user")}</span>
+            <div>
+              <div class="about-card-title">关于站长</div>
+              <div class="about-card-sub">阅己书语 · 主理人</div>
+            </div>
+          </div>
+          <div class="about-me">
+            <div class="about-avatar">阅</div>
+            <div class="about-me-info">
+              <p class="about-prose">我是「<b>阅己书语</b>」公众号主理人，一名 IT 从业者 &amp; 远程工作者，多年深耕 <b>运维、开发与 AI</b> 领域。</p>
+              <div class="about-tags">
+                <span class="about-tag">运维</span><span class="about-tag">开发</span><span class="about-tag">AI</span><span class="about-tag">远程办公</span><span class="about-tag">数字游民</span>
+              </div>
+            </div>
+          </div>
+          <blockquote class="about-quote">${U.icon("sparkles")}<span>健康是基石，学习是阶梯，财富是结果。</span></blockquote>
+          <div class="about-lead">公众号专注分享三件事：</div>
+          <div class="about-grid3">
+            ${tile("shield", "健康", "身体是长期主义的本钱", "#10B981")}
+            ${tile("fileText", "阅读", "持续学习，认知升级", "#2563EB")}
+            ${tile("barChart", "财富", "让能力转化为结果", "#F59E0B")}
+          </div>
+          <p class="about-prose muted">我同样关注 <b>远程办公 / 数字游民</b> 的生活方式，欢迎同路人一起交流。</p>
+        </section>
+
+        <section class="about-card about-card-contact" id="contact">
+          <div class="about-card-head">
+            <span class="about-card-ico" style="--accent:#0EA5A5">${U.icon("link")}</span>
+            <div>
+              <div class="about-card-title">联系我</div>
+              <div class="about-card-sub">关注公众号或使用站内反馈，聊聊技术与远程生活</div>
+            </div>
+          </div>
+          <div class="about-contact">
+            <div class="about-contact-list">
+              <div class="about-contact-row"><span class="about-contact-k">${U.icon("fileText")} 公众号</span><span class="about-contact-v">阅己书语</span></div>
+              <div class="about-contact-row"><span class="about-contact-k">${U.icon("fileText")} 反馈</span><a href="/feedback">站内反馈</a></div>
+              <div class="about-contact-row"><span class="about-contact-k">${U.icon("link")} 站点</span><a href="${location.origin}" target="_blank" rel="noopener">${location.host}</a></div>
+            </div>
+            <a class="about-qr" href="${location.origin}/assets/qrcode-yueji-shuyu.png" target="_blank" rel="noopener" title="点击查看大图">
+              <img src="/assets/qrcode-yueji-shuyu.png" alt="阅己书语公众号二维码" loading="lazy" />
+              <span class="about-qr-cap">微信搜一搜 · 阅己书语</span>
+            </a>
+          </div>
+        </section>
+
+        <div class="about-slogan"><span>阅己，方能越己。</span></div>
+      </div>`;
+    setMain(html);
+    bindLoadReport();
+    scrollToSection(["contact"]);
+    /* 本机访问统计的节点在本页（2026-09-24 评审 P2-11：从顶栏搬来），进页面时刷新一次；
+       否则只在 init 时算过一次、这里会一直显示占位符「–」。 */
+    refreshVisitorStats();
+  }
+
+  /* 轻量刷新导航（20260919f）：顶栏/侧栏里带「待审条数」角标或角色标签，
+     这些值在路由之外还会被异步接口改（登录后拉一次待审计数），
+     给兄弟模块一个统一出口，避免它们各自去碰 renderTopbar/renderSidebar。 */
+  function refreshNav() { try { renderTopbar(); renderSidebar(parseHash()); } catch (e) {} }
+
+  /* ---- 暴露给 account.js 等兄弟模块的内部函数（app.js 是 IIFE，默认不外泄） ---- */
+  function stopLearning() {
+    stopSessionTimer?.(true);
+    stopSessionTimer = null;
+  }
+  async function refreshLearning(redraw, kinds = [], changedKeys = new Set()) {
+    const active = document.querySelector("[data-learning-key]");
+    if (active && changedKeys.has(active.dataset.learningKey)) {
+      stopLearning();
+      App.go("/practice");
+      U.toast("这场练习已在其他设备更新，请查看最新进度", "info");
+      redraw = false;
+    }
+    if (kinds.some(k => ["favorites","histories","weakBank"].includes(k))) {
+      await Cloud.applyRemovedQuestions(await Cloud.getRemovedMap());
+    }
+    await Roadmap.reload();
+    Services.weakCount = await DB.db.weakBank.count();
+    App.reviewDue = (await Services.weakList()).due.length;
+    App.dailyList = await buildDailyList();
+    const r = parseHash();
+    renderSidebar(r);
+    // 自动刷新列表，保留作答界面、输入焦点和弹窗。
+    if (redraw && !stopSessionTimer && !$("#sa") && !$("#exp") && !$(".modal-body") && !$("#interview-summary") &&
+        !document.activeElement?.matches("input, textarea, select") &&
+        ["","home","history","favorites","review","roadmap","practice","quiz","mock"].includes(r.parts[0] || "") &&
+        !r.q.run && !r.q.resume && !r.q.result) await route();
+  }
+  App._internals = { $, setMain, route, renderTopbar, renderSidebar, refreshNav, refreshVisitorStats,
+    pendingWrites, learningValue, refreshLearning, stopLearning };
+  window.App = App;
+})();

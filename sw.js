@@ -5,12 +5,16 @@
  *  - 跨域资源（jsdelivr CDN、百度统计、API worker）：不拦截，交由浏览器正常处理
  *  - echarts / xlsx 大库：缓存前校验 content-length，避免 SW 写入不完整响应后
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
- * 新版首页和关键资源全部就绪，才接管并清理旧缓存。
+ * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261226c";
+const VERSION = "20261226d";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
+const APPLIED_CACHE = "iti-applied-shell-v2";
+const APPLIED_KEY = "/__iti_applied_release_v2";
+const PRIVACY_FLOOR = "20261226c";
+const safeRelease = v => typeof v==="string"&&/^\d{8}[a-z]$/.test(v)&&v>=PRIVACY_FLOOR;
 let recorderDocumentPending = null;
 const SHELL_HASHES = {};
 const HOME_TIMEOUT = 2500;
@@ -110,6 +114,53 @@ async function verifiedAsset(res,h,p,e){
   const b=await res.clone().arrayBuffer();
   return (!e||e.bytes===b.byteLength)&&await digestFor(b)===h;
 }
+function isAppPath(p){
+ return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice|review|random|mock|panorama|submit|me|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);
+}
+const validDocumentEntry=e=>e&&/^[a-f0-9]{64}$/.test(e.sha256||"")&&Number.isSafeInteger(e.bytes)&&e.bytes>0&&e.bytes<2*1024*1024;
+async function verifiedDocument(doc,v,e){
+ return safeRelease(v)&&validDocumentEntry(e)&&await verifiedAsset(doc,e.sha256,"/index.html",e)&&
+   (await doc.clone().text()).includes('window.PAGE_VER = "'+v+'"');
+}
+async function stageDocument(v){
+ if(!safeRelease(v))return null;
+ try{
+  const c=await caches.open("iti-staged-"+v),doc=await c.match("/index.html"),mr=await c.match("/release-manifest.json"),m=await mr?.json();
+  const e=m?.documents?.["/index.html"];
+  return m?.version===v&&await verifiedDocument(doc,v,e)?{doc,entry:e,version:v,protocol:m.activationProtocol||0}:null;
+ }catch(_){return null;}
+}
+async function readApplied(){
+ try{
+  const a=await caches.open(APPLIED_CACHE),r=await a.match(APPLIED_KEY),meta=await r?.json();
+  if(!meta||!safeRelease(meta.version)||!validDocumentEntry(meta.entry))return null;
+  const c=await caches.open("iti-pwa-v"+meta.version),doc=await c.match("/index.html");
+  return {meta,doc:await verifiedDocument(doc,meta.version,meta.entry)?doc:null};
+ }catch(_){return null;}
+}
+async function putApplicationDocument(v,doc,e){
+ if(!await verifiedDocument(doc,v,e))throw Error("applied document integrity");
+ const c=await caches.open("iti-pwa-v"+v);
+ await c.put("/",doc.clone());await c.put("/index.html",doc.clone());
+}
+async function promoteApplied(v,doc,e){
+ // The exact validated document is durable before the single active pointer is
+ // committed. A crash before commit cannot make a prepared version active.
+ await putApplicationDocument(v,doc,e);
+ const a=await caches.open(APPLIED_CACHE);
+ await a.put(APPLIED_KEY,new Response(JSON.stringify({version:v,entry:e}),{headers:{"content-type":"application/json"}}));
+}
+async function knownOffline(){
+ // Only the same formal version or the immediately previous, non-retired shell
+ // may be used before an explicit application. Never select a staged candidate.
+ for(const [v,e] of [[VERSION,STATIC_RELEASE?.documents?.["/index.html"]],[STATIC_RELEASE?.previous,STATIC_RELEASE?.previousDocuments?.["/index.html"]]]){
+  if(!safeRelease(v))continue;
+  const c=await caches.open("iti-pwa-v"+v),doc=await c.match("/index.html")||await c.match("/");
+  if(e&&await verifiedDocument(doc,v,e))return doc;
+  if(!STATIC_RELEASE&&v===VERSION&&await validShell("/",doc))return doc;
+ }
+ return null;
+}
 async function contentAsset(req,url){
   const h=url.searchParams.get("h"),p=url.pathname;
   if(!/^[a-f0-9]{64}$/.test(h||"")||url.searchParams.getAll("h").length!==1||
@@ -161,6 +212,11 @@ self.addEventListener("activate",event=>{
 });
 /* 调试入口：postMessage({type:"CLEAR_CACHE"}) 清空当前 SW 缓存（包含损坏响应） */
 self.addEventListener("message", (event) => {
+  if(event.data?.type==="ITI_APPLIED_PROTOCOL"){
+    event.waitUntil((async()=>{const a=await readApplied();event.ports?.[0]?.postMessage({protocol:2,version:a?.meta?.version||null,applied:!!a?.doc});})());
+    return;
+  }
+
   if (event.data && event.data.type === "SKIP_WAITING") {
     /* 页面点「有新版本，点击刷新」时请求立即接管 */
     self.skipWaiting();
@@ -187,14 +243,24 @@ self.addEventListener("fetch", (event) => {
   if(url.searchParams.has("h")){event.respondWith(contentAsset(req,url));return;}
   // Update application explicitly requests a validated staged page. This is a
   // per-navigation handoff, never a broadcast reload or mixed-generation data.
-  if(req.mode==="navigate"&&url.searchParams.has("iti_update")&&!/^\/tools\/screen-recorder\/?$/.test(url.pathname)){
+  if(req.mode==="navigate"&&url.searchParams.has("iti_update")&&isAppPath(url.pathname)&&!/^\/tools\/screen-recorder\/?$/.test(url.pathname)){
    event.respondWith((async()=>{
-    const v=url.searchParams.get("iti_update");
-    if(/^\d{8}[a-z]$/.test(v||"")){
-     const c=await caches.open("iti-staged-"+v),doc=await c.match("/index.html"),mr=await c.match("/release-manifest.json");
-     try{const m=await mr?.json();if(m?.version===v&&await verifiedAsset(doc,m.documents["/index.html"].sha256,"/index.html",m.documents["/index.html"])&&(await doc.clone().text()).includes('window.PAGE_VER = "'+v+'"'))return doc;}catch(_){}
+    const v=url.searchParams.get("iti_update"),staged=await stageDocument(v);
+    if(staged){
+      // The user's explicit apply URL, not the existence of a stage, authorizes
+      // promotion. A retained old-controller resume never overrides another
+      // already applied version in a newer tab.
+      if(url.searchParams.get("iti_resume")!=="1")try{
+        if(staged.protocol>=2)await putApplicationDocument(v,staged.doc,staged.entry);
+        else await promoteApplied(v,staged.doc,staged.entry); // Explicit rollback to the prior safe C shell.
+      }catch(_){}
+      return staged.doc;
     }
-    try{return await fetch(req,{cache:"reload"});}catch(_){return (await caches.match("/index.html"))||Response.error();}
+    const a=await readApplied();
+    if(a?.doc&&a.meta.version===v)return a.doc;
+    // Invalid/inaccessible requested candidates do not become active or
+    // accidentally alias a different version's cached document.
+    return (a?.doc||await knownOffline()||await (await caches.open(CACHE)).match("/offline.html"))||Response.error();
    })());return;
   }
   // Large local AI models use ordinary HTTP caching; never pre-cache or retain in CacheStorage.
@@ -241,47 +307,35 @@ self.addEventListener("fetch", (event) => {
   }
   if (req.mode === "navigate") {
     if (url.searchParams.get("resetCache") === "1") return;
-    const home = isHome(url.pathname);
-    const current = caches.open(CACHE).catch(() => null);
-    const offline = current.then(async cache => {
-      if (!cache) return null;
-      for (const key of ["/", "/index.html"]) {
-        const hit = await cache.match(key);
-        if (await validShell(key, hit)) return hit;
-      }
-      // A failed update must leave the last complete page usable offline.
-      for(const name of (await caches.keys()).filter(k=>k.startsWith("iti-pwa-v")).sort().reverse()){
-        const other=await caches.open(name),hit=await other.match("/index.html");
-        if(hit?.ok&&(hit.headers.get("content-type")||"").includes("text/html")&&(await hit.clone().text()).includes("window.PAGE_VER"))return hit;
-      }
-      return null;
-    }).catch(() => null);
-    // 竞争的是完整 HTML（含响应体）。慢请求后台完成后，只能更新同版本首页。
-    let write;
-    const network = (async () => {
-      const res = await fetch(req, { cache: "reload" });
-      if (home && await validShell(url.pathname, res)) {
-        const cache = await current;
-        if (cache) {
-          write = Promise.all(["/", "/index.html"].map(key => cache.put(key, res.clone()))).catch(() => {});
+    event.respondWith((async()=>{
+      const app=isAppPath(url.pathname),active=app?await readApplied():null;
+      // A confirmed explicit application is the browser's stable shell.
+      // A slow/offline reload must not change generation, nor silently apply a
+      // newer stage. Static share pages and the isolated recorder are excluded.
+      if(active?.doc)return active.doc;
+      const home=isHome(url.pathname),current=await caches.open(CACHE).catch(()=>null);
+      const offline=(active?Promise.resolve(null):knownOffline()).catch(()=>null);
+      let timer,write;
+      const network=(async()=>{
+        const res=await fetch(req,{cache:"reload"});
+        if(active&&app){
+          // Recover only the exact committed document, never an older response.
+          if(!await verifiedDocument(res,active.meta.version,active.meta.entry))return null;
+          try{await promoteApplied(active.meta.version,res,active.meta.entry);}catch(_){}
+        }else if(home&&await validShell(url.pathname,res)&&(!STATIC_RELEASE||await verifiedDocument(res,VERSION,STATIC_RELEASE.documents["/index.html"]))){
+          if(current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
         }
-      }
-      return res;
-    })().catch(() => null);
-    event.waitUntil(network.then(() => write));
-    event.respondWith((async () => {
-      let timer;
-      try {
-        const slow = home && new Promise(resolve => {
-          timer = setTimeout(() => resolve(offline), HOME_TIMEOUT);
-        });
-        const response = home ? await Promise.race([network, slow]) : await network;
-        if (response && (!home || response.status < 500)) return response;
-        const fallback = (await offline) || (await network);
-        if (fallback) return fallback;
-        const cache = await current;
-        return (cache && await cache.match("/offline.html")) || Response.error();
-      } finally { clearTimeout(timer); }
+        return res;
+      })().catch(()=>null);
+      event.waitUntil(network.then(()=>write));
+      try{
+        const slow=home&&new Promise(resolve=>{timer=setTimeout(()=>resolve(offline),HOME_TIMEOUT);});
+        const response=home?await Promise.race([network,slow]):await network;
+        if(response&&(!home||response.status<500))return response;
+        const fallback=(await offline)||(await network);
+        if(fallback)return fallback;
+        return (current&&await current.match("/offline.html"))||Response.error();
+      }finally{clearTimeout(timer);}
     })());
     return;
   }
