@@ -101,18 +101,19 @@ window.LearningHub = (() => {
   const link=(href,text,cls="")=>'<a class="'+cls+'" href="'+href+'">'+text+'</a>';
   const section=(title,more,href)=>'<div class="hub-heading"><h2>'+title+'</h2>'+link(href,more+icon("chevronRight"))+'</div>';
   const listLinks=()=>'<div class="learn-quick">'+[["/roadmap","map","岗位刷题计划","按周掌握岗位题目"],["/docs","bookOpen","技术教程","系统阅读与动手项目"],["/practice","refresh","题库练习","自由选题、错题复习"],["/mock","play","模拟面试","练习回答与追问"]].map(([href,ic,title,sub])=>link(href,icon(ic)+'<span><b>'+title+'</b><small>'+sub+'</small></span>'+icon("chevronRight"),"learn-quick-link")).join("")+'</div>';
-  function dailyHtml() {
-    const day = new Date();
+  function dailyHtml(staticMode=false) {
+    // Build-time fallback stays deterministic and labels its publication day; actual visitor day is resolved only in browser.
+    const day = staticMode?new Date(window.ITI_RELEASE.date+"T12:00:00Z"):new Date();
     const month=String(day.getMonth()+1).padStart(2,"0"), dayNum=String(day.getDate()).padStart(2,"0");
     const pool = window.Services?.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):(window.ITIHomeData?.curated||[]);
     const n=Math.floor(Date.UTC(day.getFullYear(),day.getMonth(),day.getDate())/86400000);
     const q=pool.length?pool[n%pool.length]:null;
-    return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · 每日轮换</small></div>'+
+    return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · '+(staticMode?'发布精选':'每日轮换')+'</small></div>'+
       (q?'<h3>'+esc(q.title)+'</h3><p>'+esc(q.difficulty||"实战")+' · '+esc(q.type||"面试题")+' · 独立思考后查看解析与专用追问</p>'+link('/question/'+Number(q.id),'开始今日一题 '+icon("chevronRight"),"learn-action"): '<h3>今天，积累一个实战知识点</h3><p>精选实战题随每日公开题单加载后显示，含专用追问。</p>'+link("/questions?quality=curated","查看精选实战题 "+icon("chevronRight"),"learn-action"));
   }
-  function progressHtml() {
+  function progressHtml(staticMode=false) {
     const d=read();
-    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+' 我的学习</span><small>学习路线与模拟练习记录本机保存</small></div><h3 id="learn-recent-title">从你的下一步开始</h3><p id="learn-recent-caption">已完成路线阶段 '+new Set(d.done).size+' / '+paths.length*3+'，模拟练习 '+new Set(d.labs).size+' / '+labs.length+'</p><div class="learn-actions">'+link("/?view=study","学习进度","learn-action")+'<a id="learn-resume" href="/roadmap">继续学习 '+icon("chevronRight")+'</a>'+link("/favorites","收藏") + link("/review","错题")+'</div>';
+    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+' 我的学习</span><small>学习路线与模拟练习记录本机保存</small></div><h3 id="learn-recent-title">从你的下一步开始</h3><p id="learn-recent-caption">'+(staticMode?'查看本机学习记录、收藏与错题。':'已完成路线阶段 '+new Set(d.done).size+' / '+paths.length*3+'，模拟练习 '+new Set(d.labs).size+' / '+labs.length)+'</p><div class="learn-actions">'+link("/?view=study","学习进度","learn-action")+'<a id="learn-resume" href="/roadmap">继续学习 '+icon("chevronRight")+'</a>'+link("/favorites","收藏") + link("/review","错题")+'</div>';
   }
   function docLocal(key, fallback) {
     try { const v=JSON.parse(localStorage.getItem(key)||"null"); return v ?? fallback; } catch (_) { return fallback; }
@@ -127,13 +128,15 @@ window.LearningHub = (() => {
     const total=Object.keys(progress && typeof progress==="object" ? progress : {}).filter(k=>docPath("/docs/"+k)&&progress[k]).length;
     return '<section class="learn-card study-desk"><h2>技术学习档案</h2><p>已标记学完 '+total+' 章 · 教程阅读、收藏、笔记及岗位练习记录暂保存在本浏览器。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
   }
-  function homePanels() {
-    return '<section class="learn-home-panel"><div class="learn-card" id="learn-daily">'+dailyHtml()+'</div><div class="learn-card" id="learn-progress">'+progressHtml()+'</div></section>';
+  function homePanels(staticMode=false) {
+    const flag=staticMode?' data-iti-start="1"':'';
+    return '<section class="learn-home-panel"><div class="learn-card" id="learn-daily"'+flag+'>'+dailyHtml(staticMode)+'</div><div class="learn-card" id="learn-progress"'+flag+'>'+progressHtml(staticMode)+'</div></section>';
   }
   async function refresh() {
     const daily=$("#learn-daily"), progress=$("#learn-progress");
-    if (daily) daily.innerHTML=dailyHtml();
+    if(daily&&(!daily.dataset.itiStart||window.ITIHomeData||window.Services?.fuse)){const html=dailyHtml();if(daily.innerHTML!==html)daily.innerHTML=html;delete daily.dataset.itiStart;}
     if(!progress)return;
+    if(progress.dataset.itiStart){progress.innerHTML=progressHtml();delete progress.dataset.itiStart;}
     if(!window.Services?.fuse){
       const last=docLocal("last_question",null),ids=window.ITIHomeData?.publishedIds;
       if(last&&typeof last.title==="string"&&Number.isSafeInteger(Number(last.id))&&Array.isArray(ids)&&ids.includes(Number(last.id))){const title=$("#learn-recent-title",progress),resume=$("#learn-resume",progress);if(title&&resume){title.textContent="最近学习："+last.title;resume.href="/question/"+Number(last.id);resume.textContent="继续查看最近一题 →";}}

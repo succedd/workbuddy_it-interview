@@ -40,7 +40,9 @@
   function chrome(r){
     document.body.classList.add("hub-site","public-site");
     document.body.dataset.page=r.page;topbar.dataset.hub="true";topbar.dataset.workspace="false";topbar.dataset.learning=String(r.page==="learn"||r.page==="docs");
-    topbar.innerHTML='<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+Hub.nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button"></button></div>';
+    if(r.page==="portal"&&topbar.hasAttribute("data-iti-first")){topbar.removeAttribute("data-iti-first");}
+    else {topbar.removeAttribute("data-iti-first");topbar.innerHTML=Hub.chromeMarkup();}
+    document.getElementById("theme-btn")?.removeAttribute("disabled");
     topbar.querySelector('[data-nav="'+(r.page==="updates"?"portal":r.page==="docs"?"learn":r.page)+'"]')?.setAttribute("aria-current","page");window.ITITheme.bind();
     document.getElementById("learning-subnav")?.remove();document.getElementById("interview-subnav")?.remove();
     if(r.page==="learn"||r.page==="docs"){
@@ -63,11 +65,16 @@
     const g=++generation; const url=current(); mounted=null;
     window.__ITI_FAST_HUB__={url,page:r.page,tool:r.tool||"",moduleReady:false};
     window.__itiVideoToolOnly=r.page==="tools"&&r.tool==="video-ratio";chrome(r);
+    if(r.page!="portal"){document.documentElement.classList.remove("iti-shell-home","hc");}
     if(r.page==="portal"){
       document.title="IT智汇 · IT学习、面试与实用工具";Hub.home(()=>window.ITIHomeData?.roles||[]);
-      try{await U.loadScript("ITIHomeData","/js/docs/lazy-home.js");remember("/js/docs/lazy-home.js");}
-      catch(_){if(g!==generation||url!==current())return false;const node=document.getElementById("learn-daily");if(node&&!node.querySelector("[data-home-retry]")){const retry=document.createElement("button");retry.className="btn btn-sm";retry.dataset.homeRetry="1";retry.textContent="重试加载今日精选和岗位数";retry.onclick=()=>open(r);node.appendChild(retry);}return false;}
-      if(g!==generation||url!==current())return false;Hub.refresh(()=>window.ITIHomeData.roles);
+      async function enhanceHome(){
+        try{await U.loadScript("ITIHomeData","/js/docs/lazy-home.js");remember("/js/docs/lazy-home.js");if(g!==generation||url!==current())return;Hub.refresh(()=>window.ITIHomeData.roles);}
+        catch(_){if(g!==generation||url!==current())return;const node=document.getElementById("learn-daily");if(node&&!node.querySelector("[data-home-retry]")){const retry=document.createElement("button");retry.className="btn btn-sm";retry.dataset.homeRetry="1";retry.textContent="重试加载今日精选和岗位数";retry.onclick=()=>{retry.remove();enhanceHome();};node.appendChild(retry);}}
+      }
+      // The real home already contains published entry links and current notes.
+      // Optional visitor-specific/day-specific additions do not hold app-ready.
+      enhanceHome();
     }
     else if(r.page==="learn")LearningHub.mount(r.query);
     else if(r.page==="docs"){
@@ -104,8 +111,8 @@
     if(standalone)window.__ITI_LIGHT_READY__.then(ok=>{if(ok&&window.ITIUpdate)window.dispatchEvent(new Event("iti:app-ready"));});
   }
   try{
-    footer.dataset.filled="1";footer.innerHTML='<div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/help">使用指南</a><a href="/submit">投稿面试题</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a><a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a><a href="/admin/dashboard">管理后台</a></div>';
-    window.setMain=(html,after)=>{main.innerHTML='<div class="container">'+html+'</div>';if(after)after();if(main.querySelector(".doc-body")){U.highlightAll(main);if(main.querySelector(".doc-body pre code")&&!window.hljs){const body=main.querySelector(".doc-body");U.loadScript("hljs","/vendor/highlight.min.js").then(()=>{if(body.isConnected)U.highlightAll(body);}).catch(()=>{});}}};
+    footer.dataset.filled="1";footer.removeAttribute("data-iti-first");footer.innerHTML='<div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/help">使用指南</a><a href="/submit">投稿面试题</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a><a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a><a href="/admin/dashboard">管理后台</a></div>';
+    window.setMain=(html,after)=>{main.removeAttribute("data-iti-first");main.innerHTML='<div class="container">'+html+'</div>';if(after)after();if(main.querySelector(".doc-body")){U.highlightAll(main);if(main.querySelector(".doc-body pre code")&&!window.hljs){const body=main.querySelector(".doc-body");U.loadScript("hljs","/vendor/highlight.min.js").then(()=>{if(body.isConnected)U.highlightAll(body);}).catch(()=>{});}}};
     window.__ITI_LIGHT_TOOL_SHELL__=page==="tools";
     window.__ITI_PUBLIC_LIGHT_SHELL__=standalone&&page!=="updates";
     window.__ITI_LIGHT_READY__=mount({...initial,tool:initial.tool||""});
@@ -120,7 +127,7 @@
       if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
       const a=e.target.closest?.('a[href^="/"]');if(!a||a.target==="_blank"||a.hasAttribute("download"))return;
       if(window.__ITI_APP_NAV_READY__&&window.App)return;
-      const raw=a.getAttribute("href"),r=read(raw);if(!accept(r)){if(!mayLeaveVideo())e.preventDefault();else if(window.ITIUpdate?.holdURL){const held=window.ITIUpdate.holdURL(raw);if(held!==raw){e.preventDefault();location.assign(held);}}return;}
+      const raw=a.getAttribute("href"),r=read(raw);if(window.__ITI_HOME_CSS_PENDING__&&r?.page!=="portal")return;if(!accept(r)){if(!mayLeaveVideo())e.preventDefault();else if(window.ITIUpdate?.holdURL){const held=window.ITIUpdate.holdURL(raw);if(held!==raw){e.preventDefault();location.assign(held);}}return;}
       e.preventDefault();if(mounted===raw||!mayLeaveVideo())return;
       history.pushState(null,"",window.ITIUpdate?.holdURL?.(raw)||raw);open(r);window.scrollTo(0,0);
     });

@@ -438,7 +438,7 @@ async function reconcileOpenedVersion(published=null){
   // Secure the actual light shell before holding this tab at the newer document.
   // Remaining assets are verified before promoting the browser-wide pointer, so
   // existing offline functionality is not silently discarded by this repair.
-  const front=m.essentials.filter(p=>p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js"||p==="/js/docs/lazy-home.js");
+  const front=m.essentials.filter(p=>p==="/js/boot-loader.js"||p==="/js/boot-tail.js"||p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js"||p==="/js/docs/lazy-home.js");
   for(const p of front)await verifyResource(p);
   await stage.put("/index.html",doc.clone());await stage.put("/release-manifest.json",new Response(JSON.stringify(m),{headers:{"content-type":"application/json"}}));
   retainNavigation(version);
@@ -2954,18 +2954,19 @@ window.LearningHub = (() => {
   const link=(href,text,cls="")=>'<a class="'+cls+'" href="'+href+'">'+text+'</a>';
   const section=(title,more,href)=>'<div class="hub-heading"><h2>'+title+'</h2>'+link(href,more+icon("chevronRight"))+'</div>';
   const listLinks=()=>'<div class="learn-quick">'+[["/roadmap","map","岗位刷题计划","按周掌握岗位题目"],["/docs","bookOpen","技术教程","系统阅读与动手项目"],["/practice","refresh","题库练习","自由选题、错题复习"],["/mock","play","模拟面试","练习回答与追问"]].map(([href,ic,title,sub])=>link(href,icon(ic)+'<span><b>'+title+'</b><small>'+sub+'</small></span>'+icon("chevronRight"),"learn-quick-link")).join("")+'</div>';
-  function dailyHtml() {
-    const day = new Date();
+  function dailyHtml(staticMode=false) {
+    // Build-time fallback stays deterministic and labels its publication day; actual visitor day is resolved only in browser.
+    const day = staticMode?new Date(window.ITI_RELEASE.date+"T12:00:00Z"):new Date();
     const month=String(day.getMonth()+1).padStart(2,"0"), dayNum=String(day.getDate()).padStart(2,"0");
     const pool = window.Services?.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):(window.ITIHomeData?.curated||[]);
     const n=Math.floor(Date.UTC(day.getFullYear(),day.getMonth(),day.getDate())/86400000);
     const q=pool.length?pool[n%pool.length]:null;
-    return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · 每日轮换</small></div>'+
+    return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · '+(staticMode?'发布精选':'每日轮换')+'</small></div>'+
       (q?'<h3>'+esc(q.title)+'</h3><p>'+esc(q.difficulty||"实战")+' · '+esc(q.type||"面试题")+' · 独立思考后查看解析与专用追问</p>'+link('/question/'+Number(q.id),'开始今日一题 '+icon("chevronRight"),"learn-action"): '<h3>今天，积累一个实战知识点</h3><p>精选实战题随每日公开题单加载后显示，含专用追问。</p>'+link("/questions?quality=curated","查看精选实战题 "+icon("chevronRight"),"learn-action"));
   }
-  function progressHtml() {
+  function progressHtml(staticMode=false) {
     const d=read();
-    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+' 我的学习</span><small>学习路线与模拟练习记录本机保存</small></div><h3 id="learn-recent-title">从你的下一步开始</h3><p id="learn-recent-caption">已完成路线阶段 '+new Set(d.done).size+' / '+paths.length*3+'，模拟练习 '+new Set(d.labs).size+' / '+labs.length+'</p><div class="learn-actions">'+link("/?view=study","学习进度","learn-action")+'<a id="learn-resume" href="/roadmap">继续学习 '+icon("chevronRight")+'</a>'+link("/favorites","收藏") + link("/review","错题")+'</div>';
+    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+' 我的学习</span><small>学习路线与模拟练习记录本机保存</small></div><h3 id="learn-recent-title">从你的下一步开始</h3><p id="learn-recent-caption">'+(staticMode?'查看本机学习记录、收藏与错题。':'已完成路线阶段 '+new Set(d.done).size+' / '+paths.length*3+'，模拟练习 '+new Set(d.labs).size+' / '+labs.length)+'</p><div class="learn-actions">'+link("/?view=study","学习进度","learn-action")+'<a id="learn-resume" href="/roadmap">继续学习 '+icon("chevronRight")+'</a>'+link("/favorites","收藏") + link("/review","错题")+'</div>';
   }
   function docLocal(key, fallback) {
     try { const v=JSON.parse(localStorage.getItem(key)||"null"); return v ?? fallback; } catch (_) { return fallback; }
@@ -2980,13 +2981,15 @@ window.LearningHub = (() => {
     const total=Object.keys(progress && typeof progress==="object" ? progress : {}).filter(k=>docPath("/docs/"+k)&&progress[k]).length;
     return '<section class="learn-card study-desk"><h2>技术学习档案</h2><p>已标记学完 '+total+' 章 · 教程阅读、收藏、笔记及岗位练习记录暂保存在本浏览器。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
   }
-  function homePanels() {
-    return '<section class="learn-home-panel"><div class="learn-card" id="learn-daily">'+dailyHtml()+'</div><div class="learn-card" id="learn-progress">'+progressHtml()+'</div></section>';
+  function homePanels(staticMode=false) {
+    const flag=staticMode?' data-iti-start="1"':'';
+    return '<section class="learn-home-panel"><div class="learn-card" id="learn-daily"'+flag+'>'+dailyHtml(staticMode)+'</div><div class="learn-card" id="learn-progress"'+flag+'>'+progressHtml(staticMode)+'</div></section>';
   }
   async function refresh() {
     const daily=$("#learn-daily"), progress=$("#learn-progress");
-    if (daily) daily.innerHTML=dailyHtml();
+    if(daily&&(!daily.dataset.itiStart||window.ITIHomeData||window.Services?.fuse)){const html=dailyHtml();if(daily.innerHTML!==html)daily.innerHTML=html;delete daily.dataset.itiStart;}
     if(!progress)return;
+    if(progress.dataset.itiStart){progress.innerHTML=progressHtml();delete progress.dataset.itiStart;}
     if(!window.Services?.fuse){
       const last=docLocal("last_question",null),ids=window.ITIHomeData?.publishedIds;
       if(last&&typeof last.title==="string"&&Number.isSafeInteger(Number(last.id))&&Array.isArray(ids)&&ids.includes(Number(last.id))){const title=$("#learn-recent-title",progress),resume=$("#learn-resume",progress);if(title&&resume){title.textContent="最近学习："+last.title;resume.href="/question/"+Number(last.id);resume.textContent="继续查看最近一题 →";}}
@@ -3187,17 +3190,19 @@ window.Hub = (() => {
     </nav>`;
   }
 
-  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
-  const toolLinks = tools => tools.map(t =>
-    `<a class="hub-tool" href="/tools/${t.id}">${badge(t)}
-      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.6.1 公测下载</small>` : ""}</b>
+  const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
+  const toolLinks = (tools,staticMode=false) => tools.map(t =>
+    `<a class="hub-tool" href="/tools/${t.id}">${badge(t,staticMode)}
+      <span><b>${t.title}${t.id === "qingjian" && !staticMode ? `<small>1.6.1 公测下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
   const matches = (t, term) => [t.id, t.title, t.description, t.keys, t.group].some(s => s.toLowerCase().includes(term));
 
-  function home(getRoles) {
-    setMain(`<div id="hub-content">
+  function chromeMarkup(){return '<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button" aria-label="外观主题"></button></div>';}
+  function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
+  function homeMarkup(roles=[],staticMode=false) {
+    return `<div id="hub-content"${staticMode?' data-iti-first="1"':''}>
       <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
@@ -3213,7 +3218,7 @@ window.Hub = (() => {
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
           <p>电脑维护、开发预览与实用工具</p><span>打开工具箱${icon("chevronRight")}</span></a>
       </div>
-      ${LearningHub.homePanels()}
+      ${staticMode?'<!-- ITI_STATIC_REST_STYLE -->':''}${LearningHub.homePanels(staticMode)}
       <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
         <div class="learn-home-paths">${[
           ["devops","layers","运维 / DevOps"],["java","database","Java 后端"],["frontend","monitor","Web 前端"],
@@ -3222,13 +3227,18 @@ window.Hub = (() => {
         ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
       </section>
       <section>${heading("特色工具", "全部工具", "/tools")}
-        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","screen-recorder","video-ratio"].includes(t.id)))}</div>
+        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","screen-recorder","video-ratio"].includes(t.id)),staticMode)}</div>
       </section>
-      <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
-        <div class="hub-roles"></div>
+      <section id="hub-positions"${roles.length?"":" hidden"}>${heading("面试岗位", "全部岗位", "/position")}
+        <div class="hub-roles">${rolesMarkup(roles)}</div>
       </section>
       ${LearningHub.updates(visitEntry())}
-    </div>`);
+    </div>`;
+  }
+  function home(getRoles) {
+    const first=$("#hub-content[data-iti-first]");
+    if(first&&document.documentElement.classList.contains("iti-shell-home")){first.removeAttribute("data-iti-first");for(const node of first.querySelectorAll("[data-iti-icon]")){const mark=icon(node.dataset.itiIcon);if(mark)node.outerHTML=mark;}const image=$(".hub-qingjian",first);if(image)image.innerHTML='<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" loading="lazy" alt="">';}
+    else setMain(homeMarkup((window.Services?.fuse||window.ITIHomeData)?getRoles():[]));
     LearningHub.bindUpdateTheme();
     bindSearch();
     bindVisitEntry();
@@ -3307,8 +3317,7 @@ window.Hub = (() => {
     if (!section || (!window.Services?.fuse&&!window.ITIHomeData)) return;
     const roles = getRoles();
     section.hidden = !roles.length;
-    $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
-      `<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");
+    const grid=$(".hub-roles",section),markup=rolesMarkup(roles);if(grid.innerHTML!==markup)grid.innerHTML=markup;
     const input = $("#hub-search input");
     if (input === document.activeElement) input.oninput();
   }
@@ -3579,7 +3588,7 @@ window.Hub = (() => {
     display(Math.floor(Date.now() / 1000) * 1000);
   }
 
-  return { nav, home, refresh, tools };
+  return { nav, chromeMarkup, homeMarkup, home, refresh, tools };
 })();
 
 ;/* ===== << js/hub.js ===== */

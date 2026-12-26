@@ -78,17 +78,19 @@ window.Hub = (() => {
     </nav>`;
   }
 
-  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
-  const toolLinks = tools => tools.map(t =>
-    `<a class="hub-tool" href="/tools/${t.id}">${badge(t)}
-      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.6.1 公测下载</small>` : ""}</b>
+  const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
+  const toolLinks = (tools,staticMode=false) => tools.map(t =>
+    `<a class="hub-tool" href="/tools/${t.id}">${badge(t,staticMode)}
+      <span><b>${t.title}${t.id === "qingjian" && !staticMode ? `<small>1.6.1 公测下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
   const matches = (t, term) => [t.id, t.title, t.description, t.keys, t.group].some(s => s.toLowerCase().includes(term));
 
-  function home(getRoles) {
-    setMain(`<div id="hub-content">
+  function chromeMarkup(){return '<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button" aria-label="外观主题"></button></div>';}
+  function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
+  function homeMarkup(roles=[],staticMode=false) {
+    return `<div id="hub-content"${staticMode?' data-iti-first="1"':''}>
       <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
@@ -104,7 +106,7 @@ window.Hub = (() => {
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
           <p>电脑维护、开发预览与实用工具</p><span>打开工具箱${icon("chevronRight")}</span></a>
       </div>
-      ${LearningHub.homePanels()}
+      ${staticMode?'<!-- ITI_STATIC_REST_STYLE -->':''}${LearningHub.homePanels(staticMode)}
       <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
         <div class="learn-home-paths">${[
           ["devops","layers","运维 / DevOps"],["java","database","Java 后端"],["frontend","monitor","Web 前端"],
@@ -113,13 +115,18 @@ window.Hub = (() => {
         ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
       </section>
       <section>${heading("特色工具", "全部工具", "/tools")}
-        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","screen-recorder","video-ratio"].includes(t.id)))}</div>
+        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","screen-recorder","video-ratio"].includes(t.id)),staticMode)}</div>
       </section>
-      <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
-        <div class="hub-roles"></div>
+      <section id="hub-positions"${roles.length?"":" hidden"}>${heading("面试岗位", "全部岗位", "/position")}
+        <div class="hub-roles">${rolesMarkup(roles)}</div>
       </section>
       ${LearningHub.updates(visitEntry())}
-    </div>`);
+    </div>`;
+  }
+  function home(getRoles) {
+    const first=$("#hub-content[data-iti-first]");
+    if(first&&document.documentElement.classList.contains("iti-shell-home")){first.removeAttribute("data-iti-first");for(const node of first.querySelectorAll("[data-iti-icon]")){const mark=icon(node.dataset.itiIcon);if(mark)node.outerHTML=mark;}const image=$(".hub-qingjian",first);if(image)image.innerHTML='<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" loading="lazy" alt="">';}
+    else setMain(homeMarkup((window.Services?.fuse||window.ITIHomeData)?getRoles():[]));
     LearningHub.bindUpdateTheme();
     bindSearch();
     bindVisitEntry();
@@ -198,8 +205,7 @@ window.Hub = (() => {
     if (!section || (!window.Services?.fuse&&!window.ITIHomeData)) return;
     const roles = getRoles();
     section.hidden = !roles.length;
-    $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
-      `<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");
+    const grid=$(".hub-roles",section),markup=rolesMarkup(roles);if(grid.innerHTML!==markup)grid.innerHTML=markup;
     const input = $("#hub-search input");
     if (input === document.activeElement) input.oninput();
   }
@@ -470,5 +476,5 @@ window.Hub = (() => {
     display(Math.floor(Date.now() / 1000) * 1000);
   }
 
-  return { nav, home, refresh, tools };
+  return { nav, chromeMarkup, homeMarkup, home, refresh, tools };
 })();

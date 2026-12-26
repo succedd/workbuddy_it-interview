@@ -1,5 +1,5 @@
 /* Deterministic release gate: no live account, HTTP vendor calls, or private data. */
-import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {spawnSync} from 'node:child_process';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';
+import fs from 'node:fs';import {gzipSync,brotliCompressSync} from 'node:zlib';import path from 'node:path';import {createHash} from 'node:crypto';import {spawnSync} from 'node:child_process';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';
 import {allowed} from './release-assets.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),dist=path.resolve(process.env.ITI_CI_DIST||path.join(root,'dist'));
 const sha=b=>createHash('sha256').update(b).digest('hex'),read=(d,p)=>fs.readFileSync(path.join(d,p.replace(/^\//,'')));
@@ -35,7 +35,10 @@ const budget={
  '/js/recorder-trim.js':25*1024,
 };
 for(const [p,ceiling] of Object.entries(budget))check(m.assets[p]&&m.assets[p].bytes<=ceiling,'size ceiling '+p+' '+m.assets[p]?.bytes+' ≤ '+ceiling);
-check(m.documents['/index.html'].bytes<=100*1024&&m.documents['/screen-recorder.html'].bytes<=32*1024,'startup doc size ceilings');
+const initial=read(dist,'index.html'),raw=initial.toString('utf8'),hero=raw.indexOf('从学习、面试到实际工作'),brand=raw.indexOf('aria-label="IT智汇首页"');
+check(initial.length<=52*1024&&gzipSync(initial).byteLength<=18*1024&&brotliCompressSync(initial).byteLength<=14.5*1024&&m.documents['/screen-recorder.html'].bytes<=32*1024,'startup raw/gzip/br ceilings, no large initial document');
+check(brand>0&&hero>brand&&raw.indexOf('window.ITI_RELEASE=')>hero&&gzipSync(Buffer.from(raw.slice(0,hero+20))).length<=6*1024,'real native hero precedes full release manifest, early compressed prefix budget');
+check(raw.includes('data-iti-first="1"')&&raw.includes(info.records[0].title)&&raw.includes('integrity="sha256-'),'native current page and deferred integrity markup');
 for(const [p,e] of Object.entries(m.assets))if(/^\/js\/docs\/lazy-(home|catalog|roles|practice|suggest)\.js$/.test(p))check(e.bytes<=(p.endsWith('/lazy-suggest.js')?760:512)*1024,'public lazy index ceiling '+p);
 for(const p of m.essentials)check(allowed(p)&&m.assets[p]&&m.assets[p].bytes<2*1024*1024&&!p.startsWith('/vendor/video-ai/'),'mandatory cache stays on checked public static allowlist '+p);
 console.log('RELEASE_INTEGRITY_BUDGET_PASS',pass);

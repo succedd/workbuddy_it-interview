@@ -1,8 +1,23 @@
 {
-  "version": "20261226g",
-  "previous": "20261226f",
+  "version": "20261226h",
+  "previous": "20261226g",
   "date": "2026-12-26",
   "records": [
+    {
+      "id": "instant-home-shell",
+      "date": "2026-12-26",
+      "version": "20261226h",
+      "category": "site",
+      "type": "improve",
+      "featured": true,
+      "title": "首页首文档可浏览与弱网恢复",
+      "summary": "首页先呈现真实入口；慢速脚本与更新服务不再阻断基础浏览。",
+      "changes": [
+        "首页文档自带真实导航、岗位及更新内容，基础浏览不依赖大型样式或脚本",
+        "轻量页面不因更新组件超时下载整套应用；独立重试",
+        "首屏资源继续精准校验、保留已访问数据与安全更新机制"
+      ]
+    },
     {
       "id": "light-route-sync-stability",
       "date": "2026-12-26",

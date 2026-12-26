@@ -362,7 +362,9 @@
       const logical=url.split("?")[0];
       const hashed=logical.startsWith("/")&&window.ITI_RELEASE?.assets[logical]&&window.itiAsset;
       s.src = hashed?window.itiAsset(logical)+(attempt?"&r="+attempt:""):url + (url.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now() + "_" + attempt;
+      if(hashed){const h=window.ITI_RELEASE.assets[logical].sha256;s.integrity="sha256-"+btoa(String.fromCharCode(...h.match(/../g).map(x=>parseInt(x,16))));}
       s.async = true;
+      if(name==="ITIHomeData")s.fetchPriority="low";
       s.crossOrigin = "anonymous";
       s.onload = () => { if (window[name]) resolve(window[name]); else reject(new Error("loaded but " + name + " 未挂载到 window")); };
       s.onerror = () => reject(new Error("脚本加载失败：" + name + " @ " + url));

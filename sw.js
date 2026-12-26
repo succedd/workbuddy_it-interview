@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261226g";
+const VERSION = "20261226h";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -258,7 +258,7 @@ async function fillLightShell(extra){
  // Exactly the public shell (not core/app/vendor/seed/question data or AI). A
  // lightweight page may also tell us which small local public modules it used.
  // This is a fixed path and size allowlist, never a general cache request API.
- const paths=new Set(["/css/bundle.css","/js/bundle/bundle-fast.js","/js/update-manager.js","/vendor/github.min.css","/vendor/github-dark.min.css","/offline.html"]);
+ const paths=new Set(["/js/boot-loader.js","/js/boot-tail.js","/css/bundle.css","/js/bundle/bundle-fast.js","/js/update-manager.js","/vendor/github.min.css","/vendor/github-dark.min.css","/offline.html"]);
  let added=0;
  for(const p of Array.isArray(extra)?extra.slice(0,12):[]){
   const e=STATIC_RELEASE.assets[p];

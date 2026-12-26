@@ -49,11 +49,14 @@ const server=http.createServer(async(req,res)=>{try{
   res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({phase,fault,current:current.version,previous:old.version,requests}));return;}
  const k=phase,mode=fault,p=url.pathname;let out;
  if(k!=='j'&&mode.includes('slow-home')&&['/','/index.html'].includes(p))await sleep(3300);
+ if(k!=='j'&&mode.includes('delay-light')&&['/css/bundle.css','/js/bundle/bundle-fast.js'].includes(p))await sleep(15000);
+ if(k!=='j'&&mode.includes('delay-optional')&&['/js/update-manager.js','/js/docs/lazy-home.js'].includes(p))await sleep(15000);
  if(k!=='j'&&mode.includes('delay-bank')&&/^\/data\/(?:manifest\.json|shards\/)/.test(p))await sleep(10000);
  if(k!=='j'&&mode.includes('bad-doc-body')&&p==='/js/docs/lazy-body-ops.js')out=new Response('temporary public tutorial failure',{status:503,headers:{'cache-control':'no-store'}});
  else if(k==='j'||mode.includes('stale-home')&&['/','/index.html'].includes(p)||mode.includes('old-worker')&&p==='/sw.js'&&url.searchParams.get('v')===J)out=jResponse(url);
  else {const headers={...req.headers,'user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'};out=await workers[k].fetch(new Request(url,{method:req.method,headers}),assetEnv(k));}
  const h=Object.fromEntries(out.headers.entries());let bytes=Buffer.from(await out.arrayBuffer());
+ if(mode.includes('bad-optional')&&k==='current'&&['/js/update-manager.js','/js/docs/lazy-home.js'].includes(p)){bytes=Buffer.from('window.__CI_BAD_OPTIONAL__=true;');h['cache-control']='no-store';delete h['content-length'];delete h['etag'];}
  if(mode.includes('corrupt')&&k==='current'&&p==='/js/update-manager.js'&&url.searchParams.has('h')){bytes=Buffer.from('/* intentionally corrupt public module */');h['cache-control']='no-store';delete h['content-length'];delete h['etag'];}
  requests.push({phase:k,path:p,query:url.search,status:out.status,bytes:bytes.length,cache:h['cache-control']||''});
  if(res.destroyed)return;res.writeHead(out.status,h);res.end(bytes);

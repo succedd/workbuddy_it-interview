@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {createHash} from "node:crypto";
+import {staticHome} from "./static-home.mjs";
 import {releaseNotes} from "./release-notes.mjs";
 import {retiredPublicAssets} from "./retired-public-assets.mjs";
 const sha=b=>createHash("sha256").update(b).digest("hex");
@@ -18,7 +19,7 @@ function collect(d,excluded=new Set()){
  for(const p of ["/data/seed.js","/data/tech-maps.json","/offline.html"])files.push(p);
  return Object.fromEntries(files.sort().filter(p=>!excluded.has(p)).map(p=>{const b=read(d,p);return [p,{sha256:sha(b),bytes:b.length}]}));
 }
-const essentials=["/css/bundle.css","/js/bundle/bundle-fast.js","/js/bundle/bundle-vendor.js","/js/bundle/bundle-core.js","/js/bundle/bundle-app.js","/js/bundle/bundle-extra.js","/js/update-manager.js","/js/docs/lazy-home.js","/vendor/github.min.css","/vendor/github-dark.min.css","/data/seed.js","/data/tech-maps.json","/offline.html"];
+const essentials=["/js/boot-loader.js","/js/boot-tail.js","/css/bundle.css","/js/bundle/bundle-fast.js","/js/bundle/bundle-vendor.js","/js/bundle/bundle-core.js","/js/bundle/bundle-app.js","/js/bundle/bundle-extra.js","/js/update-manager.js","/js/docs/lazy-home.js","/vendor/github.min.css","/vendor/github-dark.min.css","/data/seed.js","/data/tech-maps.json","/offline.html"];
 const docs=["/index.html","/screen-recorder.html"];
 const physical=(p,h)=>"/__iti_release/"+h+p;
 function verify(p,b,e){if(!e||b.length!==e.bytes||sha(b)!==e.sha256)throw Error("release asset hash mismatch "+p)}
@@ -82,10 +83,14 @@ export function emitRelease(dist,root){
  const boot={schema:1,activationProtocol:2,...meta,assets,essentials};
  const hashURL=p=>p+"?h="+assets[p].sha256;
  let html=insert(sourceIndex,"/* ITI_RELEASE_BOOT */","window.ITI_RELEASE="+JSON.stringify(boot)+";");
+ const initial=staticHome(root,dist,meta);
+ html=insert(html,"<!-- ITI_STATIC_TOPBAR -->",initial.top);html=insert(html,"<!-- ITI_STATIC_HOME -->",initial.home);html=insert(html,"/* ITI_CRITICAL_HOME */",initial.css);
+ for(const p of ["/js/boot-loader.js","/js/boot-tail.js"]){const match=html.match(new RegExp('src="'+p.replace(/[.]/g,"\\.")+'(?:\\?v=[^"]+)?"'));if(!match)throw Error("missing deferred boot resource "+p);html=html.replace(match[0],'src="'+hashURL(p)+'" integrity="sha256-'+Buffer.from(assets[p].sha256,"hex").toString("base64")+'"');}
  for(const p of ["/css/bundle.css","/vendor/github.min.css","/vendor/github-dark.min.css"]){
   const a=html.match(new RegExp('href="'+p.replace(/[.]/g,"\\.")+'(?:\\?v=[^"]+)?"'));
   if(!a)throw Error("missing HTML asset "+p);html=html.replace(a[0],'href="'+hashURL(p)+'"');
  }
+ html=html.replace(/<!--[\s\S]*?-->/g,"");
  write(dist,"/index.html",html);
  let recorder=insert(sourceRecorder,"<!-- ITI_RECORDER_ASSETS -->",'<meta name="iti-recorder-trim" content="'+hashURL("/js/recorder-trim.js")+'">');
  for(const p of ["/css/recorder-runtime.css","/js/recorder-runtime.js"]){

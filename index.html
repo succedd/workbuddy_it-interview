@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" class="iti-shell-home hc">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -26,14 +26,13 @@
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/hub/sections.png" />
   <meta name="theme-color" content="#2563EB" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0F172A" />
-  <link rel="manifest" href="/manifest.json?v=20261226g" />
+  <link rel="manifest" href="/manifest.json?v=20261226h" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563EB'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='monospace' font-weight='bold'%3EI%3C/text%3E%3C/svg%3E" />
   <!-- iOS 添加到主屏幕图标（apple-touch-icon 不支持 SVG data URI，需真实 PNG） -->
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
   <!-- 样式表加载期间并行下载关键脚本，正文就位后按依赖顺序执行。 -->
   <script>
-  window.PAGE_VER = "20261226g";
-  /* ITI_RELEASE_BOOT */
+  window.PAGE_VER = "20261226h";
   window.itiAsset=function(path){if(path[0]!=="/")path="/"+path;var e=window.ITI_RELEASE?.assets[path];return path+(e?"?h="+e.sha256:"?v="+window.PAGE_VER);};
   try { var p=localStorage.getItem("it_hub_theme")||"light"; if(p==="system")p=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"; if(!["light","dark","paper","aurora","contrast"].includes(p))p="light"; document.documentElement.dataset.palette=p; document.documentElement.dataset.theme=(p==="dark"||p==="contrast")?"dark":"light"; } catch (_) {}
   (function () {
@@ -48,88 +47,19 @@
     var docsRoute=/^\/docs(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+)\/([a-z0-9-]+))?)?$/.exec(routePath);
     var localTool=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio))?$/.exec(routePath);
     window.__itiFastHubRoute=portal?{page:"portal",query:routeQuery}:routePath==="/learn"?{page:"learn",query:routeQuery}:docsRoute?{page:"docs",query:routeQuery,dir:docsRoute[1],level:docsRoute[2],chapter:docsRoute[3]}:localTool?{page:"tools",query:routeQuery,tool:localTool[1]||""}:routePath==="/interview"?{page:"interview",query:routeQuery}:routePath==="/updates"?{page:"updates",query:routeQuery}:null;
-    var pending = new Map();
-    // 只记录资源标识和时长；刷新后在当前标签页保留最近一次失败。
-    var events = [], lastError = "", storageKey = "iti_load_error_v1";
-    try { lastError = sessionStorage.getItem(storageKey) || ""; } catch (_) {}
-    window.itiLoad = {
-      log: function (asset, start, result, retry) {
-        var elapsed = Math.round(performance.now() - start);
-        var line = asset + " · " + elapsed + " ms · " + result + (retry ? " · 重试 " + retry : "");
-        if (result !== "成功") {
-          try { sessionStorage.setItem(storageKey, V + " · " + line); } catch (_) {}
-        }
-        // 大量后台分片不应挤掉最初的启动记录。
-        if (events.length === 48) events.splice(24, 1);
-        events.push(line);
-      },
-      report: function () {
-        return ["页面 " + V, navigator.onLine === false ? "当前离线" : "当前在线"]
-          .concat(lastError ? ["上次异常：" + lastError] : [], events).join("\n");
-      }
-    };
-    function bundle(name) { return "js/bundle/bundle-" + name + ".js"; }
-    // 等待首字节和传输停滞分别计时，慢速但持续传输的文件不从头重下。
-    async function download(file, attempt, timeout) {
-      var controller = new AbortController();
-      var abort = function () { controller.abort(); };
-      var cancel = setTimeout(abort, timeout);
-      var limit = setTimeout(abort, 60000);
-      var start = performance.now(), result = "网络中断";
-      try {
-        var res = await fetch(window.itiAsset("/"+file) + (attempt ? "&r=" + attempt : ""), {
-          mode: "same-origin", redirect: "error", signal: controller.signal
-        });
-        if (!res.ok) { result = "HTTP " + res.status; return ""; }
-        if (!/(?:javascript|ecmascript)/i.test(res.headers.get("content-type") || "")) {
-          result = "脚本类型错误"; return "";
-        }
-        var source = "";
-        if (!res.body || !res.body.getReader || !window.TextDecoder) source = await res.text();
-        else {
-          var reader = res.body.getReader(), decoder = new TextDecoder();
-          while (true) {
-            clearTimeout(cancel);
-            cancel = setTimeout(abort, timeout);
-            var chunk = await reader.read();
-            if (chunk.done) break;
-            source += decoder.decode(chunk.value, { stream: true });
-          }
-          source += decoder.decode();
-        }
-        result = source ? "成功" : "脚本为空";
-        return controller.signal.aborted ? "" : source;
-      } catch (_) { return ""; }
-      finally {
-        clearTimeout(cancel); clearTimeout(limit);
-        window.itiLoad.log(file, start, controller.signal.aborted ? "超时" : result, attempt);
-      }
-    }
-    function preload(file, timeout) {
-      if (!pending.has(file)) pending.set(file, download(file, 0, timeout || 15000));
-    }
-    var order = ["vendor", "core", "app"];
-    if(window.__itiFastHubRoute) preload(bundle("fast"), 7000);
-    else order.forEach(function (name) { preload(bundle(name)); });
-    window.itiBoot = { pending: pending, order: order, download: download, preload: preload, bundle: bundle };
-
-    // 访问记录仅用于决定是否预取。是否需要更新始终由本地数据库与云端指纹决定。
-    if (window.__itiVideoToolOnly || window.__itiFastHubRoute) return; // Hub routes never compete with question-bank downloads before the first screen.
-    try { if (localStorage.getItem("local_stats")) return; } catch (_) {}
-    var manifest = document.createElement("link");
-    manifest.rel = "preload";
-    manifest.as = "fetch";
-    manifest.href = "/data/manifest.json";
-    manifest.crossOrigin = "anonymous";
-    document.head.appendChild(manifest);
+    if(!portal) document.documentElement.classList.remove("iti-shell-home","hc");
+    else document.documentElement.classList.add("boot-skip");
+    window.__ITI_HOME_CSS_PENDING__=!!portal;
   })();
   </script>
   <!-- highlight.js theme (light + dark, toggled by theme) -->
-  <link id="hljs-light" rel="stylesheet" href="/vendor/github.min.css" />
+  <link id="hljs-light" rel="stylesheet" data-href="/vendor/github.min.css" media="print" onload="this.media='all'" />
   <link id="hljs-dark" rel="stylesheet" href="/vendor/github-dark.min.css" disabled />
   <!-- App styles -->
   <!-- 首屏 CSS 合并为 1 个请求（2026-10-22 性能优化；源文件仍保留） -->
-  <link rel="stylesheet" href="/css/bundle.css?v=20261226g" fetchpriority="high" />
+  <style id="hc">/* ITI_CRITICAL_HOME */</style>
+  <link id="iti-main-css" rel="stylesheet" data-href="/css/bundle.css?v=20261226h" media="print" onload="this.media='all';window.__ITI_HOME_CSS_PENDING__=false;document.documentElement.classList.remove('hc')" />
+  <script>window.itiFullStyles=function(){for(const id of ["iti-main-css","hljs-light"]){const e=document.getElementById(id);if(!e.hasAttribute("href")){e.href=e.dataset.href;if(!window.__ITI_HOME_CSS_PENDING__)e.media="all";}}};if(!window.__ITI_HOME_CSS_PENDING__)window.itiFullStyles();</script>
   <!-- 注：百度统计已于 2026-09-23 按用户要求整体移除（含 hm.js 上报脚本与后台配置入口）。
        站内访问统计仍由「本地计数（localStorage）+ Cloudflare Worker」两条通道提供，未受影响。 -->
   <!-- Account/API connections start only when the visitor actually uses account features. -->
@@ -149,7 +79,8 @@
     .container { max-width:min(1180px,100%); }
   </style>
 </head>
-<body>
+<body class="hub-site public-site">
+  <script>if(!document.documentElement.classList.contains("iti-shell-home"))document.body.classList.remove("hub-site","public-site");</script>
   <a class="skip-link" href="#main" onclick="event.preventDefault();var m=document.getElementById('main');if(m){m.focus();m.scrollIntoView();}">跳到主要内容</a>
   <!-- 首次进入加载动效 -->
   <div id="boot-loader">
@@ -167,19 +98,20 @@
   <!-- App root -->
   <div id="app">
     <!-- Header -->
-    <header id="topbar" role="banner"></header>
+    <header id="topbar" role="banner" data-iti-first="1"><!-- ITI_STATIC_TOPBAR --></header>
     <!-- Side drawer (mobile) -->
     <div id="drawer-mask" class="drawer-mask" aria-hidden="true"></div>
     <!-- Main layout -->
     <div id="layout" class="layout">
       <aside id="sidebar" class="sidebar" role="navigation" aria-label="主导航"></aside>
-      <main id="main" class="main" role="main" tabindex="-1"></main>
+      <main id="main" class="main" role="main" tabindex="-1"><div class="container" data-iti-first="1"><!-- ITI_STATIC_HOME --><p id="iti-static-status" role="status" hidden>基础页面可直接浏览；完整交互暂未加载。 <a href="">重新尝试</a></p><noscript><p>浏览器未启用 JavaScript。这里显示真实公开入口；交互和本机学习记录需要启用脚本。</p></noscript></div></main>
     </div>
     <!-- Footer -->
-    <footer id="footer"></footer>
+    <footer id="footer" data-iti-first="1"><div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a></div></footer>
     <!-- 底部 tab 栏（仅移动端显示，桌面端 CSS 隐藏）：把最高频的 5 个入口放到拇指区 -->
     <nav id="tabbar" class="tabbar" role="navigation" aria-label="快捷导航"></nav>
   </div>
+  <script>if(!document.documentElement.classList.contains("iti-shell-home")){for(const id of ["topbar","main","footer"]){const e=document.getElementById(id);e.innerHTML="";e.removeAttribute("data-iti-first");}}</script>
   <noscript><style>#boot-loader{display:none!important}#app{display:block!important;visibility:visible!important;opacity:1!important}</style></noscript>
 
   <!-- Toast container -->
@@ -190,165 +122,9 @@
   <!-- Third-party libraries（本地 vendor，随 Service Worker 离线缓存；
        echarts / xlsx 大库不再首屏加载，按需加载见 utils.js 的 loadScript） -->
   <!-- 并行预取，按依赖顺序启动。只有未完成的脚本需要重试。 -->
-  <script>
-  (function () {
-    var V = window.PAGE_VER;
-    var { pending, order, download, preload, bundle } = window.itiBoot;
-    delete window.itiBoot;
-    var files = {
-      vendor: ["vendor/dexie.min.js", "vendor/purify.min.js", "vendor/marked.min.js", "vendor/fuse.min.js"],
-      core: ["js/utils.js", "js/turnstile.js", "js/db.js", "js/auth.js", "js/search.js", "js/aiprompts.js",
-        "js/api.js", "js/services.js", "js/roadmap.js", "js/cloud.js", "js/backup.js"],
-      app: ["js/theme.js", "js/update-manager.js", "js/daily-quote.js", "js/docs-loader.js", "js/sharecard.js", "js/learning-data.js", "js/qingjian.js", "js/html-runner.js", "js/video-ratio.js", "js/learn-hub.js", "js/hub.js", "js/mock-rubrics.js", "js/mock-depth.js", "js/app.js"]
-    };
-    var status = document.getElementById("boot-status");
-    var skip = document.getElementById("boot-skip");
-    var retry = document.createElement("button");
-    retry.id = "boot-script-retry";
-    retry.type = "button";
-    retry.className = "btn btn-primary";
-    retry.textContent = "重新加载";
-    retry.hidden = true;
-    retry.style.display = "none";
-    retry.style.marginTop = "16px";
-    skip.hidden = true;
-    skip.insertAdjacentElement("afterend", retry);
-    status.setAttribute("role", "status");
-
-    async function load(file, attempt, timeout) {
-      var request = pending.get(file) || download(file, attempt, timeout);
-      pending.delete(file);
-      var source = await request;
-      if (!source) return false;
-      var script = document.createElement("script");
-      script.textContent = source + "\n//# sourceURL=/" + file;
-      document.head.appendChild(script);
-      script.remove();
-      return true;
-    }
-
-    var stage = 0, offset = 0, active = false, timer, rounds = 0, fastAttempted = false;
-    var labels = ["基础组件", "题库服务", "应用功能"];
-    function describe(text) {
-      status.textContent = text;
-      // 应用接手时从 8% 继续，避免进度倒退。
-      var pct = Math.round((stage + offset / files[order[stage]].length) * 8 / order.length);
-      document.getElementById("boot-pct").textContent = "组件 " + Math.min(stage + 1, order.length) + "/" + order.length;
-      var fill = document.getElementById("boot-bar-fill");
-      fill.style.width = pct + "%";
-      fill.dataset.v = pct;
-    }
-    function showRetry(visible) {
-      var notice = document.getElementById("fast-bank-status");
-      if (window.__ITI_FAST_HUB__ && notice) {
-        document.documentElement.classList.add("boot-skip");
-        notice.hidden = !visible;
-        if (visible && retry.parentNode !== notice) notice.appendChild(retry);
-      } else if (visible) document.documentElement.classList.remove("boot-skip");
-      retry.hidden = !visible;
-      retry.style.display = visible ? "" : "none";
-    }
-    async function start() {
-      if (active || stage === order.length) return;
-      clearTimeout(timer);
-      showRetry(false);
-      active = true;
-      try {
-        if (window.__itiFastHubRoute && !fastAttempted) {
-          fastAttempted = true;
-          status.textContent = "正在准备可用页面…";
-          document.getElementById("boot-pct").textContent = "准备页面";
-          await load(bundle("fast"), 0, 7000);
-          // Direct update-log visits need only the fast public shell, lazy history and manager.
-          // Keep navigation traditional on this document so the next page gets its own full app.
-          if(window.__ITI_FAST_HUB__?.page==="updates"||window.__ITI_PUBLIC_LIGHT_SHELL__||window.__ITI_LIGHT_TOOL_SHELL__){
-            if(await load("js/update-manager.js",0,7000)){
-              stage=order.length;window.removeEventListener("online",start);retry.remove();
-              window.__ITI_APP_NAV_READY__=true;
-              window.dispatchEvent(new Event("iti:boot-loaded"));
-              var ready=window.__ITI_FAST_HUB__?.page==="updates"?window.__ITI_UPDATES_READY__:window.__ITI_LIGHT_READY__;
-              if(await ready)window.dispatchEvent(new Event("iti:app-ready"));
-              return;
-            }
-          }
-          // Paint and permit navigation before the larger bundles compete for bandwidth.
-          if (window.__ITI_FAST_HUB__) {
-            await new Promise(function(resolve){var timer=setTimeout(resolve,150);requestAnimationFrame(function(){clearTimeout(timer);setTimeout(resolve,0);});});
-          }
-          order.forEach(function(name){preload(bundle(name));});
-        }
-        while (stage < order.length) {
-          var name = order[stage], list = files[name];
-          var ok = false;
-          if (!offset) {
-            describe("正在加载" + labels[stage] + "…");
-            ok = await load(bundle(name), 0, 15000);
-            if (!ok && navigator.onLine !== false) {
-              describe("正在重试" + labels[stage] + "…");
-              ok = await load(bundle(name), rounds + 1, 20000);
-            }
-          }
-          if (!ok && navigator.onLine !== false) {
-            describe("正在恢复" + labels[stage] + "…");
-            if (!offset && !rounds) list.forEach(function(file){preload(file);});
-            while (offset < list.length) {
-              if (!await load(list[offset], rounds, 20000)) break;
-              offset++;
-            }
-            ok = offset === list.length;
-          }
-          if (!ok) {
-            console.warn("[boot]", V, name, offset, navigator.onLine);
-            describe(navigator.onLine === false ? "网络已断开，联网后自动继续" : labels[stage] + "加载中断，稍后自动重试");
-            showRetry(true);
-            if (navigator.onLine !== false) timer = setTimeout(start, Math.min(30000, 3000 * Math.pow(2, rounds)));
-            rounds++;
-            return;
-          }
-          stage++;
-          offset = rounds = 0;
-        }
-        window.removeEventListener("online", start);
-        retry.remove();
-        document.getElementById("fast-bank-status")?.remove();
-        skip.hidden = false;
-        startExtra();
-        window.dispatchEvent(new Event("iti:boot-loaded"));
-      } finally { active = false; }
-    }
-    retry.onclick = start;
-    window.addEventListener("online", start);
-    start();
-
-    function startExtra() {
-      try { performance.mark("boot:scripts-loaded"); } catch (e) {}
-      var extra, retryTimer, attempts = 0;
-      function loadDeferred() {
-        if (extra) return extra;
-        clearTimeout(retryTimer);
-        extra = (async function () {
-          if (await load(bundle("extra"), attempts++, 12000) && window.Account) {
-            window.__extraReady = true;
-            if (window.App && window.App.deferredReady) window.App.deferredReady();
-            return true;
-          }
-          extra = null;
-          window.__extraReady = false;
-          if (attempts < 5 && navigator.onLine !== false) {
-            retryTimer = setTimeout(loadDeferred, 1000 * Math.pow(2, attempts - 1));
-          }
-          return false;
-        })();
-        return extra;
-      }
-      window.__itiLoadExtra = loadDeferred;
-      if (window.__itiVideoToolOnly||window.__ITI_TOOL_ONLY_BOOT__) return;
-      window.addEventListener("online", function () { if (!window.__extraReady) loadDeferred(); });
-      if ("requestIdleCallback" in window) requestIdleCallback(loadDeferred, { timeout: 2200 });
-      else setTimeout(loadDeferred, 1800);
-    }
-  })();
-  </script>
+  <script>/* ITI_RELEASE_BOOT */
+if(window.__ITI_HOME_CSS_PENDING__){if(window.requestAnimationFrame)requestAnimationFrame(function(){setTimeout(window.itiFullStyles,0)});else setTimeout(window.itiFullStyles,0);}</script>
+  <script src="/js/boot-loader.js?v=20261226h" defer fetchpriority="low"></script>
   <!-- PWA：离线可用（注册 Service Worker，失败静默不影响正常使用） -->
   <!-- 安装应用提示独立于网站更新；两者互斥。 -->
   <style>
@@ -357,96 +133,8 @@
     #pwa-install-pill .pwa-x{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.2);font-size:14px;line-height:1;margin-left:2px}
     @media (max-width:640px){#pwa-install-pill{right:12px;bottom:calc(68px + env(safe-area-inset-bottom,0px));font-size:12px;padding:9px 12px}}
   </style>
-  <script>
-    (function () {
-      if (!window.matchMedia || window.matchMedia("(display-mode: standalone)").matches) return;
-      try { if (localStorage.getItem("iti_pwa_install_dismissed") === "1") return; } catch (e) {}
-      var prompt = null, restoreInstallFocus = false;
-      function isHome() {
-        var h=location.hash||"", p=location.pathname.replace(/\/$/,"")||"/";
-        return (p==="/"||p==="/index.html")&&(h===""||h==="#/home")&&(!document.body.dataset.page||document.body.dataset.page==="portal")&&!(new URLSearchParams(location.search).has("view"));
-      }
-      function updateVisible(){return !!document.getElementById("iti-update-panel");}
-      function mountPill() {
-        if (!prompt || !isHome() || updateVisible() || document.getElementById("pwa-install-pill")) return;
-        try { if (localStorage.getItem("iti_pwa_install_dismissed") === "1") return; } catch (e) {}
-        var pill = document.createElement("button");
-        pill.id = "pwa-install-pill";
-        pill.type = "button";
-        pill.setAttribute("aria-label", "安装到主屏幕，离线继续刷题；点 × 可关闭提示");
-        pill.title = "将 IT智汇 安装到主屏幕";
-        pill.innerHTML = '<span>安装应用</span><span class="pwa-x" aria-hidden="true">×</span>';
-        pill.addEventListener("click", function (event) {
-          if (event.target && event.target.classList && event.target.classList.contains("pwa-x")) {
-            try { localStorage.setItem("iti_pwa_install_dismissed", "1"); } catch (e) {}
-            pill.remove();
-            return;
-          }
-          if (!prompt) return;
-          document.body.dataset.itiInstallPending="true";
-          try{prompt.prompt();}catch(_){delete document.body.dataset.itiInstallPending;return;}
-          prompt.userChoice.then(function () { prompt = null; pill.remove(); }).catch(function () {}).finally(function(){delete document.body.dataset.itiInstallPending;});
-        });
-        document.body.appendChild(pill);
-        if(restoreInstallFocus){restoreInstallFocus=false;pill.focus();}
-      }
-      function syncPill() {
-        var pill = document.getElementById("pwa-install-pill");
-        if (!isHome() || updateVisible()) {
-          if(pill){
-            if(document.activeElement===pill && updateVisible()){
-              restoreInstallFocus=true;document.querySelector("#iti-update-panel button")?.focus();
-            }
-            pill.remove();
-          }
-          return;
-        }
-        mountPill();
-      }
-      window.addEventListener("beforeinstallprompt", function (e) {
-        e.preventDefault();
-        prompt = e;
-        mountPill();
-      });
-      window.addEventListener("hashchange", syncPill);
-      window.addEventListener("popstate", syncPill);
-      window.addEventListener("iti:update-visibility", syncPill);
-      window.addEventListener("appinstalled", function(){prompt=null;document.getElementById("pwa-install-pill")?.remove();});
-      if(window.MutationObserver)new MutationObserver(syncPill).observe(document.body,{attributes:true,attributeFilter:["data-page"]});
-    })();
-  </script>
-  <script>
-    /* 2026-10-24：普通窗口加载异常时的自助修复入口（只清 SW/Cache，不清 IndexedDB）。
-       打开 /?resetCache=1 会注销 Service Worker、清空同源 CacheStorage，再带新版本参数重开。 */
-    (function () {
-      try {
-        if (!/[?&]resetCache=1/.test(location.search)) return;
-        var jobs = [];
-        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-          jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
-        }
-        if (window.caches && caches.keys) {
-          jobs.push(caches.keys().then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); }));
-        }
-        Promise.all(jobs).then(function () {
-          var u = new URL(location.href);
-          u.searchParams.delete("resetCache");
-          u.searchParams.set("v", String(Date.now()));
-          location.replace(u.toString());
-        }).catch(function () { location.reload(); });
-      } catch (_) {}
-    })();
-    /* 悬停/触摸/聚焦「技术教程」时预取教程数据；点开指南时提前催 extra，减少点击后的等待。
-       （首页不再空闲自动预热教程，这里是唯一的提前加载入口） */
-    function itiPrefetch(e) {
-      var a = e.target && e.target.closest && e.target.closest('a[href="/docs"]');
-      if (a && window.DocsLoader && window.DocsLoader.load) { try { window.DocsLoader.load(); } catch (_) {} }
-      var h = e.target && e.target.closest && e.target.closest('a[href="/help"]');
-      if (h && typeof window.pageHelp !== "function" && window.__itiLoadExtra) { try { window.__itiLoadExtra(); } catch (_) {} }
-    }
-    document.addEventListener("pointerover", itiPrefetch, { passive: true });
-    document.addEventListener("touchstart", itiPrefetch, { passive: true });
-    document.addEventListener("focusin", itiPrefetch);
-  </script>
+  <script src="/js/boot-tail.js?v=20261226h" defer fetchpriority="low"></script>
+  <script>setTimeout(function(){if(document.documentElement.classList.contains("iti-shell-home")&&!window.__ITI_APP_NAV_READY__)document.getElementById("iti-static-status")?.removeAttribute("hidden");},8000);</script>
+
 </body>
 </html>

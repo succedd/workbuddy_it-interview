@@ -317,7 +317,7 @@ async function reconcileOpenedVersion(published=null){
   // Secure the actual light shell before holding this tab at the newer document.
   // Remaining assets are verified before promoting the browser-wide pointer, so
   // existing offline functionality is not silently discarded by this repair.
-  const front=m.essentials.filter(p=>p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js"||p==="/js/docs/lazy-home.js");
+  const front=m.essentials.filter(p=>p==="/js/boot-loader.js"||p==="/js/boot-tail.js"||p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js"||p==="/js/docs/lazy-home.js");
   for(const p of front)await verifyResource(p);
   await stage.put("/index.html",doc.clone());await stage.put("/release-manifest.json",new Response(JSON.stringify(m),{headers:{"content-type":"application/json"}}));
   retainNavigation(version);
