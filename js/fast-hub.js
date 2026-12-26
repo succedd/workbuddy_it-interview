@@ -9,29 +9,13 @@
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main || !topbar || !footer) return;
   const selected = page === "learn" ? "learn" : page;
-  const mode = () => { try { return localStorage.getItem("it_hub_theme") || "light"; } catch (_) { return "light"; } };
-  const themeOrder=["light","dark","system"];
-  function applyTheme() {
-    let theme=mode();if(!themeOrder.includes(theme))theme="light";
-    const dark=theme==="dark"||(theme==="system"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches);
-    document.documentElement.dataset.theme=dark?"dark":"light";
-    const light=document.getElementById("hljs-light"),d=document.getElementById("hljs-dark");
-    if(light)light.disabled=dark;if(d)d.disabled=!dark;
-    const button=document.getElementById("theme-btn");
-    if(button){
-      const label=theme==="system"?"跟随系统":theme==="dark"?"暗色":"亮色";
-      button.innerHTML=U.icon(theme==="system"?"monitor":theme==="dark"?"sun":"moon");
-      button.title=label;button.setAttribute("aria-label","切换主题（当前"+label+"）");
-    }
-  }
   try {
     document.body.classList.add("hub-site","public-site");
     document.body.dataset.page=page;
     topbar.dataset.hub="true";topbar.dataset.workspace="false";topbar.dataset.learning=String(page==="learn");
     topbar.innerHTML='<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+Hub.nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button"></button></div>';
     topbar.querySelector('[data-nav="'+selected+'"]')?.setAttribute("aria-current","page");
-    document.getElementById("theme-btn").onclick=()=>{try{const i=themeOrder.indexOf(mode());localStorage.setItem("it_hub_theme",themeOrder[(i+1)%themeOrder.length]);}catch(_){}applyTheme();};
-    applyTheme();
+    window.ITITheme.bind();
     if(page==="learn"){
       topbar.insertAdjacentHTML("afterend",'<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><a href="/?view=study" data-learn-nav="study">我的学习</a><div class="interview-actions"></div></nav></div>');
       document.querySelector('#learning-subnav [data-learn-nav="'+(query.lab||query.section==="practice"?"practice":"routes")+'"]')?.setAttribute("aria-current","page");

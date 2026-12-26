@@ -17,30 +17,9 @@
   let charts = [];
 
   /* ============================ 主题 ============================ */
-  const THEME_KEY = "it_hub_theme";
-  /* 默认浅色（20260910a）：手机系统深色模式会让整站跟随变暗、刷题体验差，
-     首次访问不再跟随系统，改为固定浅色；用户仍可在顶栏/设置手动切深色或跟随系统 */
-  App.getTheme = () => { try { return localStorage.getItem(THEME_KEY) || "light"; } catch (e) { return "light"; } };
-  App.setTheme = function (mode) {
-    try { localStorage.setItem(THEME_KEY, mode); } catch (e) {}
-    applyTheme();
-  };
-  function applyTheme() {
-    const mode = App.getTheme();
-    let eff = mode;
-    if (mode === "system") eff = (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", eff);
-    const light = document.getElementById("hljs-light");
-    const dark = document.getElementById("hljs-dark");
-    if (light) light.disabled = (eff === "dark");
-    if (dark) dark.disabled = (eff !== "dark");
-  }
-  function cycleTheme() {
-    const order = ["light", "dark", "system"];
-    const i = order.indexOf(App.getTheme());
-    App.setTheme(order[(i + 1) % order.length]);
-    renderTopbar();
-  }
+  App.getTheme = () => ITITheme.get();
+  App.setTheme = mode => ITITheme.set(mode);
+  function applyTheme() { ITITheme.apply(); }
 
   /* ============================ 节日背景开关 ============================ */
   /* 存储 key 与 js/festival.js 的 LS_KEY 保持一致；off=用户关闭 */
@@ -427,9 +406,6 @@
     return `<a class="btn btn-ghost btn-sm" href="/account" title="我的帐号（${Account.roleLabel(u.role)}）" style="gap:6px">${U.icon("user")} <span class="acct-name">${U.esc((u.nick || u.email).split("@")[0].slice(0, 10))}</span>${badge}</a>`;
   }
   function renderTopbar() {
-    const theme = App.getTheme();
-    const themeIcon = theme === "dark" ? "sun" : theme === "system" ? "monitor" : "moon";
-    const themeLabel = theme === "dark" ? "暗色" : theme === "system" ? "跟随系统" : "亮色";
     const r = parseHash();
     const workspace = r.parts[0] === "admin";
     const hub = hubNav(r);
@@ -447,7 +423,7 @@
           ${Auth.isAdmin() ? `<button class="btn btn-sm desktop-only" id="admin-logout">退出管理</button>` : ""}`
           : hub ? "" : `${staff ? `<a class="icon-btn desktop-only" href="${staffUrl}" title="管理后台" aria-label="管理后台">${U.icon("shield")}</a>` : ""}
             <button class="icon-btn" id="top-search-btn" aria-label="搜索题目" title="搜索题目">${U.icon("search")}</button>`}
-        <button class="icon-btn" id="theme-btn" title="${themeLabel}" aria-label="切换主题（当前${themeLabel}）">${U.icon(themeIcon)}</button>
+        <button class="icon-btn" id="theme-btn" type="button"></button>
         ${workspace && Cloud.isEditor() ? `<span id="autopub-chip" class="vis-chip autopub" style="display:none"></span>` : ""}
         <span id="net-chip" class="vis-chip net-off" style="display:none" title="当前无网络连接，展示的是本地缓存的数据">⚡ 离线 · 本地缓存</span>
         ${hub ? "" : accountLink()}
@@ -474,7 +450,7 @@
       menu.ontoggle = () => { if (menu.open) closeNavMenus(menu); };
     });
     syncNav(parseHash());
-    $("#theme-btn").onclick = cycleTheme;
+    ITITheme.bind();
     $("#menu-toggle").onclick = () => toggleDrawer();
     const tsb = $("#top-search-btn");
     if (tsb) tsb.onclick = openSearchSheet;
@@ -7337,9 +7313,7 @@
       <h1>系统设置</h1>
       <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">外观主题</h2>
         <div class="seg" id="theme-seg">
-          <button data-t="light" class="${theme === "light" ? "active" : ""}">${U.icon("sun")} 亮色</button>
-          <button data-t="dark" class="${theme === "dark" ? "active" : ""}">${U.icon("moon")} 暗色</button>
-          <button data-t="system" class="${theme === "system" ? "active" : ""}">${U.icon("monitor")} 跟随系统</button>
+          ${ITITheme.options.map(([id,label])=>`<button data-t="${id}" aria-pressed="${theme === id}" class="${theme === id ? "active" : ""}">${label}</button>`).join("")}
         </div>
         <div style="margin-top:12px" class="secondary">节日背景（春节/中秋/国庆等按日期自动切换）</div>
         <div class="seg" id="festival-seg">
@@ -7440,7 +7414,7 @@
         <p class="secondary">首次初始化已写入示例数据。可追加恢复初始示例题目（不会覆盖现有数据）。</p>
         <button class="btn" id="restore-seed">${U.icon("refresh")} 恢复初始示例数据（追加）</button>
         <span class="muted" style="margin-left:10px">题目总数：${Services.questions.length}</span></div>`);
-    $$("#theme-seg button").forEach(b => b.onclick = () => { App.setTheme(b.dataset.t); $$("#theme-seg button").forEach(x => x.classList.remove("active")); b.classList.add("active"); });
+    $$("#theme-seg button").forEach(b => b.onclick = () => App.setTheme(b.dataset.t));
     $$("#festival-seg button").forEach(b => b.onclick = () => { App.setFestivalOff(b.dataset.f === "off"); $$("#festival-seg button").forEach(x => x.classList.remove("active")); b.classList.add("active"); });
     const keyInput = $("#ai-key"); let keyTouched = false;
     keyInput.addEventListener("input", () => keyTouched = true);
@@ -8085,7 +8059,6 @@
         e.preventDefault(); App.go(a.getAttribute("href"));
       });
       window.__ITI_APP_NAV_READY__ = true;
-      window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (App.getTheme() === "system") applyTheme(); });
       return;
     }
     // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
@@ -8236,7 +8209,6 @@
       App.dailyList = await buildDailyList();   /* 今日清单（含可选的温故知新混入），供首页与打卡判定共用 */
       _pm("boot:daily-done");
       Boot.set(85, "渲染界面…");
-      if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (App.getTheme() === "system") applyTheme(); });
       window.addEventListener("hashchange", () => { renderTopbar(); route(); });
       window.addEventListener("popstate", () => { renderTopbar(); route(); });
       /* 站内链接统一走 history 路由；旧 #/ 链接仍兼容。 */

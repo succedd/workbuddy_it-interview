@@ -1,7 +1,8 @@
 /* =========================================================================
  *  js/bundle/bundle-app.js  —— **自动生成，请勿直接编辑**
  * =========================================================================
- *  由 tools/bundle-js.py 按依赖顺序拼接以下 12 个文件（应用主体：路由 / 首屏页面）：
+ *  由 tools/bundle-js.py 按依赖顺序拼接以下 13 个文件（应用主体：路由 / 首屏页面）：
+ *    · js/theme.js
  *    · js/daily-quote.js
  *    · js/docs-loader.js
  *    · js/sharecard.js
@@ -21,6 +22,100 @@
  *
  *  ⚠️ 修改上述任一源文件后，必须重跑：python tools/bundle-js.py --write
  * ========================================================================= */
+
+;/* ===== >> js/theme.js ===== */
+/* Shared, local-only appearance preferences. No dependency, network or account writes. */
+(function(){
+"use strict";
+if(window.ITITheme)return;
+const key="it_hub_theme",root=document.documentElement;
+const options=[
+ ["light","经典浅色","清爽科技蓝"],
+ ["dark","夜间深色","沉静藏蓝"],
+ ["paper","纸感阅读","暖米色长文阅读"],
+ ["aurora","极光紫","轻盈雾紫"],
+ ["contrast","高对比石墨","清晰黑白与琥珀"],
+ ["system","跟随系统","自动切换浅色 / 深色"]
+];
+const valid=v=>options.some(o=>o[0]===v)?v:"light";
+let mode="light";
+try{mode=valid(localStorage.getItem(key));}catch(_){}
+const media=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;
+const effective=()=>mode==="system"?(media?.matches?"dark":"light"):mode;
+const title=()=>options.find(o=>o[0]===mode)[1];
+function apply(){
+ const p=effective(),dark=p==="dark"||p==="contrast";
+ root.dataset.palette=p;
+ // Preserve the existing semantic dark/light hooks for diagrams, code highlighting and captcha.
+ root.dataset.theme=dark?"dark":"light";
+ const l=document.getElementById("hljs-light"),d=document.getElementById("hljs-dark");
+ if(l)l.disabled=dark;if(d)d.disabled=!dark;
+ const button=document.getElementById("theme-btn");
+ if(button){
+  button.dataset.choice=mode;
+  button.setAttribute("aria-label","外观主题（当前"+title()+"）");
+  button.title="外观主题："+title();
+ }
+ const settings=document.getElementById("theme-seg");
+ settings?.querySelectorAll("button[data-t]").forEach(b=>{
+  const selected=b.dataset.t===mode;
+  b.classList.toggle("active",selected);b.setAttribute("aria-pressed",String(selected));
+ });
+ panel?.querySelectorAll("[role=menuitemradio]").forEach(b=>b.setAttribute("aria-checked",String(b.dataset.choice===mode)));
+}
+function set(value){
+ mode=valid(value);try{localStorage.setItem(key,mode);}catch(_){}
+ apply();
+}
+let panel=null,trigger=null;
+function close(restore=false){
+ if(!panel)return;
+ panel.remove();panel=null;
+ if(trigger?.isConnected){trigger.setAttribute("aria-expanded","false");if(restore)trigger.focus();}
+ trigger=null;
+}
+function open(button){
+ if(panel&&trigger===button){close();return;}
+ close();trigger=button;
+ panel=document.createElement("div");panel.id="theme-menu";panel.className="iti-theme-menu";panel.setAttribute("role","menu");panel.setAttribute("aria-label","选择外观主题");
+ panel.innerHTML='<div class="iti-theme-heading" aria-hidden="true">外观主题 <small>仅保存在此浏览器</small></div>'+options.map(([id,label,desc])=>'<button type="button" role="menuitemradio" aria-checked="'+String(id===mode)+'" data-choice="'+id+'"><span class="iti-theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="iti-theme-copy"><b>'+label+'</b><small>'+desc+'</small></span><span class="iti-theme-tick" aria-hidden="true">✓</span></button>').join("");
+ document.body.append(panel);
+ button.setAttribute("aria-expanded","true");
+ panel.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{set(b.dataset.choice);close(true);}));
+ panel.querySelector('[aria-checked="true"]')?.focus();
+}
+function bind(button=document.getElementById("theme-btn")){
+ if(!button)return;
+ if(panel&&trigger!==button)close();
+ button.classList.add("iti-theme-trigger");
+ button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.4-3.4 1.3 1.3 0 0 1 .9-2.2H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3Z"/><path d="M7.5 10h.01M10 6.8h.01M14.6 7h.01M17 10h.01" stroke-width="3"/></svg>';
+ button.setAttribute("type","button");button.setAttribute("aria-haspopup","menu");button.setAttribute("aria-controls","theme-menu");button.setAttribute("aria-expanded",String(panel&&trigger===button?true:false));
+ button.onclick=()=>open(button);
+ button.onkeydown=e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!panel)open(button);if(e.key==="ArrowUp")panel?.querySelector("button:last-child")?.focus();}};
+ apply();
+}
+document.addEventListener("pointerdown",e=>{if(panel&&!panel.contains(e.target)&&!trigger?.contains(e.target))close();});
+document.addEventListener("focusin",e=>{if(panel&&!panel.contains(e.target)&&e.target!==trigger)close();});
+document.addEventListener("keydown",e=>{
+ if(!panel)return;
+ if(e.key==="Escape"){e.preventDefault();close(true);return;}
+ const buttons=[...panel.querySelectorAll("button")],i=buttons.indexOf(document.activeElement);
+ if(i<0)return;
+ let n;
+ if(e.key==="ArrowDown")n=(i+1)%buttons.length;
+ else if(e.key==="ArrowUp")n=(i+buttons.length-1)%buttons.length;
+ else if(e.key==="Home")n=0;else if(e.key==="End")n=buttons.length-1;else return;
+ e.preventDefault();buttons[n].focus();
+});
+window.addEventListener("storage",e=>{if(e.key===key||e.key===null){mode=valid(e.key===key?e.newValue:null);apply();}});
+const mediaChanged=()=>{if(mode==="system")apply();};
+if(media?.addEventListener)media.addEventListener("change",mediaChanged);else media?.addListener?.(mediaChanged);
+window.addEventListener("pageshow",()=>{try{mode=valid(localStorage.getItem(key));}catch(_){}apply();close();});
+window.ITITheme={get:()=>mode,set,apply,bind,options,close};
+apply();
+})();
+
+;/* ===== << js/theme.js ===== */
 
 ;/* ===== >> js/daily-quote.js ===== */
 /* ============================================================
@@ -2521,6 +2616,7 @@ window.LearningHub = (() => {
   function updates(beforeFooter = "") {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
+      ["12.26","五套外观主题","经典浅色、夜间深色、纸感阅读、极光紫、高对比石墨；新增可预览选择菜单，记住本机偏好。在线录屏入口按需预热，改善打开速度。","/"],
       ["12.25","在线录屏体验升级","新增区域录制、声音电平、定时停止、本机文件直写与录后头尾裁剪；保持独立轻量页面和本地处理","/tools/screen-recorder"],
       ["12.25","在线录屏","直接录制屏幕、窗口或标签页，可选声音、暂停继续、原生格式本地下载；独立轻量页面，不占用其他工具加载资源","/tools/screen-recorder"],
       ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
@@ -2600,25 +2696,50 @@ window.Hub = (() => {
     { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
   ];
 
-  // Only explicit pointer/keyboard intent warms the standalone recorder. A
-  // fetch downloads bytes; it never executes its script or requests sharing.
+  // Dedicated capture never runs in the hub. Warm at most three small public
+  // resources without evaluating them. Only the tools directory may warm on
+  // card visibility, never the homepage / learning / interview or a hidden tab.
   if (!window.__itiRecorderIntentBound) {
     window.__itiRecorderIntentBound = true;
-    let warmedVersion = "";
+    let warmedVersion = "", observer, idleTimer;
     const recorderLink = e => {
       const a=e.target.closest?.('a[href^="/tools/screen-recorder"]');
       return a && /^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(a.getAttribute("href")) ? a : null;
     };
-    function warmRecorder(e) {
-      if (!e.isTrusted || !recorderLink(e) || !navigator.onLine || navigator.connection?.saveData) return;
+    function warmRecorder(automatic) {
+      const conn=navigator.connection;
+      if (!navigator.onLine || conn?.saveData || document.hidden ||
+        (automatic && /^(slow-2g|2g)$/.test(conn?.effectiveType||""))) return;
       const v=String(window.PAGE_VER||"");
       if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
       warmedVersion=v;const query="?v="+encodeURIComponent(v);
-      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(p=>
-        fetch(p+query,{credentials:"same-origin",cache:"default"})
-      )).then(results=>{if(results.some(r=>r.status==="rejected"||!r.value?.ok))warmedVersion="";});
+      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(async p=>{
+        const result=await fetch(p+query,{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
+        if(!result.ok)throw Error("unavailable");
+        await result.arrayBuffer();
+      })).then(results=>{if(results.some(r=>r.status==="rejected") && warmedVersion===v)warmedVersion="";});
     }
-    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,warmRecorder,{passive:true});
+    const isInDirectory=a=>a?.isConnected && location.pathname.replace(/\/$/,"")==="/tools" &&
+      a.closest("#hub-content")?.querySelector(".hub-find") && !document.hidden;
+    window.__itiObserveRecorderCard = function(a) {
+      observer?.disconnect();clearTimeout(idleTimer);
+      if (!isInDirectory(a)||!window.IntersectionObserver||navigator.connection?.saveData) return;
+      observer=new IntersectionObserver(entries=>{
+        const visible=entries.some(item=>item.target===a&&item.isIntersecting);
+        clearTimeout(idleTimer);
+        if(visible)idleTimer=setTimeout(()=>{
+          const run=()=>{
+            const box=a.getBoundingClientRect();
+            if(isInDirectory(a) && box.height>0 && box.bottom>0 && box.top<innerHeight)warmRecorder(true);
+          };
+          if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1100});else run();
+        },350);
+      });
+      observer.observe(a);
+    };
+    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,e=>{
+      if(e.isTrusted && recorderLink(e))warmRecorder(false);
+    },{passive:true});
     document.addEventListener("click", e=>{
       const a=recorderLink(e);
       if (!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==="_blank"||a.hasAttribute("download"))return;
@@ -2834,6 +2955,7 @@ window.Hub = (() => {
       const visible = catalog.filter(t => (active === filters[0] || active.textContent === t.group) &&
         matches(t, input.value.trim().toLowerCase()));
       list.innerHTML = toolLinks(visible) || `<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>`;
+      window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
       if (!visible.length) $("button", list).onclick = () => { input.value = ""; filters[0].click(); input.focus(); };
     }
     input.oninput = draw;
@@ -4640,30 +4762,9 @@ window.MockDepth = (() => {
   let charts = [];
 
   /* ============================ 主题 ============================ */
-  const THEME_KEY = "it_hub_theme";
-  /* 默认浅色（20260910a）：手机系统深色模式会让整站跟随变暗、刷题体验差，
-     首次访问不再跟随系统，改为固定浅色；用户仍可在顶栏/设置手动切深色或跟随系统 */
-  App.getTheme = () => { try { return localStorage.getItem(THEME_KEY) || "light"; } catch (e) { return "light"; } };
-  App.setTheme = function (mode) {
-    try { localStorage.setItem(THEME_KEY, mode); } catch (e) {}
-    applyTheme();
-  };
-  function applyTheme() {
-    const mode = App.getTheme();
-    let eff = mode;
-    if (mode === "system") eff = (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", eff);
-    const light = document.getElementById("hljs-light");
-    const dark = document.getElementById("hljs-dark");
-    if (light) light.disabled = (eff === "dark");
-    if (dark) dark.disabled = (eff !== "dark");
-  }
-  function cycleTheme() {
-    const order = ["light", "dark", "system"];
-    const i = order.indexOf(App.getTheme());
-    App.setTheme(order[(i + 1) % order.length]);
-    renderTopbar();
-  }
+  App.getTheme = () => ITITheme.get();
+  App.setTheme = mode => ITITheme.set(mode);
+  function applyTheme() { ITITheme.apply(); }
 
   /* ============================ 节日背景开关 ============================ */
   /* 存储 key 与 js/festival.js 的 LS_KEY 保持一致；off=用户关闭 */
@@ -5050,9 +5151,6 @@ window.MockDepth = (() => {
     return `<a class="btn btn-ghost btn-sm" href="/account" title="我的帐号（${Account.roleLabel(u.role)}）" style="gap:6px">${U.icon("user")} <span class="acct-name">${U.esc((u.nick || u.email).split("@")[0].slice(0, 10))}</span>${badge}</a>`;
   }
   function renderTopbar() {
-    const theme = App.getTheme();
-    const themeIcon = theme === "dark" ? "sun" : theme === "system" ? "monitor" : "moon";
-    const themeLabel = theme === "dark" ? "暗色" : theme === "system" ? "跟随系统" : "亮色";
     const r = parseHash();
     const workspace = r.parts[0] === "admin";
     const hub = hubNav(r);
@@ -5070,7 +5168,7 @@ window.MockDepth = (() => {
           ${Auth.isAdmin() ? `<button class="btn btn-sm desktop-only" id="admin-logout">退出管理</button>` : ""}`
           : hub ? "" : `${staff ? `<a class="icon-btn desktop-only" href="${staffUrl}" title="管理后台" aria-label="管理后台">${U.icon("shield")}</a>` : ""}
             <button class="icon-btn" id="top-search-btn" aria-label="搜索题目" title="搜索题目">${U.icon("search")}</button>`}
-        <button class="icon-btn" id="theme-btn" title="${themeLabel}" aria-label="切换主题（当前${themeLabel}）">${U.icon(themeIcon)}</button>
+        <button class="icon-btn" id="theme-btn" type="button"></button>
         ${workspace && Cloud.isEditor() ? `<span id="autopub-chip" class="vis-chip autopub" style="display:none"></span>` : ""}
         <span id="net-chip" class="vis-chip net-off" style="display:none" title="当前无网络连接，展示的是本地缓存的数据">⚡ 离线 · 本地缓存</span>
         ${hub ? "" : accountLink()}
@@ -5097,7 +5195,7 @@ window.MockDepth = (() => {
       menu.ontoggle = () => { if (menu.open) closeNavMenus(menu); };
     });
     syncNav(parseHash());
-    $("#theme-btn").onclick = cycleTheme;
+    ITITheme.bind();
     $("#menu-toggle").onclick = () => toggleDrawer();
     const tsb = $("#top-search-btn");
     if (tsb) tsb.onclick = openSearchSheet;
@@ -11960,9 +12058,7 @@ window.MockDepth = (() => {
       <h1>系统设置</h1>
       <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">外观主题</h2>
         <div class="seg" id="theme-seg">
-          <button data-t="light" class="${theme === "light" ? "active" : ""}">${U.icon("sun")} 亮色</button>
-          <button data-t="dark" class="${theme === "dark" ? "active" : ""}">${U.icon("moon")} 暗色</button>
-          <button data-t="system" class="${theme === "system" ? "active" : ""}">${U.icon("monitor")} 跟随系统</button>
+          ${ITITheme.options.map(([id,label])=>`<button data-t="${id}" aria-pressed="${theme === id}" class="${theme === id ? "active" : ""}">${label}</button>`).join("")}
         </div>
         <div style="margin-top:12px" class="secondary">节日背景（春节/中秋/国庆等按日期自动切换）</div>
         <div class="seg" id="festival-seg">
@@ -12063,7 +12159,7 @@ window.MockDepth = (() => {
         <p class="secondary">首次初始化已写入示例数据。可追加恢复初始示例题目（不会覆盖现有数据）。</p>
         <button class="btn" id="restore-seed">${U.icon("refresh")} 恢复初始示例数据（追加）</button>
         <span class="muted" style="margin-left:10px">题目总数：${Services.questions.length}</span></div>`);
-    $$("#theme-seg button").forEach(b => b.onclick = () => { App.setTheme(b.dataset.t); $$("#theme-seg button").forEach(x => x.classList.remove("active")); b.classList.add("active"); });
+    $$("#theme-seg button").forEach(b => b.onclick = () => App.setTheme(b.dataset.t));
     $$("#festival-seg button").forEach(b => b.onclick = () => { App.setFestivalOff(b.dataset.f === "off"); $$("#festival-seg button").forEach(x => x.classList.remove("active")); b.classList.add("active"); });
     const keyInput = $("#ai-key"); let keyTouched = false;
     keyInput.addEventListener("input", () => keyTouched = true);
@@ -12708,7 +12804,6 @@ window.MockDepth = (() => {
         e.preventDefault(); App.go(a.getAttribute("href"));
       });
       window.__ITI_APP_NAV_READY__ = true;
-      window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (App.getTheme() === "system") applyTheme(); });
       return;
     }
     // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
@@ -12859,7 +12954,6 @@ window.MockDepth = (() => {
       App.dailyList = await buildDailyList();   /* 今日清单（含可选的温故知新混入），供首页与打卡判定共用 */
       _pm("boot:daily-done");
       Boot.set(85, "渲染界面…");
-      if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (App.getTheme() === "system") applyTheme(); });
       window.addEventListener("hashchange", () => { renderTopbar(); route(); });
       window.addEventListener("popstate", () => { renderTopbar(); route(); });
       /* 站内链接统一走 history 路由；旧 #/ 链接仍兼容。 */

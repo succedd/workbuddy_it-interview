@@ -326,8 +326,8 @@ for (const d of ROOT_DIRS) {
 // Dedicated recorder boot: two small parallel assets, no global bundle or
 // third-party dependency. Source modules remain editable; trim is loaded separately.
 for (const [dest, inputs] of [
-  ["js/recorder-runtime.js", ["js/recorder-format.js","js/recorder-writer.js","js/recorder-region.js","js/screen-recorder.js"]],
-  ["css/recorder-runtime.css", ["css/screen-recorder.css","css/recorder-tools.css"]]
+  ["js/recorder-runtime.js", ["js/theme.js","js/recorder-format.js","js/recorder-writer.js","js/recorder-region.js","js/screen-recorder.js"]],
+  ["css/recorder-runtime.css", ["css/screen-recorder.css","css/recorder-tools.css","css/recorder-palettes.css","css/theme-menu.css"]]
 ]) {
   const separator = dest.endsWith(".js") ? "\n;\n" : "\n";
   const data=inputs.map(file=>fs.readFileSync(path.join(DIST,file),"utf8")).join(separator);
@@ -347,7 +347,12 @@ const { minifyBundles } = await import("./minify/bundles.mjs");
 await minifyBundles(DIST);
 
 // ---------- 5) 放置高级模式 Worker ----------
-copyFile(WORKER_SRC, WORKER_DEST);
+// Stamp the deployed Worker from the matching built document. Unknown / stale
+// query parameters stay network-validated, and unversioned bookmarks stay fresh.
+const recorderBuild=fs.readFileSync(path.join(DIST,"screen-recorder.html"),"utf8").match(/<meta name="iti-recorder-version" content="(\d{8}[a-z])">/);
+const workerSource=fs.readFileSync(WORKER_SRC,"utf8");
+if(!recorderBuild || !workerSource.includes('"__ITI_RECORDER_BUILD__"'))fail("缺少录屏页面版本，不能生成录屏缓存策略");
+fs.writeFileSync(WORKER_DEST, workerSource.replace('"__ITI_RECORDER_BUILD__"',JSON.stringify(recorderBuild[1])));
 files += 1;
 
 // ---------- 6) 校验分片产物（2026-10-06性能优化） ----------

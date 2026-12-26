@@ -10,7 +10,7 @@ let phase="idle",active=null,result=null,staged=null,choosingFile=false,generati
 let trimUI=null,trimAbort=null,trimResult=null,trimRequest=null;
 const unsupported=!window.isSecureContext?"录屏需要 HTTPS 安全网页。":!navigator.mediaDevices?.getDisplayMedia||!window.MediaRecorder?"当前浏览器不支持网页录屏。建议在电脑端使用 Chrome / Edge / Firefox，手机可使用系统录屏。":"";
 const types=unsupported?{}:F.choices();
-try{const theme=localStorage.getItem("it_hub_theme");if(theme==="dark"||(theme==="system"&&matchMedia("(prefers-color-scheme:dark)").matches))document.documentElement.dataset.theme="dark";}catch(_){}
+window.ITITheme?.bind();
 fmt.replaceChildren();fmt.add(new Option(types.h264?"自动（优先兼容MP4）":types.webm?"自动（推荐 WebM）":"自动（浏览器原生）","auto"));
 if(types.h264)fmt.add(new Option("MP4 · H.264/AAC 候选","h264"));
 if(types.webm)fmt.add(new Option("WebM · 浏览器原生","webm"));
@@ -284,7 +284,7 @@ async function finalize(s){
 function loadTrim(){
  if(window.RecorderTrim)return Promise.resolve(window.RecorderTrim);
  if(!trimRequest)trimRequest=new Promise((resolve,reject)=>{
-  const script=document.createElement("script");script.src="/js/recorder-trim.js?v=20261225k";
+  const script=document.createElement("script");script.src="/js/recorder-trim.js?v=20261226a";
   const end=err=>{clearTimeout(timer);script.remove();if(err)reject(err);else if(window.RecorderTrim)resolve(window.RecorderTrim);else reject(Error("裁剪模块未就绪"));};
   const timer=setTimeout(()=>end(Error("裁剪模块加载超时")),10000);script.onload=()=>end();script.onerror=()=>end(Error("裁剪模块加载失败"));document.head.append(script);
  }).finally(()=>{trimRequest=null});

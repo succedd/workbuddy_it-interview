@@ -159,6 +159,8 @@ const INTERNAL_RE =
   /^\/(tools|cloudflare|netlify|functions|\.git|\.github)(\/|$)|^\/(HANDOVER\.md|README\.md|netlify\.toml|package\.json|package-lock\.json|wrangler\.(toml|jsonc|json))$|^\/\./i;
 
 // 只把确切的公开页面映射到首页壳，绝不按 /tools 下的文件路径读取资源。
+// Replaced by the Pages build from the recorder HTML meta; unbuilt source is conservative.
+const RECORDER_BUILD_VERSION = "__ITI_RECORDER_BUILD__";
 const RECORDER_RE = /^\/tools\/screen-recorder\/?$/;
 const HUB_RE = /^\/(?:interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?)\/?$/;
 
@@ -502,7 +504,15 @@ function applyStaticCache(res, path, url) {
     statusText: res.statusText,
     headers: new Headers(res.headers)
   });
-  if (RECORDER_RE.test(path)) { out.headers.set("cache-control", "no-cache"); return out; }
+  if (RECORDER_RE.test(path)) {
+    // Without an installed SW the intent fetch and navigation still share the
+    // browser HTTP cache. Never give arbitrary or old version keys freshness.
+    const exact = /^\d{8}[a-z]$/.test(RECORDER_BUILD_VERSION) &&
+      url.search === "?v=" + RECORDER_BUILD_VERSION &&
+      /^text\/html\b/i.test(out.headers.get("content-type") || "");
+    out.headers.set("cache-control", exact ? "private, max-age=300, must-revalidate" : "no-cache");
+    return out;
+  }
   if (url.searchParams.has("v")) {
     out.headers.set("cache-control", "public, max-age=31536000, immutable");
     return out;

@@ -213,7 +213,7 @@ const goodDoc=href=>{const [, , id, level, chapter]=href.split("/");const d=docs
  }
  await page.setViewportSize({width:1440,height:960});await page.goto(base+"/");await page.waitForSelector(".hub-three");
  const theme=await page.locator("html").getAttribute("data-theme");
- for(let i=0;i<3;i++){if(await page.locator("html").getAttribute("data-theme")==="dark")break;await page.locator("#theme-btn").click();}
+ await page.locator("#theme-btn").click();await page.locator('#theme-menu [data-choice="dark"]').click();
  check(await page.locator("html").getAttribute("data-theme")==="dark","暗色主题可切换");
  await page.screenshot({path:path.join(output,"home-dark.png"),fullPage:true});
  await page.goto(base+"/tools/html-runner");await page.waitForSelector("#hr-grid");await page.locator("#hr-example").click();await page.waitForSelector("iframe.hr-frame");

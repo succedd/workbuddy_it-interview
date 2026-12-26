@@ -1,0 +1,38 @@
+/* Final visual tokens override the existing light/dark compatibility layers, not application content. */
+:root{--primary-ink:#fff;--text-muted:#56667c;color-scheme:light}
+html[data-theme=dark]{color-scheme:dark;--primary-ink:#0b1423;--c-primary:#93c5fd;--c-primary-600:#bfdbfe;--c-primary-50:#293e59;--text-muted:#abb9cb;--c-ai:#c9a9ff}
+html[data-palette=paper]{--bg:#f3ede2;--bg-elevated:#fffaf0;--bg-subtle:#ebe2d3;--bg-hover:#e5d8c5;--border:#d8cbb8;--border-strong:#b4a288;--text:#30291f;--text-secondary:#55483b;--text-muted:#655749;--c-primary:#85511f;--c-primary-600:#6c4218;--c-primary-50:#f4e4cc;--c-ai:#7551a0;--c-ai-50:#eee5f4}
+html[data-palette=aurora]{--bg:#f1edfa;--bg-elevated:#fdfbff;--bg-subtle:#eae3f7;--bg-hover:#e3daf3;--border:#d9cdea;--border-strong:#b6a1d1;--text:#272039;--text-secondary:#4d4167;--text-muted:#635478;--c-primary:#6d28b8;--c-primary-600:#582299;--c-primary-50:#ece0fc;--c-ai:#7c3aed;--c-ai-50:#ede5fa}
+html[data-palette=contrast]{--bg:#0b0b0d;--bg-elevated:#151517;--bg-subtle:#202023;--bg-hover:#27272a;--border:#8b8b92;--border-strong:#d6d6dc;--text:#fafafa;--text-secondary:#e3e3e8;--text-muted:#c5c5cd;--c-primary:#ffd166;--c-primary-600:#ffe19c;--c-primary-50:#38301e;--c-ai:#e1c2ff;--c-ai-50:#312638;--primary-ink:#171208;--shadow-sm:none;--shadow-md:none;--shadow-lg:0 9px 25px #0009}
+html[data-palette=paper] #hub-content,html[data-palette=aurora] #hub-content,html[data-palette=contrast] #hub-content{--sub:var(--text-secondary)}
+html[data-palette=paper] .hub-entry{--ink:#49321d;--accent:#85511f;--fill:#e7d6bc}
+html[data-palette=paper] .hub-entry+.hub-entry{--ink:#374d39;--accent:#466548;--fill:#e0e8d6}
+html[data-palette=aurora] .hub-entry{--ink:#372053;--accent:#6d28b8;--fill:#e3d6f9}
+html[data-palette=aurora] .hub-entry+.hub-entry{--ink:#174b52;--accent:#176771;--fill:#dcebf1}
+html[data-palette=contrast] .hub-entry{--ink:#fff;--accent:#553c05;--fill:#242426;border:1px solid var(--border-strong)}
+html[data-palette=contrast] .hub-entry+.hub-entry{--ink:#fff;--accent:#1c5241;--fill:#242426}
+html[data-palette=contrast] .hub-entry p{opacity:1}
+html[data-palette=contrast] .hub-site :is(.hub-nav,.hub-heading,.hub-filters) :is(a[aria-current],button[aria-pressed=true],a:hover){color:var(--c-primary)}
+html[data-palette=contrast] :is(.card,.sidebar,#topbar){background-color:var(--bg-elevated)}
+html[data-palette=contrast] :is(a,button,input,select,textarea,summary):focus-visible{outline:3px solid var(--c-primary);outline-offset:2px}
+html[data-palette=contrast] .md a,html[data-palette=contrast] .doc-body a{text-decoration:underline;text-underline-offset:3px}
+html[data-palette=contrast] .md pre{background:#0b0b0d}
+html[data-palette=contrast] .learn-choice{border-color:var(--border-strong)}
+html[data-palette=contrast] .hub-entry>span{border:1px solid var(--border-strong)}
+html[data-palette=paper] #topbar .brand .logo,html[data-palette=aurora] #topbar .brand .logo,html[data-palette=contrast] #topbar .brand .logo{background:var(--c-primary);color:var(--primary-ink)}
+/* Festival decorations remain available, but opaque reading surfaces preserve contrast. */
+html:is([data-palette=paper],[data-palette=aurora],[data-palette=contrast])[data-festival] :is(.card,.sidebar,#topbar){background:var(--bg-elevated)}
+/* The three homepage doors keep distinct semantic identities within each palette. */
+html[data-palette=dark] .hub-three .hub-learn{--ink:#f0e8ff;--fill:#33274f;--accent:#7350c7}
+html[data-palette=dark] .hub-three .hub-interview{--ink:#e1edff;--fill:#223c61;--accent:#205de0}
+html[data-palette=dark] .hub-three .hub-tools-entry{--ink:#d3fff3;--fill:#13423f;--accent:#007569}
+html[data-palette=paper] .hub-three .hub-learn{--ink:#49321d;--accent:#85511f;--fill:#e7d6bc}
+html[data-palette=paper] .hub-three .hub-interview{--ink:#394b5b;--accent:#4c627a;--fill:#e0e6e9}
+html[data-palette=paper] .hub-three .hub-tools-entry{--ink:#374d39;--accent:#466548;--fill:#e0e8d6}
+html[data-palette=aurora] .hub-three .hub-learn{--ink:#372053;--accent:#6d28b8;--fill:#e3d6f9}
+html[data-palette=aurora] .hub-three .hub-interview{--ink:#203c68;--accent:#3e528c;--fill:#dfe5fa}
+html[data-palette=aurora] .hub-three .hub-tools-entry{--ink:#174b52;--accent:#176771;--fill:#dcebf1}
+html[data-palette=contrast] .hub-three :is(.hub-learn,.hub-interview,.hub-tools-entry){--ink:#fff;--fill:#242426;--accent:#553c05}
+html[data-palette=contrast] .hub-three .hub-interview{--accent:#264863}
+html[data-palette=contrast] .hub-three .hub-tools-entry{--accent:#1c5241}
+#theme-seg{flex-wrap:wrap;gap:3px}

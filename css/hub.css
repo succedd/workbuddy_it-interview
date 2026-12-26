@@ -46,7 +46,7 @@ body.public-site #topbar { box-shadow: none; gap: 32px; }
 }
 #hub-search input::placeholder, .hub-find input::placeholder { color: var(--sub); }
 #hub-search button {
-  background: var(--c-primary); color: white; border: 0; height: 42px;
+  background: var(--c-primary); color: var(--primary-ink,#fff); border: 0; height: 42px;
   width: 90px; font-size: 15px; font-weight: 600; border-radius: 6px;
 }
 #hub-search button:hover { background: var(--c-primary-600); }
@@ -279,7 +279,7 @@ html[data-theme="dark"] .hub-site :is(.hub-nav, .hub-heading, .hub-filters) :is(
 .learn-card h3 {font-size:18px;margin:14px 0 4px;line-height:1.5;overflow-wrap:anywhere;}
 .learn-card p {margin:0 0 15px;}
 .learn-card>.learn-action,.learn-card>.learn-actions {margin-top:auto;}
-.learn-action {background:var(--c-primary);color:white!important;font-weight:650;border-radius:7px;padding:9px 13px;display:inline-flex;align-items:center;gap:6px;font-size:14px;}
+.learn-action {background:var(--c-primary);color: var(--primary-ink,#fff)!important;font-weight:650;border-radius:7px;padding:9px 13px;display:inline-flex;align-items:center;gap:6px;font-size:14px;}
 .learn-action:hover {filter:brightness(.94);}
 .learn-action .ic,.learn-actions .ic,.learn-path-foot .ic,.learn-lesson-links .ic {width:16px;height:16px;}
 .learn-actions {display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:14px;}

@@ -44,7 +44,7 @@ OUT_DIR = os.path.join(ROOT, "js", "bundle")
 GROUPS = [
     # Optional real lightweight hub; existing full app remains a complete fallback.
     ("fast", "首页 / 学习中心 / 工具目录可交互首屏", [
-        "js/utils.js", "js/learn-hub.js", "js/hub.js", "js/fast-hub.js",
+        "js/utils.js", "js/theme.js", "js/learn-hub.js", "js/hub.js", "js/fast-hub.js",
     ]),
     ("vendor", "第三方库（全部为首屏立即需要）", [
         "vendor/dexie.min.js",
@@ -66,6 +66,7 @@ GROUPS = [
         "js/backup.js",
     ]),
     ("app", "应用主体：路由 / 首屏页面", [
+        "js/theme.js",
         "js/daily-quote.js",
         "js/docs-loader.js",   # 必须先于 app.js（app.js 启动时用它预热）
         "js/sharecard.js",     # 分享卡是题目详情的核心操作，不能等 extra 才可用

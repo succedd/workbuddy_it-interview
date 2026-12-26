@@ -1,8 +1,9 @@
 /* =========================================================================
  *  js/bundle/bundle-fast.js  —— **自动生成，请勿直接编辑**
  * =========================================================================
- *  由 tools/bundle-js.py 按依赖顺序拼接以下 4 个文件（首页 / 学习中心 / 工具目录可交互首屏）：
+ *  由 tools/bundle-js.py 按依赖顺序拼接以下 5 个文件（首页 / 学习中心 / 工具目录可交互首屏）：
  *    · js/utils.js
+ *    · js/theme.js
  *    · js/learn-hub.js
  *    · js/hub.js
  *    · js/fast-hub.js
@@ -454,6 +455,100 @@
 
 ;/* ===== << js/utils.js ===== */
 
+;/* ===== >> js/theme.js ===== */
+/* Shared, local-only appearance preferences. No dependency, network or account writes. */
+(function(){
+"use strict";
+if(window.ITITheme)return;
+const key="it_hub_theme",root=document.documentElement;
+const options=[
+ ["light","经典浅色","清爽科技蓝"],
+ ["dark","夜间深色","沉静藏蓝"],
+ ["paper","纸感阅读","暖米色长文阅读"],
+ ["aurora","极光紫","轻盈雾紫"],
+ ["contrast","高对比石墨","清晰黑白与琥珀"],
+ ["system","跟随系统","自动切换浅色 / 深色"]
+];
+const valid=v=>options.some(o=>o[0]===v)?v:"light";
+let mode="light";
+try{mode=valid(localStorage.getItem(key));}catch(_){}
+const media=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;
+const effective=()=>mode==="system"?(media?.matches?"dark":"light"):mode;
+const title=()=>options.find(o=>o[0]===mode)[1];
+function apply(){
+ const p=effective(),dark=p==="dark"||p==="contrast";
+ root.dataset.palette=p;
+ // Preserve the existing semantic dark/light hooks for diagrams, code highlighting and captcha.
+ root.dataset.theme=dark?"dark":"light";
+ const l=document.getElementById("hljs-light"),d=document.getElementById("hljs-dark");
+ if(l)l.disabled=dark;if(d)d.disabled=!dark;
+ const button=document.getElementById("theme-btn");
+ if(button){
+  button.dataset.choice=mode;
+  button.setAttribute("aria-label","外观主题（当前"+title()+"）");
+  button.title="外观主题："+title();
+ }
+ const settings=document.getElementById("theme-seg");
+ settings?.querySelectorAll("button[data-t]").forEach(b=>{
+  const selected=b.dataset.t===mode;
+  b.classList.toggle("active",selected);b.setAttribute("aria-pressed",String(selected));
+ });
+ panel?.querySelectorAll("[role=menuitemradio]").forEach(b=>b.setAttribute("aria-checked",String(b.dataset.choice===mode)));
+}
+function set(value){
+ mode=valid(value);try{localStorage.setItem(key,mode);}catch(_){}
+ apply();
+}
+let panel=null,trigger=null;
+function close(restore=false){
+ if(!panel)return;
+ panel.remove();panel=null;
+ if(trigger?.isConnected){trigger.setAttribute("aria-expanded","false");if(restore)trigger.focus();}
+ trigger=null;
+}
+function open(button){
+ if(panel&&trigger===button){close();return;}
+ close();trigger=button;
+ panel=document.createElement("div");panel.id="theme-menu";panel.className="iti-theme-menu";panel.setAttribute("role","menu");panel.setAttribute("aria-label","选择外观主题");
+ panel.innerHTML='<div class="iti-theme-heading" aria-hidden="true">外观主题 <small>仅保存在此浏览器</small></div>'+options.map(([id,label,desc])=>'<button type="button" role="menuitemradio" aria-checked="'+String(id===mode)+'" data-choice="'+id+'"><span class="iti-theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="iti-theme-copy"><b>'+label+'</b><small>'+desc+'</small></span><span class="iti-theme-tick" aria-hidden="true">✓</span></button>').join("");
+ document.body.append(panel);
+ button.setAttribute("aria-expanded","true");
+ panel.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{set(b.dataset.choice);close(true);}));
+ panel.querySelector('[aria-checked="true"]')?.focus();
+}
+function bind(button=document.getElementById("theme-btn")){
+ if(!button)return;
+ if(panel&&trigger!==button)close();
+ button.classList.add("iti-theme-trigger");
+ button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.4-3.4 1.3 1.3 0 0 1 .9-2.2H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3Z"/><path d="M7.5 10h.01M10 6.8h.01M14.6 7h.01M17 10h.01" stroke-width="3"/></svg>';
+ button.setAttribute("type","button");button.setAttribute("aria-haspopup","menu");button.setAttribute("aria-controls","theme-menu");button.setAttribute("aria-expanded",String(panel&&trigger===button?true:false));
+ button.onclick=()=>open(button);
+ button.onkeydown=e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!panel)open(button);if(e.key==="ArrowUp")panel?.querySelector("button:last-child")?.focus();}};
+ apply();
+}
+document.addEventListener("pointerdown",e=>{if(panel&&!panel.contains(e.target)&&!trigger?.contains(e.target))close();});
+document.addEventListener("focusin",e=>{if(panel&&!panel.contains(e.target)&&e.target!==trigger)close();});
+document.addEventListener("keydown",e=>{
+ if(!panel)return;
+ if(e.key==="Escape"){e.preventDefault();close(true);return;}
+ const buttons=[...panel.querySelectorAll("button")],i=buttons.indexOf(document.activeElement);
+ if(i<0)return;
+ let n;
+ if(e.key==="ArrowDown")n=(i+1)%buttons.length;
+ else if(e.key==="ArrowUp")n=(i+buttons.length-1)%buttons.length;
+ else if(e.key==="Home")n=0;else if(e.key==="End")n=buttons.length-1;else return;
+ e.preventDefault();buttons[n].focus();
+});
+window.addEventListener("storage",e=>{if(e.key===key||e.key===null){mode=valid(e.key===key?e.newValue:null);apply();}});
+const mediaChanged=()=>{if(mode==="system")apply();};
+if(media?.addEventListener)media.addEventListener("change",mediaChanged);else media?.addListener?.(mediaChanged);
+window.addEventListener("pageshow",()=>{try{mode=valid(localStorage.getItem(key));}catch(_){}apply();close();});
+window.ITITheme={get:()=>mode,set,apply,bind,options,close};
+apply();
+})();
+
+;/* ===== << js/theme.js ===== */
+
 ;/* ===== >> js/learn-hub.js ===== */
 /* IT智汇学习中心：公开招聘样本归纳、教程深链、模拟情景与本机进度。 */
 window.LearningHub = (() => {
@@ -606,6 +701,7 @@ window.LearningHub = (() => {
   function updates(beforeFooter = "") {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
+      ["12.26","五套外观主题","经典浅色、夜间深色、纸感阅读、极光紫、高对比石墨；新增可预览选择菜单，记住本机偏好。在线录屏入口按需预热，改善打开速度。","/"],
       ["12.25","在线录屏体验升级","新增区域录制、声音电平、定时停止、本机文件直写与录后头尾裁剪；保持独立轻量页面和本地处理","/tools/screen-recorder"],
       ["12.25","在线录屏","直接录制屏幕、窗口或标签页，可选声音、暂停继续、原生格式本地下载；独立轻量页面，不占用其他工具加载资源","/tools/screen-recorder"],
       ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
@@ -685,25 +781,50 @@ window.Hub = (() => {
     { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
   ];
 
-  // Only explicit pointer/keyboard intent warms the standalone recorder. A
-  // fetch downloads bytes; it never executes its script or requests sharing.
+  // Dedicated capture never runs in the hub. Warm at most three small public
+  // resources without evaluating them. Only the tools directory may warm on
+  // card visibility, never the homepage / learning / interview or a hidden tab.
   if (!window.__itiRecorderIntentBound) {
     window.__itiRecorderIntentBound = true;
-    let warmedVersion = "";
+    let warmedVersion = "", observer, idleTimer;
     const recorderLink = e => {
       const a=e.target.closest?.('a[href^="/tools/screen-recorder"]');
       return a && /^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(a.getAttribute("href")) ? a : null;
     };
-    function warmRecorder(e) {
-      if (!e.isTrusted || !recorderLink(e) || !navigator.onLine || navigator.connection?.saveData) return;
+    function warmRecorder(automatic) {
+      const conn=navigator.connection;
+      if (!navigator.onLine || conn?.saveData || document.hidden ||
+        (automatic && /^(slow-2g|2g)$/.test(conn?.effectiveType||""))) return;
       const v=String(window.PAGE_VER||"");
       if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
       warmedVersion=v;const query="?v="+encodeURIComponent(v);
-      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(p=>
-        fetch(p+query,{credentials:"same-origin",cache:"default"})
-      )).then(results=>{if(results.some(r=>r.status==="rejected"||!r.value?.ok))warmedVersion="";});
+      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(async p=>{
+        const result=await fetch(p+query,{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
+        if(!result.ok)throw Error("unavailable");
+        await result.arrayBuffer();
+      })).then(results=>{if(results.some(r=>r.status==="rejected") && warmedVersion===v)warmedVersion="";});
     }
-    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,warmRecorder,{passive:true});
+    const isInDirectory=a=>a?.isConnected && location.pathname.replace(/\/$/,"")==="/tools" &&
+      a.closest("#hub-content")?.querySelector(".hub-find") && !document.hidden;
+    window.__itiObserveRecorderCard = function(a) {
+      observer?.disconnect();clearTimeout(idleTimer);
+      if (!isInDirectory(a)||!window.IntersectionObserver||navigator.connection?.saveData) return;
+      observer=new IntersectionObserver(entries=>{
+        const visible=entries.some(item=>item.target===a&&item.isIntersecting);
+        clearTimeout(idleTimer);
+        if(visible)idleTimer=setTimeout(()=>{
+          const run=()=>{
+            const box=a.getBoundingClientRect();
+            if(isInDirectory(a) && box.height>0 && box.bottom>0 && box.top<innerHeight)warmRecorder(true);
+          };
+          if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1100});else run();
+        },350);
+      });
+      observer.observe(a);
+    };
+    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,e=>{
+      if(e.isTrusted && recorderLink(e))warmRecorder(false);
+    },{passive:true});
     document.addEventListener("click", e=>{
       const a=recorderLink(e);
       if (!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==="_blank"||a.hasAttribute("download"))return;
@@ -919,6 +1040,7 @@ window.Hub = (() => {
       const visible = catalog.filter(t => (active === filters[0] || active.textContent === t.group) &&
         matches(t, input.value.trim().toLowerCase()));
       list.innerHTML = toolLinks(visible) || `<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>`;
+      window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
       if (!visible.length) $("button", list).onclick = () => { input.value = ""; filters[0].click(); input.focus(); };
     }
     input.oninput = draw;
@@ -1116,29 +1238,13 @@ window.Hub = (() => {
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main || !topbar || !footer) return;
   const selected = page === "learn" ? "learn" : page;
-  const mode = () => { try { return localStorage.getItem("it_hub_theme") || "light"; } catch (_) { return "light"; } };
-  const themeOrder=["light","dark","system"];
-  function applyTheme() {
-    let theme=mode();if(!themeOrder.includes(theme))theme="light";
-    const dark=theme==="dark"||(theme==="system"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches);
-    document.documentElement.dataset.theme=dark?"dark":"light";
-    const light=document.getElementById("hljs-light"),d=document.getElementById("hljs-dark");
-    if(light)light.disabled=dark;if(d)d.disabled=!dark;
-    const button=document.getElementById("theme-btn");
-    if(button){
-      const label=theme==="system"?"跟随系统":theme==="dark"?"暗色":"亮色";
-      button.innerHTML=U.icon(theme==="system"?"monitor":theme==="dark"?"sun":"moon");
-      button.title=label;button.setAttribute("aria-label","切换主题（当前"+label+"）");
-    }
-  }
   try {
     document.body.classList.add("hub-site","public-site");
     document.body.dataset.page=page;
     topbar.dataset.hub="true";topbar.dataset.workspace="false";topbar.dataset.learning=String(page==="learn");
     topbar.innerHTML='<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+Hub.nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button"></button></div>';
     topbar.querySelector('[data-nav="'+selected+'"]')?.setAttribute("aria-current","page");
-    document.getElementById("theme-btn").onclick=()=>{try{const i=themeOrder.indexOf(mode());localStorage.setItem("it_hub_theme",themeOrder[(i+1)%themeOrder.length]);}catch(_){}applyTheme();};
-    applyTheme();
+    window.ITITheme.bind();
     if(page==="learn"){
       topbar.insertAdjacentHTML("afterend",'<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><a href="/?view=study" data-learn-nav="study">我的学习</a><div class="interview-actions"></div></nav></div>');
       document.querySelector('#learning-subnav [data-learn-nav="'+(query.lab||query.section==="practice"?"practice":"routes")+'"]')?.setAttribute("aria-current","page");

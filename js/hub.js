@@ -14,25 +14,50 @@ window.Hub = (() => {
     { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
   ];
 
-  // Only explicit pointer/keyboard intent warms the standalone recorder. A
-  // fetch downloads bytes; it never executes its script or requests sharing.
+  // Dedicated capture never runs in the hub. Warm at most three small public
+  // resources without evaluating them. Only the tools directory may warm on
+  // card visibility, never the homepage / learning / interview or a hidden tab.
   if (!window.__itiRecorderIntentBound) {
     window.__itiRecorderIntentBound = true;
-    let warmedVersion = "";
+    let warmedVersion = "", observer, idleTimer;
     const recorderLink = e => {
       const a=e.target.closest?.('a[href^="/tools/screen-recorder"]');
       return a && /^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(a.getAttribute("href")) ? a : null;
     };
-    function warmRecorder(e) {
-      if (!e.isTrusted || !recorderLink(e) || !navigator.onLine || navigator.connection?.saveData) return;
+    function warmRecorder(automatic) {
+      const conn=navigator.connection;
+      if (!navigator.onLine || conn?.saveData || document.hidden ||
+        (automatic && /^(slow-2g|2g)$/.test(conn?.effectiveType||""))) return;
       const v=String(window.PAGE_VER||"");
       if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
       warmedVersion=v;const query="?v="+encodeURIComponent(v);
-      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(p=>
-        fetch(p+query,{credentials:"same-origin",cache:"default"})
-      )).then(results=>{if(results.some(r=>r.status==="rejected"||!r.value?.ok))warmedVersion="";});
+      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(async p=>{
+        const result=await fetch(p+query,{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
+        if(!result.ok)throw Error("unavailable");
+        await result.arrayBuffer();
+      })).then(results=>{if(results.some(r=>r.status==="rejected") && warmedVersion===v)warmedVersion="";});
     }
-    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,warmRecorder,{passive:true});
+    const isInDirectory=a=>a?.isConnected && location.pathname.replace(/\/$/,"")==="/tools" &&
+      a.closest("#hub-content")?.querySelector(".hub-find") && !document.hidden;
+    window.__itiObserveRecorderCard = function(a) {
+      observer?.disconnect();clearTimeout(idleTimer);
+      if (!isInDirectory(a)||!window.IntersectionObserver||navigator.connection?.saveData) return;
+      observer=new IntersectionObserver(entries=>{
+        const visible=entries.some(item=>item.target===a&&item.isIntersecting);
+        clearTimeout(idleTimer);
+        if(visible)idleTimer=setTimeout(()=>{
+          const run=()=>{
+            const box=a.getBoundingClientRect();
+            if(isInDirectory(a) && box.height>0 && box.bottom>0 && box.top<innerHeight)warmRecorder(true);
+          };
+          if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1100});else run();
+        },350);
+      });
+      observer.observe(a);
+    };
+    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,e=>{
+      if(e.isTrusted && recorderLink(e))warmRecorder(false);
+    },{passive:true});
     document.addEventListener("click", e=>{
       const a=recorderLink(e);
       if (!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==="_blank"||a.hasAttribute("download"))return;
@@ -248,6 +273,7 @@ window.Hub = (() => {
       const visible = catalog.filter(t => (active === filters[0] || active.textContent === t.group) &&
         matches(t, input.value.trim().toLowerCase()));
       list.innerHTML = toolLinks(visible) || `<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>`;
+      window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
       if (!visible.length) $("button", list).onclick = () => { input.value = ""; filters[0].click(); input.focus(); };
     }
     input.oninput = draw;

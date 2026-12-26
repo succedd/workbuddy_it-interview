@@ -79,7 +79,7 @@ async def core(browser):
     c,p,urls,errs=await session(browser,service_workers="block")
     await p.goto(ORIGIN+"/");await p.locator('.hub-tool[href="/tools/screen-recorder"]').wait_for()
     ok(not any("/recorder-" in u or "/screen-recorder.js" in u for u in urls),"home does not load recording modules")
-    ok("在线录屏体验升级" in await p.locator(".learn-updates-list a").first.inner_text(),"recent upgrade visible")
+    ok("五套外观主题" in await p.locator(".learn-updates-list a").first.inner_text() and "在线录屏体验升级" in await p.locator(".learn-updates-list").inner_text(),"recent themes and recorder upgrade visible")
     await p.goto(ORIGIN+"/tools");await p.get_by_role("searchbox",name="搜索工具").fill("录屏")
     ok(await p.locator('.hub-tool[href="/tools/screen-recorder"]').count()==1,"directory search actual entry")
     await p.locator('.hub-tool[href="/tools/screen-recorder"]').hover()
@@ -179,15 +179,15 @@ async def tail(browser):
     await poll(p,"navigator.serviceWorker.controller!==null",60)
     ok(not any("/js/recorder-" in u or "/screen-recorder.js" in u for u in urls),"PWA never prefetches recorder")
     await p.goto(ORIGIN+"/tools/screen-recorder");await state(p,"准备就绪")
-    await poll(p,"caches.open('iti-pwa-v20261225k').then(c=>c.match('/tools/screen-recorder')).then(Boolean)",20)
+    await poll(p,"caches.open('iti-pwa-v20261226a').then(c=>c.match('/tools/screen-recorder')).then(Boolean)",20)
     import time as pt
-    t=pt.perf_counter();await p.goto(ORIGIN+"/tools/screen-recorder?v=20261225k&slow=1",wait_until="domcontentloaded");await state(p,"准备就绪")
+    t=pt.perf_counter();await p.goto(ORIGIN+"/tools/screen-recorder?v=20261226a&slow=1",wait_until="domcontentloaded");await state(p,"准备就绪")
     warm=pt.perf_counter()-t
     ok(warm<2.0,f"same-version warm cache ready in {warm:.2f}s despite 2.5s network delay")
     t=pt.perf_counter();await p.goto(ORIGIN+"/tools/screen-recorder?v=20261225z&slow=1",wait_until="domcontentloaded");await state(p,"准备就绪")
     diff=pt.perf_counter()-t
     ok(diff>=2.4,f"new/future version request waits network ({diff:.2f}s), not old cache")
-    await c.set_offline(True);await p.goto(ORIGIN+"/tools/screen-recorder?v=20261225k",wait_until="domcontentloaded");await state(p,"准备就绪")
+    await c.set_offline(True);await p.goto(ORIGIN+"/tools/screen-recorder?v=20261226a",wait_until="domcontentloaded");await state(p,"准备就绪")
     ok(await p.evaluate("document.featurePolicy.allowsFeature('display-capture')"),"visited recorder offline serves isolated permissions and upgraded module")
     await c.close()
 async def main():

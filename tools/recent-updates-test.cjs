@@ -3,7 +3,7 @@ const root=path.resolve(__dirname,"..");
 const c={window:{},U:{qs:()=>null,qsa:()=>[],icon:()=>"",esc:String}};
 vm.runInNewContext(fs.readFileSync(path.join(root,"js/learn-hub.js"),"utf8"),c);
 const h=c.window.LearningHub.updates(),list=h.split('class="learn-updates-list">')[1];
-assert.ok(list.startsWith('<a class="" href="/tools/screen-recorder"><time>12.25</time><span><b>在线录屏体验升级</b>')&&list.includes('<b>AI 构图下载与安全补边优化</b>')&&list.includes('<b>首屏加载与弱网体验优化</b>')&&list.includes("必要时再查字幕"),"在线录屏置顶且保留AI下载优化与首屏优化");
+assert.ok(list.startsWith('<a class="" href="/"><time>12.26</time><span><b>五套外观主题</b>')&&list.includes("<b>在线录屏体验升级</b>")&&list.includes('<b>AI 构图下载与安全补边优化</b>')&&list.includes('<b>首屏加载与弱网体验优化</b>')&&list.includes("必要时再查字幕"),"在线录屏置顶且保留AI下载优化与首屏优化");
 assert.ok(list.includes('HTML 在线运行体验修复')&&list.includes('AI 智能适配弱网修复')&&list.includes('AI 智能适配（公开测试版）')&&list.includes('无需上传视频'),"明确本地隐私");
 assert.ok(list.includes('<b>视频比例转换</b>')&&list.includes('<b>HTML 在线运行</b>')&&list.includes('<b>清鉴 1.6.1</b>'),"保留既有更新记录");
 const bundles=["app","fast"].map(part=>fs.readFileSync(path.join(root,"js/bundle/bundle-"+part+".js"),"utf8"));

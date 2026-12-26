@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版首页和关键资源全部就绪，才接管并清理旧缓存。
  */
-const VERSION = "20261225k";
+const VERSION = "20261226a";
 const CACHE = "iti-pwa-v" + VERSION;
 let recorderDocumentPending = null;
 const SHELL_HASHES = {};
@@ -172,7 +172,10 @@ self.addEventListener("fetch", (event) => {
         // Reuse a pending warm-page request if a click arrives before it finishes.
         if(!recorderDocumentPending){
           recorderDocumentPending=(async()=>{
-            const res=await fetch(req,{cache:"no-cache"});
+            // Exact version may reuse the freshly warmed HTTP response even when
+            // the SW only took control between prefetch and the actual click.
+            const exact=url.search==="?v="+VERSION;
+            const res=await fetch(req,{cache:exact?"default":"no-cache"});
             if(cache&&await valid(res))event.waitUntil(cache.put(key,res.clone()).catch(()=>{}));
             return res;
           })().finally(()=>{recorderDocumentPending=null;});
