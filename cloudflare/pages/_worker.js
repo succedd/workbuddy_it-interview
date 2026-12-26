@@ -506,6 +506,19 @@ function applyStaticCache(res, path, url) {
     headers: new Headers(res.headers)
   });
   if (path === "/release-manifest.json") { out.headers.set("cache-control","no-store"); return out; }
+  if (path === "/sw.js") {
+    out.headers.set("cache-control","no-store, no-cache, must-revalidate");
+    out.headers.set("cdn-cache-control","no-store");
+    out.headers.set("service-worker-allowed","/");
+    return out;
+  }
+  if ((path === "/" || path === "/index.html" || HUB_RE.test(path) || SPA_ROUTE_RE.test(path)) && /^text\/html\b/i.test(out.headers.get("content-type")||"")) {
+    // Public document addresses intentionally remain stable; never cache a stale
+    // index/SPA shell as if it were an immutable versioned script.
+    out.headers.set("cache-control","no-store, no-cache, must-revalidate");
+    out.headers.set("cdn-cache-control","no-store");
+    return out;
+  }
   if (RECORDER_RE.test(path)) {
     // Without an installed SW the intent fetch and navigation still share the
     // browser HTTP cache. Never give arbitrary or old version keys freshness.
@@ -750,10 +763,33 @@ export default {
       }
     }
     const physical=selected?new URL("/__iti_release/"+selected.sha+selected.path.replace(/\.html$/,""),url):null;
+    const documentEntry=RELEASE_ASSETS?.current?.documents?.["/index.html"];
+    const ordinaryMethod=request.method==="GET"||request.method==="HEAD";
+    // For current HTML and worker code, strip legacy conditional headers. The
+    // browser's registered /sw.js?v=20261225j receives today's actual worker;
+    // old SHA-addressed immutable executable resources are not rewritten.
+    function currentEntry(target){
+      const headers=new Headers(request.headers);headers.delete("if-none-match");headers.delete("if-modified-since");
+      return new Request(new Request(target,request),{headers});
+    }
+    function currentIndex(){return currentEntry(new URL(documentEntry?"/__iti_release/"+documentEntry.sha256+"/index":"/",url));}
+    const usesCurrentIndex=ordinaryMethod&&documentEntry&&!physical&&!recorder&&
+      (hub||path==="/"||path==="/index.html"||SPA_ROUTE_RE.test(path));
     // Exact public whitelist+hash, no arbitrary internal path retrieval.
     let res = await env.ASSETS.fetch(physical ? new Request(physical,request) :
+      path==="/sw.js"&&ordinaryMethod ? currentEntry(new URL("/sw.js",url)) :
       recorder ? new Request(new URL("/screen-recorder",url),request) :
+      usesCurrentIndex ? currentIndex() :
       hub ? new Request(new URL("/", url), request) : request);
+    if(usesCurrentIndex&&request.method==="GET"){
+      let valid=false;
+      try{if(res.status===200&&/^text\/html\b/i.test(res.headers.get("content-type")||"")){
+        const b=await res.clone().arrayBuffer();
+        const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",b))].map(x=>x.toString(16).padStart(2,"0")).join("");
+        valid=b.byteLength===documentEntry.bytes&&h===documentEntry.sha256;
+      }}catch(_){}
+      if(!valid)return harden(new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><h1>暂时无法加载安全版本</h1><p>请稍后重新打开网站，学习记录与本机设置未被清除。</p><p><a href="/">重新打开首页</a></p></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}}),path);
+    }
     if(selected && (res.status!==200 && res.status!==304 || (res.status===200 && /\.js$/.test(selected.path) && !/(?:javascript|ecmascript)/i.test(res.headers.get("content-type")||""))))return harden(notFound(),path);
     if(selected && !recorder){
       const out=harden(res,path);out.headers.set("cache-control","public, max-age=31536000, immutable");if(isData)out.headers.set("x-robots-tag","noindex, nofollow");return out;
@@ -775,7 +811,7 @@ export default {
     }
 
     if (res.status === 404 && SPA_ROUTE_RE.test(path)) {
-      res = await env.ASSETS.fetch(new Request(new URL("/", url), request));
+      res = await env.ASSETS.fetch(ordinaryMethod&&documentEntry?currentIndex():new Request(new URL("/", url), request));
     }
     // 只计正常页面导航；不计资源、预取、搜索引擎、管理页或 SPA 内部切换。
     if (env.REGION_STATS && ctx && !cls.search && request.method === "GET" &&

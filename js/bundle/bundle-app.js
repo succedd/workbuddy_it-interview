@@ -315,7 +315,7 @@ async function network(path,e,documentPath=false,automatic=false){
    return good;
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice|review|random|mock|panorama|submit|me|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -566,7 +566,12 @@ async function start(){
  if("serviceWorker" in navigator){
   try{
    reg=await navigator.serviceWorker.getRegistration();
-   if(!reg&&document.body.dataset.page!=="updates")reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});
+   const installed=reg?.active?.scriptURL||reg?.waiting?.scriptURL||reg?.installing?.scriptURL;
+   const oldQuery=installed&&new URL(installed).pathname==="/sw.js"&&new URL(installed).search;
+   // Once a real modern document is running, normalize the legacy script URL.
+   // The same origin/scope is retained. Registration does not reload other tabs.
+   if((!reg&&document.body.dataset.page!=="updates")||(oldQuery&&navigator.onLine!==false))
+    reg=await navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"});
    if(holdVersion)refreshWorker();
    scheduleOfflinePrime();
   }catch(_){}
@@ -596,6 +601,9 @@ for(const type of ["pointerdown","keydown","input","touchstart","scroll"])docume
 function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);scheduleOfflinePrime();}}
 new MutationObserver(routeActivity).observe(document.body,{attributes:true,attributeFilter:["data-page"]});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)autoAbort?.abort();else{ackAttempts=0;ackApplied();routeActivity();if(holdVersion)refreshWorker();}});
+// A BFCache restoration is not a new boot. Revalidate without reloading while
+// work is active; safe idle pages retain the normal background update policy.
+window.addEventListener("pageshow",e=>{if(e.persisted){lastCheck=0;ackAttempts=0;ackApplied();reconcileOpenedVersion();routeActivity();if(safeNetwork())refreshWorker();}});
 navigator.connection?.addEventListener?.("change",()=>{if(!safeNetwork())autoAbort?.abort();else routeActivity();});
 setInterval(()=>{scheduleAutomatic();scheduleActivation();scheduleOfflinePrime();},300000);
 })();

@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261226e";
+const VERSION = "20261226f";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -117,12 +117,45 @@ async function verifiedAsset(res,h,p,e){
   return (!e||e.bytes===b.byteLength)&&await digestFor(b)===h;
 }
 function isAppPath(p){
- return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice|review|random|mock|panorama|submit|me|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);
+ return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);
 }
 const validDocumentEntry=e=>e&&/^[a-f0-9]{64}$/.test(e.sha256||"")&&Number.isSafeInteger(e.bytes)&&e.bytes>0&&e.bytes<2*1024*1024;
 async function verifiedDocument(doc,v,e){
  return safeRelease(v)&&validDocumentEntry(e)&&await verifiedAsset(doc,e.sha256,"/index.html",e)&&
    (await doc.clone().text()).includes('window.PAGE_VER = "'+v+'"');
+}
+async function verifiedNetworkApp(doc){
+ // A successful HTTP status is not proof of which release an edge/cache sent.
+ // Prefer the exact installed formal document. A newer origin release is accepted
+ // only against its network-only manifest; never recreate a pre-floor legacy shell.
+ if(!STATIC_RELEASE)return doc?.ok?{version:VERSION,entry:null}:null;
+ if(!doc?.ok||!/^text\/html\b/i.test(doc.headers.get("content-type")||""))return null;
+ const html=await doc.clone().text();
+ const v=html.match(/window\.PAGE_VER\s*=\s*"(\d{8}[a-z])"/)?.[1];
+ if(!safeRelease(v)||v<VERSION)return null;
+ if(v===VERSION){const e=STATIC_RELEASE.documents["/index.html"];return await verifiedDocument(doc,v,e)?{version:v,entry:e}:null;}
+ try{
+  const res=await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",priority:"low"});
+  if(!res.ok)return null;const m=await res.json(),e=m?.documents?.["/index.html"];
+  return m?.schema===1&&m.version===v&&await verifiedDocument(doc,v,e)?{version:v,entry:e}:null;
+ }catch(_){return null;}
+}
+function safeUnavailable(){
+ return new Response('<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><body><main><h1>暂时无法加载安全版本</h1><p>网络可能暂时不稳定。学习记录与本机设置未被清除，请恢复网络后再打开网站。</p><p><a href="/">重新打开首页</a></p></main></body></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+}
+async function checkedOfflinePage(cache){
+ const r=cache&&await cache.match("/offline.html"),e=STATIC_RELEASE?.assets?.["/offline.html"];
+ if(!STATIC_RELEASE)return r||null;
+ return e&&await verifiedAsset(r,e.sha256,"/offline.html",e)?r:null;
+}
+function retiredRequest(url){
+ const p=url.pathname,h=url.searchParams.get("h"),v=url.searchParams.get("v");
+ if(Object.entries(STATIC_RELEASE?.retired||{}).some(([rv,files])=>files[p]&&((h&&files[p].sha256===h)||(!h&&v===rv))))return true;
+ // Older pre-hash startup scripts can resurrect the withdrawn layout/contact
+ // from CacheStorage after a new controller takes over. Do not serve those old
+ // entrypoints again; leave active document memory and recorder resources alone.
+ return /^\d{8}[a-z]$/.test(v||"")&&v<PRIVACY_FLOOR&&
+  ["/js/app.js","/js/hub.js","/js/learn-hub.js","/js/fast-hub.js","/js/bundle/bundle-fast.js","/js/bundle/bundle-app.js"].includes(p);
 }
 async function stageDocument(v){
  if(!safeRelease(v))return null;
@@ -267,6 +300,7 @@ self.addEventListener("fetch", (event) => {
   // 跨域（CDN / 统计 / 帐号 API）不拦截
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/api/visit-regions" || url.pathname === "/release-manifest.json" || url.pathname === "/sw.js" || url.searchParams.has("iti_prepare")) return;
+  if(STATIC_RELEASE&&retiredRequest(url)){event.respondWith(new Response("Legacy entry retired. Reopen the site when it is safe.",{status:410,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}}));return;}
   if(url.searchParams.has("h")){event.respondWith(contentAsset(req,url));return;}
   // Update application explicitly requests a validated staged page. This is a
   // per-navigation handoff, never a broadcast reload or mixed-generation data.
@@ -287,7 +321,7 @@ self.addEventListener("fetch", (event) => {
     if(a?.doc&&a.meta.version===v)return a.doc;
     // Invalid/inaccessible requested candidates do not become active or
     // accidentally alias a different version's cached document.
-    return (a?.doc||await knownOffline()||await (await caches.open(CACHE)).match("/offline.html"))||Response.error();
+    return (a?.doc||await knownOffline()||await checkedOfflinePage(await caches.open(CACHE)))||(STATIC_RELEASE?safeUnavailable():Response.error());
    })());return;
   }
   // Large local AI models use ordinary HTTP caching; never pre-cache or retain in CacheStorage.
@@ -345,13 +379,20 @@ self.addEventListener("fetch", (event) => {
       let timer,write;
       const network=(async()=>{
         const res=await fetch(req,{cache:"reload"});
-        if(active&&app){
-          // Recover only the exact committed document, never an older response.
-          if(!await verifiedDocument(res,active.meta.version,active.meta.entry))return null;
-          try{await promoteApplied(active.meta.version,res,active.meta.entry);}catch(_){}
-        }else if(home&&await validShell(url.pathname,res)&&(!STATIC_RELEASE||await verifiedDocument(res,VERSION,STATIC_RELEASE.documents["/index.html"]))){
-          if(current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
+        if(app&&STATIC_RELEASE){
+          // Never return an old HTML 200 through a modern controller. Restore an
+          // exact active document when possible; if its local bytes were evicted,
+          // only a formally verified newer document can repair this navigation.
+          if(active&&await verifiedDocument(res,active.meta.version,active.meta.entry)){
+            try{await promoteApplied(active.meta.version,res,active.meta.entry);}catch(_){}
+            return res;
+          }
+          const formal=await verifiedNetworkApp(res);
+          if(!formal||active&&formal.version<active.meta.version)return null;
+          if(formal.version===VERSION&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
+          return res;
         }
+        if(home&&await validShell(url.pathname,res)&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
         return res;
       })().catch(()=>null);
       event.waitUntil(network.then(()=>write));
@@ -361,7 +402,7 @@ self.addEventListener("fetch", (event) => {
         if(response&&(!home||response.status<500))return response;
         const fallback=(await offline)||(await network);
         if(fallback)return fallback;
-        return (current&&await current.match("/offline.html"))||Response.error();
+        return (await checkedOfflinePage(current))||(app&&STATIC_RELEASE?safeUnavailable():Response.error());
       }finally{clearTimeout(timer);}
     })());
     return;

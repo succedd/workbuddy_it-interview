@@ -99,7 +99,7 @@ export function emitRelease(dist,root){
  const workerPath=path.join(dist,"_worker.js"),swPath=path.join(dist,"sw.js");
  const worker=fs.readFileSync(workerPath,"utf8"),sw=fs.readFileSync(swPath,"utf8");
  write(dist,"/_worker.js",insert(worker,"const RELEASE_ASSETS = null;","const RELEASE_ASSETS = "+JSON.stringify({current:{version:meta.version,assets,documents},previous:previous?{version:previous.version,assets:previous.assets,documents:previous.documents}:null,retired:retiredPublicAssets})+";"));
- write(dist,"/sw.js",insert(sw,"const STATIC_RELEASE = null;","const STATIC_RELEASE = "+JSON.stringify({...current,previousDocuments:previous?.documents||null})+";"));
+ write(dist,"/sw.js",insert(sw,"const STATIC_RELEASE = null;","const STATIC_RELEASE = "+JSON.stringify({...current,previousDocuments:previous?.documents||null,retired:retiredPublicAssets})+";"));
  write(dist,"/release-manifest.json",JSON.stringify(current));
  console.log("[OK] "+meta.version+" verified "+Object.keys(assets).length+" public hash assets; previous retained="+(previous?.version||"local preparation only"));
 }
