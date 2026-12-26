@@ -82,7 +82,7 @@ const release=()=>{mode="normal";for(const f of pending)f();pending=[];};
   const o=await browser.newContext({serviceWorkers:"allow"}),op=await o.newPage();
   await op.goto(base+"/learn?role=devops",{waitUntil:"commit"});await visible(op);await op.locator("[data-learn-stage]").first().check();
   await op.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
-  const ready=await op.evaluate(async v=>{const cache=await caches.open("iti-pwa-v"+v);return !!await cache.match("/js/bundle/bundle-fast.js?v="+v)&&!!await cache.match("/js/bundle/bundle-app.js?v="+v);},version);
+  const ready=await op.evaluate(async v=>{const cache=await caches.open(window.ITI_RELEASE?"iti-content-v1":"iti-pwa-v"+v);const u=p=>window.itiAsset?window.itiAsset(p):p+"?v="+v;return !!await cache.match(u("/js/bundle/bundle-fast.js"))&&!!await cache.match(u("/js/bundle/bundle-app.js"));},version);
   check(ready,"新版离线缓存包含轻量包及完整应用");
   await o.setOffline(true);await op.reload({waitUntil:"commit"});await visible(op);
   check(await op.locator("[data-learn-stage]").first().isChecked(),"离线进入岗位路线且进度保留");

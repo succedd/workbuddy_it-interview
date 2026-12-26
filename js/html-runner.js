@@ -89,7 +89,7 @@ window.HtmlRunner = (() => {
     if (window.ITIHtmlCodeEditor) return Promise.resolve(true);
     if (!editorLoad) editorLoad = new Promise(resolve => {
       const s=document.createElement("script");
-      s.src="/vendor/html-runner-editor.js?v="+encodeURIComponent(window.PAGE_VER||"1");
+      s.src=window.itiAsset?window.itiAsset("/vendor/html-runner-editor.js"):"/vendor/html-runner-editor.js?v="+encodeURIComponent(window.PAGE_VER||"1");
       s.onload=()=>resolve(typeof window.ITIHtmlCodeEditor==="function");
       s.onerror=()=>{editorLoad=null;resolve(false);};
       document.head.append(s);

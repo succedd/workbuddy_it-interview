@@ -359,7 +359,9 @@
     return new Promise((resolve, reject) => {
       const s = document.createElement("script");
       /* ?_t= 时间戳仅破缓存，对 Vite/相对路径无副作用；外链 CDN 自带 ?v= 不再加 */
-      s.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now() + "_" + attempt;
+      const logical=url.split("?")[0];
+      const hashed=logical.startsWith("/")&&window.ITI_RELEASE?.assets[logical]&&window.itiAsset;
+      s.src = hashed?window.itiAsset(logical)+(attempt?"&r="+attempt:""):url + (url.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now() + "_" + attempt;
       s.async = true;
       s.crossOrigin = "anonymous";
       s.onload = () => { if (window[name]) resolve(window[name]); else reject(new Error("loaded but " + name + " 未挂载到 window")); };

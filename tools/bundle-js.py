@@ -67,6 +67,7 @@ GROUPS = [
     ]),
     ("app", "应用主体：路由 / 首屏页面", [
         "js/theme.js",
+        "js/update-manager.js",
         "js/daily-quote.js",
         "js/docs-loader.js",   # 必须先于 app.js（app.js 启动时用它预热）
         "js/sharecard.js",     # 分享卡是题目详情的核心操作，不能等 extra 才可用

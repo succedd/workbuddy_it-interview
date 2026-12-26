@@ -353,7 +353,9 @@
     return new Promise((resolve, reject) => {
       const s = document.createElement("script");
       /* ?_t= 时间戳仅破缓存，对 Vite/相对路径无副作用；外链 CDN 自带 ?v= 不再加 */
-      s.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now() + "_" + attempt;
+      const logical=url.split("?")[0];
+      const hashed=logical.startsWith("/")&&window.ITI_RELEASE?.assets[logical]&&window.itiAsset;
+      s.src = hashed?window.itiAsset(logical)+(attempt?"&r="+attempt:""):url + (url.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now() + "_" + attempt;
       s.async = true;
       s.crossOrigin = "anonymous";
       s.onload = () => { if (window[name]) resolve(window[name]); else reject(new Error("loaded but " + name + " 未挂载到 window")); };
@@ -510,7 +512,7 @@ function open(button){
  if(panel&&trigger===button){close();return;}
  close();trigger=button;
  panel=document.createElement("div");panel.id="theme-menu";panel.className="iti-theme-menu";panel.setAttribute("role","menu");panel.setAttribute("aria-label","选择外观主题");
- panel.innerHTML='<div class="iti-theme-heading" aria-hidden="true">外观主题 <small>仅保存在此浏览器</small></div>'+options.map(([id,label,desc])=>'<button type="button" role="menuitemradio" aria-checked="'+String(id===mode)+'" data-choice="'+id+'"><span class="iti-theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="iti-theme-copy"><b>'+label+'</b><small>'+desc+'</small></span><span class="iti-theme-tick" aria-hidden="true">✓</span></button>').join("");
+ panel.innerHTML='<div class="iti-theme-heading" aria-hidden="true">外观主题 <small>仅保存在此浏览器</small></div><div class="iti-theme-build" aria-hidden="true">当前版本 '+(window.PAGE_VER||document.querySelector('meta[name="iti-recorder-version"]')?.content||'')+'</div>'+options.map(([id,label,desc])=>'<button type="button" role="menuitemradio" aria-checked="'+String(id===mode)+'" data-choice="'+id+'"><span class="iti-theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="iti-theme-copy"><b>'+label+'</b><small>'+desc+'</small></span><span class="iti-theme-tick" aria-hidden="true">✓</span></button>').join("");
  document.body.append(panel);
  button.setAttribute("aria-expanded","true");
  panel.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{set(b.dataset.choice);close(true);}));
@@ -701,6 +703,7 @@ window.LearningHub = (() => {
   function updates(beforeFooter = "") {
     return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
     '<div class="learn-updates-list">'+[
+      ["12.26","智能增量更新","变化的功能资源才重新下载；安全准备后再更新、实际生效后提示成功，录屏和编辑不打断。","/"],
       ["12.26","五套外观主题","经典浅色、夜间深色、纸感阅读、极光紫、高对比石墨；新增可预览选择菜单，记住本机偏好。在线录屏入口按需预热，改善打开速度。","/"],
       ["12.25","在线录屏体验升级","新增区域录制、声音电平、定时停止、本机文件直写与录后头尾裁剪；保持独立轻量页面和本地处理","/tools/screen-recorder"],
       ["12.25","在线录屏","直接录制屏幕、窗口或标签页，可选声音、暂停继续、原生格式本地下载；独立轻量页面，不占用其他工具加载资源","/tools/screen-recorder"],
@@ -799,7 +802,7 @@ window.Hub = (() => {
       if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
       warmedVersion=v;const query="?v="+encodeURIComponent(v);
       Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(async p=>{
-        const result=await fetch(p+query,{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
+        const result=await fetch(p==="/tools/screen-recorder"?p+query:(window.itiAsset?window.itiAsset(p):p+query),{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
         if(!result.ok)throw Error("unavailable");
         await result.arrayBuffer();
       })).then(results=>{if(results.some(r=>r.status==="rejected") && warmedVersion===v)warmedVersion="";});
@@ -907,7 +910,7 @@ window.Hub = (() => {
     if (!window.__itiVisitRegionRequest) {
       window.__itiVisitRegionRequest = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = "/js/visit-regions.js?v=" + encodeURIComponent(window.PAGE_VER || "1");
+        script.src = window.itiAsset?window.itiAsset("/js/visit-regions.js"):"/js/visit-regions.js?v=" + encodeURIComponent(window.PAGE_VER || "1");
         script.async = true;
         const finish = err => {
           clearTimeout(timer);
@@ -1313,7 +1316,7 @@ window.Hub = (() => {
       try {
         if(!window.VideoRatio){
           if(!videoRequest){
-            videoRequest=U.loadScript("VideoRatio","/js/video-ratio.js?v="+encodeURIComponent(window.PAGE_VER||"1")).catch(e=>{videoRequest=null;throw e;});
+            videoRequest=U.loadScript("VideoRatio",window.itiAsset?window.itiAsset("/js/video-ratio.js"):"/js/video-ratio.js?v="+encodeURIComponent(window.PAGE_VER||"1")).catch(e=>{videoRequest=null;throw e;});
           }
           await videoRequest;
         }

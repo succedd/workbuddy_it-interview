@@ -7,7 +7,9 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版首页和关键资源全部就绪，才接管并清理旧缓存。
  */
-const VERSION = "20261226a";
+const VERSION = "20261226b";
+const STATIC_RELEASE = null;
+const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
 let recorderDocumentPending = null;
 const SHELL_HASHES = {};
@@ -98,32 +100,65 @@ async function cacheShell(cache, key) {
   } finally { clearTimeout(timer); }
 }
 
+async function digestFor(b) {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256",b))].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function verifiedAsset(res,h,p,e){
+  if(!res?.ok)return false;
+  const type=res.headers.get("content-type")||"";
+  if(p.endsWith(".js")&&!/(javascript|ecmascript)/i.test(type)||p.endsWith(".css")&&!type.includes("text/css")||p.endsWith(".html")&&!type.includes("text/html")||p.endsWith(".json")&&!type.includes("json"))return false;
+  const b=await res.clone().arrayBuffer();
+  return (!e||e.bytes===b.byteLength)&&await digestFor(b)===h;
+}
+async function contentAsset(req,url){
+  const h=url.searchParams.get("h"),p=url.pathname;
+  if(!/^[a-f0-9]{64}$/.test(h||"")||url.searchParams.getAll("h").length!==1||
+    !/^\/(?:js\/(?:bundle\/|docs\/)?[a-zA-Z0-9._-]+\.js|css\/[a-zA-Z0-9._-]+\.css|vendor\/[a-zA-Z0-9._-]+\.(?:js|css)|data\/(?:seed\.js|tech-maps\.json)|offline\.html)$/.test(p))return Response.error();
+  const key=url.origin+p+"?h="+h,cache=await caches.open(CONTENT_CACHE);
+  let hit=await cache.match(key)||await caches.match(key);
+  if(!hit&&STATIC_RELEASE?.assets[p]?.sha256===h){
+    for(const u of [p+"?v="+STATIC_RELEASE.previous,p]){let old=await caches.match(u);if(await verifiedAsset(old,h,p,STATIC_RELEASE.assets[p])){hit=old;break;}}
+  }
+  if(await verifiedAsset(hit,h,p)){await cache.put(key,hit.clone());return hit;}
+  if(hit)await cache.delete(key);
+  try{
+    const net=await fetch(req,{cache:url.searchParams.has("r")?"reload":"default"});
+    if(!await verifiedAsset(net,h,p))return new Response("asset integrity check failed",{status:502,headers:{"content-type":"text/plain"}});
+    await cache.put(key,net.clone());return net;
+  }catch(_){return Response.error();}
+}
+async function fillShell(){
+ const cache=await caches.open(CACHE);
+ if(STATIC_RELEASE){
+  const root=await fetch("/",{cache:"no-store"});
+  if(!await validShell("/",root))throw Error("release HTML not ready");
+  if(!await verifiedAsset(root,STATIC_RELEASE.documents["/index.html"].sha256,"/index.html",STATIC_RELEASE.documents["/index.html"]))throw Error("release HTML hash mismatch");
+  await cache.put("/",root.clone());await cache.put("/index.html",root.clone());
+  const results=await Promise.allSettled(STATIC_RELEASE.essentials.map(async p=>{
+    const u=new URL(p+"?h="+STATIC_RELEASE.assets[p].sha256,self.location.origin);
+    const r=await contentAsset(new Request(u,{credentials:"same-origin"}),u);
+    if(!r.ok)throw Error(p);
+    if(p==="/offline.html")await cache.put(p,r.clone());
+  }));
+  if(results.some((r,i)=>r.status==="rejected"&&/^(?:\/js\/bundle\/|\/css\/bundle)/.test(STATIC_RELEASE.essentials[i])))throw Error("offline shell incomplete");
+  return;
+ }
+ // Source-tree development fixture (formal build always injects STATIC_RELEASE).
+ const results=await Promise.allSettled(APP_SHELL.map(key=>cacheShell(cache,key)));
+ if(results.some((r,i)=>r.status==="rejected"&&/^(?:\/js\/bundle\/|\/css\/bundle)/.test(APP_SHELL[i])))throw Error("shell incomplete");
+}
 self.addEventListener("install", event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    const results = await Promise.allSettled(APP_SHELL.map(key => cacheShell(cache, key)));
-    const failed = APP_SHELL.filter((_, i) => results[i].status === "rejected");
-    // /index.html 在部分站点会被重定向；两个入口只要有一个有效就可共用。
-    if (failed.includes("/") && failed.includes("/index.html")) throw new Error("新版首页未就绪");
-    if (failed.some(key => key.startsWith("/js/bundle/") || key.startsWith("/css/bundle.css"))) {
-      throw new Error("新版离线资源未就绪: " + failed.join(", "));
-    }
-    for (const key of failed) {
-      if (isHome(key)) await cache.put(key, await cache.match(key === "/" ? "/index.html" : "/"));
-      else console.warn("[sw] 可选资源暂未缓存:", key);
-    }
-    await self.skipWaiting();
-  })());
+ event.waitUntil((async()=>{
+  // A new worker is compatible with old, hash-addressed tabs. Do not download
+  // an update behind the user's back; fresh PWA installs still prepare offline.
+  if(!self.registration.active)await fillShell();
+  await self.skipWaiting();
+ })());
 });
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k.startsWith("iti-pwa-v") && k !== CACHE).map(k => caches.delete(k)));
-    await self.clients.claim();
-  })());
+self.addEventListener("activate",event=>{
+ // Old release caches and content hashes stay intact, including active old tabs.
+ event.waitUntil(self.clients.claim());
 });
-
 /* 调试入口：postMessage({type:"CLEAR_CACHE"}) 清空当前 SW 缓存（包含损坏响应） */
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
@@ -148,7 +183,20 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   // 跨域（CDN / 统计 / 帐号 API）不拦截
   if (url.origin !== self.location.origin) return;
-  if (url.pathname === "/api/visit-regions") return;
+  if (url.pathname === "/api/visit-regions" || url.pathname === "/release-manifest.json" || url.pathname === "/sw.js" || url.searchParams.has("iti_prepare")) return;
+  if(url.searchParams.has("h")){event.respondWith(contentAsset(req,url));return;}
+  // Update application explicitly requests a validated staged page. This is a
+  // per-navigation handoff, never a broadcast reload or mixed-generation data.
+  if(req.mode==="navigate"&&url.searchParams.has("iti_update")&&!/^\/tools\/screen-recorder\/?$/.test(url.pathname)){
+   event.respondWith((async()=>{
+    const v=url.searchParams.get("iti_update");
+    if(/^\d{8}[a-z]$/.test(v||"")){
+     const c=await caches.open("iti-staged-"+v),doc=await c.match("/index.html"),mr=await c.match("/release-manifest.json");
+     try{const m=await mr?.json();if(m?.version===v&&await verifiedAsset(doc,m.documents["/index.html"].sha256,"/index.html",m.documents["/index.html"])&&(await doc.clone().text()).includes('window.PAGE_VER = "'+v+'"'))return doc;}catch(_){}
+    }
+    try{return await fetch(req,{cache:"reload"});}catch(_){return (await caches.match("/index.html"))||Response.error();}
+   })());return;
+  }
   // Large local AI models use ordinary HTTP caching; never pre-cache or retain in CacheStorage.
   if (url.pathname.startsWith("/vendor/video-ai/")) return;
 
@@ -200,6 +248,11 @@ self.addEventListener("fetch", (event) => {
       for (const key of ["/", "/index.html"]) {
         const hit = await cache.match(key);
         if (await validShell(key, hit)) return hit;
+      }
+      // A failed update must leave the last complete page usable offline.
+      for(const name of (await caches.keys()).filter(k=>k.startsWith("iti-pwa-v")).sort().reverse()){
+        const other=await caches.open(name),hit=await other.match("/index.html");
+        if(hit?.ok&&(hit.headers.get("content-type")||"").includes("text/html")&&(await hit.clone().text()).includes("window.PAGE_VER"))return hit;
       }
       return null;
     }).catch(() => null);

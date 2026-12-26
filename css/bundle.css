@@ -3992,3 +3992,19 @@ html[data-palette=contrast] .hub-three .hub-tools-entry{--accent:#1c5241}
 .iti-theme-menu [data-choice=system]{--sw1:#f8fafc;--sw2:#0f172a;--sw3:#8394ac}
 @media(max-width:760px){.sr-nav .iti-theme-trigger{width:38px;height:38px}.sr-nav .iti-theme-trigger svg{width:20px}.sr-nav-inner{gap:12px}.sr-nav nav{min-width:0;flex:1}}
 
+.iti-theme-build{font-size:11px;color:var(--text-secondary,var(--muted));padding:0 8px 7px}
+
+/* ===== update-manager.css ===== */
+.iti-update-panel{position:fixed;z-index:900;right:16px;bottom:18px;width:min(348px,calc(100vw - 32px));max-height:calc(100dvh - 100px);overflow:auto;box-sizing:border-box;padding:16px;border:1px solid var(--border-strong);border-radius:12px;background:var(--bg-elevated);color:var(--text);box-shadow:var(--shadow-lg);font-size:13px;line-height:1.55}
+.iti-update-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.iti-update-top strong{font-size:17px}
+.iti-update-version{color:var(--c-primary);font-family:var(--font-mono);font-size:12px}
+.iti-update-summary{font-size:14px}
+.iti-update-panel ul{padding-left:18px;margin:6px 0 10px;color:var(--text-secondary)}
+.iti-update-panel p{margin:8px 0;color:var(--text-secondary)}
+.iti-update-panel progress{width:100%;height:10px;accent-color:var(--c-primary)}
+.iti-update-actions{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap}
+.iti-update-actions .btn{min-height:36px;padding:6px 12px}
+.iti-version-control{border:0;background:none;color:var(--text-secondary);font-size:12px;text-decoration:underline;text-underline-offset:2px;padding:8px;cursor:pointer;display:block;margin:4px auto}
+@media(max-width:760px){.iti-update-panel{right:10px;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:min(348px,calc(100vw - 20px));padding:13px}}
+

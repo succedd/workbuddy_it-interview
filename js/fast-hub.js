@@ -84,7 +84,7 @@
       try {
         if(!window.VideoRatio){
           if(!videoRequest){
-            videoRequest=U.loadScript("VideoRatio","/js/video-ratio.js?v="+encodeURIComponent(window.PAGE_VER||"1")).catch(e=>{videoRequest=null;throw e;});
+            videoRequest=U.loadScript("VideoRatio",window.itiAsset?window.itiAsset("/js/video-ratio.js"):"/js/video-ratio.js?v="+encodeURIComponent(window.PAGE_VER||"1")).catch(e=>{videoRequest=null;throw e;});
           }
           await videoRequest;
         }

@@ -26,6 +26,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { emitRelease } from "./release-assets.mjs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -492,4 +493,5 @@ writeBuildInfo();
 const total = walk(DIST);
 console.log("[OK] dist/ 已生成：" + total + " 个文件（拷贝计数 " + files + "）");
 console.log("[OK] 内部目录未泄漏（tools/ cloudflare/ netlify/ HANDOVER.md README.md 均不在 dist）");
+emitRelease(DIST, ROOT);
 console.log("[OK] _worker.js 已就位于 dist 根（Pages 高级模式）");

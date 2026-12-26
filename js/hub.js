@@ -32,7 +32,7 @@ window.Hub = (() => {
       if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
       warmedVersion=v;const query="?v="+encodeURIComponent(v);
       Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(async p=>{
-        const result=await fetch(p+query,{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
+        const result=await fetch(p==="/tools/screen-recorder"?p+query:(window.itiAsset?window.itiAsset(p):p+query),{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
         if(!result.ok)throw Error("unavailable");
         await result.arrayBuffer();
       })).then(results=>{if(results.some(r=>r.status==="rejected") && warmedVersion===v)warmedVersion="";});
@@ -140,7 +140,7 @@ window.Hub = (() => {
     if (!window.__itiVisitRegionRequest) {
       window.__itiVisitRegionRequest = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = "/js/visit-regions.js?v=" + encodeURIComponent(window.PAGE_VER || "1");
+        script.src = window.itiAsset?window.itiAsset("/js/visit-regions.js"):"/js/visit-regions.js?v=" + encodeURIComponent(window.PAGE_VER || "1");
         script.async = true;
         const finish = err => {
           clearTimeout(timer);

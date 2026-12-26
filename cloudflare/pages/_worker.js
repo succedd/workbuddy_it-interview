@@ -161,6 +161,7 @@ const INTERNAL_RE =
 // 只把确切的公开页面映射到首页壳，绝不按 /tools 下的文件路径读取资源。
 // Replaced by the Pages build from the recorder HTML meta; unbuilt source is conservative.
 const RECORDER_BUILD_VERSION = "__ITI_RECORDER_BUILD__";
+const RELEASE_ASSETS = null;
 const RECORDER_RE = /^\/tools\/screen-recorder\/?$/;
 const HUB_RE = /^\/(?:interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?)\/?$/;
 
@@ -504,6 +505,7 @@ function applyStaticCache(res, path, url) {
     statusText: res.statusText,
     headers: new Headers(res.headers)
   });
+  if (path === "/release-manifest.json") { out.headers.set("cache-control","no-store"); return out; }
   if (RECORDER_RE.test(path)) {
     // Without an installed SW the intent fetch and navigation still share the
     // browser HTTP cache. Never give arbitrary or old version keys freshness.
@@ -513,7 +515,7 @@ function applyStaticCache(res, path, url) {
     out.headers.set("cache-control", exact ? "private, max-age=300, must-revalidate" : "no-cache");
     return out;
   }
-  if (url.searchParams.has("v")) {
+  if (url.searchParams.has("v") && path.startsWith("/vendor/video-ai/")) {
     out.headers.set("cache-control", "public, max-age=31536000, immutable");
     return out;
   }
@@ -672,7 +674,7 @@ export default {
 
     // ① 仓库内部文件一律不出面
     const hub = HUB_RE.test(path), recorder = RECORDER_RE.test(path);
-    if (!hub && !recorder && INTERNAL_RE.test(path)) return harden(notFound(), path);
+    if (path.startsWith("/__iti_release/") || (!hub && !recorder && INTERNAL_RE.test(path))) return harden(notFound(), path);
 
     const isData = path === "/data" || path.indexOf("/data/") === 0;
     /* 静态图片（含逐题 OG 封面）不参与 UA 过滤：微信/QQ 的图片抓取代理
@@ -719,8 +721,34 @@ export default {
     if (path === "/screen-recorder.html" || path === "/screen-recorder") {
       return harden(new Response(null, {status: 308, headers: {Location: new URL("/tools/screen-recorder", url).toString()}}), path);
     }
-    let res = await env.ASSETS.fetch(recorder ? new Request(new URL("/screen-recorder", url), request) :
+    let selected = null;
+    if (RELEASE_ASSETS && (url.searchParams.has("h") || url.searchParams.has("v"))) {
+      const h=url.searchParams.get("h"),v=url.searchParams.get("v");
+      const sets=[RELEASE_ASSETS.current,RELEASE_ASSETS.previous].filter(Boolean);
+      if(url.searchParams.has("h")){
+        if(!/^[a-f0-9]{64}$/.test(h||"") || url.searchParams.getAll("h").length!==1)return harden(notFound(),path);
+        const found=sets.find(x=>x.assets[path]?.sha256===h);
+        if(!found)return harden(notFound(),path);
+        selected={path,sha:h};
+      } else if(recorder && sets.find(x=>x.version===v)){
+        const x=sets.find(x=>x.version===v);selected={path:"/screen-recorder.html",sha:x.documents["/screen-recorder.html"].sha256};
+      } else if(sets.some(x=>x.assets[path]) && sets.find(x=>x.version===v)){
+        const x=sets.find(x=>x.version===v);
+        if(x.assets[path])selected={path,sha:x.assets[path].sha256};
+        else return harden(notFound(),path);
+      } else if(sets.some(x=>x.assets[path]) && /^\d{8}[a-z]$/.test(v||"")){
+        return harden(notFound(),path); // Never cache new bytes under a retired release URL.
+      }
+    }
+    const physical=selected?new URL("/__iti_release/"+selected.sha+selected.path.replace(/\.html$/,""),url):null;
+    // Exact public whitelist+hash, no arbitrary internal path retrieval.
+    let res = await env.ASSETS.fetch(physical ? new Request(physical,request) :
+      recorder ? new Request(new URL("/screen-recorder",url),request) :
       hub ? new Request(new URL("/", url), request) : request);
+    if(selected && (res.status!==200 && res.status!==304 || (res.status===200 && /\.js$/.test(selected.path) && !/(?:javascript|ecmascript)/i.test(res.headers.get("content-type")||""))))return harden(notFound(),path);
+    if(selected && !recorder){
+      const out=harden(res,path);out.headers.set("cache-control","public, max-age=31536000, immutable");if(isData)out.headers.set("x-robots-tag","noindex, nofollow");return out;
+    }
 
     /* ⚠️ 2026-12-04 修：/q/* 下不存在的题号会被 Pages 用「目录级 404.html」兜底，
        而 q/404.html 恰好是一道**真实题目**的分享页（题号 404 = 观察者模式）。

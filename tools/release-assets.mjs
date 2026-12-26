@@ -1,0 +1,86 @@
+/* Content-addressed public executable/static assets. Never include user backups,
+   account data, interview shards or AI models. Previous release public static text store contains
+   only the earlier bytes whose hashes differ, plus its two document shells. */
+import fs from "node:fs";
+import path from "node:path";
+import {createHash} from "node:crypto";
+const sha=b=>createHash("sha256").update(b).digest("hex");
+const read=(d,p)=>fs.readFileSync(path.join(d,p));
+const write=(d,p,b)=>{const f=path.join(d,p);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,b)};
+export const allowed=p=>/^\/(?:js\/(?:bundle\/|docs\/)?[a-zA-Z0-9._-]+\.js|css\/[a-zA-Z0-9._-]+\.css|vendor\/[a-zA-Z0-9._-]+\.(?:js|css)|data\/(?:seed\.js|tech-maps\.json)|offline\.html)$/.test(p);
+function collect(d){
+ const files=[];
+ for(const dir of ["js","js/bundle","js/docs","css","vendor"]){
+  for(const e of fs.readdirSync(path.join(d,dir),{withFileTypes:true}))if(e.isFile()&&allowed("/"+dir+"/"+e.name))files.push("/"+dir+"/"+e.name);
+ }
+ for(const p of ["/data/seed.js","/data/tech-maps.json","/offline.html"])files.push(p);
+ return Object.fromEntries(files.sort().map(p=>{const b=read(d,p);return [p,{sha256:sha(b),bytes:b.length}]}));
+}
+const essentials=["/css/bundle.css","/js/bundle/bundle-fast.js","/js/bundle/bundle-vendor.js","/js/bundle/bundle-core.js","/js/bundle/bundle-app.js","/js/bundle/bundle-extra.js","/vendor/github.min.css","/vendor/github-dark.min.css","/data/seed.js","/data/tech-maps.json","/offline.html"];
+const docs=["/index.html","/screen-recorder.html"];
+const physical=(p,h)=>"/__iti_release/"+h+p;
+function verify(p,b,e){if(!e||b.length!==e.bytes||sha(b)!==e.sha256)throw Error("release asset hash mismatch "+p)}
+function insert(s,a,b){if(!s.includes(a))throw Error("release insertion marker absent: "+a);return s.replace(a,b)}
+export function packPrevious(previousDist,currentDist,out){
+ const before=collect(previousDist),after=collect(currentDist);
+ const oldIndex=read(previousDist,"/index.html").toString("utf8");
+ const version=oldIndex.match(/window\.PAGE_VER\s*=\s*"([^"]+)"/)?.[1];
+ if(!/^\d{8}[a-z]$/.test(version||""))throw Error("previous version absent");
+ const retained=[],documents={};
+ const destination=path.join(out,version);
+ // Store each retained asset as ordinary auditable text at its public path.
+ // We never read or copy the user backup or any other data file.
+ for(const [p,e] of Object.entries(before))if(after[p]?.sha256!==e.sha256){
+   let bytes=read(previousDist,p);verify(p,bytes,e);write(destination,"/public"+p,bytes);retained.push(p);
+ }
+ for(const p of docs){const bytes=read(previousDist,p);documents[p]={sha256:sha(bytes),bytes:bytes.length};write(destination,"/public"+p,bytes);retained.push(p);}
+ const manifest={schema:1,version,assets:before,documents,retained};
+ write(destination,"/metadata.json",JSON.stringify(manifest,null,2)+"\n");
+ const size=retained.reduce((n,p)=>n+fs.statSync(path.join(destination,"/public"+p)).size,0);
+ if(size>12*1024*1024)throw Error("previous static text store above 12 MiB, review changes");
+ console.log("[OK] previous "+version+" retained "+retained.length+" separately auditable text files, "+size+" bytes");
+}
+export function emitRelease(dist,root){
+ const meta=JSON.parse(read(root,"/release-info.json"));
+ const assets=collect(dist),prepare=process.env.ITI_PREPARE_HISTORY==="1"&&!process.env.CI;
+ if(!/^\d{8}[a-z]$/.test(meta.version)||!/^\d{8}[a-z]$/.test(meta.previous)||meta.previous===meta.version||!Array.isArray(meta.changes))throw Error("invalid release metadata");
+ const sourceIndex=read(dist,"/index.html").toString("utf8");
+ const sourceRecorder=read(dist,"/screen-recorder.html").toString("utf8");
+ if(!sourceIndex.includes('window.PAGE_VER = "'+meta.version+'"')||!sourceRecorder.includes('name="iti-recorder-version" content="'+meta.version+'"'))throw Error("release versions disagree");
+ for(const [p,e] of Object.entries(assets)){let b=read(dist,p);verify(p,b,e);write(dist,physical(p,e.sha256),b)}
+ const boot={schema:1,...meta,assets,essentials};
+ const hashURL=p=>p+"?h="+assets[p].sha256;
+ let html=insert(sourceIndex,"/* ITI_RELEASE_BOOT */","window.ITI_RELEASE="+JSON.stringify(boot)+";");
+ for(const p of ["/css/bundle.css","/vendor/github.min.css","/vendor/github-dark.min.css"]){
+  const a=html.match(new RegExp('href="'+p.replace(/[.]/g,"\\.")+'(?:\\?v=[^"]+)?"'));
+  if(!a)throw Error("missing HTML asset "+p);html=html.replace(a[0],'href="'+hashURL(p)+'"');
+ }
+ write(dist,"/index.html",html);
+ let recorder=insert(sourceRecorder,"<!-- ITI_RECORDER_ASSETS -->",'<meta name="iti-recorder-trim" content="'+hashURL("/js/recorder-trim.js")+'">');
+ for(const p of ["/css/recorder-runtime.css","/js/recorder-runtime.js"]){
+  const a=recorder.match(new RegExp(p.replace(/[.]/g,"\\.")+'\\?v=[^"]+'));if(!a)throw Error("missing recorder asset "+p);recorder=recorder.replace(a[0],hashURL(p));
+ }
+ write(dist,"/screen-recorder.html",recorder);
+ const documents={};
+ for(const p of docs){const b=read(dist,p);documents[p]={sha256:sha(b),bytes:b.length};write(dist,physical(p,sha(b)),b);}
+ const current={...boot,documents};
+ const historyRoot=path.join(root,"release-history",meta.previous);
+ const historyFile=path.join(historyRoot,"metadata.json");
+ let previous=null;
+ if(!prepare){
+  previous=JSON.parse(fs.readFileSync(historyFile,"utf8"));
+  if(previous.schema!==1||previous.version!==meta.previous)throw Error("wrong previous release archive");
+  for(const [p,e] of Object.entries(previous.assets)){
+   if(!allowed(p))throw Error("unsafe previous path "+p);
+   if(assets[p]?.sha256===e.sha256)continue;
+   if(!previous.retained.includes(p))throw Error("missing retained static file "+p);let b=read(historyRoot,"/public"+p);verify(p,b,e);write(dist,physical(p,e.sha256),b);
+  }
+  for(const p of docs){const e=previous.documents[p],b=read(historyRoot,"/public"+p);verify(p,b,e);write(dist,physical(p,e.sha256),b);}
+ }
+ const workerPath=path.join(dist,"_worker.js"),swPath=path.join(dist,"sw.js");
+ const worker=fs.readFileSync(workerPath,"utf8"),sw=fs.readFileSync(swPath,"utf8");
+ write(dist,"/_worker.js",insert(worker,"const RELEASE_ASSETS = null;","const RELEASE_ASSETS = "+JSON.stringify({current:{version:meta.version,assets,documents},previous:previous?{version:previous.version,assets:previous.assets,documents:previous.documents}:null})+";"));
+ write(dist,"/sw.js",insert(sw,"const STATIC_RELEASE = null;","const STATIC_RELEASE = "+JSON.stringify(current)+";"));
+ write(dist,"/release-manifest.json",JSON.stringify(current));
+ console.log("[OK] "+meta.version+" verified "+Object.keys(assets).length+" public hash assets; previous retained="+(previous?.version||"local preparation only"));
+}

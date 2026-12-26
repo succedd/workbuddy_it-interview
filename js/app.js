@@ -1928,7 +1928,7 @@
   /* 人工精选的域级架构图（data/tech-maps.json），整个会话只拉一次 */
   let _techMapsP = null, _techMapsCache = null;
   function loadTechMaps() {
-    if (!_techMapsP) _techMapsP = fetch("/data/tech-maps.json").then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!_techMapsP) _techMapsP = fetch(window.itiAsset?window.itiAsset("/data/tech-maps.json"):"/data/tech-maps.json").then(r => r.ok ? r.json() : null).catch(() => null);
     return _techMapsP;
   }
 
@@ -8118,7 +8118,7 @@
       const loadSeedJs = () => new Promise((resolve) => {
         if (window.SEED) return resolve(true);
         const el = document.createElement("script");
-        el.src = "/data/seed.js?v=" + (window.PAGE_VER || "");
+        el.src = window.itiAsset?window.itiAsset("/data/seed.js"):"/data/seed.js?v=" + (window.PAGE_VER || "");
         el.onload = () => resolve(true);
         el.onerror = () => resolve(false);
         document.head.appendChild(el);
@@ -8271,6 +8271,7 @@
       try { Backup.initAuto(); } catch (e) { console.warn("auto backup init error", e); }
       try { Account.autoSyncIfDue(); } catch (e) { console.warn("account autosync error", e); }   // 登录用户静默云同步个人数据
       try { startReviewWatcher(); } catch (e) { console.warn("review watcher error", e); }   // 艾宾浩斯到期复习提醒
+      window.dispatchEvent(new Event("iti:app-ready"));
     } catch (e) {
       console.error("init error", e);
       window.itiLoad?.log("boot:init", 0, "初始化失败");

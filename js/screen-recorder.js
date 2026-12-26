@@ -284,7 +284,7 @@ async function finalize(s){
 function loadTrim(){
  if(window.RecorderTrim)return Promise.resolve(window.RecorderTrim);
  if(!trimRequest)trimRequest=new Promise((resolve,reject)=>{
-  const script=document.createElement("script");script.src="/js/recorder-trim.js?v=20261226a";
+  const script=document.createElement("script");script.src=document.querySelector('meta[name="iti-recorder-trim"]')?.content||"/js/recorder-trim.js?v="+document.querySelector('meta[name="iti-recorder-version"]')?.content;
   const end=err=>{clearTimeout(timer);script.remove();if(err)reject(err);else if(window.RecorderTrim)resolve(window.RecorderTrim);else reject(Error("裁剪模块未就绪"));};
   const timer=setTimeout(()=>end(Error("裁剪模块加载超时")),10000);script.onload=()=>end();script.onerror=()=>end(Error("裁剪模块加载失败"));document.head.append(script);
  }).finally(()=>{trimRequest=null});

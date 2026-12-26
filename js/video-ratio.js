@@ -42,7 +42,7 @@ function loadEngine(){return engine||(engine=import("/vendor/mediabunny-1.66.8.j
 let smartLoader=null;
 function loadSmart(){
  if(window.VideoSmart)return Promise.resolve(window.VideoSmart);
- if(!smartLoader)smartLoader=new Promise((ok,no)=>{const script=document.createElement("script");script.src="/js/video-smart.js?v="+encodeURIComponent(window.PAGE_VER||"1");const timer=setTimeout(()=>{script.remove();smartLoader=null;no(Error("AI辅助代码下载超时，请重试"));},120000);script.onload=()=>{clearTimeout(timer);window.VideoSmart?ok(window.VideoSmart):(smartLoader=null,no(Error("AI模块未加载")));};script.onerror=()=>{clearTimeout(timer);script.remove();smartLoader=null;no(Error("AI模块加载失败，请检查网络后重试"));};document.head.append(script);});
+ if(!smartLoader)smartLoader=new Promise((ok,no)=>{const script=document.createElement("script");script.src=window.itiAsset?window.itiAsset("/js/video-smart.js"):"/js/video-smart.js?v="+encodeURIComponent(window.PAGE_VER||"1");const timer=setTimeout(()=>{script.remove();smartLoader=null;no(Error("AI辅助代码下载超时，请重试"));},120000);script.onload=()=>{clearTimeout(timer);window.VideoSmart?ok(window.VideoSmart):(smartLoader=null,no(Error("AI模块未加载")));};script.onerror=()=>{clearTimeout(timer);script.remove();smartLoader=null;no(Error("AI模块加载失败，请检查网络后重试"));};document.head.append(script);});
  return smartLoader;
 }
 const codecs=()=>window.VideoEncoder&&window.VideoDecoder?[

@@ -1713,6 +1713,7 @@ window.createLearningSync = function (account) {
     if (!document.hidden || dirty || document.querySelector("[data-learning-key]")) sync();
   });
   setInterval(() => { if (!document.hidden && !running && !timer) sync(); }, 30000);
+  window.ITIUpdateSyncBusy = () => !!running || clearing || switching;
   return { sync, switchTo, manual, clear, schedule, message: () => message, active: () => !switching && owner === current() };
 };
 

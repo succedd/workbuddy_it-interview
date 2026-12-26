@@ -68,7 +68,7 @@
   ];
   function fileUrls() {
     var v = window.PAGE_VER || SELF_VER;
-    return FILE_PATHS.map(function (p) { return p + (v ? "?v=" + v : ""); });
+    return FILE_PATHS.map(function (p) { return window.itiAsset?window.itiAsset(p):p + (v ? "?v=" + v : ""); });
   }
   /* 顺序必须与 index.html 原先一致：各方向数据先挂 window，
      docs-data.js 再读它们组装 window.DOCS。 */
