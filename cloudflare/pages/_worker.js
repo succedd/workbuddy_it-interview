@@ -772,7 +772,12 @@ export default {
       const headers=new Headers(request.headers);headers.delete("if-none-match");headers.delete("if-modified-since");
       return new Request(new Request(target,request),{headers});
     }
-    function currentIndex(){return currentEntry(new URL(documentEntry?"/__iti_release/"+documentEntry.sha256+"/index":"/",url));}
+    // Pages canonicalizes index.html to its containing directory (and some
+    // deployments rewrite /index differently). The ASSETS binding's standard
+    // root is the normal deployed index. Accept it only by the formal digest;
+    // if it is unavailable/stale, try the explicit hash directory exactly once.
+    function currentIndex(){return currentEntry(new URL("/",url));}
+    function alternateIndex(){return currentEntry(new URL("/__iti_release/"+documentEntry.sha256+"/",url));}
     const usesCurrentIndex=ordinaryMethod&&documentEntry&&!physical&&!recorder&&
       (hub||path==="/"||path==="/index.html"||SPA_ROUTE_RE.test(path));
     // Exact public whitelist+hash, no arbitrary internal path retrieval.
@@ -782,12 +787,16 @@ export default {
       usesCurrentIndex ? currentIndex() :
       hub ? new Request(new URL("/", url), request) : request);
     if(usesCurrentIndex&&request.method==="GET"){
-      let valid=false;
-      try{if(res.status===200&&/^text\/html\b/i.test(res.headers.get("content-type")||"")){
-        const b=await res.clone().arrayBuffer();
-        const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",b))].map(x=>x.toString(16).padStart(2,"0")).join("");
-        valid=b.byteLength===documentEntry.bytes&&h===documentEntry.sha256;
-      }}catch(_){}
+      async function exactIndex(candidate){
+        try{if(candidate.status!==200||!/^text\/html\b/i.test(candidate.headers.get("content-type")||""))return false;
+          const b=await candidate.clone().arrayBuffer();
+          if(b.byteLength!==documentEntry.bytes)return false;
+          const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",b))].map(x=>x.toString(16).padStart(2,"0")).join("");
+          return h===documentEntry.sha256;
+        }catch(_){return false;}
+      }
+      let valid=await exactIndex(res);
+      if(!valid)try{res=await env.ASSETS.fetch(alternateIndex());valid=await exactIndex(res);}catch(_){}
       if(!valid)return harden(new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><h1>暂时无法加载安全版本</h1><p>请稍后重新打开网站，学习记录与本机设置未被清除。</p><p><a href="/">重新打开首页</a></p></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}}),path);
     }
     if(selected && (res.status!==200 && res.status!==304 || (res.status===200 && /\.js$/.test(selected.path) && !/(?:javascript|ecmascript)/i.test(res.headers.get("content-type")||""))))return harden(notFound(),path);
