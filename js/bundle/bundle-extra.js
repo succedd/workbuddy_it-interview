@@ -1785,21 +1785,79 @@ window.createLearningSync = function (account) {
       return dedup(o.endpoints);
     } catch (e) { return null; }
   }
-  A.refreshEndpoints = async function () {
-    try {
-      const r = await fetch(CFG_URL + "?t=" + Date.now(), { cache: "no-store" });
-      if (!r.ok) return null;
-      const o = await r.json();
-      const list = dedup(o && o.endpoints);
-      if (!list.length) return null;
-      try { localStorage.setItem("stats_api_cfg", JSON.stringify({ at: Date.now(), endpoints: list })); } catch (e) {}
-      return list;
-    } catch (e) { return null; }
+  // 同一截止时间覆盖响应头和正文。Promise.race 同时保证不支持 AbortController
+  // 或响应流未及时响应 abort 时也能退出；已知 HTTP 错误仍保留其状态，不冒充网络故障。
+  async function boundedJson(url, opts, ms, headersOnly = false) {
+    const ctl = (typeof AbortController === "function") ? new AbortController() : null;
+    let response = null, timer, expired = false;
+    const deadline = new Promise((resolve, reject) => {
+      timer = setTimeout(() => {
+        expired = true;
+        const error = new Error("请求超时");
+        error.timedOut = true;
+        reject(error);
+        try { ctl?.abort(); } catch (_) {}
+      }, ms);
+    });
+    const work = (async () => {
+      response = await fetch(url, { ...opts, signal: ctl?.signal });
+      if (headersOnly) {
+        try { response.body?.cancel().catch(() => {}); } catch (_) {}
+        return { response, value: null };
+      }
+      let value = null;
+      try { value = await response.json(); }
+      catch (error) {
+        // 完整但非 JSON 的正文继续按原先的 READ/WRITE-SHAPE 验证路径处理。
+        // 真正断流或 abort 应交给外层超时与安全重试逻辑。
+        if (error?.name !== "SyntaxError" && response.ok) throw error;
+      }
+      return { response, value };
+    })();
+    try { return await Promise.race([work, deadline]); }
+    catch (cause) {
+      if (response && !response.ok) return { response, value: null };
+      const error = new Error(expired ? "请求超时" : "请求中断");
+      error.timedOut = expired;
+      error.receivedHeaders = !!response;
+      throw error;
+    } finally { clearTimeout(timer); }
+  }
+
+  let configRequest = null, configAttemptAt = 0;
+  A.refreshEndpoints = function () {
+    if (!configRequest) {
+      configAttemptAt = Date.now();
+      configRequest = (async () => {
+        try {
+          const { response, value } = await boundedJson(CFG_URL + "?t=" + Date.now(), { cache: "no-store" }, 4000);
+          if (!response.ok) return null;
+          const list = dedup(value && value.endpoints);
+          if (!list.length) return null;
+          try { localStorage.setItem("stats_api_cfg", JSON.stringify({ at: Date.now(), endpoints: list })); } catch (_) {}
+          return list;
+        } catch (_) { return null; }
+      })().finally(() => { configRequest = null; });
+    }
+    return configRequest;
+  };
+  // 匿名首屏不做配置请求或 /stats 探测；真实 API 调用或手动选择才需要。
+  // 失败时同页共享请求/短暂冷却，避免自动同步与其它模块反复同时拉取。
+  A.ensureEndpoints = async function (force = false) {
+    if (!force) {
+      const cached = readCfg();
+      if (cached?.length) return cached;
+      if (configRequest) return configRequest;
+      if (Date.now() - configAttemptAt < 60000) return null;
+    }
+    if (navigator.onLine === false) return null;
+    return A.refreshEndpoints();
   };
   A.endpoints = function () {
     const manual = localStorage.getItem("stats_api") || "";
     const pick = localStorage.getItem("stats_api_pick") || "";
-    return dedup([manual, pick].concat(readCfg() || [], BUILTIN_ENDPOINTS));
+    // 无动态配置时依然包含两个正式入口（含国内中转）。
+    return dedup([manual, pick].concat(readCfg() || LEARNING_DEFAULTS, BUILTIN_ENDPOINTS));
   };
 
   /* 记录「上次成功入口」并打时间戳（时间戳供启动自动择优判断还新不新鲜）。 */
@@ -1815,7 +1873,7 @@ window.createLearningSync = function (account) {
   function probeList() {
     const manual = (localStorage.getItem("stats_api") || "").trim();
     const pick = localStorage.getItem("stats_api_pick") || "";
-    return dedup([manual].concat(readCfg() || [], [pick], BUILTIN_ENDPOINTS));
+    return dedup([manual].concat(readCfg() || LEARNING_DEFAULTS, [pick], BUILTIN_ENDPOINTS));
   }
 
   /* 按顺序逐个探测，命中第一个可用即停；只返回结果，不改 pick。
@@ -1831,15 +1889,12 @@ window.createLearningSync = function (account) {
     for (let i = 0; i < eps.length; i++) {
       const base = eps[i];
       const lim = probeLim(base, i);
-      const ctl = ("AbortController" in window) ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, lim) : null;
       const t0 = Date.now();
       let ok = false;
       try {
-        const r = await fetch(base + "/stats", { signal: ctl && ctl.signal });
-        ok = r.status < 500;
-      } catch (e) { ok = false; }
-      if (timer) clearTimeout(timer);
+        const { response } = await boundedJson(base + "/stats", {}, lim, true);
+        ok = response.status < 500;
+      } catch (_) {}
       out.push({ base: base, ok: ok, ms: Date.now() - t0 });
       if (ok) break;
     }
@@ -1848,6 +1903,7 @@ window.createLearningSync = function (account) {
 
   /* 逐个探测候选入口，选中第一个可用的记下来（设置页「自动选择可用入口」用）。 */
   A.probeEndpoints = async function () {
+    await A.ensureEndpoints(true);
     const res = await probeEach(probeList());
     const hit = res.filter(function (x) { return x.ok; })[0];
     if (hit) markPick(hit.base);
@@ -1865,6 +1921,7 @@ window.createLearningSync = function (account) {
       if (!force && (localStorage.getItem("stats_api") || "").trim()) return { skipped: "manual" };
       const at = Number(localStorage.getItem("stats_api_pick_at") || 0);
       if (!force && at && Date.now() - at < PICK_TTL) return { skipped: "fresh" };
+      await A.ensureEndpoints(!!force);
       const res = await probeEach(probeList());
       const hit = res.filter(function (x) { return x.ok; })[0];
       if (hit) { markPick(hit.base); return { picked: hit.base, tested: res.length }; }
@@ -1905,84 +1962,87 @@ window.createLearningSync = function (account) {
   };
 
   async function call(method, path, body) {
-    const h = { "Content-Type": "application/json" };
-    if (A.getToken()) h["Authorization"] = "Bearer " + A.getToken();
-    /* 按候选入口顺序尝试：网络层失败才换下一个，最后一个入口再补一次重试（吸收偶发丢包）。
-       长超时（20s）跟「Netlify 桥」走而不是跟「第一位」走（20260913g）：
-       桥的 Lambda 冷启动实测 13s+，若 pick 记住了别的入口排在首位，桥落到第二位
-       只有 8s 预算 → 冷启动被误判「不可达」→「连不上服务器」。桥在任何位置都给 20s，
-       其余候选保持 8s 快速失败。全部失败才报"不可达"。 */
-    const CALL_FIRST_MS = 20000, CALL_MS = 8000;
-    const isBridgeEp = (base) => /netlify\.app/i.test(base || "");
-    const callLim = (base, i) => (i === 0 || isBridgeEp(base)) ? CALL_FIRST_MS : CALL_MS;
-    const once = (base, ms) => {
-      const ctl = ("AbortController" in window) ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, ms || CALL_MS) : null;
-      const p = fetch(base + path, {
-        method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl && ctl.signal, cache: "no-store",
-      });
-      const clear = () => { if (timer) clearTimeout(timer); };
-      p.then(clear, clear);
-      return p;
-    };
+    const methodName = String(method).toUpperCase();
+    const read = methodName === "GET" || methodName === "HEAD";
     const learningPath = /^\/me\/learning(?:\?|$)/.test(path);
+    const token = A.getToken();
+    const owner = A.getUser()?.id;
+    const guardAccount = () => {
+      // 任何异步入口配置/重试/回执等待期间都不能把旧会话用于新账户。
+      if (token !== A.getToken() || owner !== A.getUser()?.id) throw new Error("账号已切换");
+    };
+    const shapeError = () => {
+      const error = new Error("同步服务响应格式不符");
+      error.syncCode = read ? "READ-SHAPE" : "WRITE-SHAPE";
+      return error;
+    };
+    const h = { "Content-Type": "application/json" };
+    if (token) h["Authorization"] = "Bearer " + token;
+    await A.ensureEndpoints();
+    guardAccount();
+
+    // 保留桥冷启动预算；超时覆盖完整读取。学习写入即使无响应也不得直接重放。
+    const CALL_FIRST_MS = 20000, CALL_MS = 8000;
+    const callLim = (base, i) => (i === 0 || isBridge(base)) ? CALL_FIRST_MS : CALL_MS;
+    const once = (base, ms) => boundedJson(base + path, {
+      method: methodName, headers: h, body: body ? JSON.stringify(body) : undefined, cache: "no-store"
+    }, ms);
     const manual = localStorage.getItem("stats_api");
     const pick = localStorage.getItem("stats_api_pick");
-    const eps = learningPath
-      ? dedup([manual, pick].concat(readCfg() || LEARNING_DEFAULTS, BUILTIN_ENDPOINTS))
-      : A.endpoints();
-    let r = null, usedEp = null, learningReply;
+    const fresh = Date.now() - Number(localStorage.getItem("stats_api_pick_at") || 0) < PICK_TTL;
+    // 有真实新配置时，过期的入口选择不要永久压住新配置。
+    const eps = dedup([manual, fresh && pick].concat(readCfg() || LEARNING_DEFAULTS, [pick], BUILTIN_ENDPOINTS));
+    let r = null, j = null, usedEp = null, failure = null;
+    const anotherOfficial = (base, i) => read && learningPath && !manual &&
+      LEARNING_DEFAULTS.includes(base) && LEARNING_DEFAULTS.includes(eps[i+1]);
     for (let i = 0; i < eps.length; i++) {
       const base = eps[i];
-      try {
-        r = await once(base, callLim(base, i));
-        usedEp = base;
-        // 只对两个本站官方中转的只读请求尝试另一入口。拒绝访问、限流、
-        // 用户自选入口和写操作不因 HTTP 错误改走其他地址。
-        if (learningPath && method === "GET" && !manual && LEARNING_DEFAULTS.includes(base) &&
-            LEARNING_DEFAULTS.includes(eps[i+1]) && [502,503,504].includes(r.status)) continue;
-        // HTTP 200 may be an HTML landing page, blank body, or unrelated JSON.
-        // Only read requests may try another official endpoint; never replay an ambiguous write.
-        if (learningPath && r.ok) {
-          try { learningReply = await r.json(); } catch (_) { learningReply = null; }
-          if (!learningReply || typeof learningReply !== "object" || Array.isArray(learningReply) ||
-              !Object.hasOwn(learningReply, "uid")) {
-            if (method === "GET" && !manual && LEARNING_DEFAULTS.includes(base) &&
-                LEARNING_DEFAULTS.includes(eps[i+1])) { r = null; continue; }
-            const error = new Error("同步服务响应格式不符");
-            error.syncCode = method === "PUT" ? "WRITE-SHAPE" : "READ-SHAPE";
-            throw error;
-          }
+      guardAccount();
+      let result = null;
+      let attempt = 0;
+      for (;;) {
+        guardAccount();
+        try { result = await once(base, callLim(base, i)); }
+        catch (error) {
+          guardAccount();
+          failure = error;
+          r = null; j = null; usedEp = null;
+          // 保留原有学习 PUT 保护；其他写若已收到响应头，同样禁止因正文失败而重放。
+          // 无响应头时，其他接口维持原来的网络回退策略。
+          if ((learningPath && !read) || (!read && error.receivedHeaders)) break;
+          if (i === eps.length - 1 && attempt++ === 0) continue;
+          break;
         }
-        break;                                   // 拿到响应（含 4xx/5xx）即停止换入口
-      } catch (e1) {
-        if (e1?.syncCode) throw e1;
-        // 学习写入可能已经被服务器接受：不立即重放。下轮先拉取版本再判断。
-        if (learningPath && method === "PUT") break;
-        if (i < eps.length - 1) { r = null; usedEp = null; await new Promise(res => setTimeout(res, 300)); continue; }
-        try { r = await once(base, callLim(base, i)); usedEp = base; } catch (e2) { /* 最后入口也失败 */ }
+        break;
       }
+      guardAccount();
+      if (!result) {
+        if ((learningPath && !read) || (!read && failure?.receivedHeaders)) break;
+        if (i < eps.length - 1) await new Promise(resolve => setTimeout(resolve, 300));
+        continue;
+      }
+      r = result.response; j = result.value; usedEp = base;
+      if (anotherOfficial(base, i) && [502,503,504].includes(r.status)) continue;
+      if (learningPath && r.ok && (!j || typeof j !== "object" || Array.isArray(j) || !Object.hasOwn(j, "uid"))) {
+        if (anotherOfficial(base, i)) { r = null; j = null; continue; }
+        throw shapeError();
+      }
+      break;
     }
+    guardAccount();
     if (!r) {
-      /* 给维护者留可诊断信息（控制台），但给用户的文案保持简短可读——
-         长串技术解释（workers.dev 被墙、要挂代理…）对普通访客没有帮助，
-         细节放设置页说明，这里只给「下一步该做什么」。 */
-      try {
-        console.warn("[account] 全部 API 入口均不可达。已尝试：", A.endpoints().join("  |  "));
-      } catch (_) {}
+      const timeout = !!failure?.timedOut;
+      if (learningPath && !read) {
+        const error = new Error("上传回执未确认，本机记录保留，稍后先核对云端版本");
+        error.syncCode = timeout ? "WRITE-TIMEOUT" : "WRITE-UNCONFIRMED";
+        error.network = true;
+        throw error;
+      }
       const ver = (window.PAGE_VER ? "（页面版本 " + window.PAGE_VER + "）" : "");
-      const err = new Error("连不上服务器（API 暂不可达）" + ver + "。已自动尝试全部可用入口，请稍后重试；" +
-        "若持续出现，请先刷新页面（Ctrl+F5）加载最新前端，再试一次；" +
-        "仍不行可到「设置 → Cloudflare Worker」点「自动选择可用入口」。");
+      const err = new Error((timeout ? "服务器响应超时" : "连不上服务器（API 暂不可达）") + ver +
+        "。请稍后重试；仍不行可到「设置 → Cloudflare Worker」点「自动选择可用入口」。");
       err.network = true;
       throw err;
-    }
-    let j = learningReply;
-    if (j === undefined || !r.ok) { try { j = await r.json(); } catch (_) { j = null; } }
-    if (learningPath && r.ok && (!j || typeof j !== "object" || Array.isArray(j) || !Object.hasOwn(j, "uid"))) {
-      const e = new Error("同步服务响应格式不符");
-      e.syncCode = method === "PUT" ? "WRITE-SHAPE" : "READ-SHAPE";
-      throw e;
     }
     if (usedEp && (!learningPath || (r.ok && String(j.uid) === String(A.getUser()?.id)))) markPick(usedEp);
     if (!r.ok) { const e = new Error((j && j.error) || ("HTTP " + r.status)); e.status = r.status; throw e; }
@@ -2458,13 +2518,11 @@ window.createLearningSync = function (account) {
     load("");
   };
 
-  /* 启动后异步拉取一次远程入口配置，随后后台自动择优一次（两步都失败也不影响主流程）。
-     必须先刷新远程配置、再自动择优，才能看到最新候选列表——
-     「新入口上线后自动命中」（改 api-endpoints.json 即可全量切换）靠的就是这一步。 */
+  // 真实已有会话仍在启动后校验身份与权限；没有会话的匿名用户不探测账户服务。
+  // 自动同步及登录/统计的真实需求通过 ensureEndpoints 复用缓存配置。
   try {
-    A.refreshEndpoints().then(function () { return A.autoProbe(); }).catch(function () {});
-    A.refreshMe().then(function (ok) { if (ok && window.App && App.onAccountRefreshed) App.onAccountRefreshed(); }).catch(function () {});
-  } catch (e) {}
+    if (A.getToken()) A.refreshMe().then(function (ok) { if (ok && window.App && App.onAccountRefreshed) App.onAccountRefreshed(); }).catch(function () {});
+  } catch (_) {}
 
   window.Account = A;
 })();
@@ -5523,7 +5581,7 @@ async function pageHelp() {
   function progress() {
     try { return JSON.parse(localStorage.getItem(P_KEY) || "{}"); } catch (e) { return {}; }
   }
-  function isDone(dirId, lvId, chId) { return !!progress()[dirId + "/" + lvId + "/" + chId]; }
+  function isDone(dirId, lvId, chId, state=progress()) { return !!state[dirId + "/" + lvId + "/" + chId]; }
   function toggleDone(dirId, lvId, chId) {
     const p = progress();
     const k = dirId + "/" + lvId + "/" + chId;
@@ -5532,9 +5590,9 @@ async function pageHelp() {
     return !!p[k];
   }
   function dirStat(dir) {
-    let total = 0, done = 0;
+    let total = 0, done = 0; const state=progress();
     (dir.levels || []).forEach(lv => (lv.chapters || []).forEach(ch => {
-      total++; if (isDone(dir.id, lv.id, ch.id)) done++;
+      total++; if (isDone(dir.id, lv.id, ch.id,state)) done++;
     }));
     return { total, done };
   }
@@ -5554,33 +5612,23 @@ async function pageHelp() {
   }
 
   /* ============================ 页面一：方向列表 ============================ */
-  /* ============================ 数据就绪守卫（2026-10-06） ============================
-     这 7 个数据文件（约 547KB gzip）已从 index.html 的阻塞 script 移到
-     docs-loader.js 按需加载（见该文件注释）。所以进页面时window.DOCS
-     很可能还没到——它由 docs-loader 在空闲时预热，或由下面的守卫现场拉取。
-
-     无论走哪条路，用户看到的都是同一份数据；差异只是「首次点击多等一瞬」。
-     加载失败（离线且无缓存）时给出可重试的提示，而不是白屏或报未找到方向。 */
-  async function ensureDocs(force) {
-    if (window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length) return true;
-    if (window.DocsLoader && window.DocsLoader.load) {
-      try { await window.DocsLoader.load(!!force); } catch (_) {}
-    }
-    return !!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length);
+  const hasBody=ch=>typeof ch.body==="string"?!!ch.body:ch.hasBody===true;
+  async function ensureDocs() {
+    try { return !!await window.DocsLoader?.load(); } catch (_) { return false; }
   }
 
   function docsLoadingHtml() {
     return `<div class="empty" style="text-align:center;padding:48px 20px">
       <div class="em-ic">${U.icon("refresh")}</div>
       <h3>技术教程数据加载中…</h3>
-      <p class="muted">首次打开需要下载教程数据（约数 MB），完成前会停在这里；加载完自动展示目录。</p>
+      <p class="muted">只下载当前需要的目录或正文，其他栏目仍可使用。</p>
     </div>`;
   }
 
   function docsLoadFailHtml(retryHref) {
     return `<div class="empty" style="text-align:center;padding:48px 20px">
       <div style="font-size:15px;color:var(--text-secondary)">技术教程内容加载失败</div>
-      <div class="muted" style="margin-top:8px;font-size:13px">请检查网络后重试；若已离线，请先打开一次首页让浏览器完成缓存。</div>
+      <div class="muted" style="margin-top:8px;font-size:13px">请检查网络后重试；已阅读的内容可在缓存可用时离线观看。</div>
       <a class="btn btn-primary" style="margin-top:16px" href="${retryHref || "/docs"}">重新加载</a>
     </div>`;
   }
@@ -5605,21 +5653,25 @@ async function pageHelp() {
   ];
   function groupOf(id){ return groups.find(g=>g[2].includes(id))?.[0]||"other"; }
   function docsCard(d) {
-    const st=dirStat(d), ready=flat(d).filter(x=>x.ch.body).length, pct=st.total?Math.round(st.done/st.total*100):0;
+    const st=dirStat(d), ready=flat(d).filter(x=>hasBody(x.ch)).length, pct=st.total?Math.round(st.done/st.total*100):0;
     return '<a class="docs-dir-card" href="/docs/'+U.esc(d.id)+'"><h3>'+U.esc(d.name)+'</h3><p>'+U.esc(d.desc||"")+'</p><div class="doc-meta"><span class="tag">'+st.total+' 章</span>'+(ready<st.total?'<span class="tag">'+ready+' 章可读</span>':'')+'</div><div class="docs-bar"><i style="width:'+pct+'%"></i></div><small class="muted">已学完 '+st.done+'/'+st.total+'</small></a>';
   }
+  let renderSerial=0;
   async function pageDocs() {
-    ensureCss();
+    const serial=++renderSerial;ensureCss();
     document.title = "技术教程 · IT学习 · IT智汇";
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
-    const ok=await ensureDocs(true); if(!onDocsRoute())return;
+    const ok=await ensureDocs(true); if(serial!==renderSerial||!onDocsRoute())return;
     if(!ok){setMain(docsLoadFailHtml());return;}
-    const dirs=(window.DOCS.dirs||[]).filter(Boolean), entries=dirs.flatMap(d=>flat(d).filter(x=>x.ch.body).map(x=>({d,...x,group:groupOf(d.id),search:[d.name,d.desc,x.lv.name,x.ch.title,...(x.ch.tags||[]),...(x.ch.terms||[]),x.ch.applies,x.ch.body].join(" ").toLowerCase()})));
+    const dirs=(window.DOCS.dirs||[]).filter(Boolean), entries=dirs.flatMap(d=>flat(d).filter(x=>hasBody(x.ch)).map(x=>({d,...x,group:groupOf(d.id)})));
     setMain('<div class="docs-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a> › <a href="/learn">IT 学习</a> › 技术教程</nav><header class="docs-hero"><span class="learn-chip">统一技术知识库</span><h1>从零基础到能独立解决问题</h1><p>按技术系统学习，按岗位组合课程。每个知识点只维护一份教程，已有 '+dirs.length+' 个方向、'+entries.length+' 篇可读内容。</p><div class="learn-actions"><a class="learn-action" href="/docs/it-foundation">零基础从这里开始</a><a href="/learn">选择目标岗位 →</a><a href="/?view=study">继续我的学习 →</a></div></header>'+
-      '<div class="docs-search-panel"><label for="docs-query">搜教程、命令或报错信息</label><input id="docs-query" type="search" maxlength="120" autocomplete="off" placeholder="例如：Kafka 积压、401、PowerShell、Windows Server 2022"><div class="docs-controls"><label>技术分类 <select id="docs-group"><option value="all">全部分类</option>'+groups.map(g=>'<option value="'+g[0]+'">'+g[1]+'</option>').join("")+'<option value="other">其它</option></select></label><label>学习阶段 <select id="docs-level"><option value="all">全部阶段</option><option value="basic">初级</option><option value="mid">中级</option><option value="adv">高级</option></select></label><label>学习目的 <select id="docs-focus"><option value="all">全部内容</option><option value="project">项目实战 / 验收</option><option value="fault">故障案例 / 排障</option></select></label><label>时长 <select id="docs-time"><option value="all">不限</option><option value="20">20分钟以内</option><option value="40">40分钟以内</option></select></label><button class="btn btn-sm" id="docs-reset" type="button">清除筛选</button></div><p id="docs-result-count" role="status"></p></div>'+
+      '<div class="docs-search-panel"><label for="docs-query">搜教程、命令或报错信息</label><input id="docs-query" type="search" maxlength="120" autocomplete="off" placeholder="例如：Kafka 积压、401、PowerShell、Windows Server 2022"><div class="docs-controls"><label>技术分类 <select id="docs-group"><option value="all">全部分类</option>'+groups.map(g=>'<option value="'+g[0]+'">'+g[1]+'</option>').join("")+'<option value="other">其它</option></select></label><label>学习阶段 <select id="docs-level"><option value="all">全部阶段</option><option value="basic">初级</option><option value="mid">中级</option><option value="adv">高级</option></select></label><label>学习目的 <select id="docs-focus"><option value="all">全部内容</option><option value="project">项目实战 / 验收</option><option value="fault">故障案例 / 排障</option></select></label><label>时长 <select id="docs-time"><option value="all">不限</option><option value="20">20分钟以内</option><option value="40">40分钟以内</option></select></label><button class="btn btn-sm" id="docs-reset" type="button">清除筛选</button></div><p id="docs-result-count" role="status"></p><button type="button" class="btn btn-sm" id="docs-search-cancel" hidden>取消正文搜索</button></div>'+
       '<div id="docs-results"></div><div class="docs-footer"><a href="/learn?section=practice">项目与故障模拟练习</a> · <a href="/feedback">纠错反馈</a> <span>教程进度为本机手动标记；适用版本见各章。</span></div></div>');
     const query=$("#docs-query"), group=$("#docs-group"), level=$("#docs-level"), time=$("#docs-time"), focus=$("#docs-focus"), out=$("#docs-results"), status=$("#docs-result-count");
-    function draw(){
+    let run=0, debounce;const cancel=$("#docs-search-cancel");
+    const active=id=>id===run&&out.isConnected&&onDocsRoute();
+    async function draw(){
+      const id=++run;clearTimeout(debounce);cancel.hidden=true;
       const q=query.value.trim().toLowerCase(), terms=q.split(/\s+/).filter(Boolean), g=group.value,l=level.value,t=time.value,f=focus.value;
       if(!q&&l==="all"&&t==="all"&&f==="all"){
         const selected=dirs.filter(d=>g==="all"||groupOf(d.id)===g);
@@ -5627,22 +5679,39 @@ async function pageHelp() {
         out.innerHTML=[...groups,["other","其它方向",[]]].filter(x=>g==="all"||g===x[0]).map(x=>{const rows=selected.filter(d=>groupOf(d.id)===x[0]).sort((a,b)=>x[2].indexOf(a.id)-x[2].indexOf(b.id));return rows.length?'<section class="docs-group"><h2>'+x[1]+'</h2><div class="docs-dir-grid">'+rows.map(docsCard).join("")+'</div></section>':"";}).join("")||'<div class="empty">暂无对应课程。</div>';
         return;
       }
-      const matches=entries.filter(e=>(g==="all"||e.group===g)&&(l==="all"||e.lv.id===l)&&(t==="all"||(Number(e.ch.minutes)>0&&Number(e.ch.minutes)<=Number(t)))&&(f==="all"||(f==="project"?/实战|实践|验收|交付|项目|部署/:/故障|排障|诊断|积压|异常|中断|慢查询|调优/).test([e.ch.title,...(e.ch.tags||[])].join(" ")))&&terms.every(word=>e.search.includes(word))).sort((a,b)=>{const score=e=>terms.reduce((n,w)=>n+(e.ch.title.toLowerCase().includes(w)?10:0)+(e.d.name.toLowerCase().includes(w)?3:0),0);return score(b)-score(a);});
+
+      const candidates=entries.filter(e=>(g==="all"||e.group===g)&&(l==="all"||e.lv.id===l)&&(t==="all"||(Number(e.ch.minutes)>0&&Number(e.ch.minutes)<=Number(t)))&&(f==="all"||(f==="project"?/实战|实践|验收|交付|项目|部署/:/故障|排障|诊断|积压|异常|中断|慢查询|调优/).test([e.ch.title,...(e.ch.tags||[])].join(" "))));
+      if(terms.length){
+        const needs=[...new Set(candidates.filter(e=>typeof e.ch.body!=="string").map(e=>e.d.id))];
+        if(needs.length){
+          cancel.hidden=false;status.textContent="正在准备全文搜索 0/"+needs.length+" 个方向…";
+          let cursor=0,completed=0,failed=false;
+          const worker=async()=>{while(active(id)&&cursor<needs.length){const dir=needs[cursor++];let ok=false;try{ok=await DocsLoader.loadDirection(dir);}catch(_){}if(!active(id))return;if(!ok)failed=true;completed++;status.textContent="正在准备全文搜索 "+completed+"/"+needs.length+" 个方向…";}};
+          await Promise.all(Array.from({length:Math.min(3,needs.length)},worker));
+          if(!active(id))return;cancel.hidden=true;
+          if(failed){status.textContent="部分正文未能加载，无法给出完整搜索结果。";out.innerHTML='<div class="empty">请检查网络后重试。<button id="docs-search-retry" class="btn" type="button">重试全文搜索</button></div>';$("#docs-search-retry").onclick=draw;return;}
+        }
+      }
+      if(!active(id))return;
+      const matches=candidates.filter(e=>!terms.length||terms.every(word=>[e.d.name,e.d.desc,e.lv.name,e.ch.title,...(e.ch.tags||[]),...(e.ch.terms||[]),e.ch.applies,e.ch.body].join(" ").toLowerCase().includes(word))).sort((a,b)=>{const score=e=>terms.reduce((n,w)=>n+(e.ch.title.toLowerCase().includes(w)?10:0)+(e.d.name.toLowerCase().includes(w)?3:0),0);return score(b)-score(a);});
       const max=60; status.textContent="找到 "+matches.length+" 篇教程"+(matches.length>max?"，显示前 "+max+" 篇，请继续缩小范围":"");
       out.innerHTML=matches.length?'<div class="docs-hit-list">'+matches.slice(0,max).map(({d,lv,ch})=>'<a class="docs-hit" href="/docs/'+U.esc(d.id)+'/'+U.esc(lv.id)+'/'+U.esc(ch.id)+'"><div><b>'+U.esc(ch.title)+'</b><p>'+U.esc(d.name)+' · '+U.esc(lv.name)+' · '+(ch.minutes?"约 "+Number(ch.minutes)+" 分钟":"时长未标注")+'</p><small>'+U.esc(ch.applies||"")+'</small></div>'+U.icon("chevronRight")+'</a>').join("")+'</div>':'<div class="empty">没有匹配的教程，尝试缩短关键词或清除筛选。</div>';
     }
-    query.oninput=draw;group.onchange=level.onchange=time.onchange=focus.onchange=draw;
+
+    query.oninput=()=>{run++;clearTimeout(debounce);cancel.hidden=true;status.textContent="正在准备搜索…";debounce=setTimeout(draw,350);};
+    group.onchange=level.onchange=time.onchange=focus.onchange=draw;
+    cancel.onclick=()=>{run++;clearTimeout(debounce);cancel.hidden=true;status.textContent="搜索已取消，已发出的少量请求可能继续缓存。";};
     $("#docs-reset").onclick=()=>{query.value="";group.value=level.value=time.value=focus.value="all";draw();query.focus();};
-    draw();
+    draw();return true;
   }
 
   /* ============================ 页面二：方向页（分级目录） ============================ */
   async function pageDocsDir(dirId) {
-    ensureCss();
+    const serial=++renderSerial;ensureCss();
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
-    const ok=await ensureDocs(true); if(!onDocsRoute("/"+dirId))return; if (!ok) { setMain(docsLoadFailHtml(`#/docs/${dirId}`)); return; }
+    const ok=await ensureDocs(true); if(serial!==renderSerial||!onDocsRoute("/"+dirId))return; if (!ok) { setMain(docsLoadFailHtml(`/docs/${dirId}`)); return; }
     if (dirId === "glossary") { history.replaceState(null,"","/docs"); return pageDocs(); }
-    if (dirId === "paths") { history.replaceState(null,"","/learn"); return App._internals.route(); }
+    if (dirId === "paths") { if(window.App){history.replaceState(null,"","/learn");return App._internals.route();} location.replace("/learn");return; }
     const dir = findDir(dirId);
     if (!dir) { setMain(`<div class="empty">未找到该方向</div>`); return; }
     document.title = dir.name + " · 技术教程";
@@ -5673,26 +5742,35 @@ async function pageHelp() {
               <a class="lv-item${d ? " done" : ""}" href="/docs/${dir.id}/${lv.id}/${c.id}">
                 <span class="lv-no">${d ? "✓" : (i + 1)}</span>
                 <span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${U.esc(c.title)}</span>
-                <span class="lv-meta">${c.body ? (c.minutes ? c.minutes + " 分钟" : "可读") : "待写"}</span>
+                <span class="lv-meta">${hasBody(c) ? (c.minutes ? c.minutes + " 分钟" : "可读") : "待写"}</span>
               </a>`;
             }).join("")}
           </div>
         </div>`;
       }).join("")}
-    `);
+    `);return true;
   }
 
   /* ============================ 页面三：阅读页 ============================ */
   async function pageDocsChapter(dirId, lvId, chId) {
-    ensureCss();
+    const serial=++renderSerial;ensureCss();
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
-    const ok=await ensureDocs(true); if(!onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))return; if (!ok) { setMain(docsLoadFailHtml(`#/docs/${dirId}/${lvId}/${chId}`)); return; }
+    const ok=await ensureDocs(true); if(serial!==renderSerial||!onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))return; if (!ok) { setMain(docsLoadFailHtml(`/docs/${dirId}/${lvId}/${chId}`)); return; }
     const dir = findDir(dirId);
     if (!dir) { setMain(`<div class="empty">未找到该方向</div>`); return; }
     const hit = findChapter(dir, lvId, chId);
     if (!hit) { setMain(`<div class="empty">未找到该章节</div>`); return; }
     const { lv, ch } = hit;
-
+    if(hasBody(ch)&&typeof ch.body!=="string"){
+      setMain(docsLoadingHtml());
+      const loaded=await DocsLoader.loadDirection(dirId);
+      if(serial!==renderSerial||!onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))return;
+      if(!loaded){setMain(docsLoadFailHtml("/docs/"+dirId+"/"+lvId+"/"+chId));return;}
+    }
+    if(ch.body&&(!window.marked||!window.DOMPurify)){
+      try{await Promise.all([U.loadScript("marked","/vendor/marked.min.js"),U.loadScript("DOMPurify","/vendor/purify.min.js")]);}catch(_){if(onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))setMain(docsLoadFailHtml("/docs/"+dirId+"/"+lvId+"/"+chId));return;}
+      if(serial!==renderSerial||!onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))return;
+    }
     const list = flat(dir);
     const idx = list.findIndex(x => x.lv.id === lv.id && x.ch.id === ch.id);
     const prev = idx > 0 ? list[idx - 1] : null;
@@ -5771,7 +5849,7 @@ async function pageHelp() {
     const bookmark=$("#doc-bookmark");
     if(bookmark)bookmark.onclick=()=>{const next=getLocal(savedKey);if(next[href])delete next[href];else next[href]=ch.title;if(putLocal(savedKey,next)){bookmark.setAttribute("aria-pressed",String(!!next[href]));bookmark.textContent=next[href]?"已收藏 · 取消":"收藏教程";}else U.toast("本机存储不可用","warn");};
     const note=$("#doc-note");
-    if(note){note.value=typeof notes[href]==="string"?notes[href]:"";$("#doc-note-save").onclick=()=>{const n=getLocal(notesKey);if(note.value.trim())n[href]=note.value;else delete n[href];$("#doc-note-status").textContent=putLocal(notesKey,n)?"已保存到本机":"保存失败，请复制笔记备份";};}
+    if(note){note.value=typeof notes[href]==="string"?notes[href]:"";let savedNote=note.value;note.oninput=()=>{note.dataset.itiDirty=note.value===savedNote?"0":"1";};$("#doc-note-save").onclick=()=>{const n=getLocal(notesKey);if(note.value.trim())n[href]=note.value;else delete n[href];const done=putLocal(notesKey,n);if(done){savedNote=note.value;note.dataset.itiDirty="0";}$("#doc-note-status").textContent=done?"已保存到本机":"保存失败，请复制笔记备份";};}
     const toggle=$(".docs-toc-toggle");
     if(toggle)toggle.onclick=()=>{const toc=toggle.closest(".docs-toc"),closed=toc.classList.toggle("toc-collapsed");toggle.setAttribute("aria-expanded",String(!closed));toggle.textContent=closed?"展开课程目录":"收起课程目录";};
     /* 标记已学完 */
@@ -5797,20 +5875,19 @@ async function pageHelp() {
     };
 
     /* 章末挂题：按关键词匹配题库标题 */
-    if (ch.body && (ch.terms || []).length) await renderQuestions(ch); else if($("#doc-qs-body"))$("#doc-qs-body").textContent="请完成本章自测与项目验收。";
+    if (ch.body && (ch.terms || []).length) await renderQuestions(ch); else if($("#doc-qs-body"))$("#doc-qs-body").textContent="请完成本章自测与项目验收。";return true;
   }
 
   async function renderQuestions(ch) {
     const box = $("#doc-qs-body");
     if (!box) return;
     try {
-      if (!window.DB || !DB.db || !DB.db.questions) throw new Error("no db");
-      const all = window.Services?.fuse ? Services.published() : (await DB.db.questions.toArray()).filter(q=>q.status==="published");
+      const all = window.Services?.fuse ? Services.published() : null;
       const terms = (ch.terms || []).filter(Boolean).map(t=>t.toLowerCase());
       // Previously featured practice questions now live in the corresponding lesson.
       const curated={"ai-gpu-lab":[2081],"k8s-ops":[2075],"cloud-network":[2076],"ts-orders-lab":[573]}[ch.id]||[];
-      const pinned=curated.map(id=>all.find(q=>Number(q.id)===id)).filter(Boolean);
-      const hits = pinned.concat(all.filter(q=>!pinned.some(p=>Number(p.id)===Number(q.id))).map(q=>({q,score:terms.filter(k=>(q.title||"").toLowerCase().includes(k)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.q)).slice(0,6);
+      const pinned=all?curated.map(id=>all.find(q=>Number(q.id)===id)).filter(Boolean):[];
+      const hits = all?pinned.concat(all.filter(q=>!pinned.some(p=>Number(p.id)===Number(q.id))).map(q=>({q,score:terms.filter(k=>(q.title||"").toLowerCase().includes(k)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.q)).slice(0,6):(ch.practice||[]);
       if(!box.isConnected)return;
       if (!hits.length) {
         box.innerHTML = `<div class="muted" style="font-size:13px">题库中暂无本章相关的题，可到「技术体系」里按分类浏览。</div>`;

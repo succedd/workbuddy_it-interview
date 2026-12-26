@@ -195,7 +195,7 @@ window.Hub = (() => {
   function refresh(getRoles) {
     LearningHub.refresh();
     const section = $("#hub-positions");
-    if (!section || !window.Services?.fuse) return;
+    if (!section || (!window.Services?.fuse&&!window.ITIHomeData)) return;
     const roles = getRoles();
     section.hidden = !roles.length;
     $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
@@ -209,7 +209,15 @@ window.Hub = (() => {
     let timer;
     const close = () => { clearTimeout(timer); box.hidden = true; };
     const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
-    function suggest() {
+    let suggestionIndex=null,suggestionRequest=null;
+    function suggestionsData(){
+      if(suggestionIndex)return Promise.resolve(suggestionIndex);
+      if(!suggestionRequest)suggestionRequest=Promise.all([U.loadScript("Fuse","/vendor/fuse.min.js"),U.loadScript("Search","/js/search.js"),U.loadScript("ITISuggestData","/js/docs/lazy-suggest.js")]).then(()=>{
+        const data=window.ITISuggestData;suggestionIndex={positions:data.positions,questions:new Map(data.questions.map(q=>[q.id,q])),fuse:Search.lazy?Search.lazy(data.questions):Search.build(data.questions)};return suggestionIndex;
+      }).finally(()=>{suggestionRequest=null;});
+      return suggestionRequest;
+    }
+    function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
       const list = catalog.filter(t => matches(t, term)).slice(0, 3)
@@ -227,6 +235,13 @@ window.Hub = (() => {
           list.push(row("面试题", "/question/" + q.id, q.title));
           if (++count === 4) break;
         }
+      }
+      else if(suggestionIndex){
+        for(const p of suggestionIndex.positions.filter(p=>p.name.toLowerCase().includes(term)).slice(0,2))list.push(row("岗位","/position/"+p.id,p.name));
+        let count=0;for(const [id] of Search.run(suggestionIndex.fuse,value)){const q=suggestionIndex.questions.get(id);if(q)list.push(row("面试题","/question/"+q.id,q.title));if(q&&++count===4)break;}
+      }else if(allowLoad&&window.__ITI_PUBLIC_LIGHT_SHELL__){
+        list.push('<div role="status" class="muted" style="font-size:12px;padding:8px">正在准备公开题目与岗位建议；可直接进入完整搜索。</div>');
+        suggestionsData().then(()=>{if(input.isConnected&&input.value.trim()===value&&form.contains(document.activeElement))suggest(false);}).catch(()=>{if(input.isConnected&&input.value.trim()===value)suggest(false);});
       }
       list.push(row("题库", "/questions?q=" + encodeURIComponent(value), `搜索“${value}”的全部面试题`));
       box.innerHTML = list.join("");
@@ -248,7 +263,7 @@ window.Hub = (() => {
     form.onsubmit = e => {
       e.preventDefault();
       if (!input.value.trim()) return input.focus();
-      suggest();
+      suggest(false);
       const results = $$("a", box);
       if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { if(window.App?.go) App.go("/learn");else location.assign("/learn"); return; }
       const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));

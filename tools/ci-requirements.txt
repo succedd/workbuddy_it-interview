@@ -1,0 +1,2 @@
+# Pin the browser test library for repeatable release gates.
+playwright==1.62.0

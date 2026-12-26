@@ -172,7 +172,7 @@ function guarded(){
  if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  if(p==="/learn"&&(location.search.includes("lab=")||location.search.includes("practice")))return true;
  if(["study","week-report"].some(s=>location.search.includes(s)))return true;
- if(document.querySelector(".modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,[contenteditable=true]:focus"))return true;
+ if(document.querySelector('.modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,#doc-note[data-iti-dirty="1"],[contenteditable=true]:focus'))return true;
  if(window.ITIUpdateSyncBusy?.())return true;
  return false;
 }
@@ -438,7 +438,7 @@ async function reconcileOpenedVersion(published=null){
   // Secure the actual light shell before holding this tab at the newer document.
   // Remaining assets are verified before promoting the browser-wide pointer, so
   // existing offline functionality is not silently discarded by this repair.
-  const front=m.essentials.filter(p=>p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js");
+  const front=m.essentials.filter(p=>p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js"||p==="/js/docs/lazy-home.js");
   for(const p of front)await verifyResource(p);
   await stage.put("/index.html",doc.clone());await stage.put("/release-manifest.json",new Response(JSON.stringify(m),{headers:{"content-type":"application/json"}}));
   retainNavigation(version);
@@ -578,15 +578,23 @@ async function start(){
  }
  if(!read(pendingKey))scheduleAutomatic(IDLE_PREPARE);
 }
+function lightOfflineMode(){return window.__ITI_PUBLIC_LIGHT_SHELL__===true||window.__ITI_LIGHT_TOOL_SHELL__===true;}
+function safeOfflinePrimeRoute(){return lightOfflineMode()?initOK&&!document.hidden&&!guarded()&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]"):safeAutoRoute();}
 function scheduleOfflinePrime(){
  // Prefer actual navigation and visible work. On a first incognito visit, never
  // compete with the useful foreground UI by preloading an entire offline shell.
  if(offlinePrimeSent||offlinePrimeTimer||!initOK||!safeNetwork()||document.hidden||!navigator.serviceWorker?.controller)return;
  offlinePrimeTimer=setTimeout(()=>{
   offlinePrimeTimer=0;
-  if(offlinePrimeSent||!safeNetwork()||document.hidden||!safeAutoRoute())return;
+  if(offlinePrimeSent||!safeNetwork()||document.hidden||!safeOfflinePrimeRoute())return;
   if(Date.now()-lastInteraction<20000){scheduleOfflinePrime();return;}
-  try{navigator.serviceWorker.controller.postMessage({type:"ITI_PRIME_OFFLINE",version});offlinePrimeSent=true;}catch(_){}
+  try{
+   const light=lightOfflineMode();
+   // Public reading/tools shell stays lightweight after startup too. Pass only
+   // the already-used public modules; the SW independently limits this list.
+   const paths=light&&Array.isArray(window.__ITI_LIGHT_OFFLINE_PATHS__)?window.__ITI_LIGHT_OFFLINE_PATHS__.slice(0,12):[];
+   navigator.serviceWorker.controller.postMessage({type:light?"ITI_PRIME_OFFLINE_LIGHT":"ITI_PRIME_OFFLINE",version,paths});offlinePrimeSent=true;
+  }catch(_){}
  },25000);
 }
 function onReady(){initOK=true;mountVersion();const pending=read(pendingKey);if(pending)finish();else reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleOfflinePrime();}
@@ -598,7 +606,7 @@ window.addEventListener("online",()=>{lastCheck=0;ackAttempts=0;ackApplied();rec
 navigator.serviceWorker?.addEventListener("controllerchange",()=>{protectOnControllerChange();reconcileOpenedVersion();offlinePrimeSent=false;scheduleOfflinePrime();});
 function activity(){lastInteraction=Date.now();if(!offlinePrimeSent)scheduleOfflinePrime();if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();scheduleActivation(3500);}
 for(const type of ["pointerdown","keydown","input","touchstart","scroll"])document.addEventListener(type,activity,{capture:true,passive:true});
-function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);scheduleOfflinePrime();}}
+function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);}if(safeOfflinePrimeRoute())scheduleOfflinePrime();}
 new MutationObserver(routeActivity).observe(document.body,{attributes:true,attributeFilter:["data-page"]});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)autoAbort?.abort();else{ackAttempts=0;ackApplied();routeActivity();if(holdVersion)refreshWorker();}});
 // A BFCache restoration is not a new boot. Revalidate without reloading while
@@ -1136,162 +1144,47 @@ setInterval(()=>{scheduleAutomatic();scheduleActivation();scheduleOfflinePrime()
 ;/* ===== << js/daily-quote.js ===== */
 
 ;/* ===== >> js/docs-loader.js ===== */
-/* =========================================================================
- *  js/docs-loader.js —— 技术教程文档数据「按需加载」（2026-10-06 性能优化）
- * =========================================================================
- * 背景
- * ----
- * 实测首页要等46 个资源、合计约 981 KB(gzip) 才算「加载完」，而TTFB 因为
- * Cloudflare 免费版把大陆访客调度到境外节点（实测 colo 恒为 LAX），
- * 本就在 1.0~6.5 秒浮动。每个资源都要各自付一次这段延迟。
- *
- *   其中 js/docs/*.js + js/docs-data.js 合计约 **547 KB(gzip)** ——占了首屏的
- *   一半以上，可它们只在用户点进「学 › 技术教程」时才真正被用到。
- *   （`js/docs.js` 的侧栏与统计确实要读这些数据，但那是**用户点进去之后**的事，
- *首屏根本不需要。）
- *
- *   于是把它们从 index.html 的阻塞 script 里摘出来，改成：
- *   ① 首屏只留一个 ~1 KB 的 loader；
- *   ② loader 在「空闲时」静默预热（requestIdleCallback，回退 setTimeout），
- *      所以正常情况下用户点进文档页时数据已经在内存里，体感零变化；
- *   ③ 用户真的点了但还没预热完 → 走await 同一个Promise，不会重复请求；
- *   ④ 任何失败都只是「文档页显示为空」，绝不影响首页与其它功能。
- *
- * 为什么不用 <script defer>
- * ------------------------
- * defer 仍然会在首屏解析阶段下载并执行这些文件（只是不阻塞 HTML 解析），
- * 下载本身的开销一分不少。而这里要的是「首屏根本不发起这7 个请求」。
- *
- * 离线
- * ----
- * 这 7 个文件仍在 Service Worker 的 APP_SHELL 预缓存清单里，
- * 离线时照常可用（见 sw.js 的注释）。
- * ========================================================================= */
+/* Public tutorial catalogue and direction bodies. No question DB or eager full-text load. */
 (function () {
   "use strict";
-
-  /* 版本号不能硬编码：本文件在 index.html 的内联脚本之前执行，
-     那时 window.PAGE_VER 还没被赋值；而一旦写死一个字面量，
-     下次发版 bump-version.py 只改 index.html/sw.js，这里就会一直请求旧 URL
-     （发版后表现为「教程页数据没更新」或 404）。
-     所以在真正发起加载时才取版本：优先用页面注入的 PAGE_VER，
-     取不到就退到本文件被引入时带的 ?v=（URL 里那串）。 */
-  var SELF_VER = (function () {
-    try {
-      var me = document.currentScript || document.querySelector('script[src*="docs-loader.js"]');
-      if (me) {
-        var m = String(me.src || "").match(/[?&]v=([^&]+)/);
-        if (m) return m[1];
-      }
-    } catch (_) {}
-    return "";
-  })();
-  var FILE_PATHS = [
-    "/js/docs/java.js",
-    "/js/docs/network.js",
-    "/js/docs/dba.js",
-    "/js/docs/frontend.js",
-    "/js/docs/security.js",
-    "/js/docs/devops.js",
-    "/js/docs/ai.js",
-    "/js/docs/python.js",
-    "/js/docs/golang.js",
-    "/js/docs/bigdata.js",
-    "/js/docs/algo.js",
-    "/js/docs/sysdesign.js",
-    "/js/docs/aicoding.js",
-    "/js/docs/testing.js",
-    "/js/docs/career.js",
-    "/js/docs-data.js"
-  ];
-  function fileUrls() {
-    var v = window.PAGE_VER || SELF_VER;
-    return FILE_PATHS.map(function (p) { return window.itiAsset?window.itiAsset(p):p + (v ? "?v=" + v : ""); });
+  if(window.DocsLoader?.loadDirection)return;
+  const catalogPath="/js/docs/lazy-catalog.js", requests=new Map();
+  function script(path, ready){
+    if(ready())return Promise.resolve(true);
+    if(requests.has(path))return requests.get(path);
+    const job=new Promise(resolve=>{
+      const tag=document.createElement("script");let done=false;
+      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);tag.remove();resolve(ok&&ready());};
+      const timer=setTimeout(()=>finish(false),35000);
+      tag.src=window.itiAsset?window.itiAsset(path):path;tag.async=true;
+      tag.onload=()=>finish(true);tag.onerror=()=>finish(false);document.head.appendChild(tag);
+    }).finally(()=>requests.delete(path));
+    requests.set(path,job);return job;
   }
-  /* 顺序必须与 index.html 原先一致：各方向数据先挂 window，
-     docs-data.js 再读它们组装 window.DOCS。 */
-
-  var loading = null;      /* 同一个 Promise 并发复用，避免重复请求 */
-  var done = false;
-
-  /* 单文件加载超时（秒）。
-     ⚠️ 为什么必须要有：onload / onerror 都不触发的情况真实存在——
-     网络挂起、连接被重置、Service Worker 卡住等。此时若只等两个事件，
-     `await load()` 会永远挂起，用户点进技术教程页就一直停在空页面（连
-     「加载失败可重试」的提示都出不来，比直接报错还糟）。
-     超时后按「该文件失败」处理，继续下一个，最终由 ensureDocs 给出重试入口。 */
-  var FILE_TIMEOUT = 8;
-
-  function loadScript(src) {
-    return new Promise(function (resolve) {
-      var settled = false;
-      var s = document.createElement("script");
-      function finish(ok) {
-        if (settled) return;        /* 防止 onload 与超时竞态导致重复 resolve */
-        settled = true;
-        clearTimeout(timer);
-        resolve(ok);
-      }
-      var timer = setTimeout(function () { finish(false); }, FILE_TIMEOUT * 1000);
-      s.src = src;
-      s.async = false;      /* 保持执行顺序：后一个依赖前一个挂的全局变量 */
-      s.onload = function () { finish(true); };
-      /* 失败也 resolve —— 让后续文件继续尝试，最终由调用方判断 DOCS 是否就绪。
-         单个方向文件挂掉不该让整个技术教程页变成白屏。 */
-      s.onerror = function () { finish(false); };
-      document.head.appendChild(s);
-    });
+  const ready=()=>!!window.ITIDocsCatalog?.dirs?.length;
+  async function load(){
+    if(!await script(catalogPath,ready))return false;
+    window.DOCS=window.ITIDocsCatalog;
+    const paths=window.__ITI_LIGHT_OFFLINE_PATHS__;
+    if(Array.isArray(paths)&&!paths.includes(catalogPath))paths.push(catalogPath);
+    return true;
   }
-
-  /* 失败后的静默期：这一次全挂（或挂了几秒）之后，别再自动预热了。
-     没有这个闸门时，弱网用户每次进首页都会在空闲回调里重试 7 个文件 ×8秒，
-     既耗流量又抢带宽，反而让首页更慢（越慢越失败，越失败越重试）。
-     静默期内用户**手动点进**教程页仍会真重试（走 load(true)）。*/
-  var RETRY_COOLDOWN = 60000;   /* 1 分钟 */
-  var lastFailAt = 0;
-
-  function load(force) {
-    if (done) return Promise.resolve(true);
-    if (loading) return loading;
-    if (!force && lastFailAt && (Date.now() - lastFailAt) < RETRY_COOLDOWN) {
-      /* 刚失败过且非用户主动触发：直接放弃预热，把资源留给首屏其它内容 */
-      return Promise.resolve(false);
+  async function loadDirection(id){
+    if(!await load())return false;
+    const dir=window.DOCS.dirs.find(d=>d.id===id);
+    if(!dir)return false;
+    if(dir.levels.every(l=>l.chapters.every(c=>!c.hasBody||typeof c.body==="string")))return true;
+    if(!/^[a-z0-9-]+$/.test(id))return false;
+    if(!await script("/js/docs/lazy-body-"+id+".js",()=>!!window.ITIDocBodies?.[id]))return false;
+    const map=window.ITIDocBodies[id];
+    for(const lv of dir.levels)for(const ch of lv.chapters){
+      const row=map[lv.id+"/"+ch.id];
+      if(!row||typeof row.body!=="string"||typeof ch.hasBody!=="boolean"||!!row.body!==ch.hasBody||!Array.isArray(row.practice))return false;
     }
-    loading = (async function () {
-      var allOk = true;
-      var files = fileUrls();      /* 到这一刻才取版本号，确保拿到页面注入的 PAGE_VER */
-      for (var i = 0; i < files.length; i++) {
-        if (!(await loadScript(files[i]))) allOk = false;
-      }
-      var ready = !!(window.DOCS && Array.isArray(window.DOCS.dirs) &&
-                     window.DOCS.dirs.filter(Boolean).length);
-      if (ready) {
-        done = true;
-        lastFailAt = 0;
-        /* 数据到位后主动广播：docs.js 若已在等这个信号会立刻渲染 */
-        try {
-          document.dispatchEvent(new CustomEvent("docs:ready"));
-        } catch (_) { /* 老浏览器无 CustomEvent，忽略即可 */ }
-      } else {
-        lastFailAt = Date.now();
-      }
-      loading = null;
-      return ready;
-    })();
-    return loading;
+    for(const lv of dir.levels)for(const ch of lv.chapters){const row=map[lv.id+"/"+ch.id];ch.body=row.body;ch.practice=row.practice;}
+    return true;
   }
-
-  /* 供 docs.js 主动调用：确保数据已就绪。
-     force=true 表示这是用户点击触发的，必须真重试（无视上面的静默期）。 */
-  window.DocsLoader = {
-    load: function () { return load(true); },
-    warmup: function () { return load(false); },
-    isReady: function () { return !!(window.DOCS && Array.isArray(window.DOCS.dirs)); }
-  };
-
-  /* 2026-11-19：去掉首屏空闲自动预热。它让每个首页访客多下载约 1.3MB 教程数据，
-     而多数人不进教程页。现在只在进入教程页（docs.js）或悬停/触摸「技术教程」
-     链接（index.html）时才加载。 */
+  window.DocsLoader={load,loadDirection,isReady:ready,warmup:()=>Promise.resolve(false)};
 })();
 
 ;/* ===== << js/docs-loader.js ===== */
@@ -3064,11 +2957,11 @@ window.LearningHub = (() => {
   function dailyHtml() {
     const day = new Date();
     const month=String(day.getMonth()+1).padStart(2,"0"), dayNum=String(day.getDate()).padStart(2,"0");
-    const pool = window.Services?.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):[];
+    const pool = window.Services?.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):(window.ITIHomeData?.curated||[]);
     const n=Math.floor(Date.UTC(day.getFullYear(),day.getMonth(),day.getDate())/86400000);
     const q=pool.length?pool[n%pool.length]:null;
     return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · 每日轮换</small></div>'+
-      (q?'<h3>'+esc(q.title)+'</h3><p>'+esc(q.difficulty||"实战")+' · '+esc(q.type||"面试题")+' · 独立思考后查看解析与专用追问</p>'+link('/question/'+Number(q.id),'开始今日一题 '+icon("chevronRight"),"learn-action"): '<h3>今天，积累一个实战知识点</h3><p>精选实战题随题库加载后显示，含专用追问。</p>'+link("/questions?quality=curated","查看精选实战题 "+icon("chevronRight"),"learn-action"));
+      (q?'<h3>'+esc(q.title)+'</h3><p>'+esc(q.difficulty||"实战")+' · '+esc(q.type||"面试题")+' · 独立思考后查看解析与专用追问</p>'+link('/question/'+Number(q.id),'开始今日一题 '+icon("chevronRight"),"learn-action"): '<h3>今天，积累一个实战知识点</h3><p>精选实战题随每日公开题单加载后显示，含专用追问。</p>'+link("/questions?quality=curated","查看精选实战题 "+icon("chevronRight"),"learn-action"));
   }
   function progressHtml() {
     const d=read();
@@ -3093,7 +2986,12 @@ window.LearningHub = (() => {
   async function refresh() {
     const daily=$("#learn-daily"), progress=$("#learn-progress");
     if (daily) daily.innerHTML=dailyHtml();
-    if (!progress || !window.Services?.fuse) return;
+    if(!progress)return;
+    if(!window.Services?.fuse){
+      const last=docLocal("last_question",null),ids=window.ITIHomeData?.publishedIds;
+      if(last&&typeof last.title==="string"&&Number.isSafeInteger(Number(last.id))&&Array.isArray(ids)&&ids.includes(Number(last.id))){const title=$("#learn-recent-title",progress),resume=$("#learn-resume",progress);if(title&&resume){title.textContent="最近学习："+last.title;resume.href="/question/"+Number(last.id);resume.textContent="继续查看最近一题 →";}}
+      return;
+    }
     try {
       const history=await Services.getHistories();
       if (!progress.isConnected) return;
@@ -3406,7 +3304,7 @@ window.Hub = (() => {
   function refresh(getRoles) {
     LearningHub.refresh();
     const section = $("#hub-positions");
-    if (!section || !window.Services?.fuse) return;
+    if (!section || (!window.Services?.fuse&&!window.ITIHomeData)) return;
     const roles = getRoles();
     section.hidden = !roles.length;
     $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
@@ -3420,7 +3318,15 @@ window.Hub = (() => {
     let timer;
     const close = () => { clearTimeout(timer); box.hidden = true; };
     const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
-    function suggest() {
+    let suggestionIndex=null,suggestionRequest=null;
+    function suggestionsData(){
+      if(suggestionIndex)return Promise.resolve(suggestionIndex);
+      if(!suggestionRequest)suggestionRequest=Promise.all([U.loadScript("Fuse","/vendor/fuse.min.js"),U.loadScript("Search","/js/search.js"),U.loadScript("ITISuggestData","/js/docs/lazy-suggest.js")]).then(()=>{
+        const data=window.ITISuggestData;suggestionIndex={positions:data.positions,questions:new Map(data.questions.map(q=>[q.id,q])),fuse:Search.lazy?Search.lazy(data.questions):Search.build(data.questions)};return suggestionIndex;
+      }).finally(()=>{suggestionRequest=null;});
+      return suggestionRequest;
+    }
+    function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
       const list = catalog.filter(t => matches(t, term)).slice(0, 3)
@@ -3438,6 +3344,13 @@ window.Hub = (() => {
           list.push(row("面试题", "/question/" + q.id, q.title));
           if (++count === 4) break;
         }
+      }
+      else if(suggestionIndex){
+        for(const p of suggestionIndex.positions.filter(p=>p.name.toLowerCase().includes(term)).slice(0,2))list.push(row("岗位","/position/"+p.id,p.name));
+        let count=0;for(const [id] of Search.run(suggestionIndex.fuse,value)){const q=suggestionIndex.questions.get(id);if(q)list.push(row("面试题","/question/"+q.id,q.title));if(q&&++count===4)break;}
+      }else if(allowLoad&&window.__ITI_PUBLIC_LIGHT_SHELL__){
+        list.push('<div role="status" class="muted" style="font-size:12px;padding:8px">正在准备公开题目与岗位建议；可直接进入完整搜索。</div>');
+        suggestionsData().then(()=>{if(input.isConnected&&input.value.trim()===value&&form.contains(document.activeElement))suggest(false);}).catch(()=>{if(input.isConnected&&input.value.trim()===value)suggest(false);});
       }
       list.push(row("题库", "/questions?q=" + encodeURIComponent(value), `搜索“${value}”的全部面试题`));
       box.innerHTML = list.join("");
@@ -3459,7 +3372,7 @@ window.Hub = (() => {
     form.onsubmit = e => {
       e.preventDefault();
       if (!input.value.trim()) return input.focus();
-      suggest();
+      suggest(false);
       const results = $$("a", box);
       if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { if(window.App?.go) App.go("/learn");else location.assign("/learn"); return; }
       const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
@@ -7607,7 +7520,8 @@ window.MockDepth = (() => {
       <div class="section-head"><h2>高频技术分类</h2><span class="muted" style="font-size:12px">按本岗位现有题目统计（技术栈尚未人工整理）</span></div>
       <div class="grid grid-cols-3">${topCats.length ? topCats.map(catCard).join("") : '<div class="muted">暂无题目</div>'}</div>`}
       <div class="section-head"><h2>题目难度分布</h2></div>
-      <div class="card"><div id="pos-chart" style="height:260px" role="img" aria-label="岗位题目难度分布图"></div></div>
+      <div class="card" id="pos-chart" role="img" aria-label="岗位题目难度分布：${U.esc(Object.entries(dist).map(([name,value])=>name+" "+value+" 题").join("，"))}">
+        ${Object.entries(dist).map(([name,value],i)=>`<div style="display:flex;align-items:center;gap:12px;margin:12px 0"><span style="min-width:46px">${name}</span><div style="flex:1;height:12px;border-radius:99px;background:var(--bg-subtle);overflow:hidden"><div style="height:100%;width:${qn?value/qn*100:0}%;background:${["#10B981","#3B82F6","#F59E0B","#EF4444"][i]}"></div></div><b style="min-width:58px;text-align:right">${value} 题</b></div>`).join("")}</div>
       ${(() => {
         /* 岗位题单（20261021）：把岗位题按「基础 → 进阶 → 冲刺」排成可执行顺序；
            题量 <5 的岗位明确提示，并推荐同阶段题量充足的相邻岗位，避免点进来只有两题。 */
@@ -7630,41 +7544,7 @@ window.MockDepth = (() => {
         ${qn >= 5 ? `<a class="btn" href="/quiz?posid=${p.id}&n=20">${Math.min(qn,20)} 题限时小测</a>` : ""}
         <a class="btn" href="/questions?posid=${p.id}">查看全部题目</a>
       </div>
-    `, () => {
-      /* echarts 大库按需加载（加载失败静默，图表区留白不影响页面） */
-      const posBox = $("#pos-chart");
-      U.loadScript("echarts", U.ECHARTS_URL).then(() => {
-        if (!posBox.isConnected) return;
-        posBox.classList.add("chart-fade");
-        const chart = echarts.init(posBox);
-        const resize = () => {
-          if (posBox.isConnected && !chart.isDisposed() && chart.getWidth() !== posBox.clientWidth) chart.resize();
-        };
-        const observer = window.ResizeObserver && new ResizeObserver(resize);
-        if (observer) observer.observe(posBox);
-        else window.addEventListener("resize", resize);
-        App.registerChart({ dispose() {
-          if (observer) observer.disconnect();
-          else window.removeEventListener("resize", resize);
-          chart.dispose();
-        } });
-        const colors = { "初级": "#10B981", "中级": "#3B82F6", "高级": "#F59E0B", "专家": "#EF4444" };
-        chart.setOption({
-          baseOption: {
-            tooltip: { trigger: "item" },
-            series: [{
-              type: "pie",
-              data: Object.keys(dist).map(k => ({ name: k, value: dist[k], itemStyle: { color: colors[k] } })),
-              label: { color: App.getTheme() === "dark" ? "#e2e8f0" : "#0f172a" }
-            }]
-          },
-          media: [
-            { query: { maxWidth: 325 }, option: { series: [{ radius: ["31%", "54%"], labelLine: { length: 8, length2: 6 } }] } },
-            { option: { series: [{ radius: ["40%", "70%"], labelLine: { length: 15, length2: 15 } }] } }
-          ]
-        });
-      }).catch(() => {});
-    });
+    `);
   }
 
   /* ============================ 岗位刷题计划 ============================ */
@@ -8771,7 +8651,7 @@ window.MockDepth = (() => {
     if (!isCurrent()) return;
     document.title = q.title + " · IT面试题库";   // 详情页 title 用题目标题
     setCanonical("/q/" + q.id);
-    await Services.incViews(q.id); await Services.reload();
+    await Services.incViews(q.id); // View counters update the corresponding in-memory question; no full reload/index rebuild.
     await Services.addHistory(q.id);   // 必须用数字 id：路由里的字符串 id 写进 IndexedDB 后类型不匹配，读取永远查不到
     Stats.recordView(id);
     try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title, daily: daily ? params.daily : "", roadmap: daily ? undefined : routeId, at: Date.now() })); } catch (e) {}
@@ -13147,12 +13027,13 @@ window.MockDepth = (() => {
        20260927d：多入口回退 —— 首选入口失败时自动尝试帐号系统的其余候选
        （api-endpoints.json 的桥 / workers.dev 等），读路径不再绑死单点。 */
     async function cfGetStats(force) {
+      if (!force && cfCache && Date.now() - cfCacheAt < 60000) return cfCache;
       const bases = [];
       const push = (u) => { const s = String(u || "").trim().replace(/\/+$/, ""); if (s && bases.indexOf(s) < 0) bases.push(s); };
+      try { await window.Account?.ensureEndpoints?.(); } catch (_) {}
       push(cfApi());
       try { if (window.Account && window.Account.endpoints) window.Account.endpoints().forEach(push); } catch (e) {}
       if (!bases.length) return null;
-      if (!force && cfCache && Date.now() - cfCacheAt < 60000) return cfCache;
       for (const b of bases) {
         try {
           const u = new URL(b + "/stats");
@@ -13554,7 +13435,7 @@ window.MockDepth = (() => {
       setInterval(refreshVisitorStats, 60000);
       try { Cloud.initAuto(); } catch (e) { console.warn("autopub init error", e); }
       try { Backup.initAuto(); } catch (e) { console.warn("auto backup init error", e); }
-      try { Account.autoSyncIfDue(); } catch (e) { console.warn("account autosync error", e); }   // 登录用户静默云同步个人数据
+      try { window.Account?.autoSyncIfDue(); } catch (e) { console.warn("account autosync error", e); }   // 登录用户静默云同步个人数据
       try { startReviewWatcher(); } catch (e) { console.warn("review watcher error", e); }   // 艾宾浩斯到期复习提醒
       window.dispatchEvent(new Event("iti:app-ready"));
     } catch (e) {

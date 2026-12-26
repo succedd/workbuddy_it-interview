@@ -18,7 +18,7 @@ function collect(d,excluded=new Set()){
  for(const p of ["/data/seed.js","/data/tech-maps.json","/offline.html"])files.push(p);
  return Object.fromEntries(files.sort().filter(p=>!excluded.has(p)).map(p=>{const b=read(d,p);return [p,{sha256:sha(b),bytes:b.length}]}));
 }
-const essentials=["/css/bundle.css","/js/bundle/bundle-fast.js","/js/bundle/bundle-vendor.js","/js/bundle/bundle-core.js","/js/bundle/bundle-app.js","/js/bundle/bundle-extra.js","/js/update-manager.js","/vendor/github.min.css","/vendor/github-dark.min.css","/data/seed.js","/data/tech-maps.json","/offline.html"];
+const essentials=["/css/bundle.css","/js/bundle/bundle-fast.js","/js/bundle/bundle-vendor.js","/js/bundle/bundle-core.js","/js/bundle/bundle-app.js","/js/bundle/bundle-extra.js","/js/update-manager.js","/js/docs/lazy-home.js","/vendor/github.min.css","/vendor/github-dark.min.css","/data/seed.js","/data/tech-maps.json","/offline.html"];
 const docs=["/index.html","/screen-recorder.html"];
 const physical=(p,h)=>"/__iti_release/"+h+p;
 function verify(p,b,e){if(!e||b.length!==e.bytes||sha(b)!==e.sha256)throw Error("release asset hash mismatch "+p)}
@@ -40,7 +40,19 @@ export function packPrevious(previousDist,currentDist,out){
    let bytes=read(previousDist,p);verify(p,bytes,e);write(destination,"/public"+p,bytes);retained.push(p);
  }
  for(const p of docs){const bytes=read(previousDist,p);documents[p]={sha256:sha(bytes),bytes:bytes.length};write(destination,"/public"+p,bytes);retained.push(p);}
- const manifest={schema:1,version,assets:before,documents,retained,...(Object.keys(retired).length?{retired}:{})};
+ // CI-only replay materials from the already-deployed, privacy-safe predecessor.
+ // They are not public assets and emitRelease never copies the qa/ directory.
+ // This lets CI exercise exact prior JS + HTML + worker without checking out
+ // historical repository trees or any backup data.
+ const qa={};
+ const oldManifestBytes=read(previousDist,"/release-manifest.json"),oldManifest=JSON.parse(oldManifestBytes);
+ if(oldManifest.version!==version||oldManifest.schema!==1||oldManifest.documents?.["/index.html"]?.sha256!==documents["/index.html"].sha256)
+   throw Error("previous QA release manifest mismatch");
+ for(const [p,e] of Object.entries(before))if(oldManifest.assets?.[p]?.sha256!==e.sha256||oldManifest.assets[p].bytes!==e.bytes)throw Error("previous QA asset mismatch "+p);
+ for(const p of ["/sw.js","/_worker.js","/release-manifest.json"]){
+  const b=read(previousDist,p);qa[p]={sha256:sha(b),bytes:b.length};write(destination,"/qa"+p,b);
+ }
+ const manifest={schema:1,version,assets:before,documents,retained,qa,...(Object.keys(retired).length?{retired}:{})};
  write(destination,"/metadata.json",JSON.stringify(manifest,null,2)+"\n");
  const size=retained.reduce((n,p)=>n+fs.statSync(path.join(destination,"/public"+p)).size,0);
  if(size>12*1024*1024)throw Error("previous static text store above 12 MiB, review changes");

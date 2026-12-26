@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261226f";
+const VERSION = "20261226g";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -15,7 +15,7 @@ const APPLIED_CACHE = "iti-applied-shell-v2";
 const APPLIED_KEY = "/__iti_applied_release_v2";
 const PRIVACY_FLOOR = "20261226c";
 const safeRelease = v => typeof v==="string"&&/^\d{8}[a-z]$/.test(v)&&v>=PRIVACY_FLOOR;
-let recorderDocumentPending = null, offlinePrimePending = null;
+let recorderDocumentPending = null, offlinePrimePending = null, lightPrimePending = null;
 const hashInflight = new Map();
 const OFFLINE_READY_KEY = "/__iti_offline_ready_v1";
 const SHELL_HASHES = {};
@@ -251,6 +251,27 @@ async function fillShell(full=true){
  const results=await Promise.allSettled(APP_SHELL.map(key=>cacheShell(cache,key)));
  if(results.some((r,i)=>r.status==="rejected"&&/^(?:\/js\/bundle\/|\/css\/bundle)/.test(APP_SHELL[i])))throw Error("shell incomplete");
 }
+async function fillLightShell(extra){
+ if(!STATIC_RELEASE)return;
+ await fillShell(false);
+ const cache=await caches.open(CACHE);
+ // Exactly the public shell (not core/app/vendor/seed/question data or AI). A
+ // lightweight page may also tell us which small local public modules it used.
+ // This is a fixed path and size allowlist, never a general cache request API.
+ const paths=new Set(["/css/bundle.css","/js/bundle/bundle-fast.js","/js/update-manager.js","/vendor/github.min.css","/vendor/github-dark.min.css","/offline.html"]);
+ let added=0;
+ for(const p of Array.isArray(extra)?extra.slice(0,12):[]){
+  const e=STATIC_RELEASE.assets[p];
+  if(!["/js/docs/lazy-home.js","/js/docs/lazy-catalog.js","/js/docs-loader.js","/js/docs.js"].includes(p)||!e||e.bytes>512*1024||added+e.bytes>1024*1024)continue;
+  added+=e.bytes;paths.add(p);
+ }
+ for(const p of paths){
+  const e=STATIC_RELEASE.assets[p];if(!e)continue;
+  const u=new URL(p+"?h="+e.sha256,self.location.origin),r=await contentAsset(new Request(u,{credentials:"same-origin"}),u,true);
+  if(!r.ok)throw Error("light offline resource not ready: "+p);
+  if(p==="/offline.html")await cache.put(p,r.clone());
+ }
+}
 self.addEventListener("install", event => {
  event.waitUntil((async()=>{
   // A new worker is compatible with old, hash-addressed tabs. Do not download
@@ -265,6 +286,13 @@ self.addEventListener("activate",event=>{
 });
 /* 调试入口：postMessage({type:"CLEAR_CACHE"}) 清空当前 SW 缓存（包含损坏响应） */
 self.addEventListener("message", (event) => {
+  if(event.data?.type==="ITI_PRIME_OFFLINE_LIGHT"){
+    if(event.data.version===VERSION&&STATIC_RELEASE){
+      if(!lightPrimePending)lightPrimePending=fillLightShell(event.data.paths).catch(()=>{}).finally(()=>{lightPrimePending=null;});
+      event.waitUntil(lightPrimePending);
+    }
+    return;
+  }
   if(event.data?.type==="ITI_PRIME_OFFLINE"){
     if(event.data.version===VERSION&&STATIC_RELEASE){
       if(!offlinePrimePending)offlinePrimePending=fillShell(true).catch(()=>{}).finally(()=>{offlinePrimePending=null;});

@@ -104,11 +104,11 @@ window.LearningHub = (() => {
   function dailyHtml() {
     const day = new Date();
     const month=String(day.getMonth()+1).padStart(2,"0"), dayNum=String(day.getDate()).padStart(2,"0");
-    const pool = window.Services?.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):[];
+    const pool = window.Services?.fuse && window.MockDepth ? Services.published().filter(q=>MockDepth.rubric(q)).sort((a,b)=>a.id-b.id):(window.ITIHomeData?.curated||[]);
     const n=Math.floor(Date.UTC(day.getFullYear(),day.getMonth(),day.getDate())/86400000);
     const q=pool.length?pool[n%pool.length]:null;
     return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · 每日轮换</small></div>'+
-      (q?'<h3>'+esc(q.title)+'</h3><p>'+esc(q.difficulty||"实战")+' · '+esc(q.type||"面试题")+' · 独立思考后查看解析与专用追问</p>'+link('/question/'+Number(q.id),'开始今日一题 '+icon("chevronRight"),"learn-action"): '<h3>今天，积累一个实战知识点</h3><p>精选实战题随题库加载后显示，含专用追问。</p>'+link("/questions?quality=curated","查看精选实战题 "+icon("chevronRight"),"learn-action"));
+      (q?'<h3>'+esc(q.title)+'</h3><p>'+esc(q.difficulty||"实战")+' · '+esc(q.type||"面试题")+' · 独立思考后查看解析与专用追问</p>'+link('/question/'+Number(q.id),'开始今日一题 '+icon("chevronRight"),"learn-action"): '<h3>今天，积累一个实战知识点</h3><p>精选实战题随每日公开题单加载后显示，含专用追问。</p>'+link("/questions?quality=curated","查看精选实战题 "+icon("chevronRight"),"learn-action"));
   }
   function progressHtml() {
     const d=read();
@@ -133,7 +133,12 @@ window.LearningHub = (() => {
   async function refresh() {
     const daily=$("#learn-daily"), progress=$("#learn-progress");
     if (daily) daily.innerHTML=dailyHtml();
-    if (!progress || !window.Services?.fuse) return;
+    if(!progress)return;
+    if(!window.Services?.fuse){
+      const last=docLocal("last_question",null),ids=window.ITIHomeData?.publishedIds;
+      if(last&&typeof last.title==="string"&&Number.isSafeInteger(Number(last.id))&&Array.isArray(ids)&&ids.includes(Number(last.id))){const title=$("#learn-recent-title",progress),resume=$("#learn-resume",progress);if(title&&resume){title.textContent="最近学习："+last.title;resume.href="/question/"+Number(last.id);resume.textContent="继续查看最近一题 →";}}
+      return;
+    }
     try {
       const history=await Services.getHistories();
       if (!progress.isConnected) return;

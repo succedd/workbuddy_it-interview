@@ -1,0 +1,103 @@
+"""Portable local Chromium release gate. No real accounts, mic or screen capture.
+Requires formal dist and an exact privacy-safe previous replay archive.
+"""
+from pathlib import Path
+import asyncio,ast,json,os,subprocess,time,urllib.request
+from urllib.parse import urlsplit
+from playwright.async_api import async_playwright,expect
+ROOT=Path(__file__).resolve().parents[1];PORT=os.getenv('ITI_CI_PORT','4541');O='http://127.0.0.1:'+PORT
+DIST=Path(os.getenv('ITI_CI_DIST',ROOT/'dist'));M=json.loads((DIST/'release-manifest.json').read_text());V=M['version'];P=M['previous'];N=0
+INIT=next(ast.literal_eval(n.value) for n in ast.parse((ROOT/'tools/screen-recorder-upgrade-test.py').read_text()).body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='INIT' for t in n.targets))
+NET=";if(navigator.connection){for(const [k,v] of Object.entries({effectiveType:'4g',downlink:10,saveData:false}))Object.defineProperty(navigator.connection,k,{get:()=>v,configurable:true});}"
+def ctrl(q=''):
+ with urllib.request.urlopen(O+'/__ci_control?'+q,timeout=10) as r:return json.load(r)
+def ok(x,t):
+ global N
+ assert x,t;N+=1;print('PASS',t,flush=True)
+async def wait(p,expr,arg=None,secs=55):
+ end=time.monotonic()+secs;last=None
+ while time.monotonic()<end:
+  try:
+   last=await p.evaluate(expr,arg)
+   if last:return last
+  except Exception as e:last=type(e).__name__
+  await asyncio.sleep(.20)
+ raise AssertionError(expr+' (last='+str(last)[:120]+')')
+async def context(b,media=False):
+ c=await b.new_context(service_workers='allow',accept_downloads=True,locale='zh-CN',viewport={'width':1280,'height':900});err=[]
+ c.on('page',lambda p:p.on('pageerror',lambda e:err.append(type(e).__name__+': '+str(e)[:120]+' '+str(e.stack or '')[:600])))
+ await c.add_init_script('if(window.top===window&&navigator.mediaDevices&&location.pathname.startsWith("/tools/screen-recorder")){'+(INIT if media else '')+'}'+NET)
+ # Browser and runner are both loopback-only. User-like endpoints are not contacted.
+ await c.route('**/*',lambda r:r.continue_() if r.request.url.startswith((O,'blob:','data:','about:')) else r.abort())
+ return c,err
+async def page(c,p,sel=None):
+ q=await c.new_page();await q.goto(O+p,wait_until='domcontentloaded');
+ if sel:await q.locator(sel).first.wait_for(timeout=40000)
+ return q
+async def ready(p,v):
+ await wait(p,"v=>window.PAGE_VER===v&&!!document.querySelector('#iti-version-button')&&!!document.querySelector('#main')",v)
+async def home(p,v):
+ await expect(p.locator('.learn-updates-list .update-row')).to_have_count(3,timeout=30000)
+ await expect(p.locator('.learn-updates .hub-heading a')).to_contain_text('查看全部更新')
+ await ready(p,v)
+async def no_heavy(reason):
+ rows=ctrl()['requests'];forbidden=[x['path'] for x in rows if x['path'] in ('/js/bundle/bundle-core.js','/js/bundle/bundle-vendor.js','/js/bundle/bundle-app.js','/js/bundle/bundle-extra.js','/data/seed.js','/data/manifest.json','/data/published.json','/js/docs/lazy-suggest.js') or x['path'].startswith(('/data/shards/','/vendor/video-ai/'))]
+ ok(not forbidden,reason+' zero full application/question/model traffic: '+str(forbidden[:6]))
+async def cold_and_routes(b):
+ ctrl('phase=current&fault=delay-bank&clear=1');c,errs=await context(b)
+ p=await page(c,'/','.learn-updates-list');await home(p,V);ok(True,'real lightweight homepage version and exactly 3 updates')
+ # Cold home, learning, actual catalog/chapter and tools should all remain
+ # responsive while question-bank endpoints, if requested, wait ten seconds.
+ await p.locator('.hub-nav a[data-nav=learn]').click();await p.locator('#learn-routes').wait_for(timeout=15000);ok(True,'actual navigation to learning works before any bank')
+ await p.goto(O+'/learn?lab=sql',wait_until='domcontentloaded');await p.locator('.learn-choice').first.click();await expect(p.locator('#learn-lab-result')).not_to_have_text('请选择一个判断。此练习仅使用模拟数据，不执行任何命令。');ok(True,'real practice choice returns a result')
+ await p.goto(O+'/docs',wait_until='domcontentloaded');await p.locator('#docs-query').wait_for(timeout=25000);ok(True,'real technical catalog opens')
+ ctrl('fault=delay-bank,bad-doc-body');await p.goto(O+'/docs/ops/basic/fs-basics',wait_until='domcontentloaded');await p.get_by_text('技术教程内容加载失败').wait_for(timeout=40000);ctrl('fault=delay-bank');await p.get_by_role('link',name='重新加载').click();await p.locator('.doc-body').wait_for(timeout=25000);ok(len(await p.locator('.doc-body').inner_text())>100,'real tutorial chapter recovers via actual same-path retry after 503')
+ await p.goto(O+'/tools',wait_until='domcontentloaded');await p.get_by_role('searchbox',name='搜索工具').fill('JSON');await p.locator('.hub-tool[href="/tools/json"]').click();await p.locator('#tool-input').fill('{"n":1234567890123456789,"n":2}');await p.locator('#convert').click();ok('1234567890123456789' in await p.locator('#tool-output').input_value(),'JSON formatter gives true output without losing precision')
+ await p.goto(O+'/tools/html-runner',wait_until='domcontentloaded');await p.locator('#hr-grid').wait_for(timeout=25000);await p.locator('#hr-example-select').select_option('hello');await p.locator('#hr-example').click();f=p.frame_locator('iframe.hr-frame');await f.get_by_role('button',name='点我一下').click();ok('1' in await f.locator('#count').inner_text(),'isolated actual HTML preview executes and updates')
+ await p.goto(O+'/tools/video-ratio',wait_until='domcontentloaded');await p.locator('#vr-canvas').wait_for(timeout=25000);ok(True,'actual lightweight video workbench opens, no model until requested')
+ await p.goto(O+'/',wait_until='domcontentloaded');await home(p,V)
+ # Keep a real browser idle past the former 25-second full-shell prefetch.
+ # No virtual timers replace this check; the fixture records actual HTTP requests.
+ await asyncio.sleep(28);await no_heavy('home/learning/docs/tools, including idle 28 seconds')
+ # Explicit interview navigation is the point where the full bank may start.
+ await p.locator('.hub-nav a[data-nav=interview]').click();await expect(p.locator('#main')).to_contain_text('面试',timeout=20000);ok(True,'explicit interview entry usable with bank delayed')
+ await p.locator('.hub-nav a[data-nav=portal]').click();await home(p,V);ok(True,'real back-to-home navigation remains responsive while question load pending')
+ ok(not errs,'cold public tasks no page script errors '+str(errs));await c.close()
+async def legacy_j(b):
+ ctrl('phase=j&fault=&clear=1');c,errs=await context(b);p=await page(c,'/','#legacy-draft');await wait(p,'()=>!!navigator.serviceWorker.controller');ok(await p.evaluate('window.PAGE_VER')=='20261225j','synthetic legacy J installed real versioned SW')
+ await p.locator('#legacy-draft').fill('synthetic unsaved work');await p.evaluate("localStorage.setItem('ci-legacy-record','retained');localStorage.setItem('it_hub_theme','aurora')")
+ ctrl('phase=current&fault=slow-home,old-worker&clear=1');await p.reload(wait_until='commit');await wait(p,"window.PAGE_VER==='20261225j'");ok(True,'legacy weak network genuinely serves old J before worker upgrade')
+ probe=await p.evaluate("async()=>{const r=await fetch('/sw.js',{cache:'reload'});return (await r.text()).includes('20261225j')} ");ok(probe,'legacy cached probe falsely reports J')
+ await p.locator('#legacy-draft').fill('synthetic unsaved work');t=await p.evaluate('performance.timeOrigin');ctrl('phase=current&fault=slow-home&clear=1')
+ await p.evaluate('async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();}')
+ # Wait from UA activation events rather than unrealistically hammering the old SW.
+ await asyncio.sleep(3);await wait(p,"async()=>{const r=await navigator.serviceWorker.getRegistration();return r?.active?.state==='activated'&&!r.installing&&!r.waiting}",secs=45)
+ actual=await p.evaluate("async()=>{const x=await fetch('/sw.js',{cache:'reload'});return (await x.text()).match(/const VERSION = \"([^\"]+)\"/)?.[1]}")
+ ok(actual==V,'ordinary UA version-qualified worker update obtains actual current bytes')
+ ok(await p.evaluate('performance.timeOrigin')==t and await p.locator('#legacy-draft').input_value()=='synthetic unsaved work','legacy still-running memory/draft not forced to reload')
+ await p.goto(O+'/tools',wait_until='domcontentloaded');await ready(p,V);await p.goto(O+'/',wait_until='commit');await home(p,V);ok(True,'first actual safe document navigation now current, no cache reset')
+ await wait(p,"async()=>!!(await (await caches.open('iti-pwa-v'+window.PAGE_VER)).match('/index.html'))")
+ ctrl('phase=current&fault=stale-home&clear=1');await p.reload(wait_until='commit');await home(p,V);ok(True,'actual upstream old J HTTP200 cannot replace verified current page')
+ await c.set_offline(True);await p.reload(wait_until='commit');await home(p,V);ok(True,'visited trusted current shell remains current offline')
+ ok(await p.evaluate("localStorage.getItem('ci-legacy-record')==='retained'&&localStorage.getItem('it_hub_theme')==='aurora'"),'local data and theme preserved without cache purge');ok(not errs,'legacy path no page errors '+str(errs));await c.close()
+async def modern(b):
+ ctrl('phase=previous&fault=&clear=1');c,errs=await context(b,media=True)
+ editor=await page(c,'/tools/html-runner','#hr-grid');await editor.locator('#hr-file').set_input_files({'name':'ci-fixture.html','mimeType':'text/html','buffer':b'<p>unpublished synthetic draft</p>'});await wait(editor,"document.querySelector('#hr-html').value.includes('unpublished synthetic draft')")
+ rec=await page(c,'/tools/screen-recorder?v='+P,'#sr-state');await rec.locator('#sr-countdown').uncheck();await rec.locator('#sr-system').uncheck();await rec.locator('#sr-mic').uncheck();await rec.locator('#sr-start').click();await expect(rec.locator('#sr-state')).to_have_text('● 正在录制');t1=await editor.evaluate('performance.timeOrigin');t2=await rec.evaluate('performance.timeOrigin');ok(True,'prior exact public HTML and isolated recorder actually active')
+ idle=await page(c,'/tools','#hub-content');await ready(idle,P);await wait(idle,'()=>!!navigator.serviceWorker.controller');await idle.evaluate("localStorage.setItem('ci-modern-record','keep');localStorage.setItem('it_hub_theme','aurora')")
+ await idle.bring_to_front();ctrl('phase=current&fault=&clear=1');await c.set_offline(True);await asyncio.sleep(.2);await c.set_offline(False)
+ await wait(idle,"window.PAGE_VER==='"+V+"'",secs=95);await expect(idle.locator('#iti-update-panel strong')).to_have_text('更新成功',timeout=20000);ok(True,'real previous release automatically prepares/verifies/applies actual new release without clicks')
+ ok(await editor.evaluate('performance.timeOrigin')==t1 and await editor.evaluate('window.PAGE_VER')==P and await editor.locator('#hr-html').input_value()=='<p>unpublished synthetic draft</p>','busy old editor draft stays unchanged')
+ ok(await rec.evaluate('performance.timeOrigin')==t2 and await rec.locator('meta[name="iti-recorder-version"]').get_attribute('content')==P and '正在录制' in await rec.locator('#sr-state').inner_text(),'busy old isolated recorder stays recording');await rec.locator('#sr-stop').click();await expect(rec.locator('#sr-state')).to_have_text('录制完成');ok(True,'old isolated recorder still stops normally')
+ await idle.goto(O+'/',wait_until='commit');await home(idle,V);await c.set_offline(True);await idle.reload(wait_until='commit');await home(idle,V);ok(await idle.evaluate("localStorage.getItem('ci-modern-record')==='keep'&&localStorage.getItem('it_hub_theme')==='aurora'"),'verified new version and local data survive offline refresh');ok(not errs,'modern path no page errors '+str(errs));await c.close()
+async def main():
+ proc=subprocess.Popen(['node','tools/ci-release-ui-server.mjs'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=os.environ.copy())
+ try:
+  line=await asyncio.to_thread(proc.stdout.readline);assert b'CI_QA_READY' in line,line.decode()[:250]
+  async with async_playwright() as pw:
+   b=await pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN') or None,headless=True,args=['--no-sandbox','--disable-background-networking','--autoplay-policy=no-user-gesture-required','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'])
+   try:await cold_and_routes(b);await legacy_j(b);await modern(b)
+   finally:await b.close()
+  print('CI_BROWSER_GATE_PASS',N,flush=True)
+ finally:proc.terminate();proc.wait(timeout=10)
+asyncio.run(main())

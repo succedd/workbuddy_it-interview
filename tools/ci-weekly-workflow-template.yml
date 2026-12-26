@@ -1,0 +1,51 @@
+# TEMPLATE ONLY. Intentionally outside .github/workflows and not active.
+# GitHub schedules read the default branch. The owner must intentionally copy
+# this workflow to main before its weekly schedule exists. Never deploy from it.
+name: Weekly isolated site quality check
+on:
+  schedule:
+    - cron: '17 19 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: weekly-isolated-site-quality
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/minify/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/ci-requirements.txt
+      - run: npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+      - run: node tools/build-pages.mjs
+      - run: node tools/ci-release-static.mjs
+      - run: pip install -r tools/ci-requirements.txt
+      - uses: actions/cache@v4
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-${{ hashFiles('tools/ci-requirements.txt') }}
+      - if: steps.browser-cache.outputs.cache-hit != 'true'
+        run: python -m playwright install chromium
+      - run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              print('CHROMIUM_BIN='+p.chromium.executable_path)
+              print('CHROMIUM='+p.chromium.executable_path)
+          PY
+      - run: python tools/ci-release-browser.py
+      - run: bash tools/ci-full-regression.sh

@@ -1202,6 +1202,7 @@
   const equivalents = new Map(groups.flatMap(group => group.map(word => [word, group])));
   const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const documents = new WeakMap();
+  const lazyIndexes=new WeakMap();
   const fields = [["title", 12], ["tags", 8], ["cat", 7], ["body", 4], ["positions", 2], ["answer", 1]];
   function matcher(words) {
     return new RegExp(words.map(word => {
@@ -1281,8 +1282,10 @@
     return fuse;
   };
 
+  S.lazy=function(questions){const key={};lazyIndexes.set(key,{questions,index:null});return key;};
   S.run = function (fuse, term) {
     if (!term || !term.trim()) return null;
+    const lazy=lazyIndexes.get(fuse);if(lazy){if(!lazy.index){lazy.index=S.build(lazy.questions);lazy.questions=null;}fuse=lazy.index;}
     const query = term.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ").replace(/\bpendding\b/g, "pending");
     if (query.length > 512) return new Map();
     const number = /^(?:#|题号\s*:?)\s*(\d+)$/.exec(query);
@@ -1892,22 +1895,16 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
   S.fuse = null;
 
   S.reload = async function () {
-    S.categories = await db.categories.toArray();
-    S.positions = await db.positions.toArray();
-    S.positionSkills = await db.positionSkills.toArray();
-    S.questions = await db.questions.toArray();
-    S.removedQuestions = await DB.getSetting("removedMap") || {};
+    const [categories,positions,positionSkills,questions,removed,weakCount]=await Promise.all([db.categories.toArray(),db.positions.toArray(),db.positionSkills.toArray(),db.questions.toArray(),DB.getSetting("removedMap"),db.weakBank.count()]);
+    S.categories=categories;S.positions=positions;S.positionSkills=positionSkills;S.questions=questions;S.removedQuestions=removed||{};
     if (window.Roadmap) Roadmap.invalidate();
     S.catMap = new Map(S.categories.map(c => [c.id, c]));
     S.posMap = new Map(S.positions.map(p => [p.id, p]));
     S._computeCounts();
-    S.questions.forEach(q => {
-      q.catName = S.catName(q.categoryId);
-      q.catPath = S.categoryPath(q.categoryId);
-      q.type = Search.questionType(q.type);
-    });
-    S.fuse = Search.build(S.questions);
-    S.weakCount = await db.weakBank.count();
+    const paths=new Map();
+    S.questions.forEach(q=>{q.catName=S.catName(q.categoryId);if(!paths.has(q.categoryId))paths.set(q.categoryId,S.categoryPath(q.categoryId));q.catPath=paths.get(q.categoryId).slice();q.type=Search.questionType(q.type);});
+    S.fuse = Search.lazy(S.questions); // Build the exact original Fuse index only on the first real search of this data generation.
+    S.weakCount=weakCount;
   };
 
   S._computeCounts = function () {
@@ -2342,7 +2339,7 @@ ${categories.map(c => `- ${c.name}(${c.count})`).join("\n")}
     if (ok) { const nb = Math.min((w.box || 0) + 1, S.EBBS.length - 1); await db.weakBank.update(w.id, { box: nb, dueAt: now + S.EBBS[nb], lastOkAt: now, updatedAt: now }); }
     else await db.weakBank.update(w.id, { box: 0, dueAt: now + S.EBBS[0], updatedAt: now });
   };
-  S.incViews = async function (qid) { const q = await db.questions.get(qid); if (q) await db.questions.update(qid, { views: (q.views || 0) + 1 }); };
+  S.incViews = async function (qid) { const q=await db.questions.get(qid);if(q){const views=(q.views||0)+1;await db.questions.update(qid,{views});const local=S.questions.find(row=>row.id===qid);if(local)local.views=views;} };
 
   /* 题目版本与 CRUD */
   S.addQuestion = async function (data) {

@@ -27,6 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { emitRelease } from "./release-assets.mjs";
+import {emitPublicRouteData} from "./gen-public-route-data.mjs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -499,6 +500,7 @@ if (leaked.length) fail("dist/ 里出现内部文件：" + leaked.join(", "));
   console.log("[OK] manifest.json 的 " + checked + " 个文件图标全部存在于 dist/ 且尺寸一致");
 })();
 
+emitPublicRouteData(ROOT,DIST);
 writeBuildInfo();
 const total = walk(DIST);
 console.log("[OK] dist/ 已生成：" + total + " 个文件（拷贝计数 " + files + "）");

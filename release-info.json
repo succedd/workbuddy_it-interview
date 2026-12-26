@@ -1,8 +1,23 @@
 {
-  "version": "20261226f",
-  "previous": "20261226e",
+  "version": "20261226g",
+  "previous": "20261226f",
   "date": "2026-12-26",
   "records": [
+    {
+      "id": "light-route-sync-stability",
+      "date": "2026-12-26",
+      "version": "20261226g",
+      "category": "site",
+      "type": "improve",
+      "featured": true,
+      "title": "全站轻量加载与同步稳定性优化",
+      "summary": "首页、学习与教程按需打开，减少无关下载；弱网同步更稳，发布前增加自动回归检验。",
+      "changes": [
+        "首页和学习使用轻量内容，打开教程时只加载相应方向，按需打开题库和全文搜索",
+        "网络异常时保留本机学习记录，云端写入未确认时先核对再重试",
+        "正式发布前自动检查首屏、跨版本更新、常用工具、安全边界与学习同步"
+      ]
+    },
     {
       "id": "legacy-shell-recovery",
       "date": "2026-12-26",

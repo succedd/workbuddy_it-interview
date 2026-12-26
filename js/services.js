@@ -19,22 +19,16 @@
   S.fuse = null;
 
   S.reload = async function () {
-    S.categories = await db.categories.toArray();
-    S.positions = await db.positions.toArray();
-    S.positionSkills = await db.positionSkills.toArray();
-    S.questions = await db.questions.toArray();
-    S.removedQuestions = await DB.getSetting("removedMap") || {};
+    const [categories,positions,positionSkills,questions,removed,weakCount]=await Promise.all([db.categories.toArray(),db.positions.toArray(),db.positionSkills.toArray(),db.questions.toArray(),DB.getSetting("removedMap"),db.weakBank.count()]);
+    S.categories=categories;S.positions=positions;S.positionSkills=positionSkills;S.questions=questions;S.removedQuestions=removed||{};
     if (window.Roadmap) Roadmap.invalidate();
     S.catMap = new Map(S.categories.map(c => [c.id, c]));
     S.posMap = new Map(S.positions.map(p => [p.id, p]));
     S._computeCounts();
-    S.questions.forEach(q => {
-      q.catName = S.catName(q.categoryId);
-      q.catPath = S.categoryPath(q.categoryId);
-      q.type = Search.questionType(q.type);
-    });
-    S.fuse = Search.build(S.questions);
-    S.weakCount = await db.weakBank.count();
+    const paths=new Map();
+    S.questions.forEach(q=>{q.catName=S.catName(q.categoryId);if(!paths.has(q.categoryId))paths.set(q.categoryId,S.categoryPath(q.categoryId));q.catPath=paths.get(q.categoryId).slice();q.type=Search.questionType(q.type);});
+    S.fuse = Search.lazy(S.questions); // Build the exact original Fuse index only on the first real search of this data generation.
+    S.weakCount=weakCount;
   };
 
   S._computeCounts = function () {
@@ -469,7 +463,7 @@
     if (ok) { const nb = Math.min((w.box || 0) + 1, S.EBBS.length - 1); await db.weakBank.update(w.id, { box: nb, dueAt: now + S.EBBS[nb], lastOkAt: now, updatedAt: now }); }
     else await db.weakBank.update(w.id, { box: 0, dueAt: now + S.EBBS[0], updatedAt: now });
   };
-  S.incViews = async function (qid) { const q = await db.questions.get(qid); if (q) await db.questions.update(qid, { views: (q.views || 0) + 1 }); };
+  S.incViews = async function (qid) { const q=await db.questions.get(qid);if(q){const views=(q.views||0)+1;await db.questions.update(qid,{views});const local=S.questions.find(row=>row.id===qid);if(local)local.views=views;} };
 
   /* 题目版本与 CRUD */
   S.addQuestion = async function (data) {

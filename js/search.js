@@ -57,6 +57,7 @@
   const equivalents = new Map(groups.flatMap(group => group.map(word => [word, group])));
   const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const documents = new WeakMap();
+  const lazyIndexes=new WeakMap();
   const fields = [["title", 12], ["tags", 8], ["cat", 7], ["body", 4], ["positions", 2], ["answer", 1]];
   function matcher(words) {
     return new RegExp(words.map(word => {
@@ -136,8 +137,10 @@
     return fuse;
   };
 
+  S.lazy=function(questions){const key={};lazyIndexes.set(key,{questions,index:null});return key;};
   S.run = function (fuse, term) {
     if (!term || !term.trim()) return null;
+    const lazy=lazyIndexes.get(fuse);if(lazy){if(!lazy.index){lazy.index=S.build(lazy.questions);lazy.questions=null;}fuse=lazy.index;}
     const query = term.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ").replace(/\bpendding\b/g, "pending");
     if (query.length > 512) return new Map();
     const number = /^(?:#|题号\s*:?)\s*(\d+)$/.exec(query);

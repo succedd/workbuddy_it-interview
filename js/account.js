@@ -63,21 +63,79 @@
       return dedup(o.endpoints);
     } catch (e) { return null; }
   }
-  A.refreshEndpoints = async function () {
-    try {
-      const r = await fetch(CFG_URL + "?t=" + Date.now(), { cache: "no-store" });
-      if (!r.ok) return null;
-      const o = await r.json();
-      const list = dedup(o && o.endpoints);
-      if (!list.length) return null;
-      try { localStorage.setItem("stats_api_cfg", JSON.stringify({ at: Date.now(), endpoints: list })); } catch (e) {}
-      return list;
-    } catch (e) { return null; }
+  // 同一截止时间覆盖响应头和正文。Promise.race 同时保证不支持 AbortController
+  // 或响应流未及时响应 abort 时也能退出；已知 HTTP 错误仍保留其状态，不冒充网络故障。
+  async function boundedJson(url, opts, ms, headersOnly = false) {
+    const ctl = (typeof AbortController === "function") ? new AbortController() : null;
+    let response = null, timer, expired = false;
+    const deadline = new Promise((resolve, reject) => {
+      timer = setTimeout(() => {
+        expired = true;
+        const error = new Error("请求超时");
+        error.timedOut = true;
+        reject(error);
+        try { ctl?.abort(); } catch (_) {}
+      }, ms);
+    });
+    const work = (async () => {
+      response = await fetch(url, { ...opts, signal: ctl?.signal });
+      if (headersOnly) {
+        try { response.body?.cancel().catch(() => {}); } catch (_) {}
+        return { response, value: null };
+      }
+      let value = null;
+      try { value = await response.json(); }
+      catch (error) {
+        // 完整但非 JSON 的正文继续按原先的 READ/WRITE-SHAPE 验证路径处理。
+        // 真正断流或 abort 应交给外层超时与安全重试逻辑。
+        if (error?.name !== "SyntaxError" && response.ok) throw error;
+      }
+      return { response, value };
+    })();
+    try { return await Promise.race([work, deadline]); }
+    catch (cause) {
+      if (response && !response.ok) return { response, value: null };
+      const error = new Error(expired ? "请求超时" : "请求中断");
+      error.timedOut = expired;
+      error.receivedHeaders = !!response;
+      throw error;
+    } finally { clearTimeout(timer); }
+  }
+
+  let configRequest = null, configAttemptAt = 0;
+  A.refreshEndpoints = function () {
+    if (!configRequest) {
+      configAttemptAt = Date.now();
+      configRequest = (async () => {
+        try {
+          const { response, value } = await boundedJson(CFG_URL + "?t=" + Date.now(), { cache: "no-store" }, 4000);
+          if (!response.ok) return null;
+          const list = dedup(value && value.endpoints);
+          if (!list.length) return null;
+          try { localStorage.setItem("stats_api_cfg", JSON.stringify({ at: Date.now(), endpoints: list })); } catch (_) {}
+          return list;
+        } catch (_) { return null; }
+      })().finally(() => { configRequest = null; });
+    }
+    return configRequest;
+  };
+  // 匿名首屏不做配置请求或 /stats 探测；真实 API 调用或手动选择才需要。
+  // 失败时同页共享请求/短暂冷却，避免自动同步与其它模块反复同时拉取。
+  A.ensureEndpoints = async function (force = false) {
+    if (!force) {
+      const cached = readCfg();
+      if (cached?.length) return cached;
+      if (configRequest) return configRequest;
+      if (Date.now() - configAttemptAt < 60000) return null;
+    }
+    if (navigator.onLine === false) return null;
+    return A.refreshEndpoints();
   };
   A.endpoints = function () {
     const manual = localStorage.getItem("stats_api") || "";
     const pick = localStorage.getItem("stats_api_pick") || "";
-    return dedup([manual, pick].concat(readCfg() || [], BUILTIN_ENDPOINTS));
+    // 无动态配置时依然包含两个正式入口（含国内中转）。
+    return dedup([manual, pick].concat(readCfg() || LEARNING_DEFAULTS, BUILTIN_ENDPOINTS));
   };
 
   /* 记录「上次成功入口」并打时间戳（时间戳供启动自动择优判断还新不新鲜）。 */
@@ -93,7 +151,7 @@
   function probeList() {
     const manual = (localStorage.getItem("stats_api") || "").trim();
     const pick = localStorage.getItem("stats_api_pick") || "";
-    return dedup([manual].concat(readCfg() || [], [pick], BUILTIN_ENDPOINTS));
+    return dedup([manual].concat(readCfg() || LEARNING_DEFAULTS, [pick], BUILTIN_ENDPOINTS));
   }
 
   /* 按顺序逐个探测，命中第一个可用即停；只返回结果，不改 pick。
@@ -109,15 +167,12 @@
     for (let i = 0; i < eps.length; i++) {
       const base = eps[i];
       const lim = probeLim(base, i);
-      const ctl = ("AbortController" in window) ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, lim) : null;
       const t0 = Date.now();
       let ok = false;
       try {
-        const r = await fetch(base + "/stats", { signal: ctl && ctl.signal });
-        ok = r.status < 500;
-      } catch (e) { ok = false; }
-      if (timer) clearTimeout(timer);
+        const { response } = await boundedJson(base + "/stats", {}, lim, true);
+        ok = response.status < 500;
+      } catch (_) {}
       out.push({ base: base, ok: ok, ms: Date.now() - t0 });
       if (ok) break;
     }
@@ -126,6 +181,7 @@
 
   /* 逐个探测候选入口，选中第一个可用的记下来（设置页「自动选择可用入口」用）。 */
   A.probeEndpoints = async function () {
+    await A.ensureEndpoints(true);
     const res = await probeEach(probeList());
     const hit = res.filter(function (x) { return x.ok; })[0];
     if (hit) markPick(hit.base);
@@ -143,6 +199,7 @@
       if (!force && (localStorage.getItem("stats_api") || "").trim()) return { skipped: "manual" };
       const at = Number(localStorage.getItem("stats_api_pick_at") || 0);
       if (!force && at && Date.now() - at < PICK_TTL) return { skipped: "fresh" };
+      await A.ensureEndpoints(!!force);
       const res = await probeEach(probeList());
       const hit = res.filter(function (x) { return x.ok; })[0];
       if (hit) { markPick(hit.base); return { picked: hit.base, tested: res.length }; }
@@ -183,84 +240,87 @@
   };
 
   async function call(method, path, body) {
-    const h = { "Content-Type": "application/json" };
-    if (A.getToken()) h["Authorization"] = "Bearer " + A.getToken();
-    /* 按候选入口顺序尝试：网络层失败才换下一个，最后一个入口再补一次重试（吸收偶发丢包）。
-       长超时（20s）跟「Netlify 桥」走而不是跟「第一位」走（20260913g）：
-       桥的 Lambda 冷启动实测 13s+，若 pick 记住了别的入口排在首位，桥落到第二位
-       只有 8s 预算 → 冷启动被误判「不可达」→「连不上服务器」。桥在任何位置都给 20s，
-       其余候选保持 8s 快速失败。全部失败才报"不可达"。 */
-    const CALL_FIRST_MS = 20000, CALL_MS = 8000;
-    const isBridgeEp = (base) => /netlify\.app/i.test(base || "");
-    const callLim = (base, i) => (i === 0 || isBridgeEp(base)) ? CALL_FIRST_MS : CALL_MS;
-    const once = (base, ms) => {
-      const ctl = ("AbortController" in window) ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, ms || CALL_MS) : null;
-      const p = fetch(base + path, {
-        method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl && ctl.signal, cache: "no-store",
-      });
-      const clear = () => { if (timer) clearTimeout(timer); };
-      p.then(clear, clear);
-      return p;
-    };
+    const methodName = String(method).toUpperCase();
+    const read = methodName === "GET" || methodName === "HEAD";
     const learningPath = /^\/me\/learning(?:\?|$)/.test(path);
+    const token = A.getToken();
+    const owner = A.getUser()?.id;
+    const guardAccount = () => {
+      // 任何异步入口配置/重试/回执等待期间都不能把旧会话用于新账户。
+      if (token !== A.getToken() || owner !== A.getUser()?.id) throw new Error("账号已切换");
+    };
+    const shapeError = () => {
+      const error = new Error("同步服务响应格式不符");
+      error.syncCode = read ? "READ-SHAPE" : "WRITE-SHAPE";
+      return error;
+    };
+    const h = { "Content-Type": "application/json" };
+    if (token) h["Authorization"] = "Bearer " + token;
+    await A.ensureEndpoints();
+    guardAccount();
+
+    // 保留桥冷启动预算；超时覆盖完整读取。学习写入即使无响应也不得直接重放。
+    const CALL_FIRST_MS = 20000, CALL_MS = 8000;
+    const callLim = (base, i) => (i === 0 || isBridge(base)) ? CALL_FIRST_MS : CALL_MS;
+    const once = (base, ms) => boundedJson(base + path, {
+      method: methodName, headers: h, body: body ? JSON.stringify(body) : undefined, cache: "no-store"
+    }, ms);
     const manual = localStorage.getItem("stats_api");
     const pick = localStorage.getItem("stats_api_pick");
-    const eps = learningPath
-      ? dedup([manual, pick].concat(readCfg() || LEARNING_DEFAULTS, BUILTIN_ENDPOINTS))
-      : A.endpoints();
-    let r = null, usedEp = null, learningReply;
+    const fresh = Date.now() - Number(localStorage.getItem("stats_api_pick_at") || 0) < PICK_TTL;
+    // 有真实新配置时，过期的入口选择不要永久压住新配置。
+    const eps = dedup([manual, fresh && pick].concat(readCfg() || LEARNING_DEFAULTS, [pick], BUILTIN_ENDPOINTS));
+    let r = null, j = null, usedEp = null, failure = null;
+    const anotherOfficial = (base, i) => read && learningPath && !manual &&
+      LEARNING_DEFAULTS.includes(base) && LEARNING_DEFAULTS.includes(eps[i+1]);
     for (let i = 0; i < eps.length; i++) {
       const base = eps[i];
-      try {
-        r = await once(base, callLim(base, i));
-        usedEp = base;
-        // 只对两个本站官方中转的只读请求尝试另一入口。拒绝访问、限流、
-        // 用户自选入口和写操作不因 HTTP 错误改走其他地址。
-        if (learningPath && method === "GET" && !manual && LEARNING_DEFAULTS.includes(base) &&
-            LEARNING_DEFAULTS.includes(eps[i+1]) && [502,503,504].includes(r.status)) continue;
-        // HTTP 200 may be an HTML landing page, blank body, or unrelated JSON.
-        // Only read requests may try another official endpoint; never replay an ambiguous write.
-        if (learningPath && r.ok) {
-          try { learningReply = await r.json(); } catch (_) { learningReply = null; }
-          if (!learningReply || typeof learningReply !== "object" || Array.isArray(learningReply) ||
-              !Object.hasOwn(learningReply, "uid")) {
-            if (method === "GET" && !manual && LEARNING_DEFAULTS.includes(base) &&
-                LEARNING_DEFAULTS.includes(eps[i+1])) { r = null; continue; }
-            const error = new Error("同步服务响应格式不符");
-            error.syncCode = method === "PUT" ? "WRITE-SHAPE" : "READ-SHAPE";
-            throw error;
-          }
+      guardAccount();
+      let result = null;
+      let attempt = 0;
+      for (;;) {
+        guardAccount();
+        try { result = await once(base, callLim(base, i)); }
+        catch (error) {
+          guardAccount();
+          failure = error;
+          r = null; j = null; usedEp = null;
+          // 保留原有学习 PUT 保护；其他写若已收到响应头，同样禁止因正文失败而重放。
+          // 无响应头时，其他接口维持原来的网络回退策略。
+          if ((learningPath && !read) || (!read && error.receivedHeaders)) break;
+          if (i === eps.length - 1 && attempt++ === 0) continue;
+          break;
         }
-        break;                                   // 拿到响应（含 4xx/5xx）即停止换入口
-      } catch (e1) {
-        if (e1?.syncCode) throw e1;
-        // 学习写入可能已经被服务器接受：不立即重放。下轮先拉取版本再判断。
-        if (learningPath && method === "PUT") break;
-        if (i < eps.length - 1) { r = null; usedEp = null; await new Promise(res => setTimeout(res, 300)); continue; }
-        try { r = await once(base, callLim(base, i)); usedEp = base; } catch (e2) { /* 最后入口也失败 */ }
+        break;
       }
+      guardAccount();
+      if (!result) {
+        if ((learningPath && !read) || (!read && failure?.receivedHeaders)) break;
+        if (i < eps.length - 1) await new Promise(resolve => setTimeout(resolve, 300));
+        continue;
+      }
+      r = result.response; j = result.value; usedEp = base;
+      if (anotherOfficial(base, i) && [502,503,504].includes(r.status)) continue;
+      if (learningPath && r.ok && (!j || typeof j !== "object" || Array.isArray(j) || !Object.hasOwn(j, "uid"))) {
+        if (anotherOfficial(base, i)) { r = null; j = null; continue; }
+        throw shapeError();
+      }
+      break;
     }
+    guardAccount();
     if (!r) {
-      /* 给维护者留可诊断信息（控制台），但给用户的文案保持简短可读——
-         长串技术解释（workers.dev 被墙、要挂代理…）对普通访客没有帮助，
-         细节放设置页说明，这里只给「下一步该做什么」。 */
-      try {
-        console.warn("[account] 全部 API 入口均不可达。已尝试：", A.endpoints().join("  |  "));
-      } catch (_) {}
+      const timeout = !!failure?.timedOut;
+      if (learningPath && !read) {
+        const error = new Error("上传回执未确认，本机记录保留，稍后先核对云端版本");
+        error.syncCode = timeout ? "WRITE-TIMEOUT" : "WRITE-UNCONFIRMED";
+        error.network = true;
+        throw error;
+      }
       const ver = (window.PAGE_VER ? "（页面版本 " + window.PAGE_VER + "）" : "");
-      const err = new Error("连不上服务器（API 暂不可达）" + ver + "。已自动尝试全部可用入口，请稍后重试；" +
-        "若持续出现，请先刷新页面（Ctrl+F5）加载最新前端，再试一次；" +
-        "仍不行可到「设置 → Cloudflare Worker」点「自动选择可用入口」。");
+      const err = new Error((timeout ? "服务器响应超时" : "连不上服务器（API 暂不可达）") + ver +
+        "。请稍后重试；仍不行可到「设置 → Cloudflare Worker」点「自动选择可用入口」。");
       err.network = true;
       throw err;
-    }
-    let j = learningReply;
-    if (j === undefined || !r.ok) { try { j = await r.json(); } catch (_) { j = null; } }
-    if (learningPath && r.ok && (!j || typeof j !== "object" || Array.isArray(j) || !Object.hasOwn(j, "uid"))) {
-      const e = new Error("同步服务响应格式不符");
-      e.syncCode = method === "PUT" ? "WRITE-SHAPE" : "READ-SHAPE";
-      throw e;
     }
     if (usedEp && (!learningPath || (r.ok && String(j.uid) === String(A.getUser()?.id)))) markPick(usedEp);
     if (!r.ok) { const e = new Error((j && j.error) || ("HTTP " + r.status)); e.status = r.status; throw e; }
@@ -736,13 +796,11 @@
     load("");
   };
 
-  /* 启动后异步拉取一次远程入口配置，随后后台自动择优一次（两步都失败也不影响主流程）。
-     必须先刷新远程配置、再自动择优，才能看到最新候选列表——
-     「新入口上线后自动命中」（改 api-endpoints.json 即可全量切换）靠的就是这一步。 */
+  // 真实已有会话仍在启动后校验身份与权限；没有会话的匿名用户不探测账户服务。
+  // 自动同步及登录/统计的真实需求通过 ensureEndpoints 复用缓存配置。
   try {
-    A.refreshEndpoints().then(function () { return A.autoProbe(); }).catch(function () {});
-    A.refreshMe().then(function (ok) { if (ok && window.App && App.onAccountRefreshed) App.onAccountRefreshed(); }).catch(function () {});
-  } catch (e) {}
+    if (A.getToken()) A.refreshMe().then(function (ok) { if (ok && window.App && App.onAccountRefreshed) App.onAccountRefreshed(); }).catch(function () {});
+  } catch (_) {}
 
   window.Account = A;
 })();

@@ -2332,7 +2332,8 @@
       <div class="section-head"><h2>高频技术分类</h2><span class="muted" style="font-size:12px">按本岗位现有题目统计（技术栈尚未人工整理）</span></div>
       <div class="grid grid-cols-3">${topCats.length ? topCats.map(catCard).join("") : '<div class="muted">暂无题目</div>'}</div>`}
       <div class="section-head"><h2>题目难度分布</h2></div>
-      <div class="card"><div id="pos-chart" style="height:260px" role="img" aria-label="岗位题目难度分布图"></div></div>
+      <div class="card" id="pos-chart" role="img" aria-label="岗位题目难度分布：${U.esc(Object.entries(dist).map(([name,value])=>name+" "+value+" 题").join("，"))}">
+        ${Object.entries(dist).map(([name,value],i)=>`<div style="display:flex;align-items:center;gap:12px;margin:12px 0"><span style="min-width:46px">${name}</span><div style="flex:1;height:12px;border-radius:99px;background:var(--bg-subtle);overflow:hidden"><div style="height:100%;width:${qn?value/qn*100:0}%;background:${["#10B981","#3B82F6","#F59E0B","#EF4444"][i]}"></div></div><b style="min-width:58px;text-align:right">${value} 题</b></div>`).join("")}</div>
       ${(() => {
         /* 岗位题单（20261021）：把岗位题按「基础 → 进阶 → 冲刺」排成可执行顺序；
            题量 <5 的岗位明确提示，并推荐同阶段题量充足的相邻岗位，避免点进来只有两题。 */
@@ -2355,41 +2356,7 @@
         ${qn >= 5 ? `<a class="btn" href="/quiz?posid=${p.id}&n=20">${Math.min(qn,20)} 题限时小测</a>` : ""}
         <a class="btn" href="/questions?posid=${p.id}">查看全部题目</a>
       </div>
-    `, () => {
-      /* echarts 大库按需加载（加载失败静默，图表区留白不影响页面） */
-      const posBox = $("#pos-chart");
-      U.loadScript("echarts", U.ECHARTS_URL).then(() => {
-        if (!posBox.isConnected) return;
-        posBox.classList.add("chart-fade");
-        const chart = echarts.init(posBox);
-        const resize = () => {
-          if (posBox.isConnected && !chart.isDisposed() && chart.getWidth() !== posBox.clientWidth) chart.resize();
-        };
-        const observer = window.ResizeObserver && new ResizeObserver(resize);
-        if (observer) observer.observe(posBox);
-        else window.addEventListener("resize", resize);
-        App.registerChart({ dispose() {
-          if (observer) observer.disconnect();
-          else window.removeEventListener("resize", resize);
-          chart.dispose();
-        } });
-        const colors = { "初级": "#10B981", "中级": "#3B82F6", "高级": "#F59E0B", "专家": "#EF4444" };
-        chart.setOption({
-          baseOption: {
-            tooltip: { trigger: "item" },
-            series: [{
-              type: "pie",
-              data: Object.keys(dist).map(k => ({ name: k, value: dist[k], itemStyle: { color: colors[k] } })),
-              label: { color: App.getTheme() === "dark" ? "#e2e8f0" : "#0f172a" }
-            }]
-          },
-          media: [
-            { query: { maxWidth: 325 }, option: { series: [{ radius: ["31%", "54%"], labelLine: { length: 8, length2: 6 } }] } },
-            { option: { series: [{ radius: ["40%", "70%"], labelLine: { length: 15, length2: 15 } }] } }
-          ]
-        });
-      }).catch(() => {});
-    });
+    `);
   }
 
   /* ============================ 岗位刷题计划 ============================ */
@@ -3496,7 +3463,7 @@
     if (!isCurrent()) return;
     document.title = q.title + " · IT面试题库";   // 详情页 title 用题目标题
     setCanonical("/q/" + q.id);
-    await Services.incViews(q.id); await Services.reload();
+    await Services.incViews(q.id); // View counters update the corresponding in-memory question; no full reload/index rebuild.
     await Services.addHistory(q.id);   // 必须用数字 id：路由里的字符串 id 写进 IndexedDB 后类型不匹配，读取永远查不到
     Stats.recordView(id);
     try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title, daily: daily ? params.daily : "", roadmap: daily ? undefined : routeId, at: Date.now() })); } catch (e) {}
@@ -7872,12 +7839,13 @@
        20260927d：多入口回退 —— 首选入口失败时自动尝试帐号系统的其余候选
        （api-endpoints.json 的桥 / workers.dev 等），读路径不再绑死单点。 */
     async function cfGetStats(force) {
+      if (!force && cfCache && Date.now() - cfCacheAt < 60000) return cfCache;
       const bases = [];
       const push = (u) => { const s = String(u || "").trim().replace(/\/+$/, ""); if (s && bases.indexOf(s) < 0) bases.push(s); };
+      try { await window.Account?.ensureEndpoints?.(); } catch (_) {}
       push(cfApi());
       try { if (window.Account && window.Account.endpoints) window.Account.endpoints().forEach(push); } catch (e) {}
       if (!bases.length) return null;
-      if (!force && cfCache && Date.now() - cfCacheAt < 60000) return cfCache;
       for (const b of bases) {
         try {
           const u = new URL(b + "/stats");
@@ -8279,7 +8247,7 @@
       setInterval(refreshVisitorStats, 60000);
       try { Cloud.initAuto(); } catch (e) { console.warn("autopub init error", e); }
       try { Backup.initAuto(); } catch (e) { console.warn("auto backup init error", e); }
-      try { Account.autoSyncIfDue(); } catch (e) { console.warn("account autosync error", e); }   // 登录用户静默云同步个人数据
+      try { window.Account?.autoSyncIfDue(); } catch (e) { console.warn("account autosync error", e); }   // 登录用户静默云同步个人数据
       try { startReviewWatcher(); } catch (e) { console.warn("review watcher error", e); }   // 艾宾浩斯到期复习提醒
       window.dispatchEvent(new Event("iti:app-ready"));
     } catch (e) {

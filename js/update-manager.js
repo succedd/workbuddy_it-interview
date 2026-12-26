@@ -51,7 +51,7 @@ function guarded(){
  if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  if(p==="/learn"&&(location.search.includes("lab=")||location.search.includes("practice")))return true;
  if(["study","week-report"].some(s=>location.search.includes(s)))return true;
- if(document.querySelector(".modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,[contenteditable=true]:focus"))return true;
+ if(document.querySelector('.modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,#doc-note[data-iti-dirty="1"],[contenteditable=true]:focus'))return true;
  if(window.ITIUpdateSyncBusy?.())return true;
  return false;
 }
@@ -317,7 +317,7 @@ async function reconcileOpenedVersion(published=null){
   // Secure the actual light shell before holding this tab at the newer document.
   // Remaining assets are verified before promoting the browser-wide pointer, so
   // existing offline functionality is not silently discarded by this repair.
-  const front=m.essentials.filter(p=>p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js");
+  const front=m.essentials.filter(p=>p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js"||p==="/js/docs/lazy-home.js");
   for(const p of front)await verifyResource(p);
   await stage.put("/index.html",doc.clone());await stage.put("/release-manifest.json",new Response(JSON.stringify(m),{headers:{"content-type":"application/json"}}));
   retainNavigation(version);
@@ -457,15 +457,23 @@ async function start(){
  }
  if(!read(pendingKey))scheduleAutomatic(IDLE_PREPARE);
 }
+function lightOfflineMode(){return window.__ITI_PUBLIC_LIGHT_SHELL__===true||window.__ITI_LIGHT_TOOL_SHELL__===true;}
+function safeOfflinePrimeRoute(){return lightOfflineMode()?initOK&&!document.hidden&&!guarded()&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]"):safeAutoRoute();}
 function scheduleOfflinePrime(){
  // Prefer actual navigation and visible work. On a first incognito visit, never
  // compete with the useful foreground UI by preloading an entire offline shell.
  if(offlinePrimeSent||offlinePrimeTimer||!initOK||!safeNetwork()||document.hidden||!navigator.serviceWorker?.controller)return;
  offlinePrimeTimer=setTimeout(()=>{
   offlinePrimeTimer=0;
-  if(offlinePrimeSent||!safeNetwork()||document.hidden||!safeAutoRoute())return;
+  if(offlinePrimeSent||!safeNetwork()||document.hidden||!safeOfflinePrimeRoute())return;
   if(Date.now()-lastInteraction<20000){scheduleOfflinePrime();return;}
-  try{navigator.serviceWorker.controller.postMessage({type:"ITI_PRIME_OFFLINE",version});offlinePrimeSent=true;}catch(_){}
+  try{
+   const light=lightOfflineMode();
+   // Public reading/tools shell stays lightweight after startup too. Pass only
+   // the already-used public modules; the SW independently limits this list.
+   const paths=light&&Array.isArray(window.__ITI_LIGHT_OFFLINE_PATHS__)?window.__ITI_LIGHT_OFFLINE_PATHS__.slice(0,12):[];
+   navigator.serviceWorker.controller.postMessage({type:light?"ITI_PRIME_OFFLINE_LIGHT":"ITI_PRIME_OFFLINE",version,paths});offlinePrimeSent=true;
+  }catch(_){}
  },25000);
 }
 function onReady(){initOK=true;mountVersion();const pending=read(pendingKey);if(pending)finish();else reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleOfflinePrime();}
@@ -477,7 +485,7 @@ window.addEventListener("online",()=>{lastCheck=0;ackAttempts=0;ackApplied();rec
 navigator.serviceWorker?.addEventListener("controllerchange",()=>{protectOnControllerChange();reconcileOpenedVersion();offlinePrimeSent=false;scheduleOfflinePrime();});
 function activity(){lastInteraction=Date.now();if(!offlinePrimeSent)scheduleOfflinePrime();if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();scheduleActivation(3500);}
 for(const type of ["pointerdown","keydown","input","touchstart","scroll"])document.addEventListener(type,activity,{capture:true,passive:true});
-function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);scheduleOfflinePrime();}}
+function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);}if(safeOfflinePrimeRoute())scheduleOfflinePrime();}
 new MutationObserver(routeActivity).observe(document.body,{attributes:true,attributeFilter:["data-page"]});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)autoAbort?.abort();else{ackAttempts=0;ackApplied();routeActivity();if(holdVersion)refreshWorker();}});
 // A BFCache restoration is not a new boot. Revalidate without reloading while

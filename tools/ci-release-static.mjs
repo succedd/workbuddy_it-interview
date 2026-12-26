@@ -1,0 +1,46 @@
+/* Deterministic release gate: no live account, HTTP vendor calls, or private data. */
+import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {spawnSync} from 'node:child_process';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';
+import {allowed} from './release-assets.mjs';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),dist=path.resolve(process.env.ITI_CI_DIST||path.join(root,'dist'));
+const sha=b=>createHash('sha256').update(b).digest('hex'),read=(d,p)=>fs.readFileSync(path.join(d,p.replace(/^\//,'')));
+const m=JSON.parse(read(dist,'release-manifest.json')),info=JSON.parse(read(root,'release-info.json'));
+let pass=0;const check=(ok,t)=>{assert.ok(ok,t);pass++;console.log('PASS',t)};
+const physical=(p,h)=>'/__iti_release/'+h+p;
+function integrity(d,p,e){const b=read(d,p);return b.length===e.bytes&&sha(b)===e.sha256;}
+check(m.version===info.version&&m.previous===info.previous&&m.version===info.records[0].version,'一致的发布版本/历史首条');
+check(m.schema===1&&m.activationProtocol>=2&&/^\d{8}[a-z]$/.test(m.version)&&m.version>m.previous&&m.version>='20261226c','正式版本、先前版本、隐私底线');
+for(const [p,e] of Object.entries(m.assets)){
+ check(allowed(p)&&/^\w{64}$/.test(e.sha256)&&integrity(dist,p,e)&&integrity(dist,physical(p,e.sha256),e),'current SHA '+p);
+}
+for(const p of ['/index.html','/screen-recorder.html'])check(integrity(dist,p,m.documents[p])&&integrity(dist,physical(p,m.documents[p].sha256),m.documents[p]),'current document SHA '+p);
+check(read(dist,'index.html').toString().includes('window.PAGE_VER = "'+m.version+'"')&&read(dist,'sw.js').toString().includes('const VERSION = "'+m.version+'"')&&read(dist,'screen-recorder.html').toString().includes('name="iti-recorder-version" content="'+m.version+'"'),'HTML/SW/独立录屏同版');
+const ar=path.join(root,'release-history',m.previous),prev=JSON.parse(read(ar,'metadata.json'));
+check(prev.version===m.previous&&prev.version>='20261226c','上一版公开档案版本安全');
+for(const [p,e] of Object.entries(prev.assets))check(allowed(p)&&integrity(dist,physical(p,e.sha256),e),'previous SHA '+p);
+for(const [p,e] of Object.entries(prev.documents))check(['\/index.html','\/screen-recorder.html'].includes(p)&&integrity(dist,physical(p,e.sha256),e),'previous document SHA '+p);
+for(const p of ['/sw.js','/_worker.js','/release-manifest.json']){
+ check(prev.qa?.[p]&&integrity(ar,'qa'+p,prev.qa[p]),'CI-only predecessor replay SHA '+p);
+ check(!fs.existsSync(path.join(dist,'release-history',m.previous,'qa',p.slice(1))),'QA replay not deployed '+p);
+}
+const replay=JSON.parse(read(ar,'qa/release-manifest.json'));check(replay.version===prev.version&&replay.documents['/index.html'].sha256===prev.documents['/index.html'].sha256,'上一代正式meta/文档对应');
+check(!fs.existsSync(path.join(dist,'data/local-backup.json'))&&!fs.existsSync(path.join(dist,'dist_stale'))&&!fs.existsSync(path.join(dist,'release-history'))&&!fs.existsSync(path.join(dist,'tools')),'私备份与内部测试目录不进入发布');
+// Deliberately headroom-based ceilings rather than fragile wall-clock thresholds.
+// The browser gate enforces which assets are requested. No claim that raw bytes
+// are the actual wire transfer (gzip/Brotli and caching affect network sizes).
+const budget={
+ '/css/bundle.css':300*1024,'/js/bundle/bundle-fast.js':155*1024,
+ '/js/update-manager.js':60*1024,'/js/bundle/bundle-app.js':800*1024,
+ '/js/bundle/bundle-core.js':200*1024,'/js/bundle/bundle-vendor.js':250*1024,
+ '/css/recorder-runtime.css':35*1024,'/js/recorder-runtime.js':85*1024,
+ '/js/recorder-trim.js':25*1024,
+};
+for(const [p,ceiling] of Object.entries(budget))check(m.assets[p]&&m.assets[p].bytes<=ceiling,'size ceiling '+p+' '+m.assets[p]?.bytes+' ≤ '+ceiling);
+check(m.documents['/index.html'].bytes<=100*1024&&m.documents['/screen-recorder.html'].bytes<=32*1024,'startup doc size ceilings');
+for(const [p,e] of Object.entries(m.assets))if(/^\/js\/docs\/lazy-(home|catalog|roles|practice|suggest)\.js$/.test(p))check(e.bytes<=(p.endsWith('/lazy-suggest.js')?760:512)*1024,'public lazy index ceiling '+p);
+for(const p of m.essentials)check(allowed(p)&&m.assets[p]&&m.assets[p].bytes<2*1024*1024&&!p.startsWith('/vendor/video-ai/'),'mandatory cache stays on checked public static allowlist '+p);
+console.log('RELEASE_INTEGRITY_BUDGET_PASS',pass);
+// Source/test regressions operate only on the formal local dist, not production.
+if(dist!==path.join(root,'dist'))throw Error('static regression command expects formal dist at repository root');
+const tests=[['node','tools/pages-guard-test.mjs'],['node','tools/update-asset-guard-test.mjs'],['node','tools/legacy-release-guard-test.mjs'],['node','tools/recent-updates-test.cjs'],['node','tools/mock-depth-test.cjs'],['node','tools/public-route-parity-test.mjs'],['node','tools/account-deadline-test.cjs'],['python','tools/bundle-js.py']];
+for(const [cmd,...args] of tests){console.log('\n===',cmd,args.join(' '));const r=spawnSync(cmd,args,{cwd:root,stdio:'inherit',env:process.env});if(r.error||r.status!==0)throw Error('必过发布门禁失败 '+args[0]);}
+console.log('CI_STATIC_GATE_PASS');
