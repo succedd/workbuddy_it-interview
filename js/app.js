@@ -48,7 +48,7 @@
     return { path, parts, q };
   }
 
-  const isHubPage = r => ["portal", "tools", "learn"].includes(r.parts[0]);
+  const isHubPage = r => ["portal", "tools", "learn", "updates"].includes(r.parts[0]);
   const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
   const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
 
@@ -78,7 +78,7 @@
     const path = String(hash || "/").replace(/^#/, "");
     // The recorder has an isolated document with a narrowly scoped permission
     // policy. Never leave its navigation in the general SPA shell.
-    if (/^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(path)) {
+    if (/^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(path) || /^\/updates\/?(?:[?#]|$)/.test(path)) {
       if (mayLeaveVideo()) location.assign(path);
       return;
     }
@@ -275,6 +275,10 @@
       case "portal":
         document.title = "IT智汇 · IT学习、面试与实用工具";
         return Hub.home(homeRoles);
+      case "updates":
+        if (r.parts.length !== 1) return page404(r.parts.join("/"));
+        setCanonical("/updates");
+        return LearningHub.mountUpdates(r.q);
       case "learn":
         if (r.parts.length !== 1) return page404(r.parts.join("/"));
         setCanonical("/learn");
@@ -473,7 +477,7 @@
     document.body.classList.toggle("hub-site", hubNav(r));
     document.body.classList.toggle("public-site", page !== "admin");
     document.body.dataset.page = isStudyView(r) ? "study" : page;
-    const primary = learningSection(r) ? "learn" : ["portal", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    const primary = learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
     const activeLearning = page === "docs" ? "docs" : page === "learn" ? (r.q.lab || r.q.section === "practice" ? "practice" : "routes") : "study";
     document.querySelectorAll("#learning-subnav [data-learn-nav]").forEach(a => { if (a.dataset.learnNav === activeLearning) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
     document.querySelectorAll("#topbar [data-nav], #interview-subnav [data-nav]").forEach(item => {
@@ -8510,13 +8514,13 @@
             <span class="about-card-ico" style="--accent:#0EA5A5">${U.icon("link")}</span>
             <div>
               <div class="about-card-title">联系我</div>
-              <div class="about-card-sub">扫码或加微信，聊聊技术与远程生活</div>
+              <div class="about-card-sub">关注公众号或使用站内反馈，聊聊技术与远程生活</div>
             </div>
           </div>
           <div class="about-contact">
             <div class="about-contact-list">
-              <div class="about-contact-row"><span class="about-contact-k">${U.icon("user")} 微信</span><span class="about-contact-v">13750847246</span></div>
               <div class="about-contact-row"><span class="about-contact-k">${U.icon("fileText")} 公众号</span><span class="about-contact-v">阅己书语</span></div>
+              <div class="about-contact-row"><span class="about-contact-k">${U.icon("fileText")} 反馈</span><a href="/feedback">站内反馈</a></div>
               <div class="about-contact-row"><span class="about-contact-k">${U.icon("link")} 站点</span><a href="${location.origin}" target="_blank" rel="noopener">${location.host}</a></div>
             </div>
             <a class="about-qr" href="${location.origin}/assets/qrcode-yueji-shuyu.png" target="_blank" rel="noopener" title="点击查看大图">

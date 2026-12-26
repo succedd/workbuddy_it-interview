@@ -1,0 +1,458 @@
+/* IT智汇：总入口和本地工具。只读已发布的面试数据，不保存工具输入。 */
+window.Hub = (() => {
+  "use strict";
+  const { qs: $, qsa: $$, icon, esc } = U;
+  const catalog = [
+    { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
+    { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
+    { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
+    { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
+    { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
+    { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
+    { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
+    { id: "url", title: "URL 编解码", description: "网址参数编码与解码", group: "开发工具", icon: "link", keys: "链接 百分号" },
+    { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
+  ];
+
+  // Dedicated capture never runs in the hub. Warm at most three small public
+  // resources without evaluating them. Only the tools directory may warm on
+  // card visibility, never the homepage / learning / interview or a hidden tab.
+  if (!window.__itiRecorderIntentBound) {
+    window.__itiRecorderIntentBound = true;
+    let warmedVersion = "", observer, idleTimer;
+    const recorderLink = e => {
+      const a=e.target.closest?.('a[href^="/tools/screen-recorder"]');
+      return a && /^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(a.getAttribute("href")) ? a : null;
+    };
+    function warmRecorder(automatic) {
+      const conn=navigator.connection;
+      if (!navigator.onLine || conn?.saveData || document.hidden ||
+        (automatic && /^(slow-2g|2g)$/.test(conn?.effectiveType||""))) return;
+      const v=String(window.PAGE_VER||"");
+      if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
+      warmedVersion=v;const query="?v="+encodeURIComponent(v);
+      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(async p=>{
+        const result=await fetch(p==="/tools/screen-recorder"?p+query:(window.itiAsset?window.itiAsset(p):p+query),{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
+        if(!result.ok)throw Error("unavailable");
+        await result.arrayBuffer();
+      })).then(results=>{if(results.some(r=>r.status==="rejected") && warmedVersion===v)warmedVersion="";});
+    }
+    const isInDirectory=a=>a?.isConnected && location.pathname.replace(/\/$/,"")==="/tools" &&
+      a.closest("#hub-content")?.querySelector(".hub-find") && !document.hidden;
+    window.__itiObserveRecorderCard = function(a) {
+      observer?.disconnect();clearTimeout(idleTimer);
+      if (!isInDirectory(a)||!window.IntersectionObserver||navigator.connection?.saveData) return;
+      observer=new IntersectionObserver(entries=>{
+        const visible=entries.some(item=>item.target===a&&item.isIntersecting);
+        clearTimeout(idleTimer);
+        if(visible)idleTimer=setTimeout(()=>{
+          const run=()=>{
+            const box=a.getBoundingClientRect();
+            if(isInDirectory(a) && box.height>0 && box.bottom>0 && box.top<innerHeight)warmRecorder(true);
+          };
+          if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1100});else run();
+        },350);
+      });
+      observer.observe(a);
+    };
+    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,e=>{
+      if(e.isTrusted && recorderLink(e))warmRecorder(false);
+    },{passive:true});
+    document.addEventListener("click", e=>{
+      const a=recorderLink(e);
+      if (!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==="_blank"||a.hasAttribute("download"))return;
+      const v=String(window.PAGE_VER||"");
+      if (!/^\d{8}[a-z]$/.test(v))return;
+      e.preventDefault();
+      const url="/tools/screen-recorder?v="+encodeURIComponent(v);
+      if(window.App?.go)window.App.go(url);else location.assign(url);
+    });
+  }
+
+  function nav() {
+    return `<nav class="hub-nav" aria-label="主导航">
+      <a href="/" data-nav="portal">首页</a>
+      <a href="/learn" data-nav="learn">IT 学习</a>
+      <a href="/interview" data-nav="interview">IT 面试</a>
+      <a href="/tools" data-nav="tools">IT 工具</a>
+    </nav>`;
+  }
+
+  const badge = t => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
+  const toolLinks = tools => tools.map(t =>
+    `<a class="hub-tool" href="/tools/${t.id}">${badge(t)}
+      <span><b>${t.title}${t.id === "qingjian" ? `<small>1.6.1 公测下载</small>` : ""}</b>
+      <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
+  const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
+    <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
+  const matches = (t, term) => [t.id, t.title, t.description, t.keys, t.group].some(s => s.toLowerCase().includes(term));
+
+  function home(getRoles) {
+    setMain(`<div id="hub-content">
+      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
+      <form id="hub-search" role="search" action="/questions">
+        ${icon("search")}
+        <input type="search" name="q" aria-label="搜索面试题、岗位或工具" placeholder="搜索面试题、岗位或工具" autocomplete="off" maxlength="100" required>
+        <button type="submit">搜索</button>
+        <div id="hub-results" hidden></div>
+      </form>
+      <div class="hub-entries hub-three">
+        <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
+          <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
+          <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
+          <p>电脑维护、开发预览与实用工具</p><span>打开工具箱${icon("chevronRight")}</span></a>
+      </div>
+      ${LearningHub.homePanels()}
+      <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
+        <div class="learn-home-paths">${[
+          ["devops","layers","运维 / DevOps"],["java","database","Java 后端"],["frontend","monitor","Web 前端"],
+          ["ai","sparkles","AI 大模型应用"],["dba","database","数据库 / DBA"],["testing","check","测试开发"],
+          ["llm-support","sparkles","大模型技术支持"],["bigdata-support","layers","大数据技术支持"],["ai-annotation","check","AI 数据标注"]
+        ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
+      </section>
+      <section>${heading("特色工具", "全部工具", "/tools")}
+        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","screen-recorder","video-ratio"].includes(t.id)))}</div>
+      </section>
+      <section id="hub-positions" hidden>${heading("面试岗位", "全部岗位", "/position")}
+        <div class="hub-roles"></div>
+      </section>
+      ${LearningHub.updates(visitEntry())}
+    </div>`);
+    bindSearch();
+    bindVisitEntry();
+    refresh(getRoles);
+  }
+
+  // Only a user's explicit expansion may load the optional region module and its API.
+  function visitEntry() {
+    return `<details id="site-visits" class="card" style="margin-top:16px;padding:12px 16px;scroll-margin-top:calc(var(--topbar-h) + 12px)">
+      <summary style="cursor:pointer;padding-block:8px;color:var(--text);line-height:1.6">
+        <b>全站访问分布</b> <span data-map-action style="color:var(--sub)">· 查看地图</span>
+      </summary>
+      <div data-visit-body><p role="status" style="color:var(--sub)">地图仅在展开时加载。</p></div>
+    </details>`;
+  }
+
+  function visitModule() {
+    if (window.VisitRegions) return Promise.resolve(window.VisitRegions);
+    if (!window.__itiVisitRegionRequest) {
+      window.__itiVisitRegionRequest = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = window.itiAsset?window.itiAsset("/js/visit-regions.js"):"/js/visit-regions.js?v=" + encodeURIComponent(window.PAGE_VER || "1");
+        script.async = true;
+        const finish = err => {
+          clearTimeout(timer);
+          script.remove();
+          if (!err && window.VisitRegions) resolve(window.VisitRegions);
+          else reject(err || new Error("地图模块未就绪"));
+        };
+        const timer = setTimeout(() => finish(new Error("地图模块加载超时")), 15000);
+        script.onload = () => finish();
+        script.onerror = () => finish(new Error("地图模块加载失败"));
+        document.head.append(script);
+      }).finally(() => { window.__itiVisitRegionRequest = null; });
+    }
+    return window.__itiVisitRegionRequest;
+  }
+
+  function bindVisitEntry() {
+    const details = $("#site-visits");
+    if (!details) return;
+    const summary = $("summary", details), body = $("[data-visit-body]", details);
+    const action = $("[data-map-action]", details);
+    let loading = false;
+    async function openMap() {
+      if (!details.open || body.querySelector(".visit-regions") || loading) return;
+      loading = true;
+      body.innerHTML = '<p role="status" style="color:var(--sub)">正在加载全站访问地图…</p>';
+      try {
+        const module = await visitModule();
+        if (details.isConnected && details.open) module.mount(body);
+      } catch (_) {
+        if (!details.isConnected) return;
+        body.innerHTML = '<p role="status" style="color:var(--sub)">地图暂时无法加载。<button type="button" class="btn btn-sm" data-visit-retry>重试</button></p>';
+        $("[data-visit-retry]", body).onclick = openMap;
+      } finally { loading = false; }
+    }
+    details.addEventListener("toggle", () => {
+      action.textContent = details.open ? "· 收起地图" : "· 查看地图";
+      if (details.open) openMap();
+    });
+    // A click in recent updates explicitly requests the same map, without route reload or hash changes.
+    $('a[href="#site-visits"]')?.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      details.open = true;
+      summary.focus({ preventScroll: true });
+      details.scrollIntoView({ block: "start" });
+      openMap();
+    });
+  }
+
+  function refresh(getRoles) {
+    LearningHub.refresh();
+    const section = $("#hub-positions");
+    if (!section || !window.Services?.fuse) return;
+    const roles = getRoles();
+    section.hidden = !roles.length;
+    $(".hub-roles", section).innerHTML = roles.map(({ label, pos, count, icon: ic }) =>
+      `<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");
+    const input = $("#hub-search input");
+    if (input === document.activeElement) input.oninput();
+  }
+
+  function bindSearch() {
+    const form = $("#hub-search"), input = $("input", form), box = $("#hub-results");
+    let timer;
+    const close = () => { clearTimeout(timer); box.hidden = true; };
+    const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
+    function suggest() {
+      const value = input.value.trim(), term = value.toLowerCase();
+      if (!term) return close();
+      const list = catalog.filter(t => matches(t, term)).slice(0, 3)
+        .map(t => row("工具", "/tools/" + t.id, t.title));
+      if (["学习","学习路线","教程","实战练习","岗位路线"].some(s=>s.includes(term) || term.includes(s))) list.push(row("学习", "/learn", "IT学习 · 岗位成长路线"));
+      if (window.Services?.fuse) {
+        const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
+          Services.posFullName(p).toLowerCase().includes(term)).slice(0, 2);
+        for (const p of positions) list.push(row("岗位", "/position/" + p.id, Services.posFullName(p)));
+        const published = new Map(Services.published().map(q => [q.id, q]));
+        let count = 0;
+        for (const [id] of Search.run(Services.fuse, value)) {
+          const q = published.get(id);
+          if (!q) continue;
+          list.push(row("面试题", "/question/" + q.id, q.title));
+          if (++count === 4) break;
+        }
+      }
+      list.push(row("题库", "/questions?q=" + encodeURIComponent(value), `搜索“${value}”的全部面试题`));
+      box.innerHTML = list.join("");
+      box.hidden = false;
+    }
+    input.oninput = input.onfocus = () => {
+      close();
+      if (input.value.trim()) timer = setTimeout(suggest, 150);
+    };
+    form.onfocusout = e => { if (!form.contains(e.relatedTarget)) close(); };
+    form.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === "Escape") { input.focus(); close(); e.preventDefault(); }
+      if (box.hidden || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
+      e.preventDefault();
+      const items = [input, ...$$("a", box)];
+      items[(items.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+    };
+    form.onsubmit = e => {
+      e.preventDefault();
+      if (!input.value.trim()) return input.focus();
+      suggest();
+      const results = $$("a", box);
+      if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { if(window.App?.go) App.go("/learn");else location.assign("/learn"); return; }
+      const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
+      const first = input.value.trim().length > 1 && tool.length === 1 ? results[0] : results[results.length - 1];
+      first.click();
+    };
+  }
+
+  function directory() {
+    setMain(`<div id="hub-content">
+      <div class="hub-head"><h1>IT 工具</h1>
+        <label class="hub-find">${icon("search")}<input type="search" placeholder="搜索工具" aria-label="搜索工具"></label>
+      </div>
+      <div class="hub-filters" role="group" aria-label="工具分类">
+        ${["全部", ...new Set(catalog.map(t => t.group))].map(name =>
+          `<button type="button" aria-pressed="${name === "全部"}">${name}</button>`).join("")}
+      </div>
+      <div class="hub-tools" aria-live="polite"></div>
+    </div>`);
+    const input = $(".hub-find input"), list = $(".hub-tools"), filters = $$(".hub-filters button");
+    function draw() {
+      const active = filters.find(b => b.getAttribute("aria-pressed") === "true");
+      const visible = catalog.filter(t => (active === filters[0] || active.textContent === t.group) &&
+        matches(t, input.value.trim().toLowerCase()));
+      list.innerHTML = toolLinks(visible) || `<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>`;
+      window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
+      if (!visible.length) $("button", list).onclick = () => { input.value = ""; filters[0].click(); input.focus(); };
+    }
+    input.oninput = draw;
+    filters.forEach(b => b.onclick = () => {
+      filters.forEach(item => item.setAttribute("aria-pressed", String(item === b)));
+      draw();
+    });
+    draw();
+  }
+
+  function tools(id) {
+    if (!id) {
+      document.title = "IT工具 · IT智汇";
+      directory();
+      return true;
+    }
+    const tool = catalog.find(t => t.id === id);
+    if (!tool) return false;
+    document.title = tool.title + " · IT工具 · IT智汇";
+    setMain(`<div id="hub-content" class="hub-detail">
+      <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
+        <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
+      <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>
+        <span>${id === "qingjian" ? "Windows · 1.6.1 公开测试版" : "浏览器本地处理"}</span>
+      </div>
+      <div id="hub-work"></div>
+    </div>`);
+    const work = $("#hub-work");
+    if (id === "qingjian") window.QingJianGuide(work);
+    else if (id === "html-runner") window.HtmlRunner.mount(work);
+    else if (id === "video-ratio") window.VideoRatio.mount(work);
+    else if (id === "timestamp") timestamp(work);
+    else editor(work, id);
+    return true;
+  }
+
+  function formatJson(text, compact) {
+    // 用原生解析器校验，仅调整字符串外的空白，避免损失长整型 ID、精度和重复键。
+    JSON.parse(text);
+    let depth = 0, previous = "";
+    const line = () => compact ? "" : "\n" + "  ".repeat(depth);
+    return text.replace(/"(?:\\.|[^"\\])*"|\s+|[{}[\],:]|[^"{}\s[\],:]+/g, token => {
+      if (!token.trim()) return "";
+      const open = previous === "{" || previous === "[";
+      const closing = token === "}" || token === "]";
+      if (closing) depth--;
+      let prefix = "";
+      if ((closing && !open) || (!closing && open) || previous === ",") prefix = line();
+      else if (previous === ":" && !compact) prefix = " ";
+      if (token === "{" || token === "[") depth++;
+      if (depth > 128) throw new Error("JSON 嵌套超过 128 层。");
+      previous = token;
+      return prefix + token;
+    });
+  }
+
+  function convert(id, value, reverse) {
+    if (id === "json") return formatJson(value, reverse);
+    if (id === "url") return reverse ? decodeURIComponent(value) : encodeURIComponent(value);
+    if (reverse) {
+      const bytes = Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    }
+    const bytes = new TextEncoder().encode(value);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return btoa(binary);
+  }
+
+  function copyButton(button, read) {
+    button.onclick = async () => {
+      const ok = await U.copyText(read());
+      U.toast(ok ? "已复制" : "复制失败，请手动选择内容", ok ? "success" : "warn");
+    };
+  }
+
+  function editor(work, id) {
+    const count = id === "text", json = id === "json";
+    const actions = json ? ["格式化", "压缩"] : ["编码", "解码"];
+    const sample = { json: '{"name":"IT智汇","topics":["开发","面试"],"id":1234567890123456789}',
+      base64: "IT智汇", url: "Java & Python / 面试题", text: "IT智汇\n面试与工具" }[id];
+    work.innerHTML = `<div class="hub-controls">
+      ${count ? "" : `<button class="btn btn-primary" id="convert">${actions[0]}</button>
+        <button class="btn" id="reverse">${actions[1]}</button>`}
+      <button class="btn" id="example">填入示例</button>
+      <button class="icon-btn" title="清空内容" aria-label="清空内容" id="clear-text">${icon("trash")}</button>
+      <span role="status" id="tool-status"></span>
+    </div>
+    <div class="hub-editor">
+      <label><b>输入</b><textarea id="tool-input" autocomplete="off" spellcheck="false"
+        placeholder="${json ? "粘贴 JSON" : "输入或粘贴文本"}" maxlength="1000000"></textarea></label>
+      ${count ? `<dl class="hub-counts"></dl>` : `<div>
+        <div class="hub-output"><label for="tool-output">结果</label>
+          <button class="icon-btn" id="use-result" title="将结果移到输入区" aria-label="将结果移到输入区" disabled>${icon("refresh")}</button>
+          <button class="icon-btn" id="copy-result" title="复制结果" aria-label="复制结果" disabled>${icon("copy")}</button>
+        </div><textarea id="tool-output" readonly spellcheck="false"></textarea>
+      </div>`}
+    </div>`;
+    const input = $("#tool-input"), output = $("#tool-output"), status = $("#tool-status");
+    function result(value) {
+      output.value = value;
+      $("#copy-result").disabled = $("#use-result").disabled = !value;
+    }
+    function update() {
+      status.textContent = "";
+      status.className = "";
+      if (!count) return result("");
+      const text = input.value;
+      let chars = 0, han = 0, solid = 0;
+      for (const ch of text) {
+        chars++;
+        if (/\p{Script=Han}/u.test(ch)) han++;
+        if (/\S/u.test(ch)) solid++;
+      }
+      const counts = [["字符（含空白）", chars], ["非空白字符", solid], ["汉字", han],
+        ["行数", text ? text.split("\n").length : 0], ["UTF-8 字节", new TextEncoder().encode(text).length]];
+      $(".hub-counts").innerHTML = counts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.toLocaleString()}</dd></div>`).join("");
+    }
+    function run(reverse) {
+      update();
+      if (!input.value) { input.focus(); status.textContent = "请输入内容"; return; }
+      try {
+        result(convert(id, input.value, reverse));
+        status.textContent = json ? "JSON 语法正确" : actions[+reverse] + "完成";
+      } catch (e) {
+        status.className = "hub-error";
+        status.textContent = json ? `JSON 格式错误：${e.message}` :
+          id === "url" ? "URL 百分号编码无效" : "无效的 Base64 编码或非 UTF-8 文本";
+      }
+    }
+    input.oninput = update;
+    $("#clear-text").onclick = () => { input.value = ""; update(); input.focus(); };
+    $("#example").onclick = () => { input.value = sample; count ? update() : run(false); };
+    if (count) return update();
+    $("#convert").onclick = () => run(false);
+    $("#reverse").onclick = () => run(true);
+    $("#use-result").onclick = () => { input.value = output.value; update(); input.focus(); };
+    copyButton($("#copy-result"), () => output.value);
+  }
+
+  function timestamp(work) {
+    work.innerHTML = `<div class="hub-time">
+      <div><label for="epoch">Unix 时间戳</label>
+        <div class="hub-controls"><input id="epoch" inputmode="numeric" autocomplete="off" maxlength="18">
+          <select id="epoch-unit" aria-label="时间戳单位"><option value="1000">秒</option><option value="1">毫秒</option></select>
+          <button class="btn" id="time-now">当前时间</button>
+          <button class="icon-btn" id="copy-epoch" title="复制时间戳" aria-label="复制时间戳">${icon("copy")}</button></div>
+      </div>
+      <div><label for="local-date">本地日期与时间 · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</label>
+        <div class="hub-controls"><input type="datetime-local" id="local-date" step="0.001"></div>
+      </div>
+      <div><b>UTC</b><div class="hub-controls"><output id="utc-date"></output>
+        <button class="icon-btn" id="copy-utc" title="复制 UTC 时间" aria-label="复制 UTC 时间">${icon("copy")}</button></div></div>
+      <span role="status" class="hub-error"></span>
+    </div>`;
+    const epoch = $("#epoch"), unit = $("#epoch-unit"), local = $("#local-date"), utc = $("#utc-date");
+    let instant;
+    function display(ms, source) {
+      const date = new Date(ms);
+      const valid = Number.isFinite(date.getTime()) && date.getFullYear() > 0 && date.getFullYear() < 10000;
+      instant = valid ? ms : NaN;
+      $(".hub-error", work).textContent = valid ? "" : "时间无效，请检查输入和单位。";
+      $("#copy-epoch").disabled = $("#copy-utc").disabled = !valid;
+      if (source !== epoch) epoch.value = valid ? String(ms / Number(unit.value)) : "";
+      if (source !== local) local.value = valid ? new Date(ms - date.getTimezoneOffset() * 60000).toISOString().slice(0, -1) : "";
+      utc.textContent = valid ? date.toISOString() : "";
+    }
+    epoch.oninput = () => {
+      const value = epoch.value.trim();
+      const valid = unit.value === "1000" ? /^-?\d+(\.\d{1,3})?$/.test(value) : /^-?\d+$/.test(value);
+      display(valid ? Math.round(Number(value) * Number(unit.value)) : NaN, epoch);
+    };
+    local.oninput = () => display(Date.parse(local.value), local);
+    unit.onchange = () => Number.isFinite(instant) ? display(instant) : epoch.oninput();
+    $("#time-now").onclick = () => display(Date.now());
+    copyButton($("#copy-epoch"), () => epoch.value);
+    copyButton($("#copy-utc"), () => utc.textContent);
+    display(Math.floor(Date.now() / 1000) * 1000);
+  }
+
+  return { nav, home, refresh, tools };
+})();

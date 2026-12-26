@@ -147,6 +147,9 @@ function panel(title,m,message,actions,progress){
  let top=el("div",null,"iti-update-top");top.append(el("strong",title),el("span",m?.version||version,"iti-update-version"));box.append(top);
  if(m?.title){box.append(el("b",m.title,"iti-update-summary"));const ul=el("ul");m.changes.slice(0,3).forEach(x=>ul.append(el("li",x)));box.append(ul);}
  if(message)box.append(el("p",message,"iti-update-message"));
+ if(m?.version===version&&current?.homeUpdates&&document.body.dataset.page!=="updates"){
+   const link=el("a","查看全部更新","iti-update-log-link");link.href="/updates";box.append(link);
+ }
  if(progress){const bar=el("progress");bar.max=progress.total;bar.value=progress.done;bar.setAttribute("aria-label","已校验更新文件");box.append(bar);}
  if(actions?.length){const row=el("div",null,"iti-update-actions");actions.forEach(([label,fn,primary])=>row.append(btn(label,fn,primary?"btn btn-primary":"btn")));box.append(row);}
  document.body.append(box);
@@ -160,7 +163,7 @@ function guarded(){
  // Conservative route gate: these screens may contain work only in memory. Do not
  // treat a closed/idle-looking form as equivalent to an explicit saved result.
  const p=location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
- if(!["/","/index.html","/learn","/interview","/tools","/docs","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
+ if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  if(p==="/learn"&&(location.search.includes("lab=")||location.search.includes("practice")))return true;
  if(["study","week-report"].some(s=>location.search.includes(s)))return true;
  if(document.querySelector(".modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,[contenteditable=true]:focus"))return true;
@@ -210,6 +213,7 @@ async function prepare(){
  let done=0,total=0,downloaded=0,reused=0;
  function progress(msg){panel("正在准备更新",m,msg+" · 已校验 "+done+"/"+total+" 项",{length:0},{done,total:Math.max(1,total)});}
  try {
+  if(!reg)try{reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});}catch(_){}
   const stable=await caches.open(cacheName);
   // Required boot assets + changed small tools + cached previously used large/tutorial assets.
   const paths=new Set(m.essentials);
@@ -277,7 +281,11 @@ async function start(){
  mountVersion();
  if(!current||window.__itiVideoToolOnly)return;
  if("serviceWorker" in navigator){
-  try{reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});reg.update().catch(()=>{});}catch(_){}
+  try{
+   if(document.body.dataset.page==="updates")reg=await navigator.serviceWorker.getRegistration();
+   else reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});
+   reg?.update().catch(()=>{});
+  }catch(_){}
  }
  if(!read(pendingKey))check();
 }
@@ -2787,26 +2795,61 @@ window.LearningHub = (() => {
       }
     } catch (_) {}
   }
-  // User-facing release notes: newest first. Every public feature release must add a verified entry here.
+  const updateTypes={feature:"新功能",improve:"体验优化",fix:"问题修复"};
+  const updateCategories={all:"全部",learn:"学习",interview:"面试",tools:"工具",site:"全站"};
+  const updateDate=r=>r.date.slice(5).replace("-", ".");
+  function updateBadge(r){return '<span class="update-badge update-'+esc(r.type)+'">'+esc(updateTypes[r.type]||"更新")+'</span>';}
+  function updateAction(r,home){
+    if(r.action==="theme")return '<button type="button" class="update-action" data-update-theme>立即体验 '+icon("chevronRight")+'</button>';
+    if(!r.href)return home?'<a class="update-action update-detail" href="/updates#'+esc(r.id)+'">详情 '+icon("chevronRight")+'</a>':"";
+    const label=r.href==="/updates"?"查看日志":"立即体验";
+    if(!home&&r.href==="/updates")return "";
+    return '<a class="update-action" href="'+esc(r.href)+'">'+label+' '+icon("chevronRight")+'</a>';
+  }
+  function bindUpdateTheme(root=document){
+    root.querySelectorAll("[data-update-theme]").forEach(btn=>btn.onclick=()=>{
+      const theme=document.querySelector("#theme-btn");
+      if(theme){if(theme.getAttribute("aria-expanded")!=="true")theme.click();}
+    });
+  }
   function updates(beforeFooter = "") {
-    return '<section class="learn-updates">'+section("最近更新","全部工具","/tools")+
-    '<div class="learn-updates-list">'+[
-      ["12.26","智能增量更新","变化的功能资源才重新下载；安全准备后再更新、实际生效后提示成功，录屏和编辑不打断。","/"],
-      ["12.26","五套外观主题","经典浅色、夜间深色、纸感阅读、极光紫、高对比石墨；新增可预览选择菜单，记住本机偏好。在线录屏入口按需预热，改善打开速度。","/"],
-      ["12.25","在线录屏体验升级","新增区域录制、声音电平、定时停止、本机文件直写与录后头尾裁剪；保持独立轻量页面和本地处理","/tools/screen-recorder"],
-      ["12.25","在线录屏","直接录制屏幕、窗口或标签页，可选声音、暂停继续、原生格式本地下载；独立轻量页面，不占用其他工具加载资源","/tools/screen-recorder"],
-      ["12.25","AI 构图下载与安全补边优化","进入视频工具不再整页刷新；同一比例无需模型；快速判断先查主体，必要时再查字幕。支持有条件的断线续传，仍可选完整识别","/tools/video-ratio"],
-      ["12.25","全站访问分布","面试页专注刷题，访问地图移至首页底部；展开后才读取统计，不影响首屏加载","#site-visits"],
-      ["12.25","首屏加载与弱网体验优化","首页和学习中心先显示可用内容，题库分阶段后台加载；弱网恢复更可靠","/learn"],
-      ["12.25","HTML 在线运行体验修复","完整 HTML 与分栏草稿隔离；长文独立滚动、拖拽分隔、控制台溯源和全屏预览","/tools/html-runner"],
-      ["12.25","AI 智能适配弱网修复","视觉模型无损压缩、下载进度与重试；视频工具独立加载，避免题库争抢网络","/tools/video-ratio"],
-      ["12.24","AI 智能适配（公开测试版）","本地AI关键帧识别、人物与字幕保护、平滑取景和安全补边；无需上传视频","/tools/video-ratio"],
-      ["12.24","视频比例转换","多平台视频适配、安全区域预览和本地导出","/tools/video-ratio"],
-      ["12.24","学习中心 · 技术教程","根据招聘样本整理的岗位路线、实战练习及完善技术教程","/learn"],
-      ["12.24","HTML 在线运行","本地 HTML/CSS/JS 运行、实时预览和控制台","/tools/html-runner"],
-      ["12.24","清鉴 1.6.1","公开测试版，Windows 电脑维护与检查更新","/tools/qingjian"],
-      ["12.24","精选实战面试题","结合公开岗位技能与官方资料，专用追问和复盘","/questions?quality=curated"]
-    ].map(([dt,title,desc,href])=>link(href,'<time>'+dt+'</time><span><b>'+title+'</b><small>'+desc+'</small></span>'+icon("chevronRight"))).join("")+'</div>'+beforeFooter+'<div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
+    const records=window.ITI_RELEASE?.homeUpdates||[];
+    return '<section class="learn-updates">'+section("最近更新","查看全部更新","/updates")+
+      '<div class="learn-updates-list">'+records.map((r,i)=>'<article class="update-row"><time datetime="'+esc(r.date)+'">'+updateDate(r)+'</time><div class="update-row-main"><div class="update-title"><b>'+esc(r.title)+'</b>'+updateBadge(r)+(i===0?'<span class="update-new">NEW</span>':"")+'</div><small>'+esc(r.summary)+'</small></div>'+updateAction(r,true)+'</article>').join("")+'</div>'+beforeFooter+'<div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
+  }
+  async function mountUpdates(query={}){
+    document.title="更新日志 · IT智汇";
+    setMain('<div id="hub-content" class="updates-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<span>更新日志</span></nav><header class="updates-hero"><div><h1>更新日志</h1><p>每次改进，都让学习、面试和工具更顺手。</p></div><div class="updates-version">当前版本 <b>'+esc(window.PAGE_VER||"")+'</b></div></header><div class="update-filters" aria-label="按栏目筛选" role="group">'+Object.entries(updateCategories).map(([id,label])=>'<button type="button" data-update-category="'+id+'" aria-pressed="false">'+label+'</button>').join("")+'</div><p class="updates-status" id="updates-status" role="status">正在读取更新记录…</p><div id="updates-results"></div></div>');
+    const target=document.querySelector("#updates-results"),status=document.querySelector("#updates-status");
+    const active=()=>target.isConnected;
+    let selected=Object.prototype.hasOwnProperty.call(updateCategories,query.category)?query.category:"all";
+    try{
+      const data=window.ITIUpdateHistory||await U.loadScript("ITIUpdateHistory",window.itiAsset("/js/docs/update-history-data.js"));
+      if(!active())return false;
+      if(data.version!==window.PAGE_VER||!Array.isArray(data.records))throw Error("更新记录版本不一致");
+      function render(){
+        const items=data.records.filter(r=>selected==="all"||r.category===selected);
+        target.innerHTML="";
+        status.textContent="共 "+items.length+" 条更新";
+        document.querySelectorAll("[data-update-category]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.updateCategory===selected)));
+        const groups=new Map();
+        for(const r of items){const key=r.date+"|"+(r.version||"");if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
+        target.innerHTML=[...groups.values()].map(rows=>{
+          const r=rows[0],current=r.version===data.version;
+          return '<section class="updates-group"><h2><time datetime="'+esc(r.date)+'">'+esc(r.date)+'</time><span>'+esc(r.version||"历史记录")+'</span>'+(current?'<span class="update-new">NEW</span>':"")+'</h2><div class="updates-group-list">'+rows.map(x=>'<article class="updates-entry" id="'+esc(x.id)+'"><div class="update-title"><h3>'+esc(x.title)+'</h3>'+updateBadge(x)+'<span class="update-category">'+esc(updateCategories[x.category])+'</span></div><p>'+esc(x.summary)+'</p><ul>'+x.changes.map(c=>'<li>'+esc(c)+'</li>').join("")+'</ul>'+updateAction(x,false)+'</article>').join("")+'</div></section>';
+        }).join("")||'<p class="updates-empty">这个栏目暂时没有更新记录。</p>';
+        bindUpdateTheme(target);
+      }
+      document.querySelectorAll("[data-update-category]").forEach(b=>b.onclick=()=>{
+        selected=b.dataset.updateCategory;const u=new URL(location.href);if(selected==="all")u.searchParams.delete("category");else u.searchParams.set("category",selected);u.hash="";history.replaceState(history.state,"",u.href);render();
+      });
+      render();
+      const id=location.hash.slice(1);if(/^[a-z0-9-]+$/.test(id))requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({block:"start"}));
+      window.ITIUpdate?.ready();return true;
+    }catch(_){
+      if(active()){status.textContent="更新记录暂时未加载，请检查网络后重试。";const button=document.createElement("button");button.className="btn";button.type="button";button.textContent="重试";button.onclick=()=>mountUpdates(query);target.append(button);}
+      return false;
+    }
   }
   function routeCards() {
     return '<div class="learn-path-grid">'+paths.map(p=>'<a class="learn-path" href="/learn?role='+p.id+'"><span class="learn-path-icon learn-'+p.color+'">'+icon(p.ic)+'</span><h3>'+p.name+'</h3><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.slice(0,4).map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-path-foot"><span>'+new Set(read().done.filter(x=>x.startsWith(p.id+":"))).size+' / 3 阶段完成</span><b>查看路线 '+icon("chevronRight")+'</b></div></a>').join("")+'</div>';
@@ -2850,7 +2893,7 @@ window.LearningHub = (() => {
     if(l || query.section==="practice") requestAnimationFrame(()=>$("#learn-practice")?.scrollIntoView({block:"start"}));
     else if(p) requestAnimationFrame(()=>$("#learn-routes")?.scrollIntoView({block:"start"}));
   }
-  return { homePanels, updates, refresh, mount, studyPanel };
+  return { homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
 })();
 
 ;/* ===== << js/learn-hub.js ===== */
@@ -2978,6 +3021,7 @@ window.Hub = (() => {
       </section>
       ${LearningHub.updates(visitEntry())}
     </div>`);
+    LearningHub.bindUpdateTheme();
     bindSearch();
     bindVisitEntry();
     refresh(getRoles);
@@ -4969,7 +5013,7 @@ window.MockDepth = (() => {
     return { path, parts, q };
   }
 
-  const isHubPage = r => ["portal", "tools", "learn"].includes(r.parts[0]);
+  const isHubPage = r => ["portal", "tools", "learn", "updates"].includes(r.parts[0]);
   const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
   const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
 
@@ -4999,7 +5043,7 @@ window.MockDepth = (() => {
     const path = String(hash || "/").replace(/^#/, "");
     // The recorder has an isolated document with a narrowly scoped permission
     // policy. Never leave its navigation in the general SPA shell.
-    if (/^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(path)) {
+    if (/^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(path) || /^\/updates\/?(?:[?#]|$)/.test(path)) {
       if (mayLeaveVideo()) location.assign(path);
       return;
     }
@@ -5196,6 +5240,10 @@ window.MockDepth = (() => {
       case "portal":
         document.title = "IT智汇 · IT学习、面试与实用工具";
         return Hub.home(homeRoles);
+      case "updates":
+        if (r.parts.length !== 1) return page404(r.parts.join("/"));
+        setCanonical("/updates");
+        return LearningHub.mountUpdates(r.q);
       case "learn":
         if (r.parts.length !== 1) return page404(r.parts.join("/"));
         setCanonical("/learn");
@@ -5394,7 +5442,7 @@ window.MockDepth = (() => {
     document.body.classList.toggle("hub-site", hubNav(r));
     document.body.classList.toggle("public-site", page !== "admin");
     document.body.dataset.page = isStudyView(r) ? "study" : page;
-    const primary = learningSection(r) ? "learn" : ["portal", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    const primary = learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
     const activeLearning = page === "docs" ? "docs" : page === "learn" ? (r.q.lab || r.q.section === "practice" ? "practice" : "routes") : "study";
     document.querySelectorAll("#learning-subnav [data-learn-nav]").forEach(a => { if (a.dataset.learnNav === activeLearning) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
     document.querySelectorAll("#topbar [data-nav], #interview-subnav [data-nav]").forEach(item => {
@@ -13431,13 +13479,13 @@ window.MockDepth = (() => {
             <span class="about-card-ico" style="--accent:#0EA5A5">${U.icon("link")}</span>
             <div>
               <div class="about-card-title">联系我</div>
-              <div class="about-card-sub">扫码或加微信，聊聊技术与远程生活</div>
+              <div class="about-card-sub">关注公众号或使用站内反馈，聊聊技术与远程生活</div>
             </div>
           </div>
           <div class="about-contact">
             <div class="about-contact-list">
-              <div class="about-contact-row"><span class="about-contact-k">${U.icon("user")} 微信</span><span class="about-contact-v">13750847246</span></div>
               <div class="about-contact-row"><span class="about-contact-k">${U.icon("fileText")} 公众号</span><span class="about-contact-v">阅己书语</span></div>
+              <div class="about-contact-row"><span class="about-contact-k">${U.icon("fileText")} 反馈</span><a href="/feedback">站内反馈</a></div>
               <div class="about-contact-row"><span class="about-contact-k">${U.icon("link")} 站点</span><a href="${location.origin}" target="_blank" rel="noopener">${location.host}</a></div>
             </div>
             <a class="about-qr" href="${location.origin}/assets/qrcode-yueji-shuyu.png" target="_blank" rel="noopener" title="点击查看大图">

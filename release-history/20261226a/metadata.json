@@ -94,10 +94,6 @@
       "sha256": "422f9747071281516d031b3e8e83f8654260f0f94fb01d7bae59d7b702c2a592",
       "bytes": 15409
     },
-    "/js/app.js": {
-      "sha256": "03e7d04984b1fe935770c15246b87d965f812bfba3e414f8f5877c3c0e547335",
-      "bytes": 561764
-    },
     "/js/auth.js": {
       "sha256": "948dedd402b8e9df738d35a2d2a7434622c1ee92abe6bf8015a279308ae87463",
       "bytes": 2013
@@ -105,10 +101,6 @@
     "/js/backup.js": {
       "sha256": "87a4e9abf6ff3ff7e3aca1c153ee9dd70ddf83ea3f097b43bd78b9ee88e35efb",
       "bytes": 12741
-    },
-    "/js/bundle/bundle-app.js": {
-      "sha256": "f58342a9079a2d86869479982d91191a79ce063d9353d0bc58520f0995b056e8",
-      "bytes": 626636
     },
     "/js/bundle/bundle-core.js": {
       "sha256": "d8a922e452d5a8b54ed3344ed8b53faca5d027afa17ee033effa7483f600e03a",
@@ -405,8 +397,6 @@
     "/css/bundle.css",
     "/css/recorder-runtime.css",
     "/css/theme-menu.css",
-    "/js/app.js",
-    "/js/bundle/bundle-app.js",
     "/js/bundle/bundle-core.js",
     "/js/bundle/bundle-extra.js",
     "/js/bundle/bundle-fast.js",
@@ -423,5 +413,15 @@
     "/js/video-ratio.js",
     "/index.html",
     "/screen-recorder.html"
-  ]
+  ],
+  "retired": {
+    "/js/app.js": {
+      "sha256": "03e7d04984b1fe935770c15246b87d965f812bfba3e414f8f5877c3c0e547335",
+      "bytes": 561764
+    },
+    "/js/bundle/bundle-app.js": {
+      "sha256": "f58342a9079a2d86869479982d91191a79ce063d9353d0bc58520f0995b056e8",
+      "bytes": 626636
+    }
+  }
 }

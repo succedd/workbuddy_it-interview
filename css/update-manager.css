@@ -10,3 +10,5 @@
 .iti-update-actions .btn{min-height:36px;padding:6px 12px}
 .iti-version-control{border:0;background:none;color:var(--text-secondary);font-size:12px;text-decoration:underline;text-underline-offset:2px;padding:8px;cursor:pointer;display:block;margin:4px auto}
 @media(max-width:760px){.iti-update-panel{right:10px;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:min(348px,calc(100vw - 20px));padding:13px}}
+.iti-update-log-link {font-size:13px;display:inline-flex;align-self:flex-start;color:var(--c-primary);text-decoration:underline;text-underline-offset:3px;margin:3px 0;}
+.iti-update-log-link:focus-visible {outline:2px solid var(--c-primary);outline-offset:2px;}

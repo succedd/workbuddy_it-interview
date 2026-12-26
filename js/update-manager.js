@@ -26,6 +26,9 @@ function panel(title,m,message,actions,progress){
  let top=el("div",null,"iti-update-top");top.append(el("strong",title),el("span",m?.version||version,"iti-update-version"));box.append(top);
  if(m?.title){box.append(el("b",m.title,"iti-update-summary"));const ul=el("ul");m.changes.slice(0,3).forEach(x=>ul.append(el("li",x)));box.append(ul);}
  if(message)box.append(el("p",message,"iti-update-message"));
+ if(m?.version===version&&current?.homeUpdates&&document.body.dataset.page!=="updates"){
+   const link=el("a","查看全部更新","iti-update-log-link");link.href="/updates";box.append(link);
+ }
  if(progress){const bar=el("progress");bar.max=progress.total;bar.value=progress.done;bar.setAttribute("aria-label","已校验更新文件");box.append(bar);}
  if(actions?.length){const row=el("div",null,"iti-update-actions");actions.forEach(([label,fn,primary])=>row.append(btn(label,fn,primary?"btn btn-primary":"btn")));box.append(row);}
  document.body.append(box);
@@ -39,7 +42,7 @@ function guarded(){
  // Conservative route gate: these screens may contain work only in memory. Do not
  // treat a closed/idle-looking form as equivalent to an explicit saved result.
  const p=location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
- if(!["/","/index.html","/learn","/interview","/tools","/docs","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
+ if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  if(p==="/learn"&&(location.search.includes("lab=")||location.search.includes("practice")))return true;
  if(["study","week-report"].some(s=>location.search.includes(s)))return true;
  if(document.querySelector(".modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,[contenteditable=true]:focus"))return true;
@@ -89,6 +92,7 @@ async function prepare(){
  let done=0,total=0,downloaded=0,reused=0;
  function progress(msg){panel("正在准备更新",m,msg+" · 已校验 "+done+"/"+total+" 项",{length:0},{done,total:Math.max(1,total)});}
  try {
+  if(!reg)try{reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});}catch(_){}
   const stable=await caches.open(cacheName);
   // Required boot assets + changed small tools + cached previously used large/tutorial assets.
   const paths=new Set(m.essentials);
@@ -156,7 +160,11 @@ async function start(){
  mountVersion();
  if(!current||window.__itiVideoToolOnly)return;
  if("serviceWorker" in navigator){
-  try{reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});reg.update().catch(()=>{});}catch(_){}
+  try{
+   if(document.body.dataset.page==="updates")reg=await navigator.serviceWorker.getRegistration();
+   else reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});
+   reg?.update().catch(()=>{});
+  }catch(_){}
  }
  if(!read(pendingKey))check();
 }

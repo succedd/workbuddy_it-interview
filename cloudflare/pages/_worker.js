@@ -163,7 +163,7 @@ const INTERNAL_RE =
 const RECORDER_BUILD_VERSION = "__ITI_RECORDER_BUILD__";
 const RELEASE_ASSETS = null;
 const RECORDER_RE = /^\/tools\/screen-recorder\/?$/;
-const HUB_RE = /^\/(?:interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?)\/?$/;
+const HUB_RE = /^\/(?:interview|learn|updates|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?)\/?$/;
 
 // SPA history 路由：这些路径没有对应静态文件，资源 404 时回退到首页壳。
 const SPA_ROUTE_RE =
@@ -724,6 +724,15 @@ export default {
     let selected = null;
     if (RELEASE_ASSETS && (url.searchParams.has("h") || url.searchParams.has("v"))) {
       const h=url.searchParams.get("h"),v=url.searchParams.get("v");
+      // A withdrawn legacy contact resource must never be delivered or aliased
+      // to newer bytes. Existing in-memory/cached tabs are not forcibly reloaded.
+      const retired=RELEASE_ASSETS.retired||{};
+      const withdrawn=Object.entries(retired).some(([rv,files])=>files[path]&&
+        ((h&&h===files[path].sha256)||(!h&&v===rv)));
+      if(withdrawn)return harden(new Response("Legacy public resource retired. Update when safe.",{
+        status:410,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}
+      }),path);
+
       const sets=[RELEASE_ASSETS.current,RELEASE_ASSETS.previous].filter(Boolean);
       if(url.searchParams.has("h")){
         if(!/^[a-f0-9]{64}$/.test(h||"") || url.searchParams.getAll("h").length!==1)return harden(notFound(),path);

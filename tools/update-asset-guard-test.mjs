@@ -1,5 +1,6 @@
 /* Verify actual dist Worker hash resolution and one preserved frontend generation. */
 import fs from "node:fs";
+import {retiredPublicAssets} from "./retired-public-assets.mjs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
@@ -31,7 +32,19 @@ const forged=await worker.fetch(req("/js/recorder-trim.js?h="+release.assets["/c
 const physical=await worker.fetch(req("/__iti_release/"+release.assets["/css/bundle.css"].sha256+"/css/bundle.css"),env);check(physical.status===404,"physical store cannot be accessed directly");
 const backup=await worker.fetch(req("/data/local-backup.json?h="+release.assets["/data/seed.js"].sha256),env);check(backup.status===404&&!reads.some(p=>p.includes("local-backup")),"hash mapping cannot read private backup; no backup bytes accessed");
 const retired=await worker.fetch(req("/js/bundle/bundle-app.js?v=20000101a"),env);check(retired.status===404,"retired version rejects current-byte masquerade");
-const legacy=await worker.fetch(req("/js/bundle/bundle-app.js?v="+previous.version),env);check(legacy.status===200&&await hash(legacy)===previous.assets["/js/bundle/bundle-app.js"].sha256,"legacy prior release exact script compatible");
+const legacy=await worker.fetch(req("/js/recorder-runtime.js?v="+previous.version),env);
+check(legacy.status===200&&await hash(legacy)===previous.assets["/js/recorder-runtime.js"].sha256,"non-sensitive legacy prior release exact script compatible");
+for(const [v,entries] of Object.entries(retiredPublicAssets)){
+ for(const [p,e] of Object.entries(entries)){
+  const before=reads.length,h=await worker.fetch(req(p+"?h="+e.sha256),env),versioned=await worker.fetch(req(p+"?v="+v),env);
+  check(h.status===410&&versioned.status===410&&h.headers.get("cache-control")==="no-store"&&versioned.headers.get("cache-control")==="no-store"&&reads.length===before,"withdrawn legacy hash and version are rejected without reading static bytes "+v+" "+p);
+  check(!fs.existsSync(path.join(dist,"__iti_release",e.sha256,p.slice(1))),"withdrawn legacy physical file absent "+v+" "+p);
+ }
+}
+for(const p of ["/js/app.js","/js/bundle/bundle-app.js"]){
+ const e=release.assets[p];const r=await worker.fetch(req(p+"?h="+e.sha256),env);
+ check(r.status===200&&await hash(r)===e.sha256,"new current script remains exact "+p);
+}
 for(const m of [release,previous]){
  const r=await worker.fetch(req("/tools/screen-recorder?v="+m.version),env);
  check(r.status===200&&r.headers.get("permissions-policy").includes("display-capture=(self)")&&r.headers.get("permissions-policy").includes("camera=()")&&r.headers.get("content-security-policy").includes("connect-src 'none'")&&await hash(r)===m.documents["/screen-recorder.html"].sha256,"isolated recorder document "+m.version);

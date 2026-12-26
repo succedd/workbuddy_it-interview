@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from playwright.async_api import async_playwright, expect
 ROOT=Path(__file__).resolve().parents[1]
 ORIGIN="http://127.0.0.1:4481"
+VERSION=json.loads((ROOT/"release-info.json").read_text())["version"]
 OUT=Path(os.getenv("ITI_QA_OUTPUT",tempfile.mkdtemp(prefix="iti-recorder-upgrade-qa-")));OUT.mkdir(parents=True,exist_ok=True)
 INIT=r'''
 (()=>{
@@ -179,15 +180,15 @@ async def tail(browser):
     await poll(p,"navigator.serviceWorker.controller!==null",60)
     ok(not any("/js/recorder-" in u or "/screen-recorder.js" in u for u in urls),"PWA never prefetches recorder")
     await p.goto(ORIGIN+"/tools/screen-recorder");await state(p,"准备就绪")
-    await poll(p,"caches.open('iti-pwa-v20261226b').then(c=>c.match('/tools/screen-recorder')).then(Boolean)",20)
+    await poll(p,"caches.open('iti-pwa-v"+VERSION+"').then(c=>c.match('/tools/screen-recorder')).then(Boolean)",20)
     import time as pt
-    t=pt.perf_counter();await p.goto(ORIGIN+"/tools/screen-recorder?v=20261226b&slow=1",wait_until="domcontentloaded");await state(p,"准备就绪")
+    t=pt.perf_counter();await p.goto(ORIGIN+"/tools/screen-recorder?v="+VERSION+"&slow=1",wait_until="domcontentloaded");await state(p,"准备就绪")
     warm=pt.perf_counter()-t
     ok(warm<2.0,f"same-version warm cache ready in {warm:.2f}s despite 2.5s network delay")
     t=pt.perf_counter();await p.goto(ORIGIN+"/tools/screen-recorder?v=20261225z&slow=1",wait_until="domcontentloaded");await state(p,"准备就绪")
     diff=pt.perf_counter()-t
     ok(diff>=2.4,f"new/future version request waits network ({diff:.2f}s), not old cache")
-    await c.set_offline(True);await p.goto(ORIGIN+"/tools/screen-recorder?v=20261226b",wait_until="domcontentloaded");await state(p,"准备就绪")
+    await c.set_offline(True);await p.goto(ORIGIN+"/tools/screen-recorder?v="+VERSION,wait_until="domcontentloaded");await state(p,"准备就绪")
     ok(await p.evaluate("document.featurePolicy.allowsFeature('display-capture')"),"visited recorder offline serves isolated permissions and upgraded module")
     await c.close()
 async def main():

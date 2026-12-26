@@ -5,10 +5,10 @@
   const initial = window.__itiFastHubRoute;
   if (!initial || window.__ITI_APP_BOOTED__ || window.__ITI_FAST_HUB__) return;
   const page = initial.page, query = initial.query;
-  if (!["portal","learn","tools"].includes(page)) return;
+  if (!["portal","learn","tools","updates"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main || !topbar || !footer) return;
-  const selected = page === "learn" ? "learn" : page;
+  const selected = page === "updates" ? "portal" : page;
   try {
     document.body.classList.add("hub-site","public-site");
     document.body.dataset.page=page;
@@ -25,6 +25,7 @@
     window.setMain = (html,after) => {main.innerHTML='<div class="container">'+html+'</div>';if(after)after();};
     if(page==="portal") {document.title="IT智汇 · IT学习、面试与实用工具";Hub.home(()=>[]);}
     else if(page==="learn") LearningHub.mount(query);
+    else if(page==="updates") window.__ITI_UPDATES_READY__=LearningHub.mountUpdates(query);
     else Hub.tools();
     const canonical=document.querySelector('link[rel="canonical"]');
     if(canonical)canonical.href=location.origin+(page==="portal"?"/":"/"+page);
@@ -36,6 +37,12 @@
     if(!main.querySelector("#hub-content"))return;
     const initialURL=location.pathname+location.search+location.hash;
     window.__ITI_FAST_HUB__={url:initialURL,page};
+    if(page==="updates"){
+      notice.remove();
+      document.documentElement.classList.add("boot-skip");
+      document.getElementById("boot-loader").style.display="none";
+      return;
+    }
     // The directory is already usable while large application bundles are downloading.
     // Open the independent video workbench within this document instead of restarting them.
     const videoPath="/tools/video-ratio", current=()=>location.pathname+location.search+location.hash;

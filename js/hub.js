@@ -120,6 +120,7 @@ window.Hub = (() => {
       </section>
       ${LearningHub.updates(visitEntry())}
     </div>`);
+    LearningHub.bindUpdateTheme();
     bindSearch();
     bindVisitEntry();
     refresh(getRoles);
