@@ -460,3 +460,10 @@ html[data-theme="dark"] .hub-site :is(.hub-nav, .hub-heading, .hub-filters) :is(
  .update-filters button {padding:9px 12px;flex:1 0 auto;}
 }
 @media(max-width:375px){.learn-updates-list .update-row{grid-template-columns:2.6rem minmax(0,1fr);gap:6px;}.learn-updates-list .update-row>.update-action{grid-column:2;justify-self:start;min-height:28px;padding:4px 0;}}
+
+/* Ownership is spelled out, never communicated by color alone. */
+.hub-site .iti-origin-self,.hub-site .hub-tool .iti-origin-self{display:inline-flex;align-items:center;gap:.33em;vertical-align:middle;margin-inline-start:.5em;padding:2px 7px;border:1px solid #bacfeb;border-radius:999px;background:#edf5ff;color:#204e80;font:650 12px/1.4 var(--font-zh,system-ui,sans-serif);white-space:nowrap}
+.hub-site .iti-origin-self i{font:700 12px/1 ui-monospace,monospace}
+.hub-site .hub-head .iti-origin-self{margin-inline-start:0}
+html[data-theme=dark] .hub-site .iti-origin-self,html[data-theme=dark] .hub-site .hub-tool .iti-origin-self{background:#182f47;color:#c5e0ff;border-color:#637f97}
+@media(forced-colors:active){.hub-site .iti-origin-self,.hub-site .hub-tool .iti-origin-self{border:1px solid CanvasText;color:CanvasText}}

@@ -7,7 +7,7 @@
   if (!["portal","learn","interview","tools","updates","docs"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main||!topbar||!footer) return;
-  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio))?\/?$/;
+  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox))?\/?$/;
   const modules={qingjian:["QingJianGuide","/js/qingjian.js"],"html-runner":["HtmlRunner","/js/html-runner.js"],"video-ratio":["VideoRatio","/js/video-ratio.js"]};
   const labels={qingjian:"清鉴", "html-runner":"HTML 在线运行", "video-ratio":"视频比例转换"};
   const standalone=page!=="interview";
@@ -99,7 +99,7 @@
         catch(_){if(g!==generation)return false;window.setMain(`<div id="hub-content"><h1>${labels[r.tool]}</h1><p role="alert">本地工具加载失败，请重新尝试。</p><button class="btn" id="fast-tool-retry" type="button">重试打开</button></div>`);document.getElementById("fast-tool-retry").onclick=()=>{window.__ITI_LIGHT_READY__=mount(r);window.__ITI_LIGHT_READY__.then(ok=>{if(ok)window.dispatchEvent(new Event("iti:app-ready"));});};return false;}
       }
       if(g!==generation||url!==current())return false;
-      Hub.tools(r.tool||undefined);
+      if (!await Hub.tools(r.tool||undefined)) return false;
     }
     if(g!==generation||url!==current())return false;
     if(!main.querySelector("#hub-content"))return false;

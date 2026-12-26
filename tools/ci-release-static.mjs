@@ -44,6 +44,6 @@ for(const p of m.essentials)check(allowed(p)&&m.assets[p]&&m.assets[p].bytes<2*1
 console.log('RELEASE_INTEGRITY_BUDGET_PASS',pass);
 // Source/test regressions operate only on the formal local dist, not production.
 if(dist!==path.join(root,'dist'))throw Error('static regression command expects formal dist at repository root');
-const tests=[['node','tools/pages-guard-test.mjs'],['node','tools/update-asset-guard-test.mjs'],['node','tools/legacy-release-guard-test.mjs'],['node','tools/recent-updates-test.cjs'],['node','tools/mock-depth-test.cjs'],['node','tools/public-route-parity-test.mjs'],['node','tools/account-deadline-test.cjs'],['python','tools/bundle-js.py']];
+const tests=[['node','tools/local-diff-test.cjs'],['node','tools/local-network-test.cjs'],['node','tools/pages-guard-test.mjs'],['node','tools/update-asset-guard-test.mjs'],['node','tools/legacy-release-guard-test.mjs'],['node','tools/recent-updates-test.cjs'],['node','tools/mock-depth-test.cjs'],['node','tools/public-route-parity-test.mjs'],['node','tools/account-deadline-test.cjs'],['python','tools/bundle-js.py']];
 for(const [cmd,...args] of tests){console.log('\n===',cmd,args.join(' '));const r=spawnSync(cmd,args,{cwd:root,stdio:'inherit',env:process.env});if(r.error||r.status!==0)throw Error('必过发布门禁失败 '+args[0]);}
 console.log('CI_STATIC_GATE_PASS');

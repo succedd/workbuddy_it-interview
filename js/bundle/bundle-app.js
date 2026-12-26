@@ -315,7 +315,7 @@ async function network(path,e,documentPath=false,automatic=false){
    return good;
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -3119,6 +3119,8 @@ window.Hub = (() => {
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
     { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
     { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
+    { id: "config-diff", title: "配置文件对比", description: "两份配置逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
+    { id: "network-toolbox", title: "网络工具箱", description: "算子网、换算 IP、查端口与估算传输用时", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
     { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
@@ -3191,9 +3193,10 @@ window.Hub = (() => {
   }
 
   const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
+  const ownLabel = t => (t.id==="config-diff"||t.id==="network-toolbox") ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
   const toolLinks = (tools,staticMode=false) => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t,staticMode)}
-      <span><b>${t.title}${t.id === "qingjian" && !staticMode ? `<small>1.6.1 公测下载</small>` : ""}</b>
+      <span><b>${t.title}${ownLabel(t)}${t.id === "qingjian" && !staticMode ? `<small>1.6.1 公测下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -3418,6 +3421,42 @@ window.Hub = (() => {
     draw();
   }
 
+  // Only the selected tool requests its own first-party resources. Never prefetch
+  // configuration text, subnet inputs or the tool itself in the directory.
+  const detailStyles=new Map();
+  function toolStyle(path) {
+    const url=window.itiAsset ? window.itiAsset(path) : path;
+    if(!detailStyles.has(url)){
+      detailStyles.set(url,new Promise((resolve,reject)=>{
+        const link=document.createElement("link");link.rel="stylesheet";link.href=url;
+        const sha=window.ITI_RELEASE?.assets?.[path]?.sha256;
+        if(sha){link.integrity="sha256-"+btoa(String.fromCharCode(...sha.match(/../g).map(x=>parseInt(x,16))));link.crossOrigin="anonymous";}
+        const finish=ok=>{clearTimeout(timer);link.onload=link.onerror=null;if(ok){resolve();return;}link.remove();detailStyles.delete(url);reject(Error("工具样式未就绪"));};
+        const timer=setTimeout(()=>finish(false),15000);link.onload=()=>finish(true);link.onerror=()=>finish(false);document.head.append(link);
+      }));
+    }
+    return detailStyles.get(url);
+  }
+  async function localDetail(work,id) {
+    const [file,globalName]=id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
+    const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开本地工具…";work.replaceChildren(status);
+    try{
+      await Promise.all([toolStyle("/css/"+file+".css"),U.loadScript(globalName,"/js/"+file+".js")]);
+      if(!work.isConnected)return false;
+      const cleanup=window[globalName].mount(work);
+      if(typeof cleanup==="function"){
+        const observer=new MutationObserver(()=>{if(!work.isConnected){observer.disconnect();cleanup();}});
+        observer.observe(document.getElementById("main"),{childList:true,subtree:true});
+      }
+      return true;
+    }catch(e){
+      if(!work.isConnected)return false;
+      status.textContent="本地工具暂时没能打开。请检查网络后重试。";
+      const retry=document.createElement("button");retry.type="button";retry.className="btn";retry.textContent="重新打开";
+      retry.onclick=()=>localDetail(work,id);work.replaceChildren(status,retry);return true;
+    }
+  }
+
   function tools(id) {
     if (!id) {
       document.title = "IT工具 · IT智汇";
@@ -3430,12 +3469,13 @@ window.Hub = (() => {
     setMain(`<div id="hub-content" class="hub-detail">
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
-      <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>
+      <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>${ownLabel(tool)}
         <span>${id === "qingjian" ? "Windows · 1.6.1 公开测试版" : "浏览器本地处理"}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);
     const work = $("#hub-work");
+    if (id==="config-diff"||id==="network-toolbox") return localDetail(work,id);
     if (id === "qingjian") window.QingJianGuide(work);
     else if (id === "html-runner") window.HtmlRunner.mount(work);
     else if (id === "video-ratio") window.VideoRatio.mount(work);
@@ -5253,7 +5293,7 @@ window.MockDepth = (() => {
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
   const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
-  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio))?\/?(?:[?#]|$)/.test(path);
+  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox))?\/?(?:[?#]|$)/.test(path);
   const videoActive = () => isVideoTool(parseHash());
   function mayLeaveVideo() {
     const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
@@ -5488,7 +5528,8 @@ window.MockDepth = (() => {
           if (location.hash.startsWith("#/")) { location.replace("/tools/screen-recorder"); return; }
           return setMain('<div class="empty"><h3>录屏工具尚未加载</h3><p>请联网后打开独立录屏工具，以便获得浏览器共享权限。</p><a class="btn btn-primary" href="/tools/screen-recorder?resetCache=1">重新打开录屏</a></div>');
         }
-        if (r.parts.length > 2 || !Hub.tools(r.parts[1])) return page404(r.parts.join("/"));
+        if (r.parts.length > 2) return page404(r.parts.join("/"));
+        { const oldPath=location.href, ready=await Hub.tools(r.parts[1]); if(location.href!==oldPath)return; if(!ready)return page404(r.parts.join("/")); }
         setCanonical("/tools" + (r.parts[1] ? "/" + r.parts[1] : ""));
         return;
       case "home":

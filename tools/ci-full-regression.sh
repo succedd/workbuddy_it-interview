@@ -18,3 +18,6 @@ python tools/screen-recorder-upgrade-test.py
 
 # Browser Back, isolated recorder-to-directory navigation and unsaved-work prompts.
 python tools/recorder-return-browser.py
+
+# Optional modules use the real tool directory and must never load on the homepage.
+python tools/local-toolbox-browser.py

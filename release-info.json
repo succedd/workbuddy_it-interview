@@ -1,8 +1,38 @@
 {
-  "version": "20261226i",
-  "previous": "20261226h",
-  "date": "2026-12-26",
+  "version": "20261227a",
+  "previous": "20261226i",
+  "date": "2026-12-27",
   "records": [
+    {
+      "id": "local-network-utilities",
+      "date": "2026-12-27",
+      "version": "20261227a",
+      "category": "tools",
+      "type": "feature",
+      "featured": true,
+      "title": "网络小工具，一个入口",
+      "summary": "查端口、算子网和传输时间，不用在几个网站之间切换。",
+      "changes": [
+        "支持 IPv4、IPv6 地址与网段计算，按需划分子网",
+        "常用端口速查、地址和速率换算均在浏览器内完成，不向目标主机发送请求"
+      ],
+      "href": "/tools/network-toolbox"
+    },
+    {
+      "id": "private-config-diff",
+      "date": "2026-12-27",
+      "version": "20261227a",
+      "category": "tools",
+      "type": "feature",
+      "featured": true,
+      "title": "两份配置哪里不一样？",
+      "summary": "粘贴或导入两版文件，逐行看出改了哪里。",
+      "changes": [
+        "默认保留缩进，支持并排查看与只看变化",
+        "只在本机处理；可复制摘要或导出差异"
+      ],
+      "href": "/tools/config-diff"
+    },
     {
       "id": "recorder-return-navigation",
       "date": "2026-12-26",

@@ -56,7 +56,7 @@
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
   const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
-  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio))?\/?(?:[?#]|$)/.test(path);
+  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox))?\/?(?:[?#]|$)/.test(path);
   const videoActive = () => isVideoTool(parseHash());
   function mayLeaveVideo() {
     const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
@@ -291,7 +291,8 @@
           if (location.hash.startsWith("#/")) { location.replace("/tools/screen-recorder"); return; }
           return setMain('<div class="empty"><h3>录屏工具尚未加载</h3><p>请联网后打开独立录屏工具，以便获得浏览器共享权限。</p><a class="btn btn-primary" href="/tools/screen-recorder?resetCache=1">重新打开录屏</a></div>');
         }
-        if (r.parts.length > 2 || !Hub.tools(r.parts[1])) return page404(r.parts.join("/"));
+        if (r.parts.length > 2) return page404(r.parts.join("/"));
+        { const oldPath=location.href, ready=await Hub.tools(r.parts[1]); if(location.href!==oldPath)return; if(!ready)return page404(r.parts.join("/")); }
         setCanonical("/tools" + (r.parts[1] ? "/" + r.parts[1] : ""));
         return;
       case "home":
