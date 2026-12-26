@@ -1,138 +1,106 @@
-/* Lightweight, real hub routes: keep the user's first screen interactive while
-   the interview database and the rest of the app load independently. */
+/* Lightweight real navigation: render public routes and local tools without the question DB. */
 (function () {
   "use strict";
   const initial = window.__itiFastHubRoute;
   if (!initial || window.__ITI_APP_BOOTED__ || window.__ITI_FAST_HUB__) return;
-  const page = initial.page, query = initial.query;
-  if (!["portal","learn","tools","updates"].includes(page)) return;
+  const page=initial.page;
+  if (!["portal","learn","interview","tools","updates"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
-  if (!main || !topbar || !footer) return;
-  const selected = page === "updates" ? "portal" : page;
-  try {
+  if (!main||!topbar||!footer) return;
+  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio))?\/?$/;
+  const modules={qingjian:["QingJianGuide","/js/qingjian.js"],"html-runner":["HtmlRunner","/js/html-runner.js"],"video-ratio":["VideoRatio","/js/video-ratio.js"]};
+  const labels={qingjian:"清鉴", "html-runner":"HTML 在线运行", "video-ratio":"视频比例转换"};
+  const standalone=page==="tools";
+  let generation=0,mounted=null;
+  const current=()=>location.pathname+location.search+location.hash;
+  function read(raw){
+    const u=new URL(raw,location.origin),src=u.hash.startsWith("#/")?u.hash.slice(1):u.pathname+u.search;
+    const parts=src.split("?"),path=parts[0].replace(/\/+$/,"")||"/",query=Object.fromEntries(new URLSearchParams(parts.slice(1).join("?")));
+    if(u.origin!==location.origin)return null;
+    if((path==="/"||path==="/index.html")&&u.hash!=="#/"&&query.view!=="study"&&query.to!=="week-report")return {page:"portal",query};
+    if(path==="/learn")return {page:"learn",query};
+    if(path==="/interview")return {page:"interview",query};
+    if(path==="/updates")return {page:"updates",query};
+    const m=localTools.exec(path);return m?{page:"tools",query,tool:m[1]||""}:null;
+  }
+  function mayLeaveVideo(){
+    const busy=main.querySelector("#vr-cancel:not([hidden]),#vr-ai-stop:not([hidden])");
+    if(!busy)return true;
+    if(!window.confirm("视频仍在分析或转换，离开将取消当前任务。确定离开？"))return false;
+    busy.click();return true;
+  }
+  function chrome(r){
     document.body.classList.add("hub-site","public-site");
-    document.body.dataset.page=page;
-    topbar.dataset.hub="true";topbar.dataset.workspace="false";topbar.dataset.learning=String(page==="learn");
+    document.body.dataset.page=r.page;topbar.dataset.hub="true";topbar.dataset.workspace="false";topbar.dataset.learning=String(r.page==="learn");
     topbar.innerHTML='<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+Hub.nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button"></button></div>';
-    topbar.querySelector('[data-nav="'+selected+'"]')?.setAttribute("aria-current","page");
-    window.ITITheme.bind();
-    if(page==="learn"){
+    topbar.querySelector('[data-nav="'+(r.page==="updates"?"portal":r.page)+'"]')?.setAttribute("aria-current","page");window.ITITheme.bind();
+    document.getElementById("learning-subnav")?.remove();document.getElementById("interview-subnav")?.remove();
+    if(r.page==="learn"){
       topbar.insertAdjacentHTML("afterend",'<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><a href="/?view=study" data-learn-nav="study">我的学习</a><div class="interview-actions"></div></nav></div>');
-      document.querySelector('#learning-subnav [data-learn-nav="'+(query.lab||query.section==="practice"?"practice":"routes")+'"]')?.setAttribute("aria-current","page");
+      document.querySelector('#learning-subnav [data-learn-nav="'+(r.query.lab||r.query.section==="practice"?"practice":"routes")+'"]')?.setAttribute("aria-current","page");
     }
-    footer.dataset.filled="1";
-    footer.innerHTML='<div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/help">使用指南</a><a href="/submit">投稿面试题</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a><a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a><a href="/admin/dashboard">管理后台</a></div>';
-    window.setMain = (html,after) => {main.innerHTML='<div class="container">'+html+'</div>';if(after)after();};
-    if(page==="portal") {document.title="IT智汇 · IT学习、面试与实用工具";Hub.home(()=>[]);}
-    else if(page==="learn") LearningHub.mount(query);
-    else if(page==="updates") window.__ITI_UPDATES_READY__=LearningHub.mountUpdates(query);
-    else Hub.tools();
-    const canonical=document.querySelector('link[rel="canonical"]');
-    if(canonical)canonical.href=location.origin+(page==="portal"?"/":"/"+page);
-    const notice=document.createElement("div");
-    notice.id="fast-bank-status";notice.className="fast-bank-status";notice.setAttribute("role","status");notice.hidden=true;
-    notice.innerHTML='<span>核心页面已可使用，题库与扩展功能连接较慢。</span>';
-    main.firstElementChild?.prepend(notice);
-    // Only declare success and hide the full-screen loader after real hub content is available.
-    if(!main.querySelector("#hub-content"))return;
-    const initialURL=location.pathname+location.search+location.hash;
-    window.__ITI_FAST_HUB__={url:initialURL,page};
-    if(page==="updates"){
-      notice.remove();
-      document.documentElement.classList.add("boot-skip");
-      document.getElementById("boot-loader").style.display="none";
-      return;
-    }
-    // The directory is already usable while large application bundles are downloading.
-    // Open the independent video workbench within this document instead of restarting them.
-    const videoPath="/tools/video-ratio", current=()=>location.pathname+location.search+location.hash;
-    const atVideo=()=>/^\/tools\/video-ratio\/?$/.test(location.pathname);
-    let videoRequest=null, fastVideoUsed=false;
-    const initialLearningSubnav=document.getElementById("learning-subnav")?.outerHTML||"";
-    function keepFastNotice(text){
-      if(window.__ITI_APP_NAV_READY__||document.getElementById("fast-bank-status"))return;
-      const n=document.createElement("div");n.id="fast-bank-status";n.className="fast-bank-status";n.setAttribute("role","status");n.hidden=true;n.textContent=text;
-      main.firstElementChild?.prepend(n);
-    }
-    function mayLeaveVideo(){
-      const busy=main.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
-      if(!busy)return true;
-      if(!window.confirm("视频仍在分析或转换，离开将取消当前任务。确定离开？"))return false;
-      busy.click();return true;
-    }
-    function restoreOriginal(){
-      window.__itiVideoToolOnly=false;window.__ITI_FAST_HUB__={url:initialURL,page};
-      document.body.dataset.page=page;topbar.dataset.learning=String(page==="learn");
-      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="'+selected+'"]')?.setAttribute("aria-current","page");
-      if(canonical)canonical.href=location.origin+(page==="portal"?"/":"/"+page);
-      if(page==="learn"&&initialLearningSubnav&&!document.getElementById("learning-subnav"))topbar.insertAdjacentHTML("afterend",initialLearningSubnav);
-      if(page==="portal"){document.title="IT智汇 · IT学习、面试与实用工具";Hub.home(()=>[]);}
-      else if(page==="learn")LearningHub.mount(query);else Hub.tools();
-      keepFastNotice("核心页面已可使用，题库与扩展功能连接较慢。");
-    }
-    function mountDirectory(){
-      document.getElementById("learning-subnav")?.remove();
-      document.body.dataset.page="tools";topbar.dataset.learning="false";
-      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="tools"]')?.setAttribute("aria-current","page");
-      window.__itiVideoToolOnly=false;Hub.tools();if(canonical)canonical.href=location.origin+"/tools";
-      window.__ITI_FAST_HUB__={url:current(),page:"tools"};
-      keepFastNotice("工具目录已可使用，其他栏目连接较慢。");
-    }
-    async function openVideo(){
-      fastVideoUsed=true;window.__itiVideoToolOnly=true;
-      document.getElementById("learning-subnav")?.remove();
-      document.body.dataset.page="tools";topbar.dataset.learning="false";
-      topbar.querySelectorAll("[data-nav]").forEach(a=>a.removeAttribute("aria-current"));topbar.querySelector('[data-nav="tools"]')?.setAttribute("aria-current","page");
-      document.title="视频比例转换 · IT工具 · IT智汇";
-      if(canonical)canonical.href=location.origin+videoPath;
-      window.__ITI_FAST_HUB__={url:current(),page:"video"};
-      if(main.querySelector("#vr-canvas"))return;
-      window.setMain('<div id="hub-content"><h1>视频比例转换</h1><p id="fast-bank-status" role="status">正在打开本地视频工具，不需要刷新页面。</p></div>');
-      try {
-        if(!window.VideoRatio){
-          if(!videoRequest){
-            videoRequest=U.loadScript("VideoRatio",window.itiAsset?window.itiAsset("/js/video-ratio.js"):"/js/video-ratio.js?v="+encodeURIComponent(window.PAGE_VER||"1")).catch(e=>{videoRequest=null;throw e;});
-          }
-          await videoRequest;
-        }
-        if(!atVideo()||main.querySelector("#vr-canvas"))return;
-        // If the full application has arrived, use its own route so navigation state is coherent.
-        if(window.App?._internals?.route) window.App._internals.route();
-        else Hub.tools("video-ratio");
-        keepFastNotice("视频工具已可使用，其他栏目连接较慢。");
-      }catch(e){
-        if(!atVideo()||main.querySelector("#vr-canvas"))return;
-        const notice=main.querySelector("#fast-bank-status");
-        if(notice){notice.textContent="视频工具连接较慢，请重试。";const btn=document.createElement("button");btn.type="button";btn.className="btn";btn.textContent="重试打开";btn.onclick=openVideo;notice.append(btn);}
+    const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=location.origin+(r.page==="portal"?"/":r.page==="tools"?"/tools"+(r.tool?"/"+r.tool:""):"/"+r.page);
+  }
+  function notice(){if(!main.querySelector("#fast-bank-status")){const n=document.createElement("div");n.id="fast-bank-status";n.className="fast-bank-status";n.setAttribute("role","status");n.hidden=true;n.textContent="核心页面已可使用，题库和扩展功能连接较慢。";main.firstElementChild?.prepend(n);}}
+  function interview(){
+    document.title="IT面试题库 · IT智汇";
+    // Genuine direct entries, no fake question counts or disabled links. The full
+    // question list takes over only after the metadata and local progress are ready.
+    window.setMain(`<div id="hub-content"><div class="hub-head"><h1>IT 面试题库</h1><span>正在准备题库数据，其他页面现在可用</span></div>
+      <form class="hub-search" role="search" action="/questions"><label>搜索面试题 <input type="search" name="q" placeholder="搜索技术、岗位或题目" required maxlength="100"></label><button class="btn btn-primary" type="submit">搜索</button></form>
+      <div class="hub-entries hub-three"><a class="hub-entry hub-interview" href="/questions"><h2>浏览题库</h2><p>按技术搜索、练习面试题</p><span>打开题库</span></a><a class="hub-entry hub-learn" href="/position"><h2>岗位题单</h2><p>按招聘岗位练习</p><span>选择岗位</span></a><a class="hub-entry hub-tools-entry" href="/mock"><h2>模拟面试</h2><p>独立作答与追问复盘</p><span>进入模拟面试</span></a></div>
+      <section class="card" aria-live="polite"><h2>今日题单</h2><p>真实题目及个人进度在加载完成后显示。</p><a class="btn" href="/practice">自由练习</a> <a class="btn" href="/practice/interviews">面试实录</a> <a class="btn" href="/quiz">限时小测</a></section></div>`);
+  }
+  async function mount(r){
+    const g=++generation; const url=current(); mounted=null;
+    window.__ITI_FAST_HUB__={url,page:r.page,tool:r.tool||"",moduleReady:false};
+    window.__itiVideoToolOnly=r.page==="tools"&&r.tool==="video-ratio";chrome(r);
+    if(r.page==="portal"){document.title="IT智汇 · IT学习、面试与实用工具";Hub.home(()=>[]);}
+    else if(r.page==="learn")LearningHub.mount(r.query);
+    else if(r.page==="interview")interview();
+    else if(r.page==="updates"){const ready=LearningHub.mountUpdates(r.query);window.__ITI_UPDATES_READY__=ready;return !!await ready;}
+    else if(r.page==="tools"){
+      const m=modules[r.tool];
+      if(m&&!window[m[0]]){
+        window.setMain(`<div id="hub-content"><div class="hub-head"><h1>${labels[r.tool]}</h1><p role="status">正在打开本地工具…</p></div></div>`);
+        try{await U.loadScript(m[0],window.itiAsset?window.itiAsset(m[1]):m[1]);}
+        catch(_){if(g!==generation)return false;window.setMain(`<div id="hub-content"><h1>${labels[r.tool]}</h1><p role="alert">本地工具加载失败，请重新尝试。</p><button class="btn" id="fast-tool-retry" type="button">重试打开</button></div>`);document.getElementById("fast-tool-retry").onclick=()=>{window.__ITI_LIGHT_READY__=mount(r);window.__ITI_LIGHT_READY__.then(ok=>{if(ok)window.dispatchEvent(new Event("iti:app-ready"));});};return false;}
       }
+      if(g!==generation||url!==current())return false;
+      Hub.tools(r.tool||undefined);
+    }
+    if(g!==generation||url!==current())return false;
+    if(!main.querySelector("#hub-content"))return false;
+    notice();mounted=url;window.__ITI_FAST_HUB__.moduleReady=true;
+    return true;
+  }
+  try{
+    footer.dataset.filled="1";footer.innerHTML='<div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/help">使用指南</a><a href="/submit">投稿面试题</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a><a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a><a href="/admin/dashboard">管理后台</a></div>';
+    window.setMain=(html,after)=>{main.innerHTML='<div class="container">'+html+'</div>';if(after)after();};
+    window.__ITI_LIGHT_TOOL_SHELL__=standalone;
+    window.__ITI_LIGHT_READY__=mount({...initial,tool:initial.tool||""});
+    if(!main.querySelector("#hub-content"))return;
+    document.documentElement.classList.add("boot-skip");document.getElementById("boot-loader").style.display="none";
+    try{performance.mark("boot:fast-hub-visible");}catch(_){}
+    if(page==="updates")return; // Keep the independent history document in traditional navigation.
+    function accept(r){return r&&r.page!=="updates"&&(!standalone||r.page==="tools");}
+    function open(r){
+      window.__ITI_LIGHT_READY__=mount(r);
+      if(standalone)window.__ITI_LIGHT_READY__.then(ok=>{if(ok&&window.ITIUpdate)window.dispatchEvent(new Event("iti:app-ready"));});
     }
     document.addEventListener("click",e=>{
       if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
-      const a=e.target.closest?.('a[href^="/"]'),path=a?.getAttribute("href");
-      if(!a||a.target==="_blank"||a.hasAttribute("download")||!(path===videoPath||(fastVideoUsed&&atVideo()&&path==="/tools")))return;
-      e.preventDefault();
-      if(path===videoPath)fastVideoUsed=true;
-      if(window.App?.go){window.App.go(path);return;}
-      if(path===videoPath){if(!atVideo())history.pushState(null,"",videoPath);openVideo();}
-      else if(mayLeaveVideo()){history.pushState(null,"","/tools");mountDirectory();}
+      const a=e.target.closest?.('a[href^="/"]');if(!a||a.target==="_blank"||a.hasAttribute("download"))return;
+      if(window.__ITI_APP_NAV_READY__&&(!standalone||window.App))return;
+      const raw=a.getAttribute("href"),r=read(raw);if(!accept(r))return;
+      e.preventDefault();if(mounted===raw||!mayLeaveVideo())return;
+      history.pushState(null,"",window.ITIUpdate?.holdURL?.(raw)||raw);open(r);window.scrollTo(0,0);
     });
     window.addEventListener("popstate",()=>{
-      if(!fastVideoUsed||window.__ITI_APP_NAV_READY__)return;
-      // App code may be present while IndexedDB/network initialization still owns the
-      // remaining startup awaits. Handle Back until its regular history listeners exist.
-      if(window.App?._internals?.route){window.App._internals.route();return;}
-      if(atVideo()){openVideo();return;}
-      if(!mayLeaveVideo()){history.pushState(null,"",videoPath);return;}
-      if(current()===initialURL){restoreOriginal();return;}
-      if(/^\/tools\/?$/.test(location.pathname)){mountDirectory();return;}
+      if(window.__ITI_APP_NAV_READY__&&(!standalone||window.App))return;
+      const r=read(current());if(!accept(r))return;
+      if(mounted===current())return;
+      if(!mayLeaveVideo()){history.pushState(null,"","/tools/video-ratio");return;}open(r);
     });
-    document.documentElement.classList.add("boot-skip");
-    document.getElementById("boot-loader").style.display="none";
-    try{performance.mark("boot:fast-hub-visible");}catch(_){}
-  } catch(e) {
-    // A failed optional fast route is never fatal: the existing full loader remains the fallback.
-    console.warn("[fast-hub] fallback",e);
-    document.getElementById("learning-subnav")?.remove();document.body.classList.remove("hub-site","public-site");
-    topbar.replaceChildren();main.replaceChildren();footer.replaceChildren();delete footer.dataset.filled;
-  }
+  }catch(e){console.warn("[fast-hub] fallback",e);document.getElementById("learning-subnav")?.remove();document.body.classList.remove("hub-site","public-site");topbar.replaceChildren();main.replaceChildren();footer.replaceChildren();delete footer.dataset.filled;window.__ITI_FAST_HUB__=null;window.__ITI_LIGHT_TOOL_SHELL__=false;}
 })();

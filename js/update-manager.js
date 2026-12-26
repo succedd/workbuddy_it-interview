@@ -1,4 +1,4 @@
-/* Safe staged update. No automatic page reload, account storage writes or hot code replacement. */
+/* Safe staged update. Auto-apply only on safe idle pages; never change account storage or hot-replace code. */
 (function(){
 "use strict";
 if(window.ITIUpdate)return;
@@ -9,7 +9,7 @@ const originalPush=history.pushState.bind(history),originalReplace=history.repla
 const readyKey="iti_auto_ready_v2",leaseKey="iti_auto_prepare_lease_v2",autoApplyKey="iti_auto_apply_lease_v2";
 const tabId=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const IDLE_PREPARE=8000,IDLE_APPLY=20000;
-let target=null,busy=false,prepared=false,box=null,lastCheck=0,initOK=false,reg=null,checking=false,finishing=false,starting=false,holdVersion=null,settling=false,holdRouting=false,preparedNote="",ackTimer=0,ackAttempts=0,lastWorkerRefresh=0,autoTimer=0,activationTimer=0,lastInteraction=Date.now(),nextAuto=0,autoFailures=0,autoPreparing=false,autoPrepared=false,autoRevealed=false,autoAbort=null,lastProgress=null,serverOlder=false;
+let target=null,busy=false,prepared=false,box=null,lastCheck=0,initOK=false,reg=null,checking=false,finishing=false,starting=false,holdVersion=null,settling=false,holdRouting=false,preparedNote="",ackTimer=0,ackAttempts=0,lastWorkerRefresh=0,autoTimer=0,activationTimer=0,lastInteraction=Date.now(),nextAuto=0,autoFailures=0,autoPreparing=false,autoPrepared=false,autoRevealed=false,autoAbort=null,lastProgress=null,serverOlder=false,reconciling=null,offlinePrimeTimer=0,offlinePrimeSent=false;
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const isVersion=v=>typeof v==="string"&&/^\d{8}[a-z]$/.test(v)&&v>=privacyFloor;
 const assetPath=p=>/^\/(?:js\/(?:bundle\/|docs\/)?[a-zA-Z0-9._-]+\.js|css\/[a-zA-Z0-9._-]+\.css|vendor\/[a-zA-Z0-9._-]+\.(?:js|css)|data\/(?:seed\.js|tech-maps\.json)|offline\.html)$/.test(p);
@@ -75,8 +75,12 @@ function safeAutoRoute(){
  return document.body.dataset.itiInstallPending!=="true"&&!document.querySelector(".modal:not([hidden]),#theme-menu,#fast-bank-status:not([hidden])");
 }
 function automaticSafe(ms=0){return safeNetwork()&&safeAutoRoute()&&Date.now()-lastInteraction>=ms;}
+async function readCommitted(){
+ try{return await (await (await caches.open(appliedCache)).match(appliedKey))?.json()||null;}catch(_){return null;}
+}
+async function withCommitLock(work){return navigator.locks?.request?navigator.locks.request("iti-applied-release-v2",work):work();}
 async function alreadyApplied(v){
- try{const c=await caches.open(appliedCache),r=await c.match(appliedKey),m=await r?.json();
+ try{const m=await readCommitted();
   if(m?.version!==v||!entry(m.entry))return false;
   const doc=await (await caches.open("iti-pwa-v"+v)).match("/index.html");
   return !!await checked(doc,m.entry,"/index.html");
@@ -164,7 +168,10 @@ async function check(force=false){
    }else if(m.version>version&&!deferred(m)){
     await backgroundPrepare(m);
    }
-  }else if(force)panel("已是最新版本",m,"当前页面："+version,[["关闭",hide,true]]);
+  }else{
+   const stable=await reconcileOpenedVersion(m);
+   if(force)panel("已是最新版本",m,"当前页面："+version+(stable===false?" · 新版离线保存尚待确认，联网后会继续处理。":""),[["关闭",hide,true]]);
+  }
   if(!force&&prepared)scheduleActivation();
  }catch(_){
   if(force)panel("暂时无法检查更新",null,"当前版本仍可使用。请联网后重试。",[["重试",()=>check(true),true],["关闭",hide,false]]);
@@ -258,13 +265,70 @@ async function ackApplied(){
   }
  }finally{settling=false;if(holdVersion&&!serverOlder&&navigator.onLine!==false&&ackAttempts++<8){if(ackAttempts%3===1)refreshWorker();clearTimeout(ackTimer);ackTimer=setTimeout(ackApplied,1200);}}
 }
-async function commitApplied(v){
+async function commitApplied(v,{allowRollback=false}={}){
  const c=await caches.open("iti-staged-"+v),doc=await c.match("/index.html"),mr=await c.match("/release-manifest.json"),m=await mr?.json(),e=m?.documents?.["/index.html"];
  if(m?.version!==v||!entry(e)||!await checked(doc,e,"/index.html")||!(await doc.clone().text()).includes('window.PAGE_VER = "'+v+'"'))throw Error("applied document not verified");
- const stable=await caches.open("iti-pwa-v"+v);
- await stable.put("/",doc.clone());await stable.put("/index.html",doc.clone());
- const a=await caches.open(appliedCache);
- await a.put(appliedKey,new Response(JSON.stringify({version:v,entry:e}),{headers:{"content-type":"application/json"}}));
+ return withCommitLock(async()=>{
+  const previous=await readCommitted();
+  if(!allowRollback&&isVersion(previous?.version)&&previous.version>v)return false;
+  const stable=await caches.open("iti-pwa-v"+v);
+  await stable.put("/",doc.clone());await stable.put("/index.html",doc.clone());
+  const a=await caches.open(appliedCache);
+  await a.put(appliedKey,new Response(JSON.stringify({version:v,entry:e}),{headers:{"content-type":"application/json"}}));
+  return true;
+ });
+}
+function matchesOpenedRelease(m){
+ // The inline boot manifest belongs to the already-rendered document. Do not
+ // adopt a newly published (or temporarily older) server manifest under this page.
+ return valid(m)&&m.version===version&&current?.version===version&&current.title===m.title&&
+  JSON.stringify(current.changes)===JSON.stringify(m.changes)&&JSON.stringify(current.homeUpdates)===JSON.stringify(m.homeUpdates)&&
+  JSON.stringify(current.essentials)===JSON.stringify(m.essentials)&&Object.keys(current.assets||{}).length===Object.keys(m.assets).length&&
+  Object.entries(m.assets).every(([p,e])=>current.assets[p]?.sha256===e.sha256&&current.assets[p]?.bytes===e.bytes);
+}
+async function reconcileOpenedVersion(published=null){
+ // Crucial recovery: browser hard refresh, an uncached direct URL or a newly
+ // controlled page may actually open the latest release without a pending apply
+ // token. A previous committed HTML must not mask this real newer page forever.
+ // Never refresh the tab, change user data, adopt an unbooted candidate or roll back.
+ if(!initOK||!current||busy||read(pendingKey)||!isVersion(version)||!("caches" in window)||!crypto?.subtle)return null;
+ if(reconciling)return reconciling;
+ reconciling=(async()=>{
+  const previous=await readCommitted();
+  if(!isVersion(previous?.version)||previous.version>=version)return null;
+  const stage=await caches.open("iti-staged-"+version),stable=await caches.open("iti-pwa-v"+version);
+  let m=published;
+  if(!m){const r=await stage.match("/release-manifest.json");m=await r?.json().catch(()=>null);}
+  if(!matchesOpenedRelease(m)){
+   if(navigator.onLine===false)return false;
+   const r=await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",priority:"low"});if(!r.ok)return false;m=await r.json();
+  }
+  if(!matchesOpenedRelease(m))return false;
+  const e=m.documents["/index.html"];
+  let doc=await checked(await stage.match("/index.html"),e,"/index.html")||await checked(await stable.match("/index.html"),e,"/index.html");
+  if(!doc){if(navigator.onLine===false)return false;doc=await network("/?iti_prepare="+encodeURIComponent(version),e,true,true);}
+  if(!(await doc.clone().text()).includes('window.PAGE_VER = "'+version+'"'))return false;
+  const content=await caches.open(cacheName);
+  const verifyResource=async p=>{
+   const e=m.assets[p],u=url(p,e);let r=await checked(await content.match(u)||await caches.match(u),e,p);
+   if(!r){if(navigator.onLine===false)throw Error("offline resource not cached");r=await network(u,e,false,true);}
+   await content.put(u,r.clone());
+  };
+  // Secure the actual light shell before holding this tab at the newer document.
+  // Remaining assets are verified before promoting the browser-wide pointer, so
+  // existing offline functionality is not silently discarded by this repair.
+  const front=m.essentials.filter(p=>p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js");
+  for(const p of front)await verifyResource(p);
+  await stage.put("/index.html",doc.clone());await stage.put("/release-manifest.json",new Response(JSON.stringify(m),{headers:{"content-type":"application/json"}}));
+  retainNavigation(version);
+  for(const p of m.essentials)if(!front.includes(p))await verifyResource(p);
+  if(!await commitApplied(version))return null;
+  ackApplied();
+  // This is a cache repair of a document the user already opened, not an update
+  // success event. The visible version remains exactly the running code/data.
+  return true;
+ })().catch(()=>false).finally(()=>{reconciling=null;});
+ return reconciling;
 }
 async function prepare(options={}){
  const automatic=options?.automatic===true;
@@ -334,7 +398,7 @@ async function apply(options={}){
  // explicit rollback must persist that exact shell even if C's old controller
  // still owns this tab. Do not do this on mere prepare.
  if(target.version===privacyFloor&&version>privacyFloor){
-  try{await commitApplied(target.version);serverOlder=false;holdVersion=null;try{sessionStorage.removeItem(lowerKey);sessionStorage.removeItem(holdKey);}catch(_){} }catch(_){
+  try{await commitApplied(target.version,{allowRollback:true});serverOlder=false;holdVersion=null;try{sessionStorage.removeItem(lowerKey);sessionStorage.removeItem(holdKey);}catch(_){} }catch(_){
    try{sessionStorage.removeItem(pendingKey);}catch(_){}
    panel("暂时无法安全切换",target,"尚未确认可回退的完整页面，当前版本保留。",[["重试",apply,true],["稍后",defer,false]]);return;
   }
@@ -349,7 +413,7 @@ async function finish(){
   try{
    // The new app has actually booted. Promote its exact staged HTML before
    // declaring success, including migration from a still-controlling old SW.
-   await commitApplied(version);
+   if(!await commitApplied(version,{allowRollback:!pending.automatic&&isVersion(pending.from)&&pending.from>version}))throw Error("newer release already confirmed");
    retainNavigation(version);
    try{sessionStorage.removeItem(pendingKey);}catch(_){}
    requestAnimationFrame(()=>window.scrollTo(0,Number(pending.scroll)||0));
@@ -383,22 +447,34 @@ async function start(){
    reg=await navigator.serviceWorker.getRegistration();
    if(!reg&&document.body.dataset.page!=="updates")reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});
    if(holdVersion)refreshWorker();
+   scheduleOfflinePrime();
   }catch(_){}
  }
  if(!read(pendingKey))scheduleAutomatic(IDLE_PREPARE);
 }
-function onReady(){initOK=true;mountVersion();finish();scheduleAutomatic(IDLE_PREPARE);}
+function scheduleOfflinePrime(){
+ // Prefer actual navigation and visible work. On a first incognito visit, never
+ // compete with the useful foreground UI by preloading an entire offline shell.
+ if(offlinePrimeSent||offlinePrimeTimer||!initOK||!safeNetwork()||document.hidden||!navigator.serviceWorker?.controller)return;
+ offlinePrimeTimer=setTimeout(()=>{
+  offlinePrimeTimer=0;
+  if(offlinePrimeSent||!safeNetwork()||document.hidden||!safeAutoRoute())return;
+  if(Date.now()-lastInteraction<20000){scheduleOfflinePrime();return;}
+  try{navigator.serviceWorker.controller.postMessage({type:"ITI_PRIME_OFFLINE",version});offlinePrimeSent=true;}catch(_){}
+ },25000);
+}
+function onReady(){initOK=true;mountVersion();const pending=read(pendingKey);if(pending)finish();else reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleOfflinePrime();}
 window.ITIUpdate={check,guarded,holdURL,ready:onReady,prepare};
 window.addEventListener("iti:app-ready",onReady);
 window.addEventListener("iti:boot-loaded",start,{once:true});
 window.addEventListener("load",()=>{if(document.readyState==="complete"&&window.__ITI_APP_NAV_READY__)start();},{once:true});
-window.addEventListener("online",()=>{lastCheck=0;ackAttempts=0;ackApplied();scheduleAutomatic(IDLE_PREPARE);if(holdVersion)refreshWorker();});
-navigator.serviceWorker?.addEventListener("controllerchange",protectOnControllerChange);
-function activity(){lastInteraction=Date.now();if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();scheduleActivation(3500);}
+window.addEventListener("online",()=>{lastCheck=0;ackAttempts=0;ackApplied();reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleOfflinePrime();if(holdVersion)refreshWorker();});
+navigator.serviceWorker?.addEventListener("controllerchange",()=>{protectOnControllerChange();reconcileOpenedVersion();offlinePrimeSent=false;scheduleOfflinePrime();});
+function activity(){lastInteraction=Date.now();if(!offlinePrimeSent)scheduleOfflinePrime();if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();scheduleActivation(3500);}
 for(const type of ["pointerdown","keydown","input","touchstart","scroll"])document.addEventListener(type,activity,{capture:true,passive:true});
-function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);}}
+function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);scheduleOfflinePrime();}}
 new MutationObserver(routeActivity).observe(document.body,{attributes:true,attributeFilter:["data-page"]});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)autoAbort?.abort();else{ackAttempts=0;ackApplied();routeActivity();if(holdVersion)refreshWorker();}});
 navigator.connection?.addEventListener?.("change",()=>{if(!safeNetwork())autoAbort?.abort();else routeActivity();});
-setInterval(()=>{scheduleAutomatic();scheduleActivation();},300000);
+setInterval(()=>{scheduleAutomatic();scheduleActivation();scheduleOfflinePrime();},300000);
 })();

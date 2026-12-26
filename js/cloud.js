@@ -452,14 +452,14 @@
     });
   }
 
-  async function hydrate() {
+  async function hydrate(shouldContinue) {
     if (C.isEditor()) return { hydrated: 0, failed: 0 };
     const index = await getLocalIndex();
     if (!index.at || !Object.keys(index.map).length) return { hydrated: 0, failed: 0 };
     const names = await answerProgress(index);
     let updated = 0, failed = 0;
     for (const name of names) {
-      if (C.isEditor() || await DB.getSetting("cloudSyncedAt") !== index.at) break;
+      if (shouldContinue&&!shouldContinue() || C.isEditor() || await DB.getSetting("cloudSyncedAt") !== index.at) break;
       const arr = await C.fetchShard(name, index);
       if (!arr) { failed++; continue; }
       try {
@@ -479,8 +479,8 @@
     return { hydrated: updated, failed };
   }
   let hydrating;
-  C.hydrateAnswers = function () {
-    if (!hydrating) hydrating = hydrate().finally(() => { hydrating = null; });
+  C.hydrateAnswers = function (shouldContinue) {
+    if (!hydrating) hydrating = hydrate(shouldContinue).finally(() => { hydrating = null; });
     return hydrating;
   };
 

@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261226d";
+const VERSION = "20261226e";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -15,7 +15,9 @@ const APPLIED_CACHE = "iti-applied-shell-v2";
 const APPLIED_KEY = "/__iti_applied_release_v2";
 const PRIVACY_FLOOR = "20261226c";
 const safeRelease = v => typeof v==="string"&&/^\d{8}[a-z]$/.test(v)&&v>=PRIVACY_FLOOR;
-let recorderDocumentPending = null;
+let recorderDocumentPending = null, offlinePrimePending = null;
+const hashInflight = new Map();
+const OFFLINE_READY_KEY = "/__iti_offline_ready_v1";
 const SHELL_HASHES = {};
 const HOME_TIMEOUT = 2500;
 /* 大库完整性校验的「下限」字节数（2026-12-04 改）。
@@ -143,12 +145,17 @@ async function putApplicationDocument(v,doc,e){
  const c=await caches.open("iti-pwa-v"+v);
  await c.put("/",doc.clone());await c.put("/index.html",doc.clone());
 }
-async function promoteApplied(v,doc,e){
- // The exact validated document is durable before the single active pointer is
- // committed. A crash before commit cannot make a prepared version active.
- await putApplicationDocument(v,doc,e);
- const a=await caches.open(APPLIED_CACHE);
- await a.put(APPLIED_KEY,new Response(JSON.stringify({version:v,entry:e}),{headers:{"content-type":"application/json"}}));
+async function promoteApplied(v,doc,e,{allowRollback=false}={}){
+ // Serialize pointer writes with app-ready promotion across tabs. A slow network
+ // recovery for a formerly active release cannot overwrite a newer confirmed page.
+ const commit=async()=>{
+  const a=await caches.open(APPLIED_CACHE),old=await (await a.match(APPLIED_KEY))?.json().catch(()=>null);
+  if(!allowRollback&&safeRelease(old?.version)&&old.version>v)return false;
+  await putApplicationDocument(v,doc,e);
+  await a.put(APPLIED_KEY,new Response(JSON.stringify({version:v,entry:e}),{headers:{"content-type":"application/json"}}));
+  return true;
+ };
+ return self.navigator.locks?.request?self.navigator.locks.request("iti-applied-release-v2",commit):commit();
 }
 async function knownOffline(){
  // Only the same formal version or the immediately previous, non-retired shell
@@ -161,37 +168,50 @@ async function knownOffline(){
  }
  return null;
 }
-async function contentAsset(req,url){
+async function contentAsset(req,url,lowPriority=false){
   const h=url.searchParams.get("h"),p=url.pathname;
   if(!/^[a-f0-9]{64}$/.test(h||"")||url.searchParams.getAll("h").length!==1||
     !/^\/(?:js\/(?:bundle\/|docs\/)?[a-zA-Z0-9._-]+\.js|css\/[a-zA-Z0-9._-]+\.css|vendor\/[a-zA-Z0-9._-]+\.(?:js|css)|data\/(?:seed\.js|tech-maps\.json)|offline\.html)$/.test(p))return Response.error();
-  const key=url.origin+p+"?h="+h,cache=await caches.open(CONTENT_CACHE);
-  let hit=await cache.match(key)||await caches.match(key);
-  if(!hit&&STATIC_RELEASE?.assets[p]?.sha256===h){
+  const key=url.origin+p+"?h="+h;
+  // The idle offline primer and a foreground navigation may request an asset at
+  // the same time. Share one verified response rather than downloading twice.
+  if(hashInflight.has(key))return (await hashInflight.get(key)).clone();
+  const work=(async()=>{
+   const cache=await caches.open(CONTENT_CACHE);
+   let hit=await cache.match(key)||await caches.match(key);
+   if(!hit&&STATIC_RELEASE?.assets[p]?.sha256===h){
     for(const u of [p+"?v="+STATIC_RELEASE.previous,p]){let old=await caches.match(u);if(await verifiedAsset(old,h,p,STATIC_RELEASE.assets[p])){hit=old;break;}}
-  }
-  if(await verifiedAsset(hit,h,p)){await cache.put(key,hit.clone());return hit;}
-  if(hit)await cache.delete(key);
-  try{
-    const net=await fetch(req,{cache:url.searchParams.has("r")?"reload":"default"});
+   }
+   if(await verifiedAsset(hit,h,p)){await cache.put(key,hit.clone());return hit;}
+   if(hit)await cache.delete(key);
+   try{
+    const net=await fetch(req,{cache:url.searchParams.has("r")?"reload":"default",priority:lowPriority?"low":"auto"});
     if(!await verifiedAsset(net,h,p))return new Response("asset integrity check failed",{status:502,headers:{"content-type":"text/plain"}});
     await cache.put(key,net.clone());return net;
-  }catch(_){return Response.error();}
+   }catch(_){return Response.error();}
+  })();
+  hashInflight.set(key,work);
+  try{return (await work).clone();}finally{if(hashInflight.get(key)===work)hashInflight.delete(key);}
 }
-async function fillShell(){
+async function fillShell(full=true){
  const cache=await caches.open(CACHE);
  if(STATIC_RELEASE){
-  const root=await fetch("/",{cache:"no-store"});
-  if(!await validShell("/",root))throw Error("release HTML not ready");
-  if(!await verifiedAsset(root,STATIC_RELEASE.documents["/index.html"].sha256,"/index.html",STATIC_RELEASE.documents["/index.html"]))throw Error("release HTML hash mismatch");
+  const entry=STATIC_RELEASE.documents["/index.html"];
+  let root=await cache.match("/index.html");
+  if(!await verifiedDocument(root,VERSION,entry))root=await fetch("/",{cache:"no-store",priority:"low"});
+  if(!await verifiedDocument(root,VERSION,entry))throw Error("release HTML not ready or hash mismatch");
   await cache.put("/",root.clone());await cache.put("/index.html",root.clone());
-  const results=await Promise.allSettled(STATIC_RELEASE.essentials.map(async p=>{
-    const u=new URL(p+"?h="+STATIC_RELEASE.assets[p].sha256,self.location.origin);
-    const r=await contentAsset(new Request(u,{credentials:"same-origin"}),u);
-    if(!r.ok)throw Error(p);
-    if(p==="/offline.html")await cache.put(p,r.clone());
-  }));
-  if(results.some((r,i)=>r.status==="rejected"&&/^(?:\/js\/bundle\/|\/css\/bundle)/.test(STATIC_RELEASE.essentials[i])))throw Error("offline shell incomplete");
+  if(!full)return;
+  if(await cache.match(OFFLINE_READY_KEY))return;
+  // Only a real, idle, visible page asks to fill the rest. Keep the foreground
+  // request queue available; no Promise.all burst of app/seed/vendor downloads.
+  for(const p of STATIC_RELEASE.essentials){
+   const u=new URL(p+"?h="+STATIC_RELEASE.assets[p].sha256,self.location.origin);
+   const r=await contentAsset(new Request(u,{credentials:"same-origin"}),u,true);
+   if(!r.ok)throw Error("offline resource not ready: "+p);
+   if(p==="/offline.html")await cache.put(p,r.clone());
+  }
+  await cache.put(OFFLINE_READY_KEY,new Response(VERSION));
   return;
  }
  // Source-tree development fixture (formal build always injects STATIC_RELEASE).
@@ -202,7 +222,7 @@ self.addEventListener("install", event => {
  event.waitUntil((async()=>{
   // A new worker is compatible with old, hash-addressed tabs. Do not download
   // an update behind the user's back; fresh PWA installs still prepare offline.
-  if(!self.registration.active)await fillShell();
+  if(!self.registration.active)await fillShell(!STATIC_RELEASE);
   await self.skipWaiting();
  })());
 });
@@ -212,6 +232,13 @@ self.addEventListener("activate",event=>{
 });
 /* 调试入口：postMessage({type:"CLEAR_CACHE"}) 清空当前 SW 缓存（包含损坏响应） */
 self.addEventListener("message", (event) => {
+  if(event.data?.type==="ITI_PRIME_OFFLINE"){
+    if(event.data.version===VERSION&&STATIC_RELEASE){
+      if(!offlinePrimePending)offlinePrimePending=fillShell(true).catch(()=>{}).finally(()=>{offlinePrimePending=null;});
+      event.waitUntil(offlinePrimePending);
+    }
+    return;
+  }
   if(event.data?.type==="ITI_APPLIED_PROTOCOL"){
     event.waitUntil((async()=>{const a=await readApplied();event.ports?.[0]?.postMessage({protocol:2,version:a?.meta?.version||null,applied:!!a?.doc});})());
     return;
@@ -252,7 +279,7 @@ self.addEventListener("fetch", (event) => {
       // already applied version in a newer tab.
       if(url.searchParams.get("iti_resume")!=="1")try{
         if(staged.protocol>=2)await putApplicationDocument(v,staged.doc,staged.entry);
-        else await promoteApplied(v,staged.doc,staged.entry); // Explicit rollback to the prior safe C shell.
+        else await promoteApplied(v,staged.doc,staged.entry,{allowRollback:true}); // Explicit rollback to the prior safe C shell.
       }catch(_){}
       return staged.doc;
     }

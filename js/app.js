@@ -52,10 +52,11 @@
   const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
   const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
 
-  let videoToolOnly = false;
+  let videoToolOnly = false, toolShellOnly = false;
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
   const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
+  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio))?\/?(?:[?#]|$)/.test(path);
   const videoActive = () => isVideoTool(parseHash());
   function mayLeaveVideo() {
     const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
@@ -85,7 +86,7 @@
     }
     // An isolated startup has no question bank; only the local tool directory and video
     // route may switch in its document. Other sections still start a complete application.
-    if (videoToolOnly && !isVideoShell(path)) { location.assign(path); return; }
+    if (toolShellOnly && !isLocalToolsShell(path)) { location.assign(path); return; }
     if (isVideoPath(path) && videoActive() && main?.querySelector("#vr-canvas")) return;
     if (!isVideoPath(path) && !mayLeaveVideo()) return;
     try {
@@ -214,6 +215,7 @@
     clearCharts();
     setPageKeys(null);
     const r = parseHash();
+    window.dispatchEvent(new Event("iti:route-change"));
     setCanonical("/");
     closeDrawer();
     closeNavMenus();
@@ -7990,6 +7992,8 @@
     bindMobileKeyboard();
     const first = parseHash();
     videoToolOnly = isVideoTool(first);
+    toolShellOnly = first.parts[0] === "tools" && isLocalToolsShell(location.pathname+location.search);
+    window.__ITI_TOOL_ONLY_BOOT__=toolShellOnly;
     window.__itiVideoToolOnly = videoToolOnly;
     if (!window.indexedDB && !isHubPage(first)) {
       document.body.innerHTML = `<div class="empty" style="padding:80px"><div class="em-ic">${U.icon("alert")}</div><h3>当前浏览器不支持 IndexedDB</h3><p>请使用 Chrome / Firefox / Edge 等现代浏览器。</p></div>`;
@@ -8035,21 +8039,27 @@
         </div>`;
     }
     /* 待复习数预载（供侧边栏角标） */
-    if (!videoToolOnly) Services.weakList().then(r => { App.reviewDue = r.due.length; }).catch(() => {});
+    if (!toolShellOnly) Services.weakList().then(r => { App.reviewDue = r.due.length; }).catch(() => {});
     /* 标签点击即搜（事件委托；首页热词区有独立处理，跳过） */
     document.getElementById("main").addEventListener("click", (e) => {
       const tg = e.target.closest(".tag[data-tag]");
       if (tg && !e.target.closest(".hot-tags")) { e.preventDefault(); e.stopPropagation(); shPush(tg.dataset.tag); App.go("/questions?q=" + encodeURIComponent(tg.dataset.tag)); }
     });
     Boot.start();
-    if (videoToolOnly) {
-      // The video ratio tool requires no interview DB, seed, cloud sync, answers, or deferred account bundle.
+    if (toolShellOnly) {
+      // Local tools require no interview DB, seed, cloud sync, answers or deferred account bundle.
       // Continue using the same document for the video tool and its directory.
       // Leaving for question/learning pages starts the full application as before.
-      try { await route(); try { Stats.recordVisit(); } catch (_) {} }
+      try {
+        const fast=window.__ITI_FAST_HUB__;
+        if(fast?.url===location.pathname+location.search+location.hash&&main.querySelector("#hub-content")){
+          if(!await window.__ITI_LIGHT_READY__)await route();
+        }else await route();
+        try { Stats.recordVisit(); } catch (_) {}
+      }
       finally { Boot.finish(); }
       const localRoute = () => {
-        if (!isVideoShell(location.pathname + location.search)) {
+        if (!isLocalToolsShell(location.pathname + location.search)) {
           if (!mayLeaveVideo()) { history.pushState(null, "", "/tools/video-ratio"); return; }
           location.reload(); return;
         }
@@ -8060,10 +8070,11 @@
       document.addEventListener("click", e => {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const a = e.target.closest?.('a[href^="/"]');
-        if (!a || a.target === "_blank" || a.hasAttribute("download") || !isVideoShell(a.getAttribute("href"))) return;
+        if (!a || a.target === "_blank" || a.hasAttribute("download") || !isLocalToolsShell(a.getAttribute("href"))) return;
         e.preventDefault(); App.go(a.getAttribute("href"));
       });
       window.__ITI_APP_NAV_READY__ = true;
+      window.dispatchEvent(new Event("iti:app-ready"));
       return;
     }
     // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
@@ -8230,8 +8241,11 @@
       } catch (e) {}
       _pm("boot:route-start");
       Stats.recordVisit();
-      if (isHubPage(first) && document.querySelector("#hub-content")) Hub.refresh(homeRoles);
-      else await route();
+      const latestRoute=parseHash(),fast=window.__ITI_FAST_HUB__;
+      if(isHubPage(latestRoute)&&fast?.url===location.pathname+location.search+location.hash&&document.querySelector("#hub-content")) {
+        renderTopbar();renderSidebar(latestRoute);bindSwipeNav();
+        if(!await window.__ITI_LIGHT_READY__)await route();else Hub.refresh(homeRoles);
+      } else await route();
       _pm("boot:route-called");
       /* 本机快速路径：首屏已出，后台再检查/吸收云端更新；成功则静默重载数据并重绘当前页 */
       if (localFast) {
@@ -8251,23 +8265,14 @@
       // 首访、回访和重新联网共用同一份进度，首屏渲染后再补缺片。
       if (!Cloud.isEditor()) {
         let retry;
-        const resume = async (again = true) => {
-          clearTimeout(retry);
-          if (navigator.onLine === false || deferForVideo(resume)) return;
-          try {
-            const result = await Cloud.hydrateAnswers();
-            if (result.failed && again) {
-              clearTimeout(retry);
-              retry = setTimeout(() => resume(false), 10000);
-            }
-          } catch (e) { console.warn("answer sync error", e); }
+        const canHydrate=()=>{
+          const c=navigator.connection, r=parseHash();
+          return navigator.onLine!==false&&!document.hidden&&!c?.saveData&&!/^(?:slow-2g|2g|3g)$/.test(c?.effectiveType||"")&&
+            !isHubPage(r)&&!["docs","about","terms","privacy","help","account","me","feedback","admin","submit"].includes(r.parts[0]);
         };
-        window.addEventListener("online", () => resume());
-        if ("requestIdleCallback" in window) {
-          window.requestIdleCallback(() => resume(), { timeout: 4000 });
-        } else {
-          setTimeout(() => resume(), 2000);
-        }
+        const resume=async()=>{clearTimeout(retry);if(!canHydrate())return;try{await Cloud.hydrateAnswers(canHydrate);}catch(e){console.warn("answer sync error",e);}};
+        const schedule=()=>{clearTimeout(retry);if(!canHydrate())return;retry=setTimeout(()=>{if("requestIdleCallback" in window)requestIdleCallback(resume,{timeout:5000});else resume();},15000);};
+        window.addEventListener("online",schedule);window.addEventListener("popstate",schedule);window.addEventListener("iti:route-change",schedule);document.addEventListener("visibilitychange",schedule);schedule();
       }
       if (cloudPending) U.toast("检测到云端共享题库（" + cloudPending.count + " 题）。本机已有数据未自动覆盖，如需使用共享题库请到「系统设置 → 云端共享题库」手动同步", "info");
       refreshVisitorStats();

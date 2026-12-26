@@ -13,7 +13,7 @@ const root=path.resolve(__dirname,"..");
  assert.ok(!h.includes("首屏加载与弱网体验优化")&&!h.includes("AI 构图下载与安全补边优化"),"首页不展开旧记录");
  assert.equal(publicMeta.title,records[0].title);assert.deepEqual(publicMeta.changes,records[0].changes);
  const cats=new Set(records.map(r=>r.category)),types=new Set(records.map(r=>r.type));
- assert.equal(cats.size,4);assert.equal(types.size,3);assert.equal(records.length,15);
+ assert.equal(cats.size,4);assert.equal(types.size,3);assert.ok(records.length>=16&&records.some(r=>r.id==="update-stability"),"new release preserves at least sixteen authentic records");
  for(const phrase of ["在线录屏与区域录制","定时停止","AI 构图下载与安全补边优化","必要时再查字幕","无损压缩","完整 HTML","首屏加载与弱网体验优化","AI 智能适配（公开测试版）","无需上传视频","清鉴 1.6.1","精选实战面试题","学习中心 · 技术教程","全站访问分布"])
   assert.ok(JSON.stringify(records).includes(phrase),"保留历史细节 "+phrase);
  assert.ok(records.filter(r=>r.type==="fix").every(r=>!r.href&&!r.action),"纯修复不伪造操作");

@@ -62,6 +62,10 @@ const ROOT_FILES = [
 
 // 站点必需：整目录拷贝
 const ROOT_DIRS = ["assets", "css", "data", "js", "q", "c", "p", "vendor"];
+// The encrypted local backup belongs to repository storage, never the public
+// Pages output. Exclude by path before copy (do not inspect its contents).
+const PRIVATE_BUILD_PATHS = new Set(["data/local-backup.json"]);
+const isPrivateBuildPath = rel => PRIVATE_BUILD_PATHS.has(rel.split(path.sep).join("/"));
 
 // 高级模式 Worker：必须落在 dist 根（Pages 只认部署目录根的 _worker.js）
 const WORKER_SRC = path.join(ROOT, "cloudflare", "pages", "_worker.js");
@@ -295,6 +299,7 @@ for (const f of ROOT_FILES) {
 for (const d of ROOT_DIRS) {
   const src = path.join(ROOT, d);
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    if (isPrivateBuildPath(path.join(d,e.name))) continue;
     if (e.isFile()) {
       copyFile(path.join(src, e.name), path.join(DIST, d, e.name));
       files += 1;
@@ -302,6 +307,7 @@ for (const d of ROOT_DIRS) {
   }
   // q/ 下可能有子目录（正常情况下没有），兜底递归
   for (const sub of fs.readdirSync(src, { withFileTypes: true })) {
+    if (isPrivateBuildPath(path.join(d,sub.name))) continue;
     if (sub.isDirectory()) {
       const subSrc = path.join(src, sub.name);
       const subDest = path.join(DIST, d, sub.name);
@@ -310,6 +316,7 @@ for (const d of ROOT_DIRS) {
         for (const e of fs.readdirSync(from, { withFileTypes: true })) {
           const fp = path.join(from, e.name);
           const tp = path.join(to, e.name);
+          if (isPrivateBuildPath(path.relative(ROOT,fp))) continue;
           if (e.isDirectory()) {
             fs.mkdirSync(tp, { recursive: true });
             cp(fp, tp);
@@ -323,6 +330,9 @@ for (const d of ROOT_DIRS) {
     }
   }
 }
+
+for(const rel of PRIVATE_BUILD_PATHS)if(fs.existsSync(path.join(DIST,rel)))fail("private backup path must never enter public output");
+console.log("[OK] 私有备份路径未进入静态发布目录（仅检查路径）");
 
 // Dedicated recorder boot: two small parallel assets, no global bundle or
 // third-party dependency. Source modules remain editable; trim is loaded separately.

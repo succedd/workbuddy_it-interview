@@ -119,7 +119,7 @@ apply();
 ;/* ===== << js/theme.js ===== */
 
 ;/* ===== >> js/update-manager.js ===== */
-/* Safe staged update. No automatic page reload, account storage writes or hot code replacement. */
+/* Safe staged update. Auto-apply only on safe idle pages; never change account storage or hot-replace code. */
 (function(){
 "use strict";
 if(window.ITIUpdate)return;
@@ -130,7 +130,7 @@ const originalPush=history.pushState.bind(history),originalReplace=history.repla
 const readyKey="iti_auto_ready_v2",leaseKey="iti_auto_prepare_lease_v2",autoApplyKey="iti_auto_apply_lease_v2";
 const tabId=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const IDLE_PREPARE=8000,IDLE_APPLY=20000;
-let target=null,busy=false,prepared=false,box=null,lastCheck=0,initOK=false,reg=null,checking=false,finishing=false,starting=false,holdVersion=null,settling=false,holdRouting=false,preparedNote="",ackTimer=0,ackAttempts=0,lastWorkerRefresh=0,autoTimer=0,activationTimer=0,lastInteraction=Date.now(),nextAuto=0,autoFailures=0,autoPreparing=false,autoPrepared=false,autoRevealed=false,autoAbort=null,lastProgress=null,serverOlder=false;
+let target=null,busy=false,prepared=false,box=null,lastCheck=0,initOK=false,reg=null,checking=false,finishing=false,starting=false,holdVersion=null,settling=false,holdRouting=false,preparedNote="",ackTimer=0,ackAttempts=0,lastWorkerRefresh=0,autoTimer=0,activationTimer=0,lastInteraction=Date.now(),nextAuto=0,autoFailures=0,autoPreparing=false,autoPrepared=false,autoRevealed=false,autoAbort=null,lastProgress=null,serverOlder=false,reconciling=null,offlinePrimeTimer=0,offlinePrimeSent=false;
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const isVersion=v=>typeof v==="string"&&/^\d{8}[a-z]$/.test(v)&&v>=privacyFloor;
 const assetPath=p=>/^\/(?:js\/(?:bundle\/|docs\/)?[a-zA-Z0-9._-]+\.js|css\/[a-zA-Z0-9._-]+\.css|vendor\/[a-zA-Z0-9._-]+\.(?:js|css)|data\/(?:seed\.js|tech-maps\.json)|offline\.html)$/.test(p);
@@ -196,8 +196,12 @@ function safeAutoRoute(){
  return document.body.dataset.itiInstallPending!=="true"&&!document.querySelector(".modal:not([hidden]),#theme-menu,#fast-bank-status:not([hidden])");
 }
 function automaticSafe(ms=0){return safeNetwork()&&safeAutoRoute()&&Date.now()-lastInteraction>=ms;}
+async function readCommitted(){
+ try{return await (await (await caches.open(appliedCache)).match(appliedKey))?.json()||null;}catch(_){return null;}
+}
+async function withCommitLock(work){return navigator.locks?.request?navigator.locks.request("iti-applied-release-v2",work):work();}
 async function alreadyApplied(v){
- try{const c=await caches.open(appliedCache),r=await c.match(appliedKey),m=await r?.json();
+ try{const m=await readCommitted();
   if(m?.version!==v||!entry(m.entry))return false;
   const doc=await (await caches.open("iti-pwa-v"+v)).match("/index.html");
   return !!await checked(doc,m.entry,"/index.html");
@@ -285,7 +289,10 @@ async function check(force=false){
    }else if(m.version>version&&!deferred(m)){
     await backgroundPrepare(m);
    }
-  }else if(force)panel("已是最新版本",m,"当前页面："+version,[["关闭",hide,true]]);
+  }else{
+   const stable=await reconcileOpenedVersion(m);
+   if(force)panel("已是最新版本",m,"当前页面："+version+(stable===false?" · 新版离线保存尚待确认，联网后会继续处理。":""),[["关闭",hide,true]]);
+  }
   if(!force&&prepared)scheduleActivation();
  }catch(_){
   if(force)panel("暂时无法检查更新",null,"当前版本仍可使用。请联网后重试。",[["重试",()=>check(true),true],["关闭",hide,false]]);
@@ -379,13 +386,70 @@ async function ackApplied(){
   }
  }finally{settling=false;if(holdVersion&&!serverOlder&&navigator.onLine!==false&&ackAttempts++<8){if(ackAttempts%3===1)refreshWorker();clearTimeout(ackTimer);ackTimer=setTimeout(ackApplied,1200);}}
 }
-async function commitApplied(v){
+async function commitApplied(v,{allowRollback=false}={}){
  const c=await caches.open("iti-staged-"+v),doc=await c.match("/index.html"),mr=await c.match("/release-manifest.json"),m=await mr?.json(),e=m?.documents?.["/index.html"];
  if(m?.version!==v||!entry(e)||!await checked(doc,e,"/index.html")||!(await doc.clone().text()).includes('window.PAGE_VER = "'+v+'"'))throw Error("applied document not verified");
- const stable=await caches.open("iti-pwa-v"+v);
- await stable.put("/",doc.clone());await stable.put("/index.html",doc.clone());
- const a=await caches.open(appliedCache);
- await a.put(appliedKey,new Response(JSON.stringify({version:v,entry:e}),{headers:{"content-type":"application/json"}}));
+ return withCommitLock(async()=>{
+  const previous=await readCommitted();
+  if(!allowRollback&&isVersion(previous?.version)&&previous.version>v)return false;
+  const stable=await caches.open("iti-pwa-v"+v);
+  await stable.put("/",doc.clone());await stable.put("/index.html",doc.clone());
+  const a=await caches.open(appliedCache);
+  await a.put(appliedKey,new Response(JSON.stringify({version:v,entry:e}),{headers:{"content-type":"application/json"}}));
+  return true;
+ });
+}
+function matchesOpenedRelease(m){
+ // The inline boot manifest belongs to the already-rendered document. Do not
+ // adopt a newly published (or temporarily older) server manifest under this page.
+ return valid(m)&&m.version===version&&current?.version===version&&current.title===m.title&&
+  JSON.stringify(current.changes)===JSON.stringify(m.changes)&&JSON.stringify(current.homeUpdates)===JSON.stringify(m.homeUpdates)&&
+  JSON.stringify(current.essentials)===JSON.stringify(m.essentials)&&Object.keys(current.assets||{}).length===Object.keys(m.assets).length&&
+  Object.entries(m.assets).every(([p,e])=>current.assets[p]?.sha256===e.sha256&&current.assets[p]?.bytes===e.bytes);
+}
+async function reconcileOpenedVersion(published=null){
+ // Crucial recovery: browser hard refresh, an uncached direct URL or a newly
+ // controlled page may actually open the latest release without a pending apply
+ // token. A previous committed HTML must not mask this real newer page forever.
+ // Never refresh the tab, change user data, adopt an unbooted candidate or roll back.
+ if(!initOK||!current||busy||read(pendingKey)||!isVersion(version)||!("caches" in window)||!crypto?.subtle)return null;
+ if(reconciling)return reconciling;
+ reconciling=(async()=>{
+  const previous=await readCommitted();
+  if(!isVersion(previous?.version)||previous.version>=version)return null;
+  const stage=await caches.open("iti-staged-"+version),stable=await caches.open("iti-pwa-v"+version);
+  let m=published;
+  if(!m){const r=await stage.match("/release-manifest.json");m=await r?.json().catch(()=>null);}
+  if(!matchesOpenedRelease(m)){
+   if(navigator.onLine===false)return false;
+   const r=await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",priority:"low"});if(!r.ok)return false;m=await r.json();
+  }
+  if(!matchesOpenedRelease(m))return false;
+  const e=m.documents["/index.html"];
+  let doc=await checked(await stage.match("/index.html"),e,"/index.html")||await checked(await stable.match("/index.html"),e,"/index.html");
+  if(!doc){if(navigator.onLine===false)return false;doc=await network("/?iti_prepare="+encodeURIComponent(version),e,true,true);}
+  if(!(await doc.clone().text()).includes('window.PAGE_VER = "'+version+'"'))return false;
+  const content=await caches.open(cacheName);
+  const verifyResource=async p=>{
+   const e=m.assets[p],u=url(p,e);let r=await checked(await content.match(u)||await caches.match(u),e,p);
+   if(!r){if(navigator.onLine===false)throw Error("offline resource not cached");r=await network(u,e,false,true);}
+   await content.put(u,r.clone());
+  };
+  // Secure the actual light shell before holding this tab at the newer document.
+  // Remaining assets are verified before promoting the browser-wide pointer, so
+  // existing offline functionality is not silently discarded by this repair.
+  const front=m.essentials.filter(p=>p==="/css/bundle.css"||p==="/js/bundle/bundle-fast.js"||p==="/js/update-manager.js");
+  for(const p of front)await verifyResource(p);
+  await stage.put("/index.html",doc.clone());await stage.put("/release-manifest.json",new Response(JSON.stringify(m),{headers:{"content-type":"application/json"}}));
+  retainNavigation(version);
+  for(const p of m.essentials)if(!front.includes(p))await verifyResource(p);
+  if(!await commitApplied(version))return null;
+  ackApplied();
+  // This is a cache repair of a document the user already opened, not an update
+  // success event. The visible version remains exactly the running code/data.
+  return true;
+ })().catch(()=>false).finally(()=>{reconciling=null;});
+ return reconciling;
 }
 async function prepare(options={}){
  const automatic=options?.automatic===true;
@@ -455,7 +519,7 @@ async function apply(options={}){
  // explicit rollback must persist that exact shell even if C's old controller
  // still owns this tab. Do not do this on mere prepare.
  if(target.version===privacyFloor&&version>privacyFloor){
-  try{await commitApplied(target.version);serverOlder=false;holdVersion=null;try{sessionStorage.removeItem(lowerKey);sessionStorage.removeItem(holdKey);}catch(_){} }catch(_){
+  try{await commitApplied(target.version,{allowRollback:true});serverOlder=false;holdVersion=null;try{sessionStorage.removeItem(lowerKey);sessionStorage.removeItem(holdKey);}catch(_){} }catch(_){
    try{sessionStorage.removeItem(pendingKey);}catch(_){}
    panel("暂时无法安全切换",target,"尚未确认可回退的完整页面，当前版本保留。",[["重试",apply,true],["稍后",defer,false]]);return;
   }
@@ -470,7 +534,7 @@ async function finish(){
   try{
    // The new app has actually booted. Promote its exact staged HTML before
    // declaring success, including migration from a still-controlling old SW.
-   await commitApplied(version);
+   if(!await commitApplied(version,{allowRollback:!pending.automatic&&isVersion(pending.from)&&pending.from>version}))throw Error("newer release already confirmed");
    retainNavigation(version);
    try{sessionStorage.removeItem(pendingKey);}catch(_){}
    requestAnimationFrame(()=>window.scrollTo(0,Number(pending.scroll)||0));
@@ -504,24 +568,36 @@ async function start(){
    reg=await navigator.serviceWorker.getRegistration();
    if(!reg&&document.body.dataset.page!=="updates")reg=await navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"});
    if(holdVersion)refreshWorker();
+   scheduleOfflinePrime();
   }catch(_){}
  }
  if(!read(pendingKey))scheduleAutomatic(IDLE_PREPARE);
 }
-function onReady(){initOK=true;mountVersion();finish();scheduleAutomatic(IDLE_PREPARE);}
+function scheduleOfflinePrime(){
+ // Prefer actual navigation and visible work. On a first incognito visit, never
+ // compete with the useful foreground UI by preloading an entire offline shell.
+ if(offlinePrimeSent||offlinePrimeTimer||!initOK||!safeNetwork()||document.hidden||!navigator.serviceWorker?.controller)return;
+ offlinePrimeTimer=setTimeout(()=>{
+  offlinePrimeTimer=0;
+  if(offlinePrimeSent||!safeNetwork()||document.hidden||!safeAutoRoute())return;
+  if(Date.now()-lastInteraction<20000){scheduleOfflinePrime();return;}
+  try{navigator.serviceWorker.controller.postMessage({type:"ITI_PRIME_OFFLINE",version});offlinePrimeSent=true;}catch(_){}
+ },25000);
+}
+function onReady(){initOK=true;mountVersion();const pending=read(pendingKey);if(pending)finish();else reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleOfflinePrime();}
 window.ITIUpdate={check,guarded,holdURL,ready:onReady,prepare};
 window.addEventListener("iti:app-ready",onReady);
 window.addEventListener("iti:boot-loaded",start,{once:true});
 window.addEventListener("load",()=>{if(document.readyState==="complete"&&window.__ITI_APP_NAV_READY__)start();},{once:true});
-window.addEventListener("online",()=>{lastCheck=0;ackAttempts=0;ackApplied();scheduleAutomatic(IDLE_PREPARE);if(holdVersion)refreshWorker();});
-navigator.serviceWorker?.addEventListener("controllerchange",protectOnControllerChange);
-function activity(){lastInteraction=Date.now();if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();scheduleActivation(3500);}
+window.addEventListener("online",()=>{lastCheck=0;ackAttempts=0;ackApplied();reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleOfflinePrime();if(holdVersion)refreshWorker();});
+navigator.serviceWorker?.addEventListener("controllerchange",()=>{protectOnControllerChange();reconcileOpenedVersion();offlinePrimeSent=false;scheduleOfflinePrime();});
+function activity(){lastInteraction=Date.now();if(!offlinePrimeSent)scheduleOfflinePrime();if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();scheduleActivation(3500);}
 for(const type of ["pointerdown","keydown","input","touchstart","scroll"])document.addEventListener(type,activity,{capture:true,passive:true});
-function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);}}
+function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);scheduleOfflinePrime();}}
 new MutationObserver(routeActivity).observe(document.body,{attributes:true,attributeFilter:["data-page"]});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)autoAbort?.abort();else{ackAttempts=0;ackApplied();routeActivity();if(holdVersion)refreshWorker();}});
 navigator.connection?.addEventListener?.("change",()=>{if(!safeNetwork())autoAbort?.abort();else routeActivity();});
-setInterval(()=>{scheduleAutomatic();scheduleActivation();},300000);
+setInterval(()=>{scheduleAutomatic();scheduleActivation();scheduleOfflinePrime();},300000);
 })();
 
 ;/* ===== << js/update-manager.js ===== */
@@ -5243,10 +5319,11 @@ window.MockDepth = (() => {
   const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
   const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
 
-  let videoToolOnly = false;
+  let videoToolOnly = false, toolShellOnly = false;
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
   const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
+  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio))?\/?(?:[?#]|$)/.test(path);
   const videoActive = () => isVideoTool(parseHash());
   function mayLeaveVideo() {
     const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
@@ -5276,7 +5353,7 @@ window.MockDepth = (() => {
     }
     // An isolated startup has no question bank; only the local tool directory and video
     // route may switch in its document. Other sections still start a complete application.
-    if (videoToolOnly && !isVideoShell(path)) { location.assign(path); return; }
+    if (toolShellOnly && !isLocalToolsShell(path)) { location.assign(path); return; }
     if (isVideoPath(path) && videoActive() && main?.querySelector("#vr-canvas")) return;
     if (!isVideoPath(path) && !mayLeaveVideo()) return;
     try {
@@ -5405,6 +5482,7 @@ window.MockDepth = (() => {
     clearCharts();
     setPageKeys(null);
     const r = parseHash();
+    window.dispatchEvent(new Event("iti:route-change"));
     setCanonical("/");
     closeDrawer();
     closeNavMenus();
@@ -13181,6 +13259,8 @@ window.MockDepth = (() => {
     bindMobileKeyboard();
     const first = parseHash();
     videoToolOnly = isVideoTool(first);
+    toolShellOnly = first.parts[0] === "tools" && isLocalToolsShell(location.pathname+location.search);
+    window.__ITI_TOOL_ONLY_BOOT__=toolShellOnly;
     window.__itiVideoToolOnly = videoToolOnly;
     if (!window.indexedDB && !isHubPage(first)) {
       document.body.innerHTML = `<div class="empty" style="padding:80px"><div class="em-ic">${U.icon("alert")}</div><h3>当前浏览器不支持 IndexedDB</h3><p>请使用 Chrome / Firefox / Edge 等现代浏览器。</p></div>`;
@@ -13226,21 +13306,27 @@ window.MockDepth = (() => {
         </div>`;
     }
     /* 待复习数预载（供侧边栏角标） */
-    if (!videoToolOnly) Services.weakList().then(r => { App.reviewDue = r.due.length; }).catch(() => {});
+    if (!toolShellOnly) Services.weakList().then(r => { App.reviewDue = r.due.length; }).catch(() => {});
     /* 标签点击即搜（事件委托；首页热词区有独立处理，跳过） */
     document.getElementById("main").addEventListener("click", (e) => {
       const tg = e.target.closest(".tag[data-tag]");
       if (tg && !e.target.closest(".hot-tags")) { e.preventDefault(); e.stopPropagation(); shPush(tg.dataset.tag); App.go("/questions?q=" + encodeURIComponent(tg.dataset.tag)); }
     });
     Boot.start();
-    if (videoToolOnly) {
-      // The video ratio tool requires no interview DB, seed, cloud sync, answers, or deferred account bundle.
+    if (toolShellOnly) {
+      // Local tools require no interview DB, seed, cloud sync, answers or deferred account bundle.
       // Continue using the same document for the video tool and its directory.
       // Leaving for question/learning pages starts the full application as before.
-      try { await route(); try { Stats.recordVisit(); } catch (_) {} }
+      try {
+        const fast=window.__ITI_FAST_HUB__;
+        if(fast?.url===location.pathname+location.search+location.hash&&main.querySelector("#hub-content")){
+          if(!await window.__ITI_LIGHT_READY__)await route();
+        }else await route();
+        try { Stats.recordVisit(); } catch (_) {}
+      }
       finally { Boot.finish(); }
       const localRoute = () => {
-        if (!isVideoShell(location.pathname + location.search)) {
+        if (!isLocalToolsShell(location.pathname + location.search)) {
           if (!mayLeaveVideo()) { history.pushState(null, "", "/tools/video-ratio"); return; }
           location.reload(); return;
         }
@@ -13251,10 +13337,11 @@ window.MockDepth = (() => {
       document.addEventListener("click", e => {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const a = e.target.closest?.('a[href^="/"]');
-        if (!a || a.target === "_blank" || a.hasAttribute("download") || !isVideoShell(a.getAttribute("href"))) return;
+        if (!a || a.target === "_blank" || a.hasAttribute("download") || !isLocalToolsShell(a.getAttribute("href"))) return;
         e.preventDefault(); App.go(a.getAttribute("href"));
       });
       window.__ITI_APP_NAV_READY__ = true;
+      window.dispatchEvent(new Event("iti:app-ready"));
       return;
     }
     // 工具无需题库。先开放本地交互，题库就绪后只补岗位和搜索索引，不能覆盖已输入的文本。
@@ -13421,8 +13508,11 @@ window.MockDepth = (() => {
       } catch (e) {}
       _pm("boot:route-start");
       Stats.recordVisit();
-      if (isHubPage(first) && document.querySelector("#hub-content")) Hub.refresh(homeRoles);
-      else await route();
+      const latestRoute=parseHash(),fast=window.__ITI_FAST_HUB__;
+      if(isHubPage(latestRoute)&&fast?.url===location.pathname+location.search+location.hash&&document.querySelector("#hub-content")) {
+        renderTopbar();renderSidebar(latestRoute);bindSwipeNav();
+        if(!await window.__ITI_LIGHT_READY__)await route();else Hub.refresh(homeRoles);
+      } else await route();
       _pm("boot:route-called");
       /* 本机快速路径：首屏已出，后台再检查/吸收云端更新；成功则静默重载数据并重绘当前页 */
       if (localFast) {
@@ -13442,23 +13532,14 @@ window.MockDepth = (() => {
       // 首访、回访和重新联网共用同一份进度，首屏渲染后再补缺片。
       if (!Cloud.isEditor()) {
         let retry;
-        const resume = async (again = true) => {
-          clearTimeout(retry);
-          if (navigator.onLine === false || deferForVideo(resume)) return;
-          try {
-            const result = await Cloud.hydrateAnswers();
-            if (result.failed && again) {
-              clearTimeout(retry);
-              retry = setTimeout(() => resume(false), 10000);
-            }
-          } catch (e) { console.warn("answer sync error", e); }
+        const canHydrate=()=>{
+          const c=navigator.connection, r=parseHash();
+          return navigator.onLine!==false&&!document.hidden&&!c?.saveData&&!/^(?:slow-2g|2g|3g)$/.test(c?.effectiveType||"")&&
+            !isHubPage(r)&&!["docs","about","terms","privacy","help","account","me","feedback","admin","submit"].includes(r.parts[0]);
         };
-        window.addEventListener("online", () => resume());
-        if ("requestIdleCallback" in window) {
-          window.requestIdleCallback(() => resume(), { timeout: 4000 });
-        } else {
-          setTimeout(() => resume(), 2000);
-        }
+        const resume=async()=>{clearTimeout(retry);if(!canHydrate())return;try{await Cloud.hydrateAnswers(canHydrate);}catch(e){console.warn("answer sync error",e);}};
+        const schedule=()=>{clearTimeout(retry);if(!canHydrate())return;retry=setTimeout(()=>{if("requestIdleCallback" in window)requestIdleCallback(resume,{timeout:5000});else resume();},15000);};
+        window.addEventListener("online",schedule);window.addEventListener("popstate",schedule);window.addEventListener("iti:route-change",schedule);document.addEventListener("visibilitychange",schedule);schedule();
       }
       if (cloudPending) U.toast("检测到云端共享题库（" + cloudPending.count + " 题）。本机已有数据未自动覆盖，如需使用共享题库请到「系统设置 → 云端共享题库」手动同步", "info");
       refreshVisitorStats();

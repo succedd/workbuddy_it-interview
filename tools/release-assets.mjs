@@ -18,7 +18,7 @@ function collect(d,excluded=new Set()){
  for(const p of ["/data/seed.js","/data/tech-maps.json","/offline.html"])files.push(p);
  return Object.fromEntries(files.sort().filter(p=>!excluded.has(p)).map(p=>{const b=read(d,p);return [p,{sha256:sha(b),bytes:b.length}]}));
 }
-const essentials=["/css/bundle.css","/js/bundle/bundle-fast.js","/js/bundle/bundle-vendor.js","/js/bundle/bundle-core.js","/js/bundle/bundle-app.js","/js/bundle/bundle-extra.js","/vendor/github.min.css","/vendor/github-dark.min.css","/data/seed.js","/data/tech-maps.json","/offline.html"];
+const essentials=["/css/bundle.css","/js/bundle/bundle-fast.js","/js/bundle/bundle-vendor.js","/js/bundle/bundle-core.js","/js/bundle/bundle-app.js","/js/bundle/bundle-extra.js","/js/update-manager.js","/vendor/github.min.css","/vendor/github-dark.min.css","/data/seed.js","/data/tech-maps.json","/offline.html"];
 const docs=["/index.html","/screen-recorder.html"];
 const physical=(p,h)=>"/__iti_release/"+h+p;
 function verify(p,b,e){if(!e||b.length!==e.bytes||sha(b)!==e.sha256)throw Error("release asset hash mismatch "+p)}
