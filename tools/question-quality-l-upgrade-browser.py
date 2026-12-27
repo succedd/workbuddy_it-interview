@@ -17,6 +17,65 @@ NEEDLES=['CMS在JDK14移除','G1按Region管理'] if INIT else list(dict.fromkey
 if not NEEDLES:NEEDLES=[re.sub(r'\s+','',q['answer'])[:4]]
 NET="if(navigator.connection)for(const [k,v]of Object.entries({effectiveType:'4g',downlink:10,saveData:false}))Object.defineProperty(navigator.connection,k,{get:()=>v,configurable:true})"
 REAL=qa['oldFixture']=='exact-public-previous'
+# Full-bank acknowledgement must be a read-only, transaction-coherent proof,
+# not a timestamp shortcut. These four tables are entirely synthetic or approved public data.
+TABLES=('questions','categories','positions','positionSkills')
+LOCAL_QUESTION_FIELDS={'remark','views','favorites'}
+def public_table_digest(rows,table):
+ normalized=[{k:v for k,v in row.items() if table!='questions' or k not in LOCAL_QUESTION_FIELDS} for row in rows]
+ return hashlib.sha256(json.dumps(sorted(normalized,key=lambda row:row['id']),ensure_ascii=False,separators=(',',':'),sort_keys=True).encode()).hexdigest()
+SYNC_EXPECTED={'at':LAT,'marker':V,'target':id,'tables':{table:{'count':len(bank[table]),'sha':public_table_digest(bank[table],table)} for table in TABLES}}
+# The trace merely observes the original promise and never replaces, delays or
+# retries its work. The original result/error reaches the application unchanged.
+SYNC_TRACE_JS=r"""(()=>{const entries=[];window.__itiQaSyncTrace=entries;
+ Object.defineProperty(window,'Cloud',{configurable:true,enumerable:true,set(cloud){
+  Object.defineProperty(window,'Cloud',{value:cloud,configurable:true,enumerable:true,writable:true});
+  if(typeof cloud?.syncIfNeeded!=='function')return;const original=cloud.syncIfNeeded;
+  cloud.syncIfNeeded=function(...args){
+   if(entries.length>=60)return original.apply(this,args);
+   const entry={seq:entries.length+1,kind:window.__itiQaExplicitSync?'explicit':'auto',start:Date.now(),finish:null,applied:false,reason:null,rejected:false};entries.push(entry);
+   try{const result=original.apply(this,args);Promise.resolve(result).then(r=>{entry.applied=r?.applied===true;entry.reason=typeof r?.reason==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(r.reason)?r.reason:null;entry.finish=Date.now();},e=>{entry.rejected=true;entry.reason=e?.message==='本机版本已变化，未覆盖题库。'?'concurrentEpoch':e?.message==='本机记录已变化，未覆盖题库。'?'concurrentRows':'rejected';entry.finish=Date.now();});return result;}
+   catch(e){entry.rejected=true;entry.finish=Date.now();throw e;}
+  };
+ }});})()"""
+SYNC_EVIDENCE_JS=r"""async expected=>{
+ const db=DB.db,names=Object.keys(expected.tables),state=await db.transaction('r',[db.settings,db.questions,db.categories,db.positions,db.positionSkills,db.favorites,db.weakBank],async()=>{
+  const epoch=await DB.getSetting('cloudSyncedAt'),marker=await DB.getSetting('qualityAppliedRelease'),progress=await DB.getSetting('answerSync'),reviews=await DB.getSetting('reviewsSyncedAt');
+  const favorite=!!await db.favorites.where('questionId').equals(expected.target).first(),weak=!!await db.weakBank.where('questionId').equals(expected.target).first();
+  const out={epoch,marker,progress,reviews,favorite,weak,rows:null};
+  if(epoch===expected.at&&marker===expected.marker){out.rows={};for(const name of names)out.rows[name]=await db[name].toArray();}
+  return out;
+ });
+ const guest=!localStorage.getItem('acc_token')&&!localStorage.getItem('acc_user')&&!window.Account?.isLoggedIn?.(),note=localStorage.getItem('quality-l-regression-note')==='synthetic preserved note';
+ const tables={};if(state.rows){for(const name of names){
+  const rows=state.rows[name].map(row=>{if(name!=='questions')return row;const {remark,views,favorites,...published}=row;return published;}).sort((a,b)=>a.id-b.id);
+  const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(QualityFenceV2.canonical(rows)));
+  tables[name]={count:rows.length,sha:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join('')};
+ }}
+ const progressComplete=state.progress?.at===expected.at&&Array.isArray(state.progress.pending)&&state.progress.pending.length===0;
+ const exact=!!state.rows&&names.every(name=>tables[name].count===expected.tables[name].count&&tables[name].sha===expected.tables[name].sha);
+ return {epoch:state.epoch??null,marker:state.marker??null,reviews:state.reviews??null,progressComplete,guest,note,favorite:state.favorite,weak:state.weak,tables,
+   complete:exact&&progressComplete&&state.reviews===expected.at&&guest&&note&&state.favorite&&state.weak};
+}"""
+async def sync_trace(c):
+ traces=[]
+ for i,page in enumerate(c.pages):
+  try:
+   value=await page.evaluate("()=>({version:window.PAGE_VER||null,entries:window.__itiQaSyncTrace||[]})")
+   if value['entries']:traces.append({'tab':i,**value})
+  except Exception:pass
+ return traces
+async def settle_real_background_sync(c,p):
+ # The real existing localFast startup already schedules syncLibrary after
+ # 1200ms. Do not inject another write while that test-tab call is in flight.
+ end=time.monotonic()+90
+ while time.monotonic()<end:
+  local=await p.evaluate("()=>window.__itiQaSyncTrace||[]")
+  traces=await sync_trace(c)
+  if any(x['kind']=='auto' for x in local) and not any(x['finish'] is None for tab in traces if tab['version']==V for x in tab['entries']):
+   return await p.evaluate(SYNC_EVIDENCE_JS,SYNC_EXPECTED),traces
+  await asyncio.sleep(.25)
+ raise AssertionError('actual background synchronization did not settle within bound: '+json.dumps(await sync_trace(c),sort_keys=True))
 def ok(x,msg):
  global N
  assert x,msg;N+=1;print('PASS',msg,flush=True)
@@ -31,7 +90,7 @@ async def wait(p,expr,arg=None,secs=60):
   except Exception:pass
   await asyncio.sleep(.25)
  raise AssertionError('bounded condition not reached: '+expr[:120])
-async def ctx(browser,sw='allow'):
+async def ctx(browser,sw='allow',trace_sync=False):
  c=await browser.new_context(service_workers=sw,locale='zh-CN',viewport={'width':1280,'height':900});errors=[];forbidden=[]
  c.on('page',lambda p:p.on('pageerror',lambda e:errors.append(str(e)[:180])))
  async def route(r):
@@ -39,7 +98,9 @@ async def ctx(browser,sw='allow'):
   if '/ai/' in r.request.url:forbidden.append('unexpected AI path');return await r.abort()
   if not r.request.url.startswith(O):return await r.abort()
   await r.continue_()
- await c.route('**/*',route);await c.add_init_script(NET);return c,errors,forbidden
+ await c.route('**/*',route);await c.add_init_script(NET)
+ if trace_sync:await c.add_init_script(SYNC_TRACE_JS)
+ return c,errors,forbidden
 async def goto(c,path,selector):
  p=await c.new_page();await p.goto(O+path,wait_until='commit',timeout=40000); await p.locator(selector).first.wait_for(timeout=60000);return p
 async def current_answer(p,targeted=False):
@@ -69,7 +130,7 @@ async def cold(browser):
   ok(not forbidden,'cold proof and answer test never calls AI service')
  finally:await c.close()
 async def previous_upgrade(browser):
- ctrl('phase=previous&fault='+('' if REAL else 'synthetic-previous-bank')+'&clear=1');c,errs,forbidden=await ctx(browser)
+ ctrl('phase=previous&fault='+('' if REAL else 'synthetic-previous-bank')+'&clear=1');c,errs,forbidden=await ctx(browser,trace_sync=True)
  try:
   old=await goto(c,'/tools','#hub-content');await wait(old,"v=>window.PAGE_VER===v&&!!navigator.serviceWorker.controller",P,secs=90)
   if not REAL:
@@ -111,11 +172,29 @@ async def previous_upgrade(browser):
   ok(await current_answer(p,targeted=True)==NEW,'reconnect valid delayed proof restores exact current target row and actual UI')
   after=await p.evaluate("""async id=>{const q=await DB.db.questions.get(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt')}}""",id)
   ok(after==raw or after=={'h':NEW,'epoch':LAT},'targeted online read never partially overwrites an older verified bank or falsely advances epoch')
+  # Wait for the page's genuine startup sync first. The earlier direct test
+  # call raced the application's already-running transaction; the existing
+  # compare-and-set correctly rejected its duplicate write.
+  settled,traces=await settle_real_background_sync(c,p)
+  print('SYNC_BACKGROUND_SETTLED',json.dumps({'evidence':settled,'trace':traces},sort_keys=True),flush=True)
+  ok(settled['guest'] and settled['favorite'] and settled['weak'] and settled['note'],'actual settled sync preserves anonymous owner and learning data')
+  if settled['epoch']==LAT or settled['marker']==V:
+   ok(settled['complete'],'current marker is accepted only with exact four-table digests, progress and learning records')
+  else:
+   ok(settled['epoch']==KAT,'background failure leaves prior epoch unchanged before the explicit recovery')
   # Return only scalar test evidence across Playwright's serialization boundary.
   # A rejected real sync still fails the original assertion; no runtime code is bypassed.
-  sync=json.loads(await p.evaluate("""async()=>{try{const r=await Cloud.syncIfNeeded(false);return JSON.stringify({applied:r?.applied===true,reason:typeof r?.reason==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(r.reason)?r.reason:null,rejected:false});}catch(e){const name=typeof e?.name==='string'&&/^[A-Za-z0-9_.-]{1,60}$/.test(e.name)?e.name:'UnknownError';const known={'本机版本已变化，未覆盖题库。':'concurrentEpoch','本机记录已变化，未覆盖题库。':'concurrentRows','题库版本与当前网页不匹配，请安全更新后重试。':'revisionMismatch'};return JSON.stringify({applied:false,reason:null,rejected:true,errorName:name,errorCode:Object.hasOwn(known,e?.message)?known[e.message]:null});}}"""))
+  sync=json.loads(await p.evaluate("""async()=>{window.__itiQaExplicitSync=true;try{const r=await Cloud.syncIfNeeded(false);return JSON.stringify({applied:r?.applied===true,reason:typeof r?.reason==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(r.reason)?r.reason:null,rejected:false});}catch(e){const name=typeof e?.name==='string'&&/^[A-Za-z0-9_.-]{1,60}$/.test(e.name)?e.name:'UnknownError';const known={'本机版本已变化，未覆盖题库。':'concurrentEpoch','本机记录已变化，未覆盖题库。':'concurrentRows','题库版本与当前网页不匹配，请安全更新后重试。':'revisionMismatch'};return JSON.stringify({applied:false,reason:null,rejected:true,errorName:name,errorCode:Object.hasOwn(known,e?.message)?known[e.message]:null});}finally{window.__itiQaExplicitSync=false;}}"""))
   if sync.get('rejected') or not (sync.get('applied') or sync.get('reason')=='upToDate'):print('SYNC_SAFE_STATUS',json.dumps(sync,sort_keys=True),flush=True)
   ok(sync.get('applied') or sync.get('reason')=='upToDate','real full sync succeeds after all current proofs become available')
+  if settled['complete']:ok(sync.get('reason')=='upToDate' and not sync.get('rejected'),'after verified automatic commit the original sync legitimately returns upToDate')
+  synced=await p.evaluate(SYNC_EVIDENCE_JS,SYNC_EXPECTED)
+  print('SYNC_FINAL_EXACT_BANK',json.dumps(synced,sort_keys=True),flush=True)
+  print('SYNC_OBSERVED_CALLS',json.dumps(await sync_trace(c),sort_keys=True),flush=True)
+  ok(synced['complete'],'atomic full sync matches all approved public tables, epoch, release, completed answer progress and preserved records')
+  # The explicit direct API is normally followed by this existing UI reload.
+  # Keep the original learner-list assertion on the refreshed actual Services state.
+  await p.evaluate("async()=>{await Services.reload();}")
   final=await p.evaluate("""async id=>{const q=await DB.db.questions.get(id),s=await Services.getQuestion(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt'),marker:await DB.getSetting('qualityAppliedRelease'),pending:s._qualityPending===true}}""",id)
   ok(final=={'h':NEW,'epoch':LAT,'marker':V,'pending':False},'atomic full sync persists new exact answer and current release marker only after proofs')
   ok(await p.evaluate("async id=>await Services.isFavorite(id)&&localStorage.getItem('quality-l-regression-note')==='synthetic preserved note'",id),'learning state unchanged after exact current row hydrates')
