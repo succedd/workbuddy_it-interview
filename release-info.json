@@ -1,8 +1,22 @@
 {
-  "version": "20261227g",
-  "previous": "20261227f",
+  "version": "20261227h",
+  "previous": "20261227g",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "edge-document-integrity",
+      "date": "2026-12-27",
+      "version": "20261227h",
+      "category": "site",
+      "type": "fix",
+      "featured": true,
+      "title": "正式网页安全连接修复",
+      "summary": "阻止边缘自动改写页面；正式原始字节校验恢复，保留学习数据。",
+      "changes": [
+        "解决正式网页被边缘追加脚本后完整性校验失败",
+        "安全校验后自动恢复原始页面，不清学习数据"
+      ]
+    },
     {
       "id": "safe-shell-reconnect",
       "date": "2026-12-27",

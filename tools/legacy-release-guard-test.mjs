@@ -106,4 +106,57 @@ for(const kind of ['','root-j','both-j','both-missing','both-corrupt','all-j','a
  ok((target?r.status===200&&await sha(r)===docHash(target):r.status===503)&&r.headers.get('cache-control')?.includes('no-store')&&reads.every(x=>!x.query&&!x.conditional&&['/',canonical,prevCanonical].includes(x.path))&&(target!==m||reads.every(x=>x.path!==prevCanonical))&&(target===prev?r.headers.get('x-iti-recovery')==='previous':r.headers.get('x-iti-recovery')===null),'explicit recovery serves only verified current/previous, or 503 '+(kind||'healthy'));
 }
 fault='';
+// Release H: Cloudflare edge HTML mutation defense. The response's transport
+// protection applies to actual browser HTML, the release manifest, workers and
+// hashed executable resources. The raw carrier isn't HTML/executable, but
+// returns the identical officially pinned archive bytes for verified staging.
+const cacheHas=(r,...names)=>{const directives=(r.headers.get('cache-control')||'').split(',').map(s=>s.trim().toLowerCase());return names.every(n=>directives.includes(n));};
+for(const p of ['/','/index.html','/learn','/?iti_prepare='+m.version,'/sw.js','/sw.js?v=20261225j','/release-manifest.json']){
+ fault='';reads=[];const r=await Worker.fetch(req(p),env);
+ const expected=p.startsWith('/sw.js')?actualSw:p==='/release-manifest.json'?createHash('sha256').update(fs.readFileSync(path.join(d,'release-manifest.json'))).digest('hex'):docHash(m);
+ ok(r.status===200&&await sha(r)===expected&&cacheHas(r,'no-store','no-transform'),'normal critical response resists edge transform '+p);
+}
+const protectedAssetPaths=['/css/bundle.css',...Object.keys(m.assets).filter(p=>/^\/js\/bundle\/bundle-(?:fast|core|app|vendor)\.js$/.test(p))];
+assert.ok(protectedAssetPaths.length>=2,'current manifest includes critical JS/CSS');
+for(const p of protectedAssetPaths){
+ const e=m.assets[p],r=await Worker.fetch(req(p+'?h='+e.sha256),env);
+ ok(r.status===200&&await sha(r)===e.sha256&&cacheHas(r,'immutable','no-transform'),'pinned asset retains immutable caching with no-transform '+p);
+}
+const bytesURL=(p,v)=>exactURL(p,v)+'&iti_format=bytes';
+const securityHeaders=['content-security-policy','permissions-policy','referrer-policy','x-frame-options','strict-transport-security'];
+for(const p of ['/','/index.html'])for(const v of [m,prev]){
+ fault='';reads=[];const h=await Worker.fetch(req(exactURL(p,v)),env);
+ ok(h.status===200&&await sha(h)===docHash(v)&&cacheHas(h,'no-store','no-transform'),'legacy exact HTML remains protected '+p+' '+v.version);
+ reads=[];const r=await Worker.fetch(req(bytesURL(p,v)),env);
+ ok(r.status===200&&await sha(r)===docHash(v)&&cacheHas(r,'no-store','no-transform')&&/^application\/octet-stream(?:\s*;|$)/i.test(r.headers.get('content-type')||'')&&r.headers.get('x-content-type-options')==='nosniff'&&/^attachment\b/i.test(r.headers.get('content-disposition')||'')&&r.headers.get('x-robots-tag')==='noindex, nofollow'&&!r.headers.has('etag')&&!r.headers.has('content-encoding')&&!r.headers.has('location')&&!r.headers.has('set-cookie')&&securityHeaders.every(k=>!!h.headers.get(k)&&r.headers.get(k)===h.headers.get(k))&&reads.length===1&&reads.every(x=>!x.conditional&&!x.query&&x.path===(v===m?canonical:prevCanonical)),'verified raw carrier exact bytes, non-HTML, full security, no transform '+p+' '+v.version);
+}
+for(const p of [
+ bytesURL('/',m)+'&iti_format=bytes',
+ bytesURL('/',m)+'&iti_format=html',
+ bytesURL('/',m)+'&iti_doc='+docHash(m),
+ bytesURL('/',m)+'&iti_prepare='+m.version,
+ bytesURL('/',m)+'&unrelated=1',
+ exactURL('/',m)+'&iti_format=html',
+ exactURL('/',m)+'&iti_format=BYTES',
+ exactURL('/',m)+'&iti_format=',
+ '/?iti_format=bytes',
+ '/?iti_prepare='+m.version+'&iti_format=bytes',
+ '/?iti_doc='+docHash(m)+'&iti_format=bytes',
+ '/?iti_prepare=20261225j&iti_doc='+docHash(m)+'&iti_format=bytes',
+ '/?iti_prepare='+m.version+'&iti_doc='+docHash(prev)+'&iti_format=bytes',
+ '/?iti_prepare='+m.version+'&iti_doc='+'0'.repeat(64)+'&iti_format=bytes',
+ ...['/learn','/tools/screen-recorder','/js/app.js','/data/private-fixture.json','/.git/config','/release-history/'+prev.version+'/public/index.html',prevCanonical].map(p=>bytesURL(p,m))
+]){
+ fault='';reads=[];const r=await Worker.fetch(req(p),env);
+ ok(r.status===404&&reads.length===0,'reject invalid raw carrier without reading assets '+p);
+}
+for(const method of ['HEAD','POST']){
+ reads=[];const r=await Worker.fetch(new Request(req(bytesURL('/',m)),{method}),env);
+ ok(r.status===404&&reads.length===0,'raw carrier rejects non-GET '+method);
+}
+for(const [v,kinds] of [[m,['archive-j','archive-corrupt','archive-missing']],[prev,['previous-j','previous-corrupt','previous-missing','previous-type']]])for(const kind of kinds){
+ fault=kind;reads=[];const r=await Worker.fetch(req(bytesURL('/',v)),env);
+ ok(r.status===503&&cacheHas(r,'no-store','no-transform')&&reads.length===1&&reads.every(x=>!x.conditional&&!x.query&&x.path===(v===m?canonical:prevCanonical)),'raw matched archive failure is 503, never substitutes '+v.version+' '+kind);
+}
+fault='';
 console.log('LEGACY_RELEASE_GUARD_PASS',pass);

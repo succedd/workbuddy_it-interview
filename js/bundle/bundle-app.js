@@ -332,11 +332,60 @@ async function checked(response,e,path){
  const b=await response.clone().arrayBuffer();
  return b.byteLength===e.bytes&&await sha(b)===e.sha256?response:null;
 }
+async function verifiedCarrierHTML(r,v,e,u){
+ // Never trust a carrier with an unexpected origin, type, redirect, length or
+ // digest. This is raw published bytes, not a DOM/HTML sanitizer.
+ if(!isVersion(v)||!entry(e)||e.bytes>=2*1024*1024||!r||r.status!==200||r.redirected||
+   r.url!==new URL(u,location.origin).href||!/^application\/octet-stream(?:\s*;|$)/i.test(r.headers.get("content-type")||""))return null;
+ const headers=new Headers({"content-type":"text/html; charset=utf-8","cache-control":"no-store, no-transform"});
+ for(const k of ["content-security-policy","permissions-policy","x-content-type-options","x-frame-options","referrer-policy","strict-transport-security"]){
+  const value=r.headers.get(k);if(!value)return null;headers.set(k,value);
+ }
+ const rules=headers.get("content-security-policy").split(";").map(s=>s.trim().split(/\s+/)).filter(a=>a[0]).map(([k,...v])=>[k.toLowerCase(),v]);
+ const d=new Map(rules);
+ if(d.size!==rules.length)return null;
+ const only=(k,...allowed)=>d.get(k)?.length===1&&allowed.includes(d.get(k)[0]);
+ const script=d.get("script-src")||[],allowed=["'self'","'unsafe-inline'","https://challenges.cloudflare.com","https://cdn.jsdelivr.net"];
+ const permissions=headers.get("permissions-policy");
+ if(headers.get("x-content-type-options").toLowerCase()!=="nosniff"||
+   !/^(?:SAMEORIGIN|DENY)$/i.test(headers.get("x-frame-options"))||
+   !only("default-src","'self'","'none'")||!only("object-src","'none'")||!only("base-uri","'self'","'none'")||
+   !only("form-action","'self'","'none'")||!only("frame-ancestors","'self'","'none'")||!script.includes("'self'")||script.some(x=>!allowed.includes(x))||
+   ["script-src-elem","script-src-attr"].some(k=>d.has(k)&&d.get(k).some(x=>!allowed.includes(x)&&x!=="'none'"))||
+   !["strict-origin-when-cross-origin","strict-origin","same-origin","no-referrer"].includes(headers.get("referrer-policy"))||
+   !["camera","microphone","display-capture"].every(k=>new RegExp("(?:^|,\\s*)"+k+"=\\(\\)").test(permissions)))return null;
+ const baseline="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://loremflickr.com; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https:; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+ if(headers.get("content-security-policy")!==baseline)headers.append("content-security-policy",baseline);
+ const reader=r.body?.getReader();if(!reader)return null;
+ try{
+  const bytes=new Uint8Array(e.bytes);let n=0;
+  for(;;){
+   const {done,value}=await reader.read();if(done)break;
+   if(!value||n+value.byteLength>bytes.byteLength){reader.cancel().catch(()=>{});return null;}
+   bytes.set(value,n);n+=value.byteLength;
+  }
+  if(n!==bytes.byteLength||await sha(bytes)!==e.sha256||
+    !new TextDecoder("utf-8",{fatal:true}).decode(bytes).includes('window.PAGE_VER = "'+v+'"'))return null;
+  // Fresh response, decoded bytes, no carrier Content-Disposition, old
+  // Content-Encoding/Length, cookies, redirects, or validators.
+  return new Response(bytes,{status:200,headers});
+ }catch(_){return null;}finally{try{reader.releaseLock();}catch(_){}}
+}
 async function network(path,e,documentPath=false,automatic=false){
  const ctrl=new AbortController();if(automatic)autoAbort=ctrl;const t=setTimeout(()=>ctrl.abort(),30000);
  try{
-   const r=await fetch(path,{cache:documentPath?"no-store":"default",credentials:"same-origin",signal:ctrl.signal,priority:automatic?"low":"auto"});
-   const good=await checked(r,e,documentPath?"/index.html":path.split("?")[0]);
+   const options={cache:documentPath?"no-store":"default",credentials:"same-origin",signal:ctrl.signal,priority:automatic?"low":"auto"};
+   let good=null;
+   if(documentPath){
+    const v=new URL(path,location.origin).searchParams.get("iti_prepare");
+    if(!isVersion(v)||!entry(e)||e.bytes>=2*1024*1024)throw Error("更新文档参数不正确");
+    const raw="/?iti_prepare="+encodeURIComponent(v)+"&iti_doc="+e.sha256+"&iti_format=bytes";
+    const r=await fetch(raw,{...options,redirect:"error"});
+    good=await verifiedCarrierHTML(r,v,e,raw);
+    // A previously published server may not implement raw bytes yet.
+    // The older exact HTML path remains strict; do not strip injected markup.
+    if(!good&&r.status===404)good=await checked(await fetch(path,{...options,redirect:"error"}),e,"/index.html");
+   }else good=await checked(await fetch(path,options),e,path.split("?")[0]);
    if(!good)throw Error("更新资源未通过完整性校验："+path.split("?")[0]);
    return good;
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}

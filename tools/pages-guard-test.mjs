@@ -223,7 +223,7 @@ for (const [name, opts, wantStatus, wantReason] of CASES) {
  for(const route of ["/tools/screen-recorder","/tools/screen-recorder/","/tools/screen-recorder?v=fixture"]){
    const res=await worker.fetch(makeRequest(route,{ua:CHROME}),recorderEnv),policy=res.headers.get("permissions-policy")||"",csp=res.headers.get("content-security-policy")||"";
    if(res.status===200&&policy.includes("display-capture=(self)")&&policy.includes("microphone=(self)")&&policy.includes("camera=()")&&
-      csp.includes("connect-src 'none'")&&csp.includes("frame-ancestors 'none'")&&res.headers.get("x-frame-options")==="DENY"&&res.headers.get("cache-control")==="no-cache"){
+      csp.includes("connect-src 'none'")&&csp.includes("frame-ancestors 'none'")&&res.headers.get("x-frame-options")==="DENY"&&res.headers.get("cache-control")==="no-cache, no-transform"){
      pass++;console.log("  ok   录屏独立页面 · scoped capture permission "+route);
    }else{fails.push("录屏独立页面权限异常 "+route);}
  }

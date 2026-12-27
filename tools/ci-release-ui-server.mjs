@@ -60,6 +60,23 @@ const server=http.createServer(async(req,res)=>{try{
  else if(k==='j'||mode.includes('stale-home')&&['/','/index.html'].includes(p)&&!url.searchParams.has('iti_doc')||mode.includes('stale-deep')&&['/tools/network-toolbox','/tools','/learn'].includes(p)&&!url.searchParams.has('iti_doc')||mode.includes('old-worker')&&p==='/sw.js'&&url.searchParams.get('v')===J)out=jResponse(url);
  else {const headers={...req.headers,'user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'};out=await workers[k].fetch(new Request(url,{method:req.method,headers}),assetEnv(k));}
  const h=Object.fromEntries(out.headers.entries());let bytes=Buffer.from(await out.arrayBuffer());
+ // Controlled edge layer, AFTER the real Pages Worker and its exact-document
+ // validation. No actual external analytics script or private data is loaded.
+ if(out.status===200&&/^text\/html\b/i.test(h['content-type']||'')&&
+   (mode.includes('edge-html-transform')||mode.includes('edge-respect-no-transform')&&!/no-transform/i.test(h['cache-control']||''))){
+  const beacon='<script data-cf-beacon="synthetic-ci-only">window.__CI_EDGE_BEACON__=true;</script>';
+  bytes=Buffer.from(bytes.toString('utf8').replace('</body>',beacon+'</body>'));
+  delete h['content-length'];delete h['etag'];
+ }
+ if(out.status===200&&url.searchParams.get('iti_format')==='bytes'){
+  if(mode.includes('carrier-truncated'))bytes=bytes.subarray(0,Math.max(1,bytes.length-30));
+  if(mode.includes('carrier-wrong-mime'))h['content-type']='text/html; charset=utf-8';
+  if(mode.includes('carrier-corrupt')){bytes=Buffer.from(bytes);bytes[Math.floor(bytes.length/2)]^=1;}
+  if(mode.includes('carrier-fake'))bytes=Buffer.from(JSON.stringify({schema:1,version:current.version,html:'<h1>untrusted fake carrier</h1>'}));
+  if(mode.includes('carrier-missing-csp'))delete h['content-security-policy'];
+  if(mode.includes('carrier-weak-csp'))h['content-security-policy']="default-src *; script-src * 'unsafe-inline'; object-src *";
+  if(mode.includes('carrier-truncated')||mode.includes('carrier-wrong-mime')||mode.includes('carrier-corrupt')||mode.includes('carrier-fake')){delete h['content-length'];delete h['etag'];}
+ }
  if(mode.includes('bad-optional')&&k==='current'&&['/js/update-manager.js','/js/docs/lazy-home.js'].includes(p)){bytes=Buffer.from('window.__CI_BAD_OPTIONAL__=true;');h['cache-control']='no-store';delete h['content-length'];delete h['etag'];}
  if(mode.includes('corrupt')&&k==='current'&&p==='/js/update-manager.js'&&url.searchParams.has('h')){bytes=Buffer.from('/* intentionally corrupt public module */');h['cache-control']='no-store';delete h['content-length'];delete h['etag'];}
  requests.push({phase:k,path:p,query:url.search,status:out.status,bytes:bytes.length,cache:h['cache-control']||''});

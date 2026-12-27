@@ -505,9 +505,9 @@ function applyStaticCache(res, path, url) {
     statusText: res.statusText,
     headers: new Headers(res.headers)
   });
-  if (path === "/release-manifest.json") { out.headers.set("cache-control","no-store"); return out; }
+  if (path === "/release-manifest.json") { out.headers.set("cache-control","no-store, no-transform"); return out; }
   if (path === "/sw.js") {
-    out.headers.set("cache-control","no-store, no-cache, must-revalidate");
+    out.headers.set("cache-control","no-store, no-cache, must-revalidate, no-transform");
     out.headers.set("cdn-cache-control","no-store");
     out.headers.set("service-worker-allowed","/");
     return out;
@@ -515,7 +515,7 @@ function applyStaticCache(res, path, url) {
   if ((path === "/" || path === "/index.html" || HUB_RE.test(path) || SPA_ROUTE_RE.test(path)) && /^text\/html\b/i.test(out.headers.get("content-type")||"")) {
     // Public document addresses intentionally remain stable; never cache a stale
     // index/SPA shell as if it were an immutable versioned script.
-    out.headers.set("cache-control","no-store, no-cache, must-revalidate");
+    out.headers.set("cache-control","no-store, no-cache, must-revalidate, no-transform");
     out.headers.set("cdn-cache-control","no-store");
     return out;
   }
@@ -525,7 +525,7 @@ function applyStaticCache(res, path, url) {
     const exact = /^\d{8}[a-z]$/.test(RECORDER_BUILD_VERSION) &&
       url.search === "?v=" + RECORDER_BUILD_VERSION &&
       /^text\/html\b/i.test(out.headers.get("content-type") || "");
-    out.headers.set("cache-control", exact ? "private, max-age=300, must-revalidate" : "no-cache");
+    out.headers.set("cache-control", exact ? "private, max-age=300, must-revalidate, no-transform" : "no-cache, no-transform");
     return out;
   }
   if (url.searchParams.has("v") && path.startsWith("/vendor/video-ai/")) {
@@ -754,17 +754,33 @@ export default {
         return await exactDocument(candidate,entry,version)?candidate:null;
       }catch(_){return null;}
     }
-    if(url.searchParams.has("iti_doc")){
-      const v=url.searchParams.get("iti_prepare"),h=url.searchParams.get("iti_doc");
+    if(url.searchParams.has("iti_doc")||url.searchParams.has("iti_format")){
+      const v=url.searchParams.get("iti_prepare"),h=url.searchParams.get("iti_doc"),format=url.searchParams.get("iti_format"),binary=format==="bytes";
       if(!RELEASE_ASSETS||request.method!=="GET"||!["/","/index.html"].includes(path)||
-        [...url.searchParams.keys()].length!==2||url.searchParams.getAll("iti_doc").length!==1||
-        url.searchParams.getAll("iti_prepare").length!==1||!/^\d{8}[a-z]$/.test(v||"")||
-        v<"20261226c"||!/^([a-f0-9]{64})$/.test(h||""))return harden(notFound(),path);
+        (format!==null&&!binary)||[...url.searchParams.keys()].length!==(binary?3:2)||url.searchParams.getAll("iti_doc").length!==1||
+        url.searchParams.getAll("iti_prepare").length!==1||binary&&url.searchParams.getAll("iti_format").length!==1||
+        !/^\d{8}[a-z]$/.test(v||"")||v<"20261226c"||!/^([a-f0-9]{64})$/.test(h||""))return harden(notFound(),path);
       const release=[RELEASE_ASSETS.current,RELEASE_ASSETS.previous].filter(Boolean).find(x=>x.version===v&&x.documents?.["/index.html"]?.sha256===h);
       if(!release)return harden(notFound(),path);
       const doc=await archivedDocument(v,release.documents["/index.html"]);
-      if(!doc)return harden(new Response("Verified release temporarily unavailable",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}}),path);
-      const out=harden(doc,path);out.headers.set("cache-control","no-store");return out;
+      if(!doc)return harden(new Response("Verified release temporarily unavailable",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store, no-transform"}}),path);
+      const out=harden(doc,path);
+      out.headers.set("cache-control","no-store, no-transform");
+      if(!binary)return out;
+      // The edge injects its analytics SCRIPT into text/html AFTER our source
+      // document digest check. A non-executable raw representation keeps
+      // transport bytes exact even if some edge ignores HTML no-transform.
+      // Construct a new body and permit ONLY meaningful security headers; no
+      // original Content-Encoding/Length, ETag, redirects, cookies or framing.
+      const raw=await out.arrayBuffer(),headers=new Headers({
+        "content-type":"application/octet-stream","cache-control":"no-store, no-transform",
+        "content-disposition":'attachment; filename="iti-release-'+v+'.bin"',
+        "x-robots-tag":"noindex, nofollow"
+      });
+      for(const key of ["content-security-policy","permissions-policy","x-content-type-options","x-frame-options","referrer-policy","strict-transport-security"]){
+        const value=out.headers.get(key);if(value)headers.set(key,value);
+      }
+      return new Response(raw,{status:200,headers});
     }
     let selected = null;
     if (RELEASE_ASSETS && (url.searchParams.has("h") || url.searchParams.has("v"))) {
@@ -827,13 +843,13 @@ export default {
       if(!valid&&url.searchParams.get("iti_recover")==="1"&&url.searchParams.getAll("iti_recover").length===1){
         const previous=RELEASE_ASSETS.previous;
         const safe=previous&&await archivedDocument(previous.version,previous.documents?.["/index.html"]);
-        if(safe){const out=harden(safe,path);out.headers.set("cache-control","no-store");out.headers.set("x-iti-recovery","previous");return out;}
+        if(safe){const out=harden(safe,path);out.headers.set("cache-control","no-store, no-transform");out.headers.set("x-iti-recovery","previous");return out;}
       }
-      if(!valid)return harden(new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><h1>暂时无法加载安全版本</h1><p>请恢复网络后重试，学习记录与本机设置未被清除。</p><p><a href="/?iti_recover=1">重新连接首页（保留资料）</a></p></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}}),path);
+      if(!valid)return harden(new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><h1>暂时无法加载安全版本</h1><p>请恢复网络后重试，学习记录与本机设置未被清除。</p><p><a href="/?iti_recover=1">重新连接首页（保留资料）</a></p><nav><a href="/learn?iti_recover=1">IT 学习</a> · <a href="/interview?iti_recover=1">IT 面试</a> · <a href="/tools?iti_recover=1">IT 工具</a></nav><p>联网后可重新连接上述入口，本页不清除数据。</p></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store, no-transform"}}),path);
     }
     if(selected && (res.status!==200 && res.status!==304 || (res.status===200 && /\.js$/.test(selected.path) && !/(?:javascript|ecmascript)/i.test(res.headers.get("content-type")||""))))return harden(notFound(),path);
     if(selected && !recorder){
-      const out=harden(res,path);out.headers.set("cache-control","public, max-age=31536000, immutable");if(isData)out.headers.set("x-robots-tag","noindex, nofollow");return out;
+      const out=harden(res,path);out.headers.set("cache-control","public, max-age=31536000, immutable, no-transform");if(isData)out.headers.set("x-robots-tag","noindex, nofollow");return out;
     }
 
     /* ⚠️ 2026-12-04 修：/q/* 下不存在的题号会被 Pages 用「目录级 404.html」兜底，

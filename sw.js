@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261227g";
+const VERSION = "20261227h";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -137,10 +137,57 @@ async function networkManifest(){
   return m?.schema===1&&safeRelease(m.version)&&validDocumentEntry(m.documents?.["/index.html"])?m:null;
  },5000);
 }
+async function verifiedCarrierHTML(r,v,e,u){
+ // Never trust a carrier with an unexpected origin, type, redirect, length or
+ // digest. This is raw published bytes, not a DOM/HTML sanitizer.
+ if(!safeRelease(v)||!validDocumentEntry(e)||e.bytes>=2*1024*1024||!r||r.status!==200||r.redirected||
+   r.url!==new URL(u,self.location.origin).href||!/^application\/octet-stream(?:\s*;|$)/i.test(r.headers.get("content-type")||""))return null;
+ const headers=new Headers({"content-type":"text/html; charset=utf-8","cache-control":"no-store, no-transform"});
+ for(const k of ["content-security-policy","permissions-policy","x-content-type-options","x-frame-options","referrer-policy","strict-transport-security"]){
+  const value=r.headers.get(k);if(!value)return null;headers.set(k,value);
+ }
+ const rules=headers.get("content-security-policy").split(";").map(s=>s.trim().split(/\s+/)).filter(a=>a[0]).map(([k,...v])=>[k.toLowerCase(),v]);
+ const d=new Map(rules);
+ if(d.size!==rules.length)return null;
+ const only=(k,...allowed)=>d.get(k)?.length===1&&allowed.includes(d.get(k)[0]);
+ const script=d.get("script-src")||[],allowed=["'self'","'unsafe-inline'","https://challenges.cloudflare.com","https://cdn.jsdelivr.net"];
+ const permissions=headers.get("permissions-policy");
+ if(headers.get("x-content-type-options").toLowerCase()!=="nosniff"||
+   !/^(?:SAMEORIGIN|DENY)$/i.test(headers.get("x-frame-options"))||
+   !only("default-src","'self'","'none'")||!only("object-src","'none'")||!only("base-uri","'self'","'none'")||
+   !only("form-action","'self'","'none'")||!only("frame-ancestors","'self'","'none'")||!script.includes("'self'")||script.some(x=>!allowed.includes(x))||
+   ["script-src-elem","script-src-attr"].some(k=>d.has(k)&&d.get(k).some(x=>!allowed.includes(x)&&x!=="'none'"))||
+   !["strict-origin-when-cross-origin","strict-origin","same-origin","no-referrer"].includes(headers.get("referrer-policy"))||
+   !["camera","microphone","display-capture"].every(k=>new RegExp("(?:^|,\\s*)"+k+"=\\(\\)").test(permissions)))return null;
+ const baseline="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://loremflickr.com; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https:; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+ if(headers.get("content-security-policy")!==baseline)headers.append("content-security-policy",baseline);
+ const reader=r.body?.getReader();if(!reader)return null;
+ try{
+  const bytes=new Uint8Array(e.bytes);let n=0;
+  for(;;){
+   const {done,value}=await reader.read();if(done)break;
+   if(!value||n+value.byteLength>bytes.byteLength){reader.cancel().catch(()=>{});return null;}
+   bytes.set(value,n);n+=value.byteLength;
+  }
+  if(n!==bytes.byteLength||await digestFor(bytes)!==e.sha256||
+    !new TextDecoder("utf-8",{fatal:true}).decode(bytes).includes('window.PAGE_VER = "'+v+'"'))return null;
+  // Fresh response, decoded bytes, no carrier Content-Disposition, old
+  // Content-Encoding/Length, cookies, redirects, or validators.
+  return new Response(bytes,{status:200,headers});
+ }catch(_){return null;}finally{try{reader.releaseLock();}catch(_){}}
+}
 async function exactOriginDocument(v,e){
  if(!safeRelease(v)||!validDocumentEntry(e))return null;
- const u="/?iti_prepare="+encodeURIComponent(v)+"&iti_doc="+e.sha256;
- return checkedFetch(u,{cache:"no-store",credentials:"same-origin"},async r=>await verifiedDocument(r,v,e)?r:null,6500);
+ const base="/?iti_prepare="+encodeURIComponent(v)+"&iti_doc="+e.sha256;
+ const u=base+"&iti_format=bytes";
+ let unsupported=false;
+ const restored=await checkedFetch(u,{cache:"no-store",credentials:"same-origin",redirect:"error"},async r=>{
+  // Only an old server without the new route may use the previous exact
+  // HTML representation. It still has to pass the full formal digest.
+  if(r.status===404){unsupported=true;return null;}return verifiedCarrierHTML(r,v,e,u);
+ },6500);
+ if(restored||!unsupported)return restored;
+ return checkedFetch(base,{cache:"no-store",credentials:"same-origin",redirect:"error"},async r=>await verifiedDocument(r,v,e)?r:null,4500);
 }
 async function verifiedNetworkApp(doc){
  // A successful HTTP status is not proof of which release an edge/cache sent.
@@ -158,7 +205,7 @@ async function verifiedNetworkApp(doc){
 function safeUnavailable(path="/"){
  let route="/";try{if(isAppPath(path)){const u=new URL(path,self.location.origin);if(u.origin===self.location.origin)route=u.pathname;}}catch(_){}
  const href=(route+"?iti_recover=1").replace(/[&"<>]/g,c=>({"&":"&amp;",'"':"&quot;","<":"&lt;",">":"&gt;"})[c]);
- return new Response('<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><body><main><h1>暂时无法加载安全版本</h1><p>暂未取得可验证的页面。学习记录与本机设置未被清除，请恢复网络后重试。</p><p><a href="'+href+'">重新连接当前页面（保留资料）</a></p><p><a href="/?iti_recover=1">重新连接首页</a></p></main></body></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+ return new Response('<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><body><main><h1>暂时无法加载安全版本</h1><p>暂未取得可验证的页面。学习记录与本机设置未被清除，请恢复网络后重试。</p><p><a href="'+href+'">重新连接当前页面（保留资料）</a></p><p><a href="/?iti_recover=1">重新连接首页</a></p><nav><a href="/learn?iti_recover=1">IT 学习</a> · <a href="/interview?iti_recover=1">IT 面试</a> · <a href="/tools?iti_recover=1">IT 工具</a></nav><p>联网后可重新连接上述入口，本页不清除资料。</p></main></body></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
 }
 async function checkedOfflinePage(cache){
  const r=cache&&await cache.match("/offline.html"),e=STATIC_RELEASE?.assets?.["/offline.html"];
@@ -305,7 +352,8 @@ async function fillShell(full=true){
  if(STATIC_RELEASE){
   const entry=STATIC_RELEASE.documents["/index.html"];
   let root=await cache.match("/index.html");
-  if(!await verifiedDocument(root,VERSION,entry))root=await fetch("/",{cache:"no-store",priority:"low"});
+  if(!await verifiedDocument(root,VERSION,entry))root=await checkedFetch("/",{cache:"no-store",priority:"low"},async r=>await verifiedDocument(r,VERSION,entry)?r:null,15000);
+  if(!root)root=await exactOriginDocument(VERSION,entry);
   if(!await verifiedDocument(root,VERSION,entry))throw Error("release HTML not ready or hash mismatch");
   await cache.put("/",root.clone());await cache.put("/index.html",root.clone());
   if(!full)return;
@@ -401,7 +449,22 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   // 跨域（CDN / 统计 / 帐号 API）不拦截
   if (url.origin !== self.location.origin) return;
-  if (url.pathname === "/api/visit-regions" || url.pathname === "/release-manifest.json" || url.pathname === "/sw.js" || url.searchParams.has("iti_prepare")) return;
+  if (url.pathname === "/api/visit-regions" || url.pathname === "/release-manifest.json" || url.pathname === "/sw.js") return;
+  // Old update-manager tabs request HTML with only iti_prepare. An installed
+  // H+ worker can supply exact reconstructed bytes to that READ-only fetch,
+  // without activation, cache deletion or routing a user's direct navigation
+  // through a nonstandard representation. Raw carrier requests pass through.
+  if(url.searchParams.has("iti_prepare")){
+   const v=url.searchParams.get("iti_prepare");
+   if(STATIC_RELEASE&&req.mode!=="navigate"&&isHome(url.pathname)&&safeRelease(v)&&[...url.searchParams.keys()].length===1&&url.searchParams.getAll("iti_prepare").length===1){
+    event.respondWith((async()=>{
+     let e=v===VERSION?STATIC_RELEASE.documents["/index.html"]:v===STATIC_RELEASE.previous?STATIC_RELEASE.previousDocuments?.["/index.html"]:null;
+     if(!e){const m=await networkManifest();if(m?.version===v)e=m.documents?.["/index.html"];}
+     const doc=e&&await exactOriginDocument(v,e);
+     return doc||new Response("Verified release temporarily unavailable",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store, no-transform"}});
+    })());return;
+   }return;
+  }
   if(STATIC_RELEASE&&retiredRequest(url)){event.respondWith(new Response("Legacy entry retired. Reopen the site when it is safe.",{status:410,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}}));return;}
   if(url.searchParams.has("h")){event.respondWith(contentAsset(req,url));return;}
   // Update application explicitly requests a validated staged page. This is a

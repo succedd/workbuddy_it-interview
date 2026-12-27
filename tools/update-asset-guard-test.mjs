@@ -49,5 +49,5 @@ for(const m of [release,previous]){
  const r=await worker.fetch(req("/tools/screen-recorder?v="+m.version),env);
  check(r.status===200&&r.headers.get("permissions-policy").includes("display-capture=(self)")&&r.headers.get("permissions-policy").includes("camera=()")&&r.headers.get("content-security-policy").includes("connect-src 'none'")&&await hash(r)===m.documents["/screen-recorder.html"].sha256,"isolated recorder document "+m.version);
 }
-const marker=await worker.fetch(req("/release-manifest.json"),env);check(marker.status===200&&marker.headers.get("cache-control")==="no-store","release marker network-only");
+const marker=await worker.fetch(req("/release-manifest.json"),env);check(marker.status===200&&marker.headers.get("cache-control")==="no-store, no-transform","release marker network-only");
 console.log("UPDATE_ASSET_GUARD_PASS",passed);

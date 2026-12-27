@@ -164,3 +164,4 @@ import sys
 subprocess.run([sys.executable,"tools/network-pro-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4578"})
 subprocess.run([sys.executable,"tools/navigation-recovery-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4579"})
 subprocess.run([sys.executable,"tools/navigation-recovery-roundtrip.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4580"})
+subprocess.run([sys.executable,"tools/edge-transform-recovery-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4581"})
