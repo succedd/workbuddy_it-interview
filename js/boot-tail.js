@@ -5,7 +5,7 @@
       var prompt = null, restoreInstallFocus = false;
       function isHome() {
         var h=location.hash||"", p=location.pathname.replace(/\/$/,"")||"/";
-        return (p==="/"||p==="/index.html")&&(h===""||h==="#/home")&&(!document.body.dataset.page||document.body.dataset.page==="portal")&&!(new URLSearchParams(location.search).has("view"));
+        return (p==="/"||p==="/index.html")&&(h===""||h==="#/")&&(!document.body.dataset.page||document.body.dataset.page==="portal")&&!(new URLSearchParams(location.search).has("view"));
       }
       function updateVisible(){return !!document.getElementById("iti-update-panel");}
       function mountPill() {

@@ -35,14 +35,14 @@
   /* ============================ 路由 ============================ */
   function parseHash() {
     const hash = location.hash || "";
-    const routeSource = hash.indexOf("#/") === 0 ? hash.slice(1) : ((location.pathname || "/") + location.search);
+    const routeSource = hash !== "#/" && hash.indexOf("#/") === 0 ? hash.slice(1) : ((location.pathname || "/") + location.search);
     const [path, qs] = routeSource.split("?");
     const q = {};
     if (qs) qs.split("&").forEach(p => { const [k, v] = p.split("="); q[decodeURIComponent(k)] = decodeURIComponent(v || ""); });
     const parts = path.split("/").filter(Boolean);
     // 保留面试首页原有的内部 page 标识及学习周报深链。
     if (!parts.length || path === "/index.html") {
-      parts[0] = q.view === "study" || q.to === "week-report" || hash === "#/" ? "home" : "portal";
+      parts[0] = q.view === "study" || q.to === "week-report" ? "home" : "portal";
     }
     if (parts.length === 1 && parts[0] === "interview") parts[0] = "home";
     return { path, parts, q };
@@ -8223,7 +8223,7 @@
       });
       window.__ITI_APP_NAV_READY__ = true;
       try {
-        if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash === "#/" ? "/interview" : location.hash.slice(1));
+        if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash === "#/" ? location.pathname + location.search : location.hash.slice(1));
       } catch (e) {}
       _pm("boot:route-start");
       Stats.recordVisit();

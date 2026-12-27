@@ -21,10 +21,10 @@
   let generation=0,mounted=null;
   const current=()=>location.pathname+location.search+location.hash;
   function read(raw){
-    const u=new URL(raw,location.origin),src=u.hash.startsWith("#/")?u.hash.slice(1):u.pathname+u.search;
+    const u=new URL(raw,location.origin),src=u.hash!=="#/"&&u.hash.startsWith("#/")?u.hash.slice(1):u.pathname+u.search;
     const parts=src.split("?"),path=parts[0].replace(/\/+$/,"")||"/",query=Object.fromEntries(new URLSearchParams(parts.slice(1).join("?")));
     if(u.origin!==location.origin)return null;
-    if((path==="/"||path==="/index.html")&&u.hash!=="#/"&&query.view!=="study"&&query.to!=="week-report")return {page:"portal",query};
+    if((path==="/"||path==="/index.html")&&query.view!=="study"&&query.to!=="week-report")return {page:"portal",query};
     if(path==="/learn")return {page:"learn",query};
     const d=/^\/docs(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+)\/([a-z0-9-]+))?)?$/.exec(path);if(d)return {page:"docs",query,dir:d[1],level:d[2],chapter:d[3]};
     if(path==="/interview")return {page:"interview",query};
@@ -188,7 +188,12 @@
     });
     window.addEventListener("popstate",()=>{
       if(window.__ITI_APP_NAV_READY__&&window.App)return;
-      const r=read(current());if(!accept(r))return;
+      const r=read(current());if(!accept(r)){
+        // An address-bar legacy deep link can change only the fragment.
+        // Load the full document when the light shell cannot serve that explicit route.
+        if(location.hash.startsWith("#/")&&location.hash!=="#/"){if(mayLeaveVideo())location.reload();else history.pushState(null,"","/tools/video-ratio");}
+        return;
+      }
       if(mounted===current())return;
       if(!mayLeaveVideo()){history.pushState(null,"","/tools/video-ratio");return;}open(r);
     });

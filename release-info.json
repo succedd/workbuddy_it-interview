@@ -1,8 +1,22 @@
 {
-  "version": "20261227d",
-  "previous": "20261227c",
+  "version": "20261227e",
+  "previous": "20261227d",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "home-entry-update-recovery",
+      "date": "2026-12-27",
+      "version": "20261227e",
+      "category": "site",
+      "type": "fix",
+      "featured": true,
+      "title": "首页与更新恢复",
+      "summary": "旧首页不跳面试，离线组件就绪后自动续更。",
+      "changes": [
+        "打开旧首页仍回首页，保留指定页面链接",
+        "更新校验后等待组件接管，空闲时继续；正在处理的内容不被打断"
+      ]
+    },
     {
       "id": "interview-cold-start-recovery",
       "date": "2026-12-27",

@@ -130,7 +130,7 @@ const originalPush=history.pushState.bind(history),originalReplace=history.repla
 const readyKey="iti_auto_ready_v2",leaseKey="iti_auto_prepare_lease_v2",autoApplyKey="iti_auto_apply_lease_v2";
 const tabId=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const IDLE_PREPARE=8000,IDLE_APPLY=20000;
-let target=null,busy=false,prepared=false,box=null,lastCheck=0,initOK=false,reg=null,checking=false,finishing=false,starting=false,holdVersion=null,settling=false,holdRouting=false,preparedNote="",ackTimer=0,ackAttempts=0,lastWorkerRefresh=0,autoTimer=0,activationTimer=0,lastInteraction=Date.now(),nextAuto=0,autoFailures=0,autoPreparing=false,autoPrepared=false,autoRevealed=false,autoAbort=null,lastProgress=null,serverOlder=false,reconciling=null,offlinePrimeTimer=0,offlinePrimeSent=false;
+let target=null,busy=false,prepared=false,box=null,lastCheck=0,initOK=false,reg=null,checking=false,finishing=false,starting=false,holdVersion=null,settling=false,holdRouting=false,preparedNote="",ackTimer=0,ackAttempts=0,lastWorkerRefresh=0,autoTimer=0,activationTimer=0,lastInteraction=Date.now(),nextAuto=0,autoFailures=0,autoPreparing=false,autoPrepared=false,autoRevealed=false,autoAbort=null,lastProgress=null,serverOlder=false,reconciling=null,offlinePrimeTimer=0,offlinePrimeSent=false,controllerTimer=0,controllerBusy=false,controllerFailures=0,applying=false;
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const isVersion=v=>typeof v==="string"&&/^\d{8}[a-z]$/.test(v)&&v>=privacyFloor;
 const assetPath=p=>/^\/(?:js\/(?:bundle\/|docs\/)?[a-zA-Z0-9._-]+\.js|css\/[a-zA-Z0-9._-]+\.css|vendor\/[a-zA-Z0-9._-]+\.(?:js|css)|data\/(?:seed\.js|tech-maps\.json)|offline\.html)$/.test(p);
@@ -162,16 +162,18 @@ function panel(title,m,message,actions,progress){
 }
 function defer(){
  if(target)try{localStorage.setItem(laterKey,JSON.stringify({version:target.version,until:Date.now()+24*60*60*1000}));}catch(_){}
+ clearTimeout(activationTimer);activationTimer=0;clearTimeout(controllerTimer);controllerTimer=0;
  hide();
 }
 function deferred(m){try{const v=JSON.parse(localStorage.getItem(laterKey));return v?.version===m.version&&v.until>Date.now();}catch(_){return false;}}
 function guarded(){
  // Conservative route gate: these screens may contain work only in memory. Do not
  // treat a closed/idle-looking form as equivalent to an explicit saved result.
- const p=location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
+ const p=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
  if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
- if(p==="/learn"&&(location.search.includes("lab=")||location.search.includes("practice")))return true;
- if(["study","week-report"].some(s=>location.search.includes(s)))return true;
+ const query=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.split("?").slice(1).join("?"):location.search;
+ if(p==="/learn"&&(query.includes("lab=")||query.includes("practice")))return true;
+ if(["study","week-report"].some(s=>query.includes(s)))return true;
  if(document.querySelector('.modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,#doc-note[data-iti-dirty="1"],[contenteditable=true]:focus'))return true;
  if(window.ITIUpdateSyncBusy?.())return true;
  return false;
@@ -188,7 +190,7 @@ function safeNetwork(){
  return navigator.onLine!==false&&!c?.saveData&&!/^(slow-2g|2g|3g)$/.test(c?.effectiveType||"")&&!(typeof c?.downlink==="number"&&c.downlink>0&&c.downlink<1);
 }
 function safeAutoRoute(){
- const p=location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
+ const p=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
  if(!["/","/index.html","/tools"].includes(p)||guarded()||document.hidden||!initOK)return false;
  if(document.activeElement?.matches("input,textarea,select,[contenteditable=true]"))return false;
  if([...document.querySelectorAll("#hub-search input, .hub-find input")].some(x=>x.value?.trim()))return false;
@@ -214,11 +216,35 @@ function scheduleAutomatic(delay=1200){
   if("requestIdleCallback" in window)requestIdleCallback(run,{timeout:3000});else run();
  },delay);
 }
+// Preparing the files does not mean that this tab has a controlling worker.
+ // Recover from delayed/failed initial registration without repeated clicks or
+ // force-reloading a live task. Registration itself is bounded and idle-only.
+function scheduleController(delay=2000){
+ if(controllerTimer||controllerBusy||navigator.serviceWorker?.controller||!prepared||!autoPrepared||!target||deferred(target)||!safeNetwork()||!safeAutoRoute()||applying)return;
+ controllerTimer=setTimeout(async()=>{
+  controllerTimer=0;
+  if(!prepared||!autoPrepared||!target||deferred(target)||!safeNetwork()||!safeAutoRoute()||applying)return;
+  if(navigator.serviceWorker?.controller){scheduleActivation();return;}
+  controllerBusy=true;
+  try{
+   reg=await navigator.serviceWorker.getRegistration();
+   if(!reg||(!reg.active&&!reg.installing&&!reg.waiting))reg=await navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"});
+   else if(!reg.installing&&!reg.waiting)await reg.update();
+  }catch(_){}
+  finally{
+   controllerBusy=false;
+   if(navigator.serviceWorker?.controller){controllerFailures=0;scheduleActivation();}
+   else if(++controllerFailures<=5)scheduleController(Math.min(60000,2000*Math.pow(2,controllerFailures)));
+  }
+ },delay);
+}
 function scheduleActivation(delay=1400){
- if(activationTimer||!prepared||!autoPrepared||!safeNetwork()||!safeAutoRoute())return;
+ if(activationTimer||!prepared||!autoPrepared||!target||deferred(target)||!safeNetwork()||!safeAutoRoute()||applying||read(pendingKey))return;
+ if(!navigator.serviceWorker?.controller){scheduleController();return;}
  activationTimer=setTimeout(async()=>{
   activationTimer=0;
-  if(!prepared||!autoPrepared||!safeNetwork()||!safeAutoRoute()||deferred(target))return;
+  if(!prepared||!autoPrepared||!target||!safeNetwork()||!safeAutoRoute()||deferred(target)||applying||read(pendingKey))return;
+  if(!navigator.serviceWorker?.controller){scheduleController();return;}
   if(!automaticSafe(IDLE_APPLY)){scheduleActivation(3500);return;}
   if(await alreadyApplied(target.version))return; // Never forcibly update another already-open old tab.
   if(!acquireLease(autoApplyKey,target.version,120000))return;
@@ -253,7 +279,7 @@ async function backgroundPrepare(m){
 }
 function offer(m,force=false){
  if(!force&&deferred(m))return;
- target=m;prepared=false;autoPrepared=false;
+ target=m;prepared=false;autoPrepared=false;clearTimeout(controllerTimer);controllerTimer=0;
  panel("发现新版本",m,"只准备需要的资源，不自动刷新或删除学习记录。",[["立即更新",prepare,true],["稍后",defer,false]]);
 }
 async function check(force=false){
@@ -501,19 +527,27 @@ async function prepare(options={}){
 }
 async function apply(options={}){
  const automatic=options?.automatic===true;
- if(!prepared||!target)return;
+ if(!prepared||!target||applying||read(pendingKey))return;
  if(automatic&&(!automaticSafe(IDLE_APPLY)||deferred(target)||target.version<=version)){releaseLease(autoApplyKey);return;}
 
  if(guarded()){if(automatic){releaseLease(autoApplyKey);return;}panel("更新已准备，先完成当前任务",target,"为避免丢失正在录制、转换、编辑、作答或同步的内容，请完成或保存后回到首页/工具目录，再点应用。",[["应用更新",apply,true],["稍后",defer,false]]);return;}
  // Require a controlling worker to serve the verified staged document even if the
  // connection drops immediately after click. No speculative success.
- if(!navigator.serviceWorker.controller){
-  if(automatic){releaseLease(autoApplyKey);return;}
-  panel("更新已准备，离线组件尚未就绪",target,"当前页面继续可用。请稍后点击应用更新。",[["应用更新",apply,true],["稍后",defer,false]]);return;
+ if(!navigator.serviceWorker?.controller){
+  if(automatic){releaseLease(autoApplyKey);scheduleController();return;}
+  if(target.version>version){
+   // This explicit click resumes ordinary forward auto-update. A subsequent
+   // "稍后" still cancels it, and a rollback remains explicit only.
+   try{if(deferred(target))localStorage.removeItem(laterKey);}catch(_){}
+   autoPrepared=true;controllerFailures=0;scheduleController();
+   panel("更新已准备，离线组件正在连接",target,"当前页面继续可用。离线组件就绪后，首页或工具目录空闲时会自动应用，无需反复点击。",[["应用更新",apply,true],["稍后",defer,false]]);return;
+  }
+  panel("更新已准备，离线组件尚未就绪",target,"当前页面继续可用。回退需等待离线组件就绪，再手动确认。",[["应用更新",apply,true],["稍后",defer,false]]);return;
  }
+ applying=true;clearTimeout(activationTimer);activationTimer=0;clearTimeout(controllerTimer);controllerTimer=0;
  const u=new URL(location.href);u.searchParams.set("iti_update",target.version);u.searchParams.delete("iti_resume");
  if(!store(pendingKey,{version:target.version,from:version,scroll:window.scrollY,automatic,manifest:{version:target.version,title:target.title,changes:target.changes}})){
-   panel("暂时无法安全切换",target,"浏览器存储不可用，已保留旧页面。",[["关闭",hide,true]]);return;
+   applying=false;releaseLease(autoApplyKey);panel("暂时无法安全切换",target,"浏览器存储不可用，已保留旧页面。",[["关闭",hide,true]]);return;
  }
  // The previous privacy-safe C page has no protocol-2 ready hook. The user's
  // explicit rollback must persist that exact shell even if C's old controller
@@ -521,10 +555,10 @@ async function apply(options={}){
  if(target.version===privacyFloor&&version>privacyFloor){
   try{await commitApplied(target.version,{allowRollback:true});serverOlder=false;holdVersion=null;try{sessionStorage.removeItem(lowerKey);sessionStorage.removeItem(holdKey);}catch(_){} }catch(_){
    try{sessionStorage.removeItem(pendingKey);}catch(_){}
-   panel("暂时无法安全切换",target,"尚未确认可回退的完整页面，当前版本保留。",[["重试",apply,true],["稍后",defer,false]]);return;
+   applying=false;releaseLease(autoApplyKey);panel("暂时无法安全切换",target,"尚未确认可回退的完整页面，当前版本保留。",[["重试",apply,true],["稍后",defer,false]]);return;
   }
  }
- location.assign(u.href);
+ try{location.assign(u.href);}catch(_){applying=false;releaseLease(autoApplyKey);try{sessionStorage.removeItem(pendingKey);}catch(_){}panel("暂时无法切换页面",target,"当前版本保留，可稍后重试。",[["应用更新",apply,true],["稍后",defer,false]]);}
 }
 async function finish(){
  if(!initOK||finishing)return;
@@ -602,16 +636,18 @@ window.ITIUpdate={check,guarded,holdURL,ready:onReady,prepare};
 window.addEventListener("iti:app-ready",onReady);
 window.addEventListener("iti:boot-loaded",start,{once:true});
 window.addEventListener("load",()=>{if(document.readyState==="complete"&&window.__ITI_APP_NAV_READY__)start();},{once:true});
-window.addEventListener("online",()=>{lastCheck=0;ackAttempts=0;ackApplied();reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleOfflinePrime();if(holdVersion)refreshWorker();});
-navigator.serviceWorker?.addEventListener("controllerchange",()=>{protectOnControllerChange();reconcileOpenedVersion();offlinePrimeSent=false;scheduleOfflinePrime();});
+window.addEventListener("online",()=>{lastCheck=0;ackAttempts=0;controllerFailures=0;ackApplied();reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation();scheduleOfflinePrime();if(holdVersion)refreshWorker();});
+navigator.serviceWorker?.addEventListener("controllerchange",()=>{protectOnControllerChange();reconcileOpenedVersion();offlinePrimeSent=false;clearTimeout(controllerTimer);controllerTimer=0;controllerFailures=0;scheduleActivation();scheduleOfflinePrime();});
 function activity(){lastInteraction=Date.now();if(!offlinePrimeSent)scheduleOfflinePrime();if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();scheduleActivation(3500);}
 for(const type of ["pointerdown","keydown","input","touchstart","scroll"])document.addEventListener(type,activity,{capture:true,passive:true});
 function routeActivity(){if(autoPreparing&&!automaticSafe(0))autoAbort?.abort();if(safeAutoRoute()){reconcileOpenedVersion();scheduleAutomatic(IDLE_PREPARE);scheduleActivation(3500);}if(safeOfflinePrimeRoute())scheduleOfflinePrime();}
 new MutationObserver(routeActivity).observe(document.body,{attributes:true,attributeFilter:["data-page"]});
+// Releasing a protected field may make the same route eligible again.
+document.addEventListener("focusout",()=>setTimeout(routeActivity,0));
 document.addEventListener("visibilitychange",()=>{if(document.hidden)autoAbort?.abort();else{ackAttempts=0;ackApplied();routeActivity();if(holdVersion)refreshWorker();}});
 // A BFCache restoration is not a new boot. Revalidate without reloading while
 // work is active; safe idle pages retain the normal background update policy.
-window.addEventListener("pageshow",e=>{if(e.persisted){lastCheck=0;ackAttempts=0;ackApplied();reconcileOpenedVersion();routeActivity();if(safeNetwork())refreshWorker();}});
+window.addEventListener("pageshow",e=>{if(e.persisted){applying=false;if(read(pendingKey))finish();lastCheck=0;ackAttempts=0;ackApplied();reconcileOpenedVersion();routeActivity();if(safeNetwork())refreshWorker();}});
 navigator.connection?.addEventListener?.("change",()=>{if(!safeNetwork())autoAbort?.abort();else routeActivity();});
 setInterval(()=>{scheduleAutomatic();scheduleActivation();scheduleOfflinePrime();},300000);
 })();
@@ -5298,14 +5334,14 @@ window.MockDepth = (() => {
   /* ============================ 路由 ============================ */
   function parseHash() {
     const hash = location.hash || "";
-    const routeSource = hash.indexOf("#/") === 0 ? hash.slice(1) : ((location.pathname || "/") + location.search);
+    const routeSource = hash !== "#/" && hash.indexOf("#/") === 0 ? hash.slice(1) : ((location.pathname || "/") + location.search);
     const [path, qs] = routeSource.split("?");
     const q = {};
     if (qs) qs.split("&").forEach(p => { const [k, v] = p.split("="); q[decodeURIComponent(k)] = decodeURIComponent(v || ""); });
     const parts = path.split("/").filter(Boolean);
     // 保留面试首页原有的内部 page 标识及学习周报深链。
     if (!parts.length || path === "/index.html") {
-      parts[0] = q.view === "study" || q.to === "week-report" || hash === "#/" ? "home" : "portal";
+      parts[0] = q.view === "study" || q.to === "week-report" ? "home" : "portal";
     }
     if (parts.length === 1 && parts[0] === "interview") parts[0] = "home";
     return { path, parts, q };
@@ -13486,7 +13522,7 @@ window.MockDepth = (() => {
       });
       window.__ITI_APP_NAV_READY__ = true;
       try {
-        if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash === "#/" ? "/interview" : location.hash.slice(1));
+        if (location.hash.indexOf("#/") === 0) history.replaceState(null, "", location.hash === "#/" ? location.pathname + location.search : location.hash.slice(1));
       } catch (e) {}
       _pm("boot:route-start");
       Stats.recordVisit();
