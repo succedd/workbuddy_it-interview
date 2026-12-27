@@ -823,7 +823,7 @@ window.Hub = (() => {
     { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
     { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
     { id: "config-diff", title: "配置文件对比", description: "两份配置逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
-    { id: "network-toolbox", title: "网络工具箱", description: "算子网、换算 IP、查端口与估算传输用时", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽" },
+    { id: "network-toolbox", title: "网络工具箱", description: "排查网站加载问题、读懂命令日志、算网段查端口", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
     { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
@@ -832,7 +832,7 @@ window.Hub = (() => {
   ];
 
   const featured = [
-    ["network-toolbox","综合网络工具箱","查常用端口、算网段，估算文件传多久"],
+    ["network-toolbox","综合网络工具箱","网站慢先排查，查命令、看结果、算网段"],
     ["config-diff","配置文件对比","两份配置逐行对照，一眼找出改动"],
     ["html-runner","HTML 在线运行","粘贴网页代码，边改边看效果"],
     ["qingjian","清鉴","C 盘快满、开机慢？先做电脑体检"],

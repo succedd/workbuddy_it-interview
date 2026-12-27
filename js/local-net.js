@@ -156,6 +156,157 @@
     ['ports','常用端口','服务 · 传输协议','常用端口 速查 服务 协议 TCP UDP DNS HTTP HTTPS SSH RDP 端口号 port '+ports.map(x=>x[0]+' '+x[2]).join(' ')],
     ['speed','带宽换算','速率 · 传输时间','速度 带宽 网速 宽带 换算 下载 上传 耗时 传输时间 文件大小 bit byte MB MiB Mbps Gbps SI IEC speed']
   ];
+  // Four diagnostic modes; all evaluation stays in this page. No network probes,
+  // OS access, arbitrary command target, persistence, or user-supplied output HTML.
+  const addCategories=[
+    ['guide','故障排查向导','打不开 · 打开很慢','网站 网页 网络 无法访问 无法上网 卡顿 转圈 掉线 故障 排查'],
+    ['timing','本次网页耗时','本站实际访问 · 不发请求','页面 耗时 加载速度 打开慢 响应 下载 首字节 浏览器 TTFB'],
+    ['commands','网络命令助手','Windows · Linux · macOS','网络 命令 系统 终端 DNS IP 查询 ping ipconfig nslookup route'],
+    ['logs','网络日志解读','本地规则 · 默认脱敏','网络 日志 命令输出 结果 解析 ipconfig nslookup ping DNS']
+  ];
+  const addFeatures={
+    guide:['先告诉我你遇到了什么','按情况给出下一步，不用懂专业术语。这个向导不自动检测网络。'],
+    timing:['这次打开本站，时间花在哪里？','只读当前浏览器已有的文档加载记录，不发请求、不上传，不代表网络测速。'],
+    commands:['不知道该用哪条命令？','选择操作系统和用途，复制到自己的终端。只显示命令，不在网页执行。'],
+    logs:['读懂你自己电脑的命令结果','粘贴 ipconfig、nslookup 或 ping 的文本输出，按本地规则解读。摘要只含判断和计数，不回显地址、域名、主机名或原始日志。']
+  };
+  const symptomList=[['','请选择一种情况'],['open','网站打不开'],['slow','网页加载很慢、一直转圈'],['drop','网络时断时续']];
+  const scopeList=[['unknown','还没确认'],['single','只影响一个网站'],['many','多个网站都受影响']];
+  const otherList=[['unknown','还没试过'],['better','换到另一种网络后恢复 / 明显改善'],['same','两种网络表现相似']];
+  function guideAdvice(symptom,scope,other){
+    if(!symptomList.slice(1).some(x=>x[0]===symptom)||!scopeList.some(x=>x[0]===scope)||!otherList.some(x=>x[0]===other))return null;
+    const steps=[];
+    if(scope==='unknown')steps.push(['先分清范围','对比两个平时可访问的网站。只有一个异常与多个异常的排查方向不同。']);
+    if(scope==='single')steps.push(['先看是否只有这个站点','用网站完整 HTTPS 地址打开；检查是否有登录、证书或错误页提示。证书报错不要继续访问或输入密码。']);
+    if(scope==='many')steps.push(['先检查自己的连接','看系统的 Wi-Fi/网线是否已连接；在同一网络上用另一台设备试一个平时可访问的网站。']);
+    if(other==='unknown')steps.push(['尝试另一种网络（可选）','如果方便，切换手机 Wi-Fi 与移动数据，访问同一公开网页作对比；注意流量费用。']);
+    if(other==='better')steps.push(['网络路径可能有关','在另一网络明显改善是有用线索，但不能仅凭这一次断定路由器或运营商故障。记录时间、网络类型和错误现象。']);
+    if(other==='same')steps.push(['继续缩小范围','不同网络表现相似不等于网站宕机；可比较另一台设备、浏览器，以及页面的明确错误提示。']);
+    if(symptom==='open')steps.push(['看域名能否解析','可在命令助手查看 nslookup 用法，或将输出交给日志解读。查询成功也不保证网页可打开。']);
+    if(symptom==='slow')steps.push(['区分等待与下载','如果本站已经打开，可查看「本次网页耗时」。如果其它公开站点在部分地区慢，可对比第三方三网拨测。']);
+    if(symptom==='drop')steps.push(['记录复现条件','记录断开时段、是否换设备仍发生；可用系统有限次数的 ping 测试作辅助，但回应与否不能单独证明网页状态。']);
+    steps.push(['仍未恢复？','不要为了测试关闭防火墙、忽略证书警告或修改路由配置。把现象、错误提示和已尝试方法告诉网站维护者或网络服务商。']);
+    return steps;
+  }
+  // Only use timestamps actually exposed by Navigation Timing. Zero/invalid
+  // fields may be unavailable, cached, or connection-reused, not "0ms network".
+  function timingStats(entry,origin,path){
+    if(!entry||typeof entry.name!=='string')return null;
+    let u;try{u=new URL(entry.name);}catch{return null;}
+    if(u.origin!==origin)return null;
+    const n=k=>typeof entry[k]==='number'&&Number.isFinite(entry[k])&&entry[k]>=0?entry[k]:null;
+    const span=(a,b,zeroStart=false)=>{a=n(a);b=n(b);return a!==null&&b!==null&&b>a&&(zeroStart||a>0)?b-a:null;};
+    const total=span('startTime','responseEnd',true), first=span('startTime','responseStart',true);
+    if(total===null||first===null||first>total)return null;
+    const transfer=n('transferSize'), encoded=n('encodedBodySize'), decoded=n('decodedBodySize');
+    const cache=transfer===0&&((encoded??0)>0||(decoded??0)>0);
+    const worker=(n('workerStart')??0)>0;
+    return {samePath:u.pathname===path,back:entry.type==='back_forward',cache,worker,
+      total,first,dns:span('domainLookupStart','domainLookupEnd'),connect:span('connectStart','connectEnd'),
+      tls:span('secureConnectionStart','connectEnd'),waiting:span('requestStart','responseStart'),
+      download:span('responseStart','responseEnd'),transfer,encoded,decoded,
+      dom:span('startTime','domContentLoadedEventEnd',true)};
+  }
+  const sysNames={win:'Windows',linux:'Linux',mac:'macOS'};
+  const commandLists={
+    win:{config:['ipconfig','查看本机地址与网关；如需详细配置，使用 ipconfig /all（包含更多隐私信息）。'],route:['route print','查看系统路由表，只读取，不更改。'],dns:['nslookup example.com','查询系统默认解析服务器返回的域名结果。'],ping:['ping -n 4 example.com','尝试四次 ICMP 回应；不回应可能是过滤，不能证明网站故障。']},
+    linux:{config:['ip addr show','查看网卡和地址。'],route:['ip route show','查看路由及默认网关。'],dns:['nslookup example.com','查询域名；某些发行版未预装此命令。'],ping:['ping -c 4 example.com','尝试四次 ICMP 回应；若系统权限限制或目标不回应，不能据此判定网站故障。']},
+    mac:{config:['ifconfig','查看网卡和地址。'],route:['route -n get default','查看默认路由。'],dns:['nslookup example.com','查询域名。'],ping:['ping -c 4 example.com','尝试四次 ICMP 回应；无响应不代表网页访问失败。']}
+  };
+  const commandUses=[['config','查看本机 IP'],['route','查看路由 / 网关'],['dns','查询域名（DNS）'],['ping','有限次数 Ping']];
+  const exampleLogs={
+    ip:'Windows IP Configuration\n\nEthernet adapter Ethernet:\n   IPv4 Address. . . . . . . . . . . : 169.254.12.34\n   Subnet Mask . . . . . . . . . . . : 255.255.0.0\n   Default Gateway . . . . . . . . . :',
+    dns:'Server: resolver.example\nAddress: 192.0.2.53\n\nDNS request timed out.\n    timeout was 2 seconds.\n*** Request to resolver.example timed-out',
+    ping:'Ping statistics for 192.0.2.10:\n    Packets: Sent = 4, Received = 3, Lost = 1 (25% loss),'
+  };
+  function analyzeLog(raw,kind){
+    raw=String(raw??'');
+    if(raw.length>16000)return {label:'输入太长',notes:['限定 16,000 字符；只复制与问题有关的输出。'],ok:false};
+    const lines=raw.replace(/\r/g,'').split('\n').map(x=>x.trim());
+    if(lines.length>500)return {label:'输入太长',notes:['一次最多 500 行；可分段解读。'],ok:false};
+    if(!raw.trim())return {label:'等待输入',notes:['粘贴一项命令的文字输出，或先试试示例。'],ok:false};
+    if(kind==='auto'){
+      const matches=[];
+      if(lines.some(x=>/^(?:Windows IP (?:Configuration|配置)|Windows IP 配置|IPv4 (?:Address|地址)[ .．…]*[:：])/i.test(x)))matches.push('ip');
+      if(lines.some(x=>/^(?:Server|服务器|伺服器)\s*[:：]|^(?:Non-authoritative answer|非权威应答|非权威回答)\s*[:：]|^DNS request timed out\./i.test(x)))matches.push('dns');
+      if(lines.some(x=>/^(?:Packets\s*[:：]\s*Sent\s*=|数据包\s*[:：]\s*已发送\s*=|\d+\s+packets transmitted,)/i.test(x)))matches.push('ping');
+      if(matches.length!==1)return {label:'暂不能可靠识别',notes:['请选择单项日志类型，并确认粘贴的是命令输出，不是命令本身或混合日志。'],ok:false};
+      kind=matches[0];
+    }
+    if(kind==='ip'){
+      const addresses=[];
+      for(const line of lines){
+        const m=/^(?:IPv4\s*(?:Address|地址))[ .．…]*[:：]\s*(\d{1,3}(?:\.\d{1,3}){3})(?:\s*\([^\r\n]{1,50}\))?\s*$/i.exec(line);
+        if(m){try{v4(m[1]);addresses.push(m[1]);}catch{}}
+      }
+      if(!addresses.length)return {label:'未识别 IPv4 配置',notes:['这是有限的 ipconfig 规则，不代表没有网络或 IPv6。可试 Windows ipconfig 输出或查看命令助手。'],ok:false};
+      const local=addresses.filter(x=>x.startsWith('169.254.')).length, notes=['识别到 '+addresses.length+' 条有效 IPv4 地址记录（不等于设备数或网卡数）。'];
+      if(local)notes.push('其中 '+local+' 条属于 IPv4 链路本地地址（169.254/16）。可能是未获取到 DHCP 配置，也可能故意使用本地链路；先确认正在用的网卡。');
+      if(lines.some(x=>/^(?:Default Gateway|默认网关|預設閘道)[ .．…]*[:：]\s*$/i.test(x)))notes.push('至少一行默认网关字段未在该行显示值；续行可能有值，其它接口也可能有网关，不能断定没有默认路由。');
+      notes.push('建议：核对正在使用的网卡、连接状态和系统显示的默认网关；单凭贴出的配置不能判定互联网连通。');
+      return {label:'Windows IPv4 配置',notes,ok:true};
+    }
+    if(kind==='dns'){
+      const isHeader=lines.some(x=>/^(?:Server|服务器|伺服器)\s*[:：]|^(?:Non-authoritative answer|非权威应答|非权威回答)\s*[:：]|^DNS request timed out\./i.test(x));
+      if(!isHeader)return {label:'未识别 nslookup',notes:['请粘贴完整的一次 nslookup 输出，包含解析服务器与查询结果。'],ok:false};
+      let answer=false,server=false;
+      let afterName=false, afterError=false;
+      const statuses=new Set();
+      for(const line of lines){
+        if(/^(?:Server|服务器|伺服器)\s*[:：]/i.test(line)){server=true;afterName=false;}
+        if(/^(?:Name|名称|名字)\s*[:：]/i.test(line)){afterName=true;afterError=false;}
+        if(/^(?:\*{2,3}\s*.*(?:NXDOMAIN|Non-existent domain|找不到)|\*{2,3}\s*.*(?:SERVFAIL|server failed|服务器故障))/i.test(line)){afterError=true;afterName=false;}
+        if(/(?:^DNS request timed out\.?$|^DNS 请求超时。?$|^\*{2,3} .* (?:timed-out|timed out|请求超时)\.?$)/i.test(line))statuses.add('超时');
+        if(/^\*{2,3}.*(?:NXDOMAIN|Non-existent domain|不存在的域)/i.test(line))statuses.add('名称不存在（NXDOMAIN）');
+        if(/^\*{2,3}.*(?:SERVFAIL|server failed|服务器故障)/i.test(line))statuses.add('服务器处理失败（SERVFAIL）');
+        if(/^\*{2,3}.*(?:REFUSED|query refused|拒绝查询)/i.test(line))statuses.add('查询被拒绝（REFUSED）');
+        const m=/^(?:Address(?:es)?|地址)\s*[:：]\s*([^\s]+)\s*$/i.exec(line);
+        if(m&&afterName&&!afterError){try{if(!/[\/\s]/.test(m[1])){network(m[1]);answer=true;}}catch{}}
+      }
+      const notes=[];
+      if(server)notes.push('输出含解析服务器字段；仅凭这个字段不能证明查询成功。');
+      if(answer)notes.push('识别到答案段中的地址。本次查询可能得到解析结果，不保证网络服务可达。');
+      if(statuses.size)notes.push('识别到查询状态：'+Array.from(statuses).join('、')+'。如果随后出现答案，可能是重试成功；请结合完整日志。');
+      if(!answer&&!statuses.size)notes.push('未识别可信的答案或错误状态，不把未知当作失败。');
+      notes.push('建议：对照域名拼写及网络状态。DNS 查询与 HTTP 网页是否可访问是两件事。');
+      return {label:'DNS 查询记录',notes,ok:true};
+    }
+    if(kind==='ping'){
+      for(const line of lines){
+        const m=/^(?:Packets\s*[:：]\s*Sent\s*=|数据包\s*[:：]\s*已发送\s*=)\s*(\d{1,8})[,，]\s*(?:Received|已接收)\s*=\s*(\d{1,8})[,，]\s*(?:Lost|丢失)\s*=\s*(\d{1,8})\b/i.exec(line);
+        const u=/^(\d{1,8})\s+packets transmitted,\s*(\d{1,8})\s+(?:packets )?received\b/i.exec(line);
+        if(!m&&!u)continue;
+        const a=m||u,sent=Number(a[1]),received=Number(a[2]),lost=m?Number(a[3]):sent-received;
+        if(sent<=0||received>sent||lost<0||sent!==received+lost)continue;
+        return {label:'ICMP 回应统计',ok:true,notes:['发送 '+sent+' 次，收到 '+received+' 次，未收到 '+lost+' 次（'+(100*lost/sent).toFixed(1)+'%）。','这是贴出的本次命令统计；目标也可能限制 ICMP 或丢弃迟来的回应。不能当作 HTTP 网站可用性或宽带测速结论。']};
+      }
+      return {label:'未识别 Ping 统计',notes:['请复制含发送、接收、丢失数量的末尾统计行。逐条回应、截图或其它格式暂不判断。'],ok:false};
+    }
+    return {label:'请选择有效类型',notes:['支持 Windows ipconfig、nslookup 和 ping 的部分中英文格式。'],ok:false};
+  }
+  const addonResult=key=>'<section class="ln-answer ln-addon-answer" data-addon-result="'+key+'" hidden><div class="ln-answer-head"><b>结果 / 说明</b><button type="button" class="ln-copy" data-addon-copy="'+key+'">复制摘要</button></div><div data-addon-body></div><span class="ln-status" role="status"></span></section>';
+  function addonPanel(id){
+    if(id==='guide')return '<form autocomplete="off" data-addon="guide"><div class="ln-fields ln-diagnostic-fields">'+select('symptom','遇到的问题',symptomList,'')+select('scope','影响范围',scopeList,'unknown')+select('other','换过网络了吗?',otherList,'unknown')+'</div>'+run('给我排查步骤','')+'</form>'+addonResult(id);
+    if(id==='timing')return '<p class="ln-hint">显示本浏览器打开本站文档的已有记录。站内切换不重新请求文档；缓存、连接复用、服务工作线程（离线缓存）也会改变记录。</p><div class="ln-actions"><button class="ln-primary" type="button" data-timing>查看本次访问记录</button></div>'+addonResult(id);
+    if(id==='commands')return '<div data-command-fields class="ln-fields">'+select('os','操作系统',Object.entries(sysNames),'win')+select('purpose','我想做什么',commandUses,'config')+'</div><p class="ln-hint">只复制、不自动执行。示例域名 example.com 可在你自己的终端改成自己有权测试的目标，不复制陌生命令。Windows 在终端/CMD 粘贴；Linux/macOS 打开终端。</p>'+addonResult(id);
+    if(id==='logs')return '<form autocomplete="off" data-addon="logs">'+select('kind','日志类型',[['auto','自动识别'],['ip','Windows ipconfig'],['dns','nslookup'],['ping','ping']],'auto')+'<label class="ln-field ln-log-field"><span>网络命令文本（最多 16,000 字符，500 行）</span><textarea name="log" maxlength="16000" rows="7" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="这里只处理文本；请先移除不想暴露的内容"></textarea></label><p class="ln-hint">不上传、不保存；只显示静态判断与统计，不会复制原始日志。无法识别时明确提示，不猜测。离开工具页面会清空。</p>'+run('本地解读', '<button type="button" class="ln-example" data-log-example="ip">IP 示例</button><button type="button" class="ln-example" data-log-example="dns">DNS 示例</button><button type="button" class="ln-example" data-log-example="ping">Ping 示例</button><button type="button" class="ln-example" data-log-clear>清空</button>')+'</form>'+addonResult(id);
+    return '';
+  }
+  function notesView(title,notes){return summary('本地结果',title)+'<ul class="ln-notes">'+notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';}
+  function timingView(t){
+    if(!t)return notesView('暂无足够记录',['当前浏览器没有完整、可读取的文档耗时，无法测出本次访问时间。没有请求新资源。']);
+    const ms=x=>x===null?'未单独记录（可能缓存或复用）':Math.round(x)+' ms';
+    const bytes=x=>x===null?'未提供':x===0?'0 / 未计入传输':Math.round(x).toLocaleString('en-US')+' B';
+    const tips=['这是初始文档访问记录，而非整个页面功能就绪时间，更不是 Ping 或宽带实测速率。'];
+    if(!t.samePath)tips.push('本工具由站内切换进入；显示的是之前打开本站文档的记录，不能代表本工具的打开时间。');
+    if(t.back)tips.push('记录类型是浏览器前进/后退，可能使用既有缓存，不代表首次访问。');
+    if(t.cache)tips.push('记录显示传输字节为 0 但正文有大小，可能来自缓存；不能从它计算公网速度。');
+    if(t.worker)tips.push('服务工作线程参与了文档加载，可能是本机缓存或经它转发的网络请求。');
+    if(t.dns===null||t.connect===null)tips.push('DNS / 建连缺少独立时段，可能由缓存或复用连接导致；不能断言 DNS 时间就是零。');
+    if(t.waiting!==null&&t.download!==null&&t.waiting>t.download*2)tips.push('这次文档等待首字节阶段比下载正文长；包含往返、服务器或本地处理，不单指服务器慢。');
+    if(t.waiting!==null&&t.download!==null&&t.download>t.waiting*2)tips.push('这次文档记录的正文下载阶段较长；可能涉及网络传输、大小、缓存或浏览器调度。');
+    return summary('初始文档到接收结束',ms(t.total))+list([['到收到首字节（从导航开始）',ms(t.first)],['域名解析',ms(t.dns)],['建立连接（含 TLS）',ms(t.connect)],['TLS（已包含在建立连接中）',ms(t.tls)],['请求至收到首字节',ms(t.waiting)],['收到首字节至正文结束',ms(t.download)],['到 DOMContentLoaded',ms(t.dom)],['浏览器记录的传输大小',bytes(t.transfer)],['解码后正文大小',bytes(t.decoded)]])+'<ul class="ln-notes">'+tips.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+  }
   const features={
     addr:['哪些地址在同一个网段？','输入主机地址和前缀，读出网络地址、掩码与首尾边界。'],
     plan:['把一个网段分成更小的网段','按相同大小划分，或比较两个网段是否相交。不会枚举全部地址。'],
@@ -171,6 +322,7 @@
   const result = key => '<section class="ln-answer" data-result="'+key+'"><div class="ln-answer-head"><b>计算结果</b><button type="button" data-copy="'+key+'" class="ln-copy">复制结果</button></div><div data-body></div><span class="ln-status" role="status"></span></section>';
   const form=(id,inside)=>'<form autocomplete="off" novalidate data-tool="'+id+'">'+inside+'</form>'+result(id);
   function panel(id){
+    if(addFeatures[id])return '<div class="ln-workhead"><small>'+esc(addCategories.find(x=>x[0]===id)[2])+'</small><h3>'+addFeatures[id][0]+'</h3><p>'+addFeatures[id][1]+'</p></div>'+addonPanel(id);
     let s='<div class="ln-workhead"><small>'+esc(categories.find(x=>x[0]===id)[2])+'</small><h3>'+features[id][0]+'</h3><p>'+features[id][1]+'</p></div>';
     if(id==='addr')s+=form('addr',input('cidr','IP 地址 / 前缀或掩码','192.168.1.35/27')+
       '<p class="ln-hint">也支持 192.168.1.35 255.255.255.224。不写前缀时按单个地址（/32 或 /128）计算。</p>'+
@@ -218,15 +370,17 @@
   // auto-requests, query/fragment, user URL, or referrer in the handoff.
   function externalCard(){
     if(!/^https:\/\/[^?#\s]+$/.test(MULTINODE_WEB_TEST_URL))return '';
-    return '<aside class="ln-external"><span class="ln-origin ln-origin-external">第三方 <span aria-hidden="true">↗</span></span><h3>全国三网拨测（ITDOG 提供）</h3><p>想知道同一网站在电信、移动、联通访问快不快？打开第三方页面后，手动输入你要测试的网站。检测由 ITDOG 处理，免费次数以对方为准。请勿提交内网或敏感地址。本页不会传递任何输入。</p><a href="'+esc(MULTINODE_WEB_TEST_URL)+'" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank">打开全国三网拨测 ↗</a></aside>';
+    return '<aside class="ln-external"><span class="ln-origin ln-origin-external">第三方 <span aria-hidden="true">↗</span></span><h3>04 · 全国三网拨测（ITDOG 提供）</h3><p>想知道同一网站在电信、移动、联通访问快不快？打开第三方页面后，手动输入你要测试的网站。检测由 ITDOG 处理，免费次数以对方为准。请勿提交内网或敏感地址。本页不会传递任何输入。</p><a href="'+esc(MULTINODE_WEB_TEST_URL)+'" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank">打开全国三网拨测 ↗</a></aside>';
   }
+  const allCategories=addCategories.concat(categories);
+  const navGroup=(title,arr)=>'<div class="ln-navgroup"><h3>'+title+'</h3><nav aria-label="'+title+'" class="ln-nav ln-nav-'+arr.length+'">'+arr.map(([id,t,caption],i)=>'<button type="button" data-cat="'+id+'" aria-pressed="false"><b>'+t+'</b><span>'+caption+'</span></button>').join('')+'</nav></div>';
   function mount(el){
     if(!el || !el.addEventListener)throw new TypeError('需要有效的挂载节点');
     if(typeof el.__lnDispose==='function')el.__lnDispose();
-    el.innerHTML='<div class="ln-box"><header class="ln-top"><div><div class="ln-kicker"><i aria-hidden="true"></i> 本地工具 · NETWORK</div><h2>网络工具箱</h2><p>算清网段、查端口、估传输时间。输入只在当前页面处理，不联网探测，不保存记录。</p></div></header>'+
-      '<label class="ln-search"><span>找工具</span><input type="search" data-search placeholder="输入用途，如「掩码」「网速」" maxlength="70" autocomplete="off"></label>'+
-      '<div class="ln-legend"><span class="ln-origin ln-origin-own"><span aria-hidden="true">〈/〉</span>自研</span><span>以下五类工具均由 IT智汇 开发，在浏览器内计算。</span></div><nav aria-label="网络工具分类" class="ln-nav">'+categories.map(([id,title,caption],i)=>'<button type="button" data-cat="'+id+'" aria-pressed="false"><small>0'+(i+1)+'</small><b>'+title+'</b><span>'+caption+'</span></button>').join('')+'</nav>'+
-      '<p class="ln-nohits" role="status" hidden>没有匹配的工具，试试“网段”“端口”或“带宽”。</p><div class="ln-panels"></div>'+
+    el.innerHTML='<div class="ln-box"><header class="ln-top"><div><div class="ln-kicker"><i aria-hidden="true"></i> 本地工具 · NETWORK</div><h2>网络工具箱</h2><p>网站打不开或访问慢？先排查原因，再查命令、看结果、计算网段。工具在浏览器内处理，不上传输入，不自动联网检测。</p></div></header>'+
+      '<label class="ln-search"><span>找工具</span><input type="search" data-search placeholder="输入用途，如「打不开」「掩码」「网速」" maxlength="70" autocomplete="off"></label>'+
+      '<div class="ln-legend"><span class="ln-origin ln-origin-own"><span aria-hidden="true">〈/〉</span>自研</span><span>以下自研工具在浏览器内运行。</span></div>'+navGroup('01 · 我遇到了网络问题',addCategories.slice(0,2))+navGroup('02 · 命令与日志',addCategories.slice(2,4))+navGroup('03 · 计算与速查',categories)+
+      '<p class="ln-nohits" role="status" hidden>没有匹配的工具，试试“打不开”“命令”“网段”或“带宽”。</p><div class="ln-panels"></div>'+
       externalCard()+'<footer class="ln-foot">口径参考：IANA 服务端口及特殊地址登记表、RFC 3021 / 4291 / 5952。速率采用十进制 SI 或显式二进制单位。</footer></div>';
     const box=el.firstElementChild, find=(q,base=box)=>base.querySelector(q), all=(q,base=box)=>Array.from(base.querySelectorAll(q)), listeners=[];
     const listen=(name,fn)=>{box.addEventListener(name,fn);listeners.push([name,fn]);};
@@ -259,16 +413,44 @@
         body.innerHTML=v;status.textContent=key==='plan'&&turn!=null?'已切换到第 '+metrics(pager.page+1n)+' 页。':'计算完成。';
       }catch(e){if(key==='plan')pager=null;out.classList.add('ln-error');body.textContent='';copy.hidden=true;status.textContent=e.message||'请检查输入。';}
     }
+    function addonUpdate(key,content,canCopy=true){
+      const out=find('[data-addon-result="'+key+'"]');
+      if(!out)return;
+      const b=find('[data-addon-body]',out), status=find('.ln-status',out);
+      b.innerHTML=content;out.hidden=false;find('[data-addon-copy]',out).hidden=!canCopy;
+      status.textContent='';
+    }
+    function addonClear(key){
+      const out=find('[data-addon-result="'+key+'"]');
+      if(out){find('[data-addon-body]',out).textContent='';find('.ln-status',out).textContent='';out.hidden=true;}
+    }
+    function renderAddon(key){
+      if(key==='guide'){
+        const f=find('[data-addon=guide]'), r=guideAdvice(f.elements.symptom.value,f.elements.scope.value,f.elements.other.value);
+        addonUpdate(key,r?'<ol class="ln-steps">'+r.map(([t,d])=>'<li><b>'+esc(t)+'</b><p>'+esc(d)+'</p></li>').join('')+'</ol>':notesView('先选择问题',['选择一种你目前遇到的情况，可先保留其它项的默认选择。']),!!r);
+      }else if(key==='timing'){
+        let t=null;
+        try{t=timingStats(root.performance.getEntriesByType('navigation')[0],root.location.origin,root.location.pathname);}catch{}
+        addonUpdate(key,timingView(t),!!t);
+      }else if(key==='commands'){
+        const f=find('[data-command-fields]'), v=commandLists[find('[name=os]',f).value]?.[find('[name=purpose]',f).value];
+        if(v){addonUpdate(key,'<pre class="ln-command"><code>'+esc(v[0])+'</code></pre><p class="ln-hint">'+esc(v[1])+'</p><p class="ln-hint">提示：只对自己有权测试的目标操作；不用在本网站填写真实域名。</p>');find('[data-addon-copy=commands]').textContent='复制命令';}
+      }else if(key==='logs'){
+        const f=find('[data-addon=logs]'),result=analyzeLog(f.elements.log.value,f.elements.kind.value);
+        addonUpdate(key,notesView(result.label,result.notes),result.ok);
+      }
+    }
     function show(id){
       const btn=find('[data-cat="'+id+'"]');if(!btn||btn.hidden)return;
       let section=find('[data-section="'+id+'"]');
       if(!section){section=document.createElement('section');section.className='ln-work';section.dataset.section=id;section.innerHTML=panel(id);find('.ln-panels').appendChild(section);
-        all('form',section).forEach(f=>render(f.dataset.tool));}
+        all('form[data-tool]',section).forEach(f=>render(f.dataset.tool));if(id==='commands')renderAddon(id);}
       all('[data-section]').forEach(x=>x.hidden=x!==section); all('[data-cat]').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));active=id;
     }
     function search(){
       const q=find('[data-search]').value.trim().toLowerCase(),words=q.split(/\s+/).filter(Boolean);let first='';
-      for(const [id,t,sub,k] of categories){const hay=(t+' '+sub+' '+k).toLowerCase(),b=find('[data-cat="'+id+'"]');b.hidden=!words.every(x=>hay.includes(x));if(!b.hidden&&!first)first=id;}
+      for(const [id,t,sub,k] of allCategories){const hay=(t+' '+sub+' '+k).toLowerCase(),b=find('[data-cat="'+id+'"]');b.hidden=!words.every(x=>hay.includes(x));if(!b.hidden&&!first)first=id;}
+      for(const g of all('.ln-navgroup'))g.hidden=!all('[data-cat]:not([hidden])',g).length;
       const ext=find('.ln-external'),extMatch=!!ext&&words.every(x=>'全国三网拨测 外部服务 itdog 多节点 线路测速 网站访问性能 电信 移动 联通'.includes(x));if(ext)ext.hidden=!extMatch;
       find('.ln-nohits').hidden=Boolean(first)||extMatch;find('.ln-panels').hidden=!first;
       if(first&&(!active||find('[data-cat="'+active+'"]').hidden))show(first);
@@ -279,12 +461,23 @@
       const out=find('[data-result="'+key+'"]');out.classList.remove('ln-error');out.classList.add('ln-pending');
       find('[data-body]',out).textContent='';find('[data-copy]',out).hidden=true;find('.ln-status',out).textContent='输入已更改，请重新计算。';if(key==='plan')pager=null;
     }
-    listen('input',e=>{if(e.target.matches('[data-search]')){search();return;}const f=e.target.closest('form');if(f)stale(f);});
-    listen('change',e=>{const f=e.target.closest('form');if(f&&e.target.matches('select'))stale(f);});
-    listen('submit',e=>{const f=e.target.closest('form');if(!f)return;e.preventDefault();render(f.dataset.tool);});
+    listen('input',e=>{if(e.target.matches('[data-search]')){search();return;}const f=e.target.closest('form');if(f?.dataset.tool)stale(f);else if(f?.dataset.addon)addonClear(f.dataset.addon);});
+    listen('change',e=>{const f=e.target.closest('form');if(f?.dataset.tool&&e.target.matches('select'))stale(f);else if(f?.dataset.addon)addonClear(f.dataset.addon);if(e.target.closest('[data-command-fields]'))renderAddon('commands');});
+    listen('submit',e=>{const f=e.target.closest('form');if(!f)return;e.preventDefault();if(f.dataset.tool)render(f.dataset.tool);else if(f.dataset.addon)renderAddon(f.dataset.addon);});
     listen('click',async e=>{
       const b=e.target.closest('button');if(!b||b.disabled)return;
       if(b.dataset.cat){show(b.dataset.cat);return;}
+      if(b.hasAttribute('data-timing')){renderAddon('timing');return;}
+      if(b.hasAttribute('data-log-clear')){const f=find('[data-addon=logs]');f.elements.log.value='';addonClear('logs');f.elements.log.focus();return;}
+      if(b.dataset.logExample){const f=find('[data-addon=logs]');f.elements.kind.value=b.dataset.logExample;f.elements.log.value=exampleLogs[b.dataset.logExample]||'';renderAddon('logs');return;}
+      if(b.dataset.addonCopy){
+        const key=b.dataset.addonCopy;const out=find('[data-addon-result="'+key+'"]'),body=find('[data-addon-body]',out),status=find('.ln-status',out);
+        const node=key==='commands'?find('code',body):body;
+        if(!node)return;const text=node.innerText;
+        try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(text);if(!disposed)status.textContent='已复制。';}
+        catch{if(disposed)return;const sel=root.getSelection(),r=document.createRange();r.selectNodeContents(node);sel.removeAllRanges();sel.addRange(r);status.textContent='浏览器未允许自动复制，已选中，请手动复制。';}
+        return;
+      }
       if(b.dataset.page&&pager){const indexes={first:0n,prev:pager.page-1n,next:pager.page+1n,last:pager.pages-1n};
         const op=b.dataset.page;render('plan',indexes[op]);const nextButton=find('[data-page="'+op+'"]:not(:disabled)')||find('[data-page]:not(:disabled)');nextButton?.focus();return;}
       if(b.dataset.copy){
@@ -301,10 +494,10 @@
         speed:{rate:'1',ru:'Gbit/s',size:'10',su:'GB'}}[b.dataset.ex];
         if(ex){Object.entries(ex).forEach(([k,v])=>f.elements[k].value=v);render(f.dataset.tool);}}
     });
-    show('addr');
+    show('guide');
     function dispose(){disposed=true;listeners.forEach(([n,f])=>box.removeEventListener(n,f));if(box.parentNode===el)box.remove();if(el.__lnDispose===dispose)delete el.__lnDispose;}
     el.__lnDispose=dispose;return dispose;
   }
-  if(typeof module==='object'&&module.exports)module.exports={network,fmt,fmt4,fmt6,hostInfo,plan,compare,convert,transfer,tag,lookup,duration,ports,mount};
+  if(typeof module==='object'&&module.exports)module.exports={network,fmt,fmt4,fmt6,hostInfo,plan,compare,convert,transfer,tag,lookup,duration,ports,mount,guideAdvice,timingStats,analyzeLog,commandLists};
   if(root)root.ITLocalNet=Object.freeze({mount});
 })(typeof window==='object'?window:null);

@@ -1,8 +1,23 @@
 {
-  "version": "20261227b",
-  "previous": "20261227a",
+  "version": "20261227c",
+  "previous": "20261227b",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "network-diagnostic-workflow",
+      "date": "2026-12-27",
+      "version": "20261227c",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "网络排查与命令日志助手",
+      "summary": "网站打不开、一直转圈？先按步骤排查，查看本次本站文档耗时，读懂命令结果。",
+      "changes": [
+        "新增故障向导、本站访问时间记录，明确缓存和站内切换限制",
+        "支持 Windows、Linux、macOS 只读命令参考；常见日志浏览器本地按规则解读，默认脱敏"
+      ],
+      "href": "/tools/network-toolbox"
+    },
     {
       "id": "home-tool-shortcuts",
       "date": "2026-12-27",

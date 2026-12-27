@@ -38,3 +38,31 @@ const py=spawnSync('python',['-c',[
 assert.equal(py.status,0,py.stderr);
 for(const [ip,lo,hi,count,short,long] of JSON.parse(py.stdout)){const a=t.network(ip);eq(String(a.lo),lo);eq(String(a.hi),hi);eq(String(a.count),count);eq(t.fmt(a.n,a.w),short);if(a.w===128)eq(t.fmt6(a.n,true),long);}
 console.log('network pure-function assertions passed:',n,'(includes 460 reference vectors against Python ipaddress)');
+
+// Diagnostic helpers: synthetic local records, no real network request.
+for(const sym of ['open','slow','drop'])for(const scope of ['unknown','single','many'])for(const other of ['unknown','better','same']){
+ const a=t.guideAdvice(sym,scope,other);ok(a.length>=2,sym+scope+other);ok(a.every(([x,y])=>x&&y),'structured steps');
+}
+eq(t.guideAdvice('invalid','single','same'),null);
+const entry={name:'https://itinterview.example/tools/network-toolbox?secret=CANARY',type:'navigate',startTime:0,domainLookupStart:20,domainLookupEnd:35,connectStart:36,connectEnd:50,secureConnectionStart:42,requestStart:52,responseStart:182,responseEnd:254,domContentLoadedEventEnd:450,decodedBodySize:30000,encodedBodySize:13000,transferSize:14300,workerStart:0};
+const r=t.timingStats(entry,'https://itinterview.example','/tools/network-toolbox');eq(r.total,254);eq(r.first,182);eq(r.waiting,130);eq(r.download,72);eq(r.dns,15);eq(r.tls,8);eq(r.connect,14);eq(r.samePath,true);ok(!JSON.stringify(r).includes('CANARY'),'never expose URL or query');
+eq(t.timingStats({...entry,domainLookupEnd:20,connectEnd:36,secureConnectionStart:0,transferSize:0,workerStart:12,type:'back_forward'},'https://itinterview.example','/tools').samePath,false);
+const cached=t.timingStats({...entry,transferSize:0,workerStart:12,type:'back_forward',domainLookupEnd:20,connectEnd:36,secureConnectionStart:0},'https://itinterview.example','/x');
+eq(cached.cache,true);eq(cached.worker,true);eq(cached.back,true);eq(cached.dns,null);eq(cached.connect,null);eq(cached.tls,null);
+eq(t.timingStats(null,'https://itinterview.example','/'),null);eq(t.timingStats(entry,'https://wrong.example','/'),null);eq(t.timingStats({...entry,responseEnd:0},'https://itinterview.example','/'),null);eq(t.timingStats({...entry,responseEnd:Infinity},'https://itinterview.example','/'),null);
+const sample1='Windows IP 配置\n以太网适配器 TEST-SECRET:\nIPv4 地址 . . . . . . . . . . . : 169.254.12.55(首选)\n默认网关 . . . . . . . . . . . :\n   10.9.0.1';
+const sample2='Server: secret.example\nAddress: 192.0.2.1\nName: hidden.example\nAddress: 198.51.100.137';
+const sample3='Server: secret.example\nAddress: 192.0.2.1\nDNS request timed out.\n*** Request to secret.example timed-out';
+const sample4='数据包: 已发送 = 4，已接收 = 3，丢失 = 1 (25% 丢失)';
+for(const [str,label,word] of [[sample1,'Windows IPv4 配置','IPv4 链路本地'],[sample2,'DNS 查询记录','答案段'],[sample3,'DNS 查询记录','超时'],[sample4,'ICMP 回应统计','25.0%']]){
+ const r=t.analyzeLog(str,'auto');eq(r.label,label);ok(r.ok,'sample supported');ok(r.notes.join(' ').includes(word),'correct finding');ok(!JSON.stringify(r).match(/169\.254\.12\.55|10\.9\.0\.1|secret\.example|hidden\.example|198\.51\.100\.137|TEST-SECRET/),'no raw identifiers');
+}
+const mixed=t.analyzeLog(sample2+'\nDNS request timed out.','dns');ok(mixed.notes.join(' ').includes('重试成功')&&mixed.notes.join(' ').includes('答案段'),'partial response is not no connectivity');
+ok(t.analyzeLog('服务器: resolver.example\nAddress: 192.0.2.1\n*** resolver.example 找不到 secret.example: Non-existent domain','auto').notes.join(' ').includes('NXDOMAIN'),'CN NXDOMAIN');
+ok(t.analyzeLog('4 packets transmitted, 4 received, 0% packet loss, time 10ms','auto').notes.join(' ').includes('0.0%'),'unix ping');
+for(const [s,k] of [['','auto'],['<script>alert(0)</script>','auto'],['abc','ip'],['a'.repeat(16001),'auto'],['\n'.repeat(500),'dns'],[sample1+'\n'+sample2,'auto'],['Packets: Sent = 4, Received = 5, Lost = 0','ping']])ok(!t.analyzeLog(s,k).ok,'reject unsupported or oversized');
+const malformed=t.analyzeLog('Windows IP Configuration\nIPv4 Address . . . : 999.0.0.1','auto');ok(!malformed.ok,'reject invalid address');
+for(const sys of Object.values(t.commandLists))for(const [cmd,desc] of Object.values(sys)){
+ ok(!/[;&|<>]/.test(cmd),'fixed non-chained command');ok(desc.length>0,'explanation');
+}
+console.log('network total assertions passed:',n,'including guide, Navigation Timing, fixed commands, log rules and privacy');
