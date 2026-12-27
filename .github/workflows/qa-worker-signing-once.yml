@@ -1,0 +1,83 @@
+name: QA one public Worker signing proof (one-time)
+
+on:
+  push:
+    branches:
+      - qa/iti-l-admin-ai-preflight-20261227
+    paths:
+      - .github/workflows/qa-worker-signing-once.yml
+
+permissions:
+  contents: read
+
+# No workflow_dispatch, schedule, secrets, deployments, or user accounts.
+concurrency:
+  group: iti-qa-worker-signing-once-20261227-8cefc0c6
+  cancel-in-progress: false
+
+jobs:
+  public-signing-proof:
+    if: >-
+      ${{ github.event_name == 'push' &&
+      github.repository == 'succedd/workbuddy_it-interview' &&
+      github.ref == 'refs/heads/qa/iti-l-admin-ai-preflight-20261227' &&
+      github.event.before == '26fe4ff858d88533ff04b1c4e54d16f82e2eb352' &&
+      github.run_attempt == 1 &&
+      github.event.head_commit.message == 'qa: one public worker signing proof 20261227-8cefc0c6' &&
+      github.event.commits[0].id == github.sha &&
+      !github.event.commits[1] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read the exact QA commit (no persisted credential)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            /tools/qa-worker-signing-once/
+          sparse-checkout-cone-mode: false
+      - name: One HTTPS GET and immediate public-only proof verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="tools/qa-worker-signing-once"
+          host="8cefc0c6-it-interview-stats.iti-interview.workers.dev"
+          url="https://8cefc0c6-it-interview-stats.iti-interview.workers.dev/__iti_k_carrier_probe_c074aceedb41a80bbadc59e7f2ccdba9"
+          # Probe expires UTC 2026-12-27T13:23:42.958Z. Reserve at least 30s.
+          latest_start=1798377792958
+          node "$root/verify-public-proof.mjs" --check-public
+          tmp="$(mktemp -d)"
+          trap 'rm -rf -- "$tmp"' EXIT
+          now="$(date -u +%s%3N)"
+          if [[ ! "$now" =~ ^[0-9]{13}$ ]] || (( now >= latest_start )); then
+            echo "::error title=PUBLIC_PROOF_SKIPPED::Too close to expiry or invalid runner time. No HTTPS request made. Not verified."
+            exit 1
+          fi
+          # Exactly one explicit GET; curl -q disables local config.
+          # No redirects, retries, netrc, cookies, Authorization or user credentials.
+          if ! http="$(curl -q --request GET --proto '=https' --http1.1 --tlsv1.2 --max-redirs 0 --retry 0 --connect-timeout 5 --max-time 12 --max-filesize 16384 --silent --show-error --header 'Accept: application/json' --header 'User-Agent: IT-Zhihui-QA-SigningOnce/1.0' --header 'Authorization:' --header 'Cookie:' --header 'Proxy-Authorization:' --output "$tmp/proof.json" --write-out '%{http_code}' "$url")"; then
+            echo "::error title=PUBLIC_PROOF_FAILED::Single HTTPS attempt failed. No proof verified. No retry."
+            exit 1
+          fi
+          if [[ "$http" != "200" ]]; then
+            echo "::error title=PUBLIC_PROOF_FAILED::Single HTTPS request did not return 200. No proof verified. No retry."
+            exit 1
+          fi
+          if [[ ! -f "$tmp/proof.json" ]] || (( $(wc -c < "$tmp/proof.json") > 16384 )); then
+            echo "::error title=PUBLIC_PROOF_FAILED::Missing or oversized proof response. No retry."
+            exit 1
+          fi
+          # The sealed verifier checks exact shape, expected public JWK/kid,
+          # version host, challenge, domain, K release SHA/bytes and freshness.
+          if ! node "$root/verify-public-proof.mjs" "$tmp/proof.json" "$host"; then
+            echo "::error title=PUBLIC_PROOF_FAILED::Public proof not verified. No retry. Do not deploy."
+            exit 1
+          fi
+          # Only AFTER successful strict verification, expose the explicitly authorized
+          # public proof, not arbitrary HTTP content or any input credential.
+          node -e 'const f=require("node:fs");const p=JSON.parse(f.readFileSync(process.argv[1],"utf8"));process.stdout.write("VERIFIED_PUBLIC_PREVIEW_PROOF "+JSON.stringify(p)+"\n");' "$tmp/proof.json"
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            printf '%s\n' 'Verified one public preview signing proof against the authorized public key. No production deployment, no model call, no retry.' >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,0 +1,12 @@
+{
+  "path": "/__iti_k_carrier_probe_c074aceedb41a80bbadc59e7f2ccdba9",
+  "challenge": "ITZH-K-PREVIEW-VERIFY-v1-c074aceedb41a80bbadc59e7f2ccdba9",
+  "probeEnd": 1798377822958,
+  "sourceSha256": "cc03c37c606c12055ca5ed316dd365b74882c7f1c6ab48b344645f846ea72cc6",
+  "sourceBytes": 5477,
+  "kid": "184ed3f98b18956305d4e0529385f4d7a14cada291dbb5c0efe04932e0ed75d2",
+  "release": "20261227k",
+  "manifestSha256": "ce6d2157e8ef2344e51e0b61ae92efa0f58fc87024b5510485ae677827239bfd",
+  "manifestBytes": 17843,
+  "domain": "iti-standalone-version-preview-proof-v1"
+}
