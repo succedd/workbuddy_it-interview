@@ -131,6 +131,7 @@ jobs:
             /tools/
             /release-history/
             /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
             /data/published.json
             /data/manifest.json
             /data/version.json
@@ -147,6 +148,8 @@ jobs:
           node tools/build-pages.mjs
           printf '%s  %s\n' 27dd9c54cbb2dda8676765a7861b00ec212804a02974c28675b864f3b6c15b57 dist/data/published.json | sha256sum -c -
           printf '%s  %s\n' ce6d2157e8ef2344e51e0b61ae92efa0f58fc87024b5510485ae677827239bfd dist/release-manifest.json | sha256sum -c -
+      - name: Worker runtime compatibility using exact K and L public fixtures (no network)
+        run: node tools/preflight-worker-runtime-compat.mjs "$PWD/qa-previous-k/dist" "$PWD/dist"
       - name: Actual previous K cache and record migration in Chromium
         run: |
           ITI_CI_PREVIOUS_DIST="$PWD/qa-previous-k/dist" ITI_QA_REAL_PREVIOUS_BANK=1 ITI_CI_PORT=4597 python tools/question-quality-l-upgrade-browser.py

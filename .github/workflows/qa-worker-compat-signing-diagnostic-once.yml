@@ -1,0 +1,40 @@
+name: QA fresh isolated Worker compatibility and public signature (one-time)
+on:
+  push:
+    branches: ['qa/iti-l-admin-ai-preflight-20261227']
+    paths: ['.github/workflows/qa-worker-compat-signing-diagnostic-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: iti-qa-worker-compat-signing-once-20261227-a1c8a3d2
+  cancel-in-progress: false
+jobs:
+  public-compat-signing-diagnostic:
+    if: >-
+      ${{ github.event_name == 'push' &&
+      github.repository == 'succedd/workbuddy_it-interview' &&
+      github.ref == 'refs/heads/qa/iti-l-admin-ai-preflight-20261227' &&
+      github.event.before == 'e349debb1ec98e3bdd49966748f590e032d94891' &&
+      github.event.after == github.sha &&
+      github.event.head_commit.id == github.sha &&
+      github.event.head_commit.message == 'qa: one isolated worker compatibility diagnostic 20261227-a1c8a3d2' &&
+      github.run_attempt == 1 &&
+      github.event.commits[0].id == github.sha &&
+      !github.event.commits[1] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read only the sealed fresh diagnostic tools (no persisted credential)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            /tools/qa-worker-compat-signing-diagnostic-once/
+          sparse-checkout-cone-mode: false
+      - name: One fixed HTTPS GET before expiry, classify compatibility and verify public P256 proof
+        env:
+          EXPECTED_QA_PARENT_SHA: 'e349debb1ec98e3bdd49966748f590e032d94891'
+          FRESH_PREVIEW_HOST: 'af9682d4-it-interview-stats.iti-interview.workers.dev'
+        run: bash tools/qa-worker-compat-signing-diagnostic-once/run-diagnostic-once.sh "$FRESH_PREVIEW_HOST"

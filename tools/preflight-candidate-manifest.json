@@ -4,7 +4,7 @@
   "release": "20261227l",
   "version": 132,
   "approvedPublicJwkSha256": "87cad0855669432aa04fe9ca8b944c68dc6f5919ff5754105542b69e127a1ff6",
-  "publicSourceManifestSha256": "634c38079cd323db05c58415dee84e4a3aca6878e4c45a5044f2d9bf41e20719",
+  "publicSourceManifestSha256": "be81f37d7dcac453b1d44beec1c48638048f11bd4b3d610a8459ca1594cfcbe9",
   "files": [
     {
       "path": "cloudflare/ai-migration-k.mjs",
@@ -14,9 +14,9 @@
     },
     {
       "path": "cloudflare/ai-revision-worker-v2.mjs",
-      "bytes": 15686,
-      "sha": "048d1d674103dd6e7dfc15956616c32a3200a8cc",
-      "sha256": "636fccc0fe119a3c3c236601b3621547351f9211bd0f8ca07a8b94e074f9fc22"
+      "bytes": 16265,
+      "sha": "44361ac51aa6adfde1cbf8d32be8baa05aa44330",
+      "sha256": "135409a3c05ec456e553d1ebf49cb6825a38e564c8fd22d59f077c915aba1625"
     },
     {
       "path": "cloudflare/pages/_worker.js",
@@ -26,9 +26,9 @@
     },
     {
       "path": "cloudflare/worker-dashboard.mjs",
-      "bytes": 613596,
-      "sha": "0b3758fe3708af7351d54d13ca120b5c35ac87af",
-      "sha256": "ce98165040f7ad7464eff0bc81cb27f529642366bffeeef7cd85555f4adb1999"
+      "bytes": 614175,
+      "sha": "eeb9e6ec01bf65b3d3fdf1a6cb946be0fbf2427c",
+      "sha256": "b8e9182ab2c5b1b6e544b7435dc35e6ae9ec20c342e7b02cd7562249661d644c"
     },
     {
       "path": "cloudflare/worker.js",
@@ -800,9 +800,9 @@
     },
     {
       "path": ".github/workflows/iti-preflight.yml",
-      "bytes": 5812,
-      "sha": "352524718d85725ed248a9b97450e94e6b13fd20",
-      "sha256": "89bda498bf05baede95f9cdaa9e2b7518f7856ce61809ddee492825ada7873a4"
+      "bytes": 6036,
+      "sha": "b6acbd4e52c0ec6e634214e74f526fbaa52de264",
+      "sha256": "2719b26405861f121a8126182fccc56030652621bbb56d7f0b1dadf4a5cd6cbb"
     },
     {
       "path": "tools/preflight-verify.cjs",
@@ -821,6 +821,12 @@
       "bytes": 9436,
       "sha": "a94ef0aa2ad4ee725bf52f5b1eb877b2200ba1e0",
       "sha256": "c6febe84c1ae566a2ff4bbc8d4817267ac8b7c9779419b26e50f58b89d8595a5"
+    },
+    {
+      "path": "tools/preflight-worker-runtime-compat.mjs",
+      "bytes": 9440,
+      "sha": "1f36f360e3da8c169a340afd323ad051f19347c2",
+      "sha256": "768202d291b98f506dc213966e53b38ee0cb9cef8bbff38702fe9401d7ef04b1"
     }
   ]
 }

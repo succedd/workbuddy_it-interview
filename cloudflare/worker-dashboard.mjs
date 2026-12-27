@@ -85,15 +85,21 @@ async function readJson(path,max,fetcher){
  const ctl=new AbortController();let timer;
  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{ctl.abort();reject(err(503,"正式题库校验超时"));},5000);});
  const work=(async()=>{
-  const r=await fetcher(SITE+path,{redirect:"error",cache:"no-store",headers:{"accept":"application/json","cache-control":"no-cache","user-agent":"IT-Zhihui-AIRevision/2.0"},signal:ctl.signal,cf:{cacheTtl:0,cacheEverything:false}});
+  // The existing deployed Worker has compatibility date 2024-09-23.
+  // Neither Request.cache nor redirect:"error" is enabled there.
+  // Manual redirect mode NEVER follows any redirect; strict exact URL/status,
+  // no-store response and existing formal SHA/bytes proofs remain mandatory.
+  const target=SITE+path;
+  const r=await fetcher(target,{method:"GET",redirect:"manual",headers:{"accept":"application/json","cache-control":"no-cache, no-store","pragma":"no-cache","user-agent":"IT-Zhihui-AIRevision/2.0"},signal:ctl.signal,cf:{cacheTtlByStatus:{"100-599":-1},cacheEverything:false}});
+  if(r.redirected||r.url!==target||r.headers.has("location"))throw err(503,"正式题库校验暂不可用");
   if(r.status===404)return {missing:true};
-  if(!r.ok||r.redirected||(r.url&&new URL(r.url).origin!==SITE))throw err(503,"正式题库校验暂不可用");
+  if(r.status!==200||!/^application\/json\b/i.test(r.headers.get("content-type")||"")||!/(?:^|,\s*)no-store(?:,|$)/i.test(r.headers.get("cache-control")||""))throw err(503,"正式题库校验暂不可用");
   const raw=await boundedBytes(r,max);
   return {json:JSON.parse(E.decode(raw)),sha:await C.hash(raw),bytes:raw.length};
  })();
  try{return await Promise.race([work,deadline]);}
  catch(_){throw err(503,"正式题库校验暂不可用，请稍后重试");}
- finally{clearTimeout(timer);}
+ finally{clearTimeout(timer);ctl.abort();}
 }
 function pointerOK(o,v){
  return o?.schema===C.POLICY&&C.validProfile(o.profile)&&o.profile.version===v.version&&o.profile.at===v.publishedAt&&o.count===v.count&&C.hashRE.test(o.manifestContentSha)&&C.hashRE.test(o.receiptContentSha)&&
