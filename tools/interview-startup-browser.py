@@ -4,6 +4,7 @@ import urllib.request
 import subprocess,time,os,json
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1];port=int(os.getenv('ITI_CI_PORT','4583'));origin=f'http://127.0.0.1:{port}'
+D=Path(os.getenv('ITI_CI_DIST',ROOT/'dist'));COUNT=json.loads((D/'data/version.json').read_text())['count'];assert COUNT==len(json.loads((D/'data/published.json').read_text())['questions']);PLACEHOLDER=f'搜索 {COUNT:,} 道面试题'
 server=subprocess.Popen(['node','tools/ci-release-ui-server.mjs'],cwd=ROOT,env={**os.environ,'ITI_CI_PORT':str(port)},stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 assert b'CI_QA_READY' in server.stdout.readline()
 B=os.getenv('CHROMIUM_BIN') or None
@@ -32,13 +33,13 @@ try:
   p.evaluate("localStorage.setItem('iti-synthetic-keep','keep')")
   fail[0]=False
   p.get_by_role('button',name='立即重试').click()
-  expect(p.locator('#hero-search')).to_have_attribute('placeholder','搜索 2,290 道面试题',timeout=40000)
+  expect(p.locator('#hero-search')).to_have_attribute('placeholder',PLACEHOLDER,timeout=40000)
   assert p.evaluate("localStorage.getItem('iti-synthetic-keep')")== 'keep'
-  assert p.evaluate('Services.questions.length')==2290
-  print('PASS explicit recovery reaches all 2290 with local marker kept',flush=True)
+  assert p.evaluate('Services.questions.length')==COUNT
+  print(f'PASS explicit recovery reaches all {COUNT} with local marker kept',flush=True)
   # Warm repeat: only local DB in same context, no bank metadata while first render.
   requests.clear();t=time.monotonic();p.reload(wait_until='commit')
-  expect(p.locator('#hero-search')).to_have_attribute('placeholder','搜索 2,290 道面试题',timeout=35000)
+  expect(p.locator('#hero-search')).to_have_attribute('placeholder',PLACEHOLDER,timeout=35000)
   print('PASS warm re-entry in %.2fs, first-screen network requests: %s'%(time.monotonic()-t,[x for x in requests if x.startswith('/data/')]),flush=True)
   assert '/data/manifest.json' not in requests
   # Search and filter through real entry path.
@@ -59,8 +60,8 @@ try:
   draft.locator('#hr-file').set_input_files({'name':'synthetic-draft.html','mimeType':'text/html','buffer':b'<p>synthetic draft must remain</p>'})
   expect(draft.locator('#hr-html')).to_have_value('<p>synthetic draft must remain</p>',timeout=10000)
   deadline=time.monotonic()+40000/1000
-  while time.monotonic()<deadline and draft.evaluate('Services.questions.length')!=2290:draft.wait_for_timeout(200)
-  assert draft.evaluate('Services.questions.length')==2290
+  while time.monotonic()<deadline and draft.evaluate('Services.questions.length')!=COUNT:draft.wait_for_timeout(200)
+  assert draft.evaluate('Services.questions.length')==COUNT
   expect(draft.locator('#hr-html')).to_have_value('<p>synthetic draft must remain</p>')
   print('PASS late bank recovery leaves active HTML draft untouched',flush=True)
   c.close()
@@ -107,12 +108,12 @@ try:
   title=q.locator('#fast-example details summary').first.inner_text()
   # Complete actual bank in background. Do not overwrite an open preview.
   expect(q.locator('[data-example-enter]')).to_be_visible(timeout=80000)
-  expect(q.locator('[data-example-ready]')).to_contain_text('2290')
+  expect(q.locator('[data-example-ready]')).to_contain_text(str(COUNT))
   expect(q.locator('#fast-example details[open]')).to_have_count(1)
   expect(q.locator('#fast-example details summary').first).to_have_text(title)
   q.locator('[data-example-enter]').click()
-  expect(q.locator('#hero-search')).to_have_attribute('placeholder','搜索 2,290 道面试题',timeout=20000)
-  print('PASS full bank ready without replacing reading preview; explicit entry loads all 2290',flush=True)
+  expect(q.locator('#hero-search')).to_have_attribute('placeholder',PLACEHOLDER,timeout=20000)
+  print(f'PASS full bank ready without replacing reading preview; explicit entry loads all {COUNT}',flush=True)
   c.close();b.close()
 finally:server.terminate();server.wait(timeout=10)
 

@@ -60,6 +60,7 @@ GROUPS = [
         "js/search.js",
         "js/aiprompts.js",
         "js/api.js",
+        "js/quality-fence-v2.js",
         "js/services.js",
         "js/roadmap.js",
         "js/cloud.js",
@@ -79,6 +80,9 @@ GROUPS = [
         "js/hub.js",
         "js/mock-rubrics.js",
         "js/mock-depth.js",
+        "js/ai-revision-common.js",
+        "js/ai-revision-trust.js",
+        "js/ai-revision-client.js",
         "js/app.js",
     ]),
     # ↓ 非首屏：由加载器在关键路径出齐之后再拉，失败也不影响首屏

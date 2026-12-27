@@ -195,6 +195,10 @@ function answerQualityMeta(q) {
   return parts.join(" · ");
 }
 
+function withdrawnPage(id, replacement) {
+  const title="题目 #"+id+" 已下线";
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · IT面试题库</title><meta name="robots" content="noindex,follow"><link rel="canonical" href="${SITE}/q/${id}"><meta name="description" content="该题已下线，原题号及历史学习记录保留。"><meta property="og:title" content="${esc(title)}"><meta property="og:image" content="${SITE}/assets/og-cover.png"><style>body{max-width:48rem;margin:auto;padding:2rem;font:1rem/1.8 system-ui;color:#17212b;background:#f8fafc}a{color:#1558a0}nav a{margin-right:1rem}.card{border:1px solid #cbd5e1;background:white;border-radius:12px;padding:1.5rem}</style></head><body><main class="card"><h1>${esc(title)}</h1><p>本题已下线，不再提供原题内容或参考答案。原题号和已有收藏及学习记录保留。</p><nav>${replacement?`<a href="${SITE}/q/${replacement}">查看替代题 →</a>`:""}<a href="${SITE}/questions">浏览当前题库</a><a href="${SITE}/question/${id}">查看历史题目状态</a></nav></main></body></html>`;
+}
 function page(q, ctx) {
   const title = esc(`${q.title} · IT面试题库`);
   const desc = esc(excerpt(q));
@@ -461,8 +465,11 @@ async function main() {
     if (fs.existsSync(localPath)) data = JSON.parse(fs.readFileSync(localPath, "utf8"));
     else data = await fetchJson(`${SITE}/data/published.json`);
   }
-  const questions = Array.isArray(data.questions) ? data.questions : [];
-  if (!questions.length) throw new Error("published.json 中没有 questions 字段或为空");
+  const allQuestions = Array.isArray(data.questions) ? data.questions : [];
+  const withdrawn=data.withdrawnQuestions||{};
+  const questions=allQuestions.filter(q=>!Object.hasOwn(withdrawn,String(q.id)));
+  const activeIds=new Set(questions.filter(q=>q.status==="published").map(q=>q.id));
+  if (!allQuestions.length) throw new Error("published.json 中没有 questions 字段或为空");
   const redirects = questionRedirects(data);
 
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -491,6 +498,11 @@ async function main() {
     if (!q.id || !q.title) continue;
     fs.writeFileSync(path.join(OUT_DIR, `${q.id}.html`), page(q, ctx), "utf8");
     written++;
+  }
+  for(const q of allQuestions){
+    if(!Object.hasOwn(withdrawn,String(q.id)))continue;
+    const r=withdrawn[q.id]?.replacementId;
+    fs.writeFileSync(path.join(OUT_DIR,`${q.id}.html`),withdrawnPage(q.id,activeIds.has(r)?r:null),"utf8");written++;
   }
   for (const [from, to] of redirects) {
     fs.writeFileSync(path.join(OUT_DIR, `${from}.html`), redirectPage(to), "utf8");

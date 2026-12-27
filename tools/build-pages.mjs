@@ -47,6 +47,7 @@ const ROOT_FILES = [
   /* AI 检索入口（2026-12-07，由 tools/gen-share-pages.js 生成，内容随题库自动更新）。 */
   "llms.txt",
   "api-endpoints.json",
+  "release-info.json",
   "404.html",
   /* 离线兜底页（2026-12-04 补）。
      sw.js 的 APP_SHELL 一直列着 /offline.html，但这个文件从来没进过白名单 ——
@@ -68,6 +69,10 @@ const ROOT_DIRS = ["assets", "css", "data", "js", "q", "c", "p", "vendor"];
 // Pages output. Exclude by path before copy (do not inspect its contents).
 const PRIVATE_BUILD_PATHS = new Set(["data/local-backup.json"]);
 const isPrivateBuildPath = rel => PRIVATE_BUILD_PATHS.has(rel.split(path.sep).join("/"));
+// These three editable sources are included in the integrity-checked app bundle.
+// Never duplicate them as independently loaded assets or enlarge first-document SHA metadata.
+const BUNDLE_ONLY_SOURCES=new Set(["js/ai-revision-common.js","js/ai-revision-client.js","js/ai-revision-trust.js"]);
+const excludePublicCopy=rel=>isPrivateBuildPath(rel)||BUNDLE_ONLY_SOURCES.has(rel.split(path.sep).join("/"));
 
 // 高级模式 Worker：必须落在 dist 根（Pages 只认部署目录根的 _worker.js）
 const WORKER_SRC = path.join(ROOT, "cloudflare", "pages", "_worker.js");
@@ -281,8 +286,18 @@ if (CHECK_ONLY) {
 }
 
 // ---------- 2) 对齐数据分片 + 校验指纹 + 生成/清理分享页 ----------
-assertPublicQuality(ROOT);
+assertPublicQuality(ROOT,{checkArtifacts:false});
 syncDataShards();
+assertPublicQuality(ROOT);
+const aiPubKey=path.join(ROOT,"tools","ai-result-public-jwk.json");
+if(!fs.existsSync(aiPubKey))fail("AI 正式验签公钥未由授权运营者安装；禁止发布未核验AI通道");
+const aiReceipt=JSON.parse(fs.readFileSync(path.join(ROOT,"tools/public-quality-receipt.json"),"utf8"));
+const aiRelease=JSON.parse(fs.readFileSync(path.join(ROOT,"release-info.json"),"utf8")).version;
+const aiIndex=spawnSync(process.execPath,[path.join(HERE,"gen-ai-revision-index.cjs"),ROOT,ROOT,aiRelease,aiPubKey],{cwd:ROOT,stdio:"inherit"});
+if(aiIndex.error||aiIndex.status!==0)fail("AI 正式题库版本索引生成失败");
+// Anchor generation changes services.js; bundle after the final canonical data projection.
+const qBundle=spawnSync(process.platform==="win32"?"python":"python3",[path.join(HERE,"bundle-js.py"),"--write"],{cwd:ROOT,stdio:"inherit"});
+if(qBundle.error||qBundle.status!==0)fail("质量锚点与bundle同步失败");
 checkDataConsistency();
 removeStalePublicCovers(ROOT);
 checkOgImages();
@@ -303,7 +318,7 @@ for (const f of ROOT_FILES) {
 for (const d of ROOT_DIRS) {
   const src = path.join(ROOT, d);
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    if (isPrivateBuildPath(path.join(d,e.name))) continue;
+    if (excludePublicCopy(path.join(d,e.name))) continue;
     if (e.isFile()) {
       copyFile(path.join(src, e.name), path.join(DIST, d, e.name));
       files += 1;
@@ -311,7 +326,7 @@ for (const d of ROOT_DIRS) {
   }
   // q/ 下可能有子目录（正常情况下没有），兜底递归
   for (const sub of fs.readdirSync(src, { withFileTypes: true })) {
-    if (isPrivateBuildPath(path.join(d,sub.name))) continue;
+    if (excludePublicCopy(path.join(d,sub.name))) continue;
     if (sub.isDirectory()) {
       const subSrc = path.join(src, sub.name);
       const subDest = path.join(DIST, d, sub.name);
@@ -320,7 +335,7 @@ for (const d of ROOT_DIRS) {
         for (const e of fs.readdirSync(from, { withFileTypes: true })) {
           const fp = path.join(from, e.name);
           const tp = path.join(to, e.name);
-          if (isPrivateBuildPath(path.relative(ROOT,fp))) continue;
+          if (excludePublicCopy(path.relative(ROOT,fp))) continue;
           if (e.isDirectory()) {
             fs.mkdirSync(tp, { recursive: true });
             cp(fp, tp);
@@ -337,6 +352,8 @@ for (const d of ROOT_DIRS) {
 
 for(const rel of PRIVATE_BUILD_PATHS)if(fs.existsSync(path.join(DIST,rel)))fail("private backup path must never enter public output");
 console.log("[OK] 私有备份路径未进入静态发布目录（仅检查路径）");
+for(const f of BUNDLE_ONLY_SOURCES)if(!fs.existsSync(path.join(ROOT,f))||fs.existsSync(path.join(DIST,f)))fail("bundle-only AI source copy policy "+f);
+console.log("[OK] three AI source modules retained in source and included only by the app bundle");
 
 // Dedicated recorder boot: two small parallel assets, no global bundle or
 // third-party dependency. Source modules remain editable; trim is loaded separately.
@@ -360,6 +377,7 @@ if (!fs.existsSync(path.join(minifierDir, "node_modules", "terser", "package.jso
 }
 const { minifyBundles } = await import("./minify/bundles.mjs");
 await minifyBundles(DIST);
+if(fs.statSync(path.join(DIST,"js/bundle/bundle-core.js")).size>200*1024)fail("已校订题库core超过200KiB上线门槛");
 
 // ---------- 5) 放置高级模式 Worker ----------
 // Stamp the deployed Worker from the matching built document. Unknown / stale

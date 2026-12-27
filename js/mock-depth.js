@@ -9,12 +9,14 @@ window.MockDepth = (() => {
   function normalized(s) {
     return String(s || "").normalize("NFKC").toLowerCase().replace(/[\s\-_/]+/g, "");
   }
+  const isWithdrawn=q=>!!(q?._qualityWithdrawn||window.Services?.isOfficialWithdrawn?.(q));
   function rubric(q) {
-    if(q?._qualitySeed||q?._qualityLocal||q?._qualityImported)return null;
+    if(!q||isWithdrawn(q)||q._qualitySeed||q._qualityLocal||q._qualityImported||window.Services?.qualityFence?.anchor?.adminRubricStaleIds?.includes(q?.id))return null;
     const item = window.InterviewRubrics?.[String(q.id)];
     return item && Array.isArray(item.criteria) && item.followup && typeof item.followup.prompt === "string" ? item : null;
   }
   function followup(q, mainAnswer = "") {
+    if(isWithdrawn(q))return {prompt:"本题已下线，暂停追问练习。",reference:"原有作答记录保留。",criteria:[],curated:false};
     const curated = rubric(q);
     if (curated) {
       const missed=coverage(mainAnswer,curated.criteria).rows.find(x=>!x.matched);
@@ -89,6 +91,8 @@ window.MockDepth = (() => {
   function recent() {return Object.values(readAll()).map(cleanSession).filter(x=>x?.completedAt).sort((a,b)=>b.completedAt-a.completedAt);}
   function complete(s,ms,marks) {s.completedAt=Date.now();s.elapsed=ms;s.marks={...marks};return save(s);}
   function select(preferred, matched, skills, num, deep, random=Math.random) {
+    matched=matched.filter(q=>q&&!isWithdrawn(q));
+    preferred=preferred.filter(q=>q&&!isWithdrawn(q));
     const roleIds=new Set(matched.map(q=>q.id));
     const primary=[...new Map(preferred.filter(q=>roleIds.has(q.id)).map(q=>[q.id,q])).values()];
     const preferredIds=new Set(primary.map(q=>q.id));

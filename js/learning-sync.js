@@ -100,7 +100,7 @@ window.createLearningSync = function (account) {
       const local = await data.snapshot();
       const destination = await store.get(next) || initial(next);
       const source = await store.get(owner) || initial(owner);
-      const keys = new Set([...privateKeys, ...Object.keys(localStorage).filter(k => /^daily_done_\d{4}-\d{2}-\d{2}$/.test(k)),
+      const keys = new Set([...privateKeys, ...Object.keys(localStorage).filter(k => /^(?:daily_done_\d{4}-\d{2}-\d{2}|iti_ai_receipt_v2:[a-f0-9]{64}|iti_grade_history_v2:\d+:\d+)$/.test(k)),
         ...Object.keys(destination.privateData || {})]);
       const privateData = Object.fromEntries([...keys].map(k => [k, localStorage.getItem(k)]));
       let result = next === owner ? local : destination.archive || data.empty();

@@ -1,0 +1,156 @@
+# PROPOSED, NOT INSTALLED OR AUTHORIZED FOR GIT WRITES.
+# No production environment, deployment, Git ref changes, repository secrets or account requests.
+name: ITI L readonly preflight
+on:
+  push:
+    branches: ['qa/iti-l-admin-ai-preflight-20261227']
+permissions:
+  contents: read
+concurrency:
+  group: iti-readonly-l-preflight-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  public-gates:
+    if: github.repository == 'succedd/workbuddy_it-interview' && github.ref == 'refs/heads/qa/iti-l-admin-ai-preflight-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/iti-preflight.yml
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Confirm exact reviewed candidate and private-path exclusion
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e data/local-backup.json
+          node tools/preflight-verify.cjs
+      - name: Install exact locked dependencies, no deployment credential
+        run: |
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          pip install -r tools/ci-requirements.txt
+          python -m playwright install chromium
+      - name: Confirm Chromium readiness
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+            b=p.chromium.launch(headless=True,args=['--no-sandbox']); b.close()
+            print('CHROMIUM_BIN='+p.chromium.executable_path)
+            print('CHROMIUM='+p.chromium.executable_path)
+          PY
+      - name: Exact L public build and all unchanged release and admin gates
+        run: |
+          set -euo pipefail
+          node tools/build-pages.mjs
+          node tools/ci-release-static.mjs
+          node tools/admin-publish-test.cjs
+          python tools/ci-release-browser.py
+      - name: Existing account sync tests using synthetic account only
+        env:
+          ITI_QA_DIST: '1'
+          CASES: numeric,mixed-marked,invalid-keyid,local-preserved,local-tombstone,local-only-unknown
+        run: |
+          python tools/weak-sync-browser.py
+          python tools/account-body-sync-browser.py
+      - uses: actions/checkout@v4
+        with:
+          ref: ead690146281e7bead4db993a252ebe9e615ed2f
+          path: qa-previous-k
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+      - name: Real prior K public-dist fixture, no old answer text in logs
+        working-directory: qa-previous-k
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = ead690146281e7bead4db993a252ebe9e615ed2f
+          test ! -e data/local-backup.json
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          node tools/build-pages.mjs
+          printf '%s  %s\n' 27dd9c54cbb2dda8676765a7861b00ec212804a02974c28675b864f3b6c15b57 dist/data/published.json | sha256sum -c -
+          printf '%s  %s\n' ce6d2157e8ef2344e51e0b61ae92efa0f58fc87024b5510485ae677827239bfd dist/release-manifest.json | sha256sum -c -
+      - name: Actual previous K cache and record migration in Chromium
+        run: |
+          ITI_CI_PREVIOUS_DIST="$PWD/qa-previous-k/dist" ITI_QA_REAL_PREVIOUS_BANK=1 ITI_CI_PORT=4597 python tools/question-quality-l-upgrade-browser.py
+      - name: Future legitimate admin change and full real-browser regression, local synthetic Git only
+        run: bash tools/preflight-future-admin.sh
+      - name: Successful preflight is not a deployment
+        run: echo 'ALL_PREFLIGHT_GATES_PASSED_NO_DEPLOYMENT'

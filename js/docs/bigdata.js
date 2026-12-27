@@ -602,7 +602,7 @@ Flink CDC 直接读取 MySQL binlog，把业务库变更实时同步到 Kafka、
 | --- | --- | --- |
 | 典型操作 | 按主键读写少量行 | 扫描大量行，聚合少数列 |
 | 存储 | 行式 | 列式 + 压缩 |
-| 并发 | 高并发小查询 | 中低并发复杂查询 |
+| 并发 | 常见高并发、短事务 | 并发能力取决于引擎、查询复杂度和资源 |
 | 更新 | 频繁 | 批量写入，更新代价较高 |
 
 Hive/Spark 跑一次要几分钟，报表和自助分析需要**秒级甚至亚秒级**返回，这就是 OLAP 引擎的位置。
@@ -621,7 +621,7 @@ CREATE TABLE events (
 )
 ENGINE = MergeTree
 PARTITION BY toYYYYMM(event_date)
-ORDER BY (event, user_id, event_time)   -- 排序键即主键索引
+ORDER BY (event, user_id, event_time)   -- 未单独指定 PRIMARY KEY 时以排序键作稀疏主键索引；不保证唯一
 TTL event_date + INTERVAL 180 DAY;
 
 SELECT event, uniq(user_id) AS uv, avg(duration)
@@ -634,11 +634,11 @@ ${F}
 | 引擎 | 用途 |
 | --- | --- |
 | MergeTree | 基础引擎，后台合并数据片段 |
-| ReplacingMergeTree | 合并时按排序键去重，保留最新版本 |
+| ReplacingMergeTree | 后台合并按排序键去重；指定 version 时保留较高版本；不保证查询立即无重复 |
 | AggregatingMergeTree | 配合物化视图做预聚合 |
 | Distributed | 分布式表，把查询分发到各分片 |
 
-**排序键设计**：把最常用于过滤、基数较低的列放前面，查询才能利用稀疏索引跳过大量数据块。
+**排序键设计**：结合主要 WHERE 条件、列基数及相关性，观察索引能否跳过数据；低基数放前面仅为常见起点。uniq 是近似去重，需严谨准确时可选 uniqExact 并评估内存；Replacing 读时按需要使用 FINAL 或版本聚合。
 
 ## 三、Apache Doris
 
@@ -652,22 +652,25 @@ Doris（以及同源的 StarRocks）的特点是 **MySQL 协议兼容、多表 J
 
 ${F}sql
 CREATE TABLE orders (
-    order_id BIGINT,
+    order_id BIGINT NOT NULL,
+    dt       DATE NOT NULL,
     user_id  BIGINT,
     status   VARCHAR(16),
-    amount   DECIMAL(16,2),
-    dt       DATE
+    amount   DECIMAL(16,2)
 )
-UNIQUE KEY(order_id)
-PARTITION BY RANGE(dt) ()
-DISTRIBUTED BY HASH(order_id) BUCKETS 16
+UNIQUE KEY(order_id, dt)
+PARTITION BY RANGE(dt) (
+    PARTITION p20261227 VALUES [("2026-12-27"), ("2026-12-28")),
+    PARTITION p20261228 VALUES [("2026-12-28"), ("2026-12-29"))
+)
+DISTRIBUTED BY HASH(order_id) BUCKETS 1
 PROPERTIES (
     "enable_unique_key_merge_on_write" = "true",
-    "dynamic_partition.enable" = "true",
-    "dynamic_partition.time_unit" = "DAY",
-    "dynamic_partition.end" = "3"
+    "replication_num" = "1"
 );
 ${F}
+
+该分区模型的唯一键是 (order_id, dt)，不是全局 order_id。若订单跨日期仍须按 order_id 全局唯一更新，应使用不按 dt 分区的 UNIQUE KEY(order_id)，或重设计稳定分区键；以上是固定日期的单副本隔离实验（不是生产配置），不启动动态分区删除任务。生产根据版本、HA策略与容量配置分桶/副本/保留窗口，不要照搬单副本。
 
 数据导入常用 Stream Load（HTTP 推送）、Routine Load（订阅 Kafka）和 Flink Doris Connector。
 
@@ -695,6 +698,8 @@ ${F}
 
 - ClickHouse 文档：Choosing a primary key
 - Doris 文档：Data Model
+
+> **2026-12-27 核对**：[Doris 3.x 手动分区规则](https://doris.apache.org/docs/3.x/table-design/data-partitioning/manual-partitioning/)、[ClickHouse ReplacingMergeTree](https://clickhouse.com/docs/engines/table-engines/mergetree-family/replacingmergetree)、[uniq](https://clickhouse.com/docs/sql-reference/aggregate-functions/reference/uniq)。在隔离测试库运行 SHOW CREATE TABLE、插入同键同日/跨日记录，验证唯一性及 EXPLAIN 的分区剪枝；不得直接执行生产DDL。
 `
           },
           {

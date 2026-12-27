@@ -47,6 +47,7 @@ import io
 import json
 import os
 import sys
+import subprocess
 from collections import OrderedDict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -233,6 +234,15 @@ def main():
     ap.add_argument("--write", action="store_true", help="真正写盘（默认 dry）")
     ap.add_argument("--dry", action="store_true", help="只报告（默认行为）")
     args = ap.parse_args()
+    receipt_path=os.path.join(ROOT,"tools","public-quality-receipt.json")
+    if os.path.exists(receipt_path):
+        with io.open(receipt_path,encoding="utf-8") as fh:
+            receipt=json.load(fh)
+        if receipt.get("schemaVersion")==2:
+            cmd=["node",os.path.join(ROOT,"tools","quality-artifacts-v2.mjs")]
+            if args.write:cmd.append("--write")
+            subprocess.run(cmd,cwd=ROOT,check=True)
+            return
     raw, data = load_src()
     build(raw, data, write=args.write)
 

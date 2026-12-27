@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {createHash} from 'node:crypto';
+import {generateQualityArtifacts} from './quality-artifacts-v2.mjs';
 const allowed=new Set(['title','body','answer','source','type','aiScore']);
 const allowedScores=new Set([49,5,12,34,44,77,79,86,87]);
 function canonical(x){if(x===null||typeof x!=='object')return JSON.stringify(x);if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}'}
@@ -20,32 +21,43 @@ export function makeReceipt(bank,patch,staleCovers=[],withdrawnAttachments=[]){
  });
  return {schemaVersion:1,approvedIdSha256:digest([...q.keys()].sort((a,b)=>a-b)),minPublicVersion:bank.version,minPublishedAt:bank.publishedAt,reviewedCount:patch.individualReviews.length,staleCovers,withdrawnAttachments,fields,rubrics:patch.rubricChanges.map(e=>({id:e.id,sha256:digest(e.after)}))};
 }
-export function assertPublicQuality(root){
+export function assertPublicQuality(root,{checkArtifacts=true}={}){
  const read=p=>fs.readFileSync(path.join(root,p),'utf8');
  const bank=JSON.parse(read('data/published.json')),receipt=JSON.parse(read('tools/public-quality-receipt.json'));
- if(receipt.schemaVersion!==1||!Array.isArray(receipt.fields)||!Array.isArray(receipt.rubrics))throw Error('Invalid public quality receipt');
- const q=new Map();for(const item of bank.questions){if(item.status!=='published'||!Number.isSafeInteger(item.id)||item.id<=0||q.has(item.id)||['_qualityImported','_qualityLocal','_qualityPending','_qualitySeed','_device'].some(k=>Object.hasOwn(item,k)))throw Error('Invalid/unpublished/device-marked question in public export');q.set(item.id,item);}
- if(digest([...q.keys()].sort((a,b)=>a-b))!==receipt.approvedIdSha256||bank.version<receipt.minPublicVersion||bank.publishedAt<receipt.minPublishedAt)throw Error('Public export version/ID set changed without review');
+ if(receipt.schemaVersion!==2||!Array.isArray(receipt.fields)||!Array.isArray(receipt.rubrics))throw Error('Invalid public quality receipt');
+ if(digest(bank)!==receipt.approvedBankSha256)throw Error('Unapproved public bank bytes, including non-edited fields');
+ const q=new Map();for(const item of bank.questions){if(item.status!=='published'||!Number.isSafeInteger(item.id)||item.id<=0||q.has(item.id)||['_qualityImported','_qualityLocal','_qualityPending','_qualitySeed','_qualityAdminDraft','_adminIntent','_adminWithdrawal','_device'].some(k=>Object.hasOwn(item,k)))throw Error('Invalid/unpublished/device-marked question in public export');q.set(item.id,item);}
+ if(digest([...q.keys()].sort((a,b)=>a-b))!==receipt.approvedIdSha256||bank.version!==receipt.minPublicVersion||bank.publishedAt!==receipt.minPublishedAt||JSON.parse(read('release-info.json')).version!==receipt.releaseVersion)throw Error('Public export version/ID set changed without review');
+ // Professional audit history and editor integrity receipts are different claims.
+ const amendments=Array.isArray(receipt.adminHistory)?receipt.adminHistory:[],adminIds=new Set();let additions=0,prevAt=0,prevVersion=0;const requests=new Set();
+ for(const a of amendments){
+  if(!a||a.authorization!=="repository-authorized-admin"||a.independentProfessionalReview!==false||!/^([a-f0-9]{64})$/.test(a.requestId)||requests.has(a.requestId)||!/^([a-f0-9]{40})$/.test(a.parent)||!/^([a-f0-9]{64})$/.test(a.baseReceiptSha256)||!/^([a-f0-9]{64})$/.test(a.baseBankSha256)||!/^([a-f0-9]{64})$/.test(a.afterBankSha256)||!Number.isSafeInteger(a.version)||a.version<=prevVersion||!Number.isSafeInteger(a.publishedAt)||a.publishedAt<=prevAt||!/^\d{8}[a-z]$/.test(a.release)||!Array.isArray(a.edits)||(!a.edits.length&&!(a.metadataEdits||[]).length))throw Error("Invalid admin integrity history");
+  prevAt=a.publishedAt;prevVersion=a.version;requests.add(a.requestId);
+  for(const e of a.metadataEdits||[]){
+   if(!["categories","positions","positionSkills"].includes(e.table)||!["add","edit","derived"].includes(e.kind)||!Number.isSafeInteger(e.id)||!(bank[e.table]||[]).some(x=>x.id===e.id)||!Array.isArray(e.keys)||!e.keys.length||!/^([a-f0-9]{64})$/.test(e.afterSha256)||e.kind==="add"&&e.priorSha256!==null||e.kind!=="add"&&!/^([a-f0-9]{64})$/.test(e.priorSha256))throw Error("Invalid public metadata amendment receipt");
+  }
+  for(const e of a.edits){if(!q.has(e.id)||!["add","edit","withdraw"].includes(e.kind)||!Array.isArray(e.keys)||!e.keys.length||!/^([a-f0-9]{64})$/.test(e.afterSha256)||e.kind!=="add"&&!/^([a-f0-9]{64})$/.test(e.priorSha256)||e.kind==="add"&&e.priorSha256!==null)throw Error("Invalid admin edit hash record");adminIds.add(e.id);if(e.kind==="add")additions++;}
+ }
+ if(amendments.length){const last=amendments.at(-1);if(last.version!==bank.version||last.publishedAt!==bank.publishedAt||last.afterBankSha256!==receipt.approvedBankSha256||last.release>receipt.releaseVersion)throw Error("Admin receipt not bound to current bank");}
+ if((receipt.adminRubricStaleIds||[]).some(id=>!adminIds.has(id)))throw Error("Unknown stale rubric ID");
+ for(const table of ["categories","positions","positionSkills"])if((bank[table]||[]).some(r=>Object.hasOwn(r,"_adminMetaIntent")))throw Error("Private metadata intent in public bank");
+ for(const [id,w] of Object.entries(bank.withdrawnQuestions||{})){
+  const x=q.get(Number(id));if(!x||!adminIds.has(Number(id))||x.createdAt!==w.createdAt||!Number.isSafeInteger(w.withdrawnAt)||w.withdrawnAt>bank.publishedAt||!x.title.startsWith("已下线题目 #")||!x.answer.includes("本题已由管理员下线")||w.replacementId!==null&&(!q.has(w.replacementId)||bank.withdrawnQuestions[w.replacementId]))throw Error("Invalid neutral withdrawn question identity");
+ }
  const seen=new Set();for(const e of receipt.fields){
-  if(!q.has(e.id)||seen.has(e.id)||!e.keys.length||e.keys.some(k=>!allowed.has(k)||k==='aiScore'&&!allowedScores.has(e.id)))throw Error('Bad quality receipt target '+e.id);
+  if(!q.has(e.id)||seen.has(e.id)||!e.keys.length||e.keys.some(k=>!allowed.has(k)||k==='aiScore'&&!allowedScores.has(e.id)&&!adminIds.has(e.id)))throw Error('Bad quality receipt target '+e.id);
   seen.add(e.id);const fields=Object.fromEntries(e.keys.map(k=>[k,q.get(e.id)[k]]));
   if(digest(fields)!==e.sha256)throw Error('Stale or edited approved public question '+e.id+'; rebase/review before splitting');
  }
- const policyText=read('js/services.js').match(/\/\*PUBLIC_QUESTION_CACHE_FENCE\*\/([\s\S]+?)\/\*END_PUBLIC_QUESTION_CACHE_FENCE\*\//);
- if(!policyText)throw Error('Missing approved cache fence');
- const policy=JSON.parse(policyText[1]);
- if(policy.version!==receipt.minPublicVersion||policy.at!==receipt.minPublishedAt||Object.keys(policy.questions).length!==seen.size||Object.keys(policy.oldSeed).length!==84)throw Error('Cache fence epoch/ID count mismatch');
- for(const e of receipt.fields){
-   const p=policy.questions[e.id],v=q.get(e.id);
-   if(!p||p.c!==v.createdAt||p.sha256!==e.sha256||digest(p.keys)!==digest(e.keys)||((e.keys.includes('title'))?p.title!==v.title:Object.hasOwn(p,'title'))||((e.keys.includes('type'))?p.type!==v.type:Object.hasOwn(p,'type')))throw Error('Cache fence revision mismatch '+e.id);
- }
- const meta=receipt.fields.slice().sort((a,b)=>a.id-b.id).map(e=>({id:e.id,fields:Object.fromEntries(e.keys.filter(k=>["title","type","source","aiScore"].includes(k)).map(k=>[k,q.get(e.id)[k]]))})).filter(e=>Object.keys(e.fields).length);
- if(policy.metaCount!==meta.length||policy.metaSha256!==digest(meta))throw Error('Current reviewed metadata fence mismatch');
- for(const [h,e] of Object.entries(policy.oldSeed))if(!/^[a-f0-9]{64}$/.test(h)||!seen.has(e.id)||e.title!==q.get(e.id).title||e.type!==q.get(e.id).type)throw Error('Invalid retired seed fingerprint policy');
+ if(receipt.reviewedCount!==q.size-additions||!receipt.shardMap||receipt.shards?.length!==9||Object.keys(receipt.oldSeed||{}).length<84)throw Error('Missing cumulative quality metadata');
+ if(checkArtifacts)generateQualityArtifacts(root);
  const c=vm.createContext({window:{}});vm.runInContext(read('js/mock-rubrics.js'),c,{timeout:5000});
  const r=JSON.parse(JSON.stringify(c.window.InterviewRubrics)),rs=new Set();for(const e of receipt.rubrics){
   if(!q.has(e.id)||rs.has(e.id)||digest(r[e.id]??null)!==e.sha256)throw Error('Stale approved public rubric '+e.id);rs.add(e.id);
  }
+ if(digest(r)!==receipt.approvedRubricsSha256)throw Error('Full approved rubric set SHA mismatch');
+ const cs=vm.createContext({window:{}});vm.runInContext(read('data/seed.js'),cs,{timeout:5000});if(digest(JSON.parse(JSON.stringify(cs.window.SEED)))!==receipt.approvedSeedSha256)throw Error('Unapproved public seed data');
+ if(Object.keys(r).length!==63||Object.keys(r).some(id=>!q.has(Number(id))))throw Error('Actual rubric-backed ID count mismatch');
  console.log('[OK] approved public export: '+seen.size+' verified corrected question IDs, '+rs.size+' rubric receipts, data v'+bank.version);
  return {questionCount:q.size,receiptMatches:seen.size,rubricMatches:rs.size,reviewedCount:receipt.reviewedCount};
 }

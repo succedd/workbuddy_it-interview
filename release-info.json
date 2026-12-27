@@ -1,8 +1,23 @@
 {
-  "version": "20261227k",
-  "previous": "20261227j",
+  "version": "20261227l",
+  "previous": "20261227k",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "question-quality-audit-complete",
+      "date": "2026-12-27",
+      "version": "20261227l",
+      "category": "interview",
+      "type": "improve",
+      "featured": true,
+      "title": "2290道面试题全面复审与质量确认",
+      "summary": "逐题复审全部2290题，累计校订2133题，按题库分片验证新版，保留原题记录。",
+      "changes": [
+        "63道专属模拟评分规则；参考答案与主问、追问检查",
+        "已校订题不复用旧AI变式和旧AI改卷，支持分片验证与离线安全读取"
+      ],
+      "href": "/interview"
+    },
     {
       "id": "question-quality-audit-1",
       "date": "2026-12-27",

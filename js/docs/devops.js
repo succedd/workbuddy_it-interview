@@ -3245,7 +3245,7 @@ ${F}
 | 组件 | 职责 | 生产要点 |
 |---|---|---|
 | ${C}kubelet${C} | 节点上的核心代理，接收 apiserver 分配的 Pod 清单 | 调用容器运行时拉镜像、启容器、挂存储卷，并**周期性执行健康探针检测** |
-| ${C}kube-proxy${C} | 监听 Service 与 Endpoints 变化 | 在宿主机维护 iptables / IPVS 转发规则，实现 ClusterIP 到后端健康 Pod 的负载均衡 |
+| ${C}kube-proxy${C} | 监听 Service 与 EndpointSlice 等变化 | 在宿主机维护 iptables / IPVS 转发规则，实现 Service 到可用后端的转发；实现因代理模式/CNI而异 |
 | Container Runtime | 遵循 **CRI**（容器运行时接口）的底层执行引擎（如 containerd） | 负责镜像管理，以及 Linux Namespace / Cgroups 的容器隔离 |
 
 > **排错含义**：组件间的边界就是排查边界。Pod 起不来先看 kubelet 与运行时；Service 不通先看 kube-proxy 规则与 Endpoints；对象状态不更新先看 apiserver / etcd。
@@ -3256,8 +3256,8 @@ ${F}
 
 | 控制器 | 典型业务场景 | 核心管理机制与生命周期特征 |
 |---|---|---|
-| **Deployment** | 无状态服务（Web 前端、微服务 API、网关） | 所有副本完全对等、Pod 名称随机；底层通过控制新旧两个 ReplicaSet 实现零停机滚动更新、快速扩缩容与一键版本回滚 |
-| **StatefulSet** | 有状态集群（MySQL 主从、Redis、Kafka、ZK） | 固定有序编号（${C}db-0${C}、${C}db-1${C}）+ Headless Service 稳定 DNS 域名 + 每副本独享 PVC；严格**按序号顺序启动、逆序销毁** |
+| **Deployment** | 无状态服务（Web 前端、微服务 API、网关） | 所有副本完全对等、Pod 名称随机；底层通过控制新旧两个 ReplicaSet 支持滚动更新、扩缩容与版本回退；实际可用性依赖副本、探针、容量及应用兼容 |
+| **StatefulSet** | 有状态集群（MySQL 主从、Redis、Kafka、ZK） | 固定有序编号（${C}db-0${C}、${C}db-1${C}）+ Headless Service 稳定 DNS 域名 + 每副本独享 PVC；默认 OrderedReady 按序号顺序部署、逆序缩容；Parallel 等策略行为不同，且应用须自行保证数据一致性 |
 | **DaemonSet** | 节点级基础设施（Fluentbit 日志、Node Exporter 监控、CNI 插件） | 每个（或符合节点标签选择的）Worker 节点上有且仅有一个副本；新节点加入自动部署，节点下线自动回收 |
 | **Job** | 一次性离线任务（数据库结构迁移、历史数据清洗） | 容器正常完成（退出码 0）后状态变 ${C}Completed${C} 并保留记录，不反复重启；异常退出则自动重试直至成功 |
 | **CronJob** | 周期性定时任务（每日凌晨备份、定时账单统计） | 按标准 Cron 表达式（${C}0 3 * * *${C}）周期创建 Job 实例；支持并发策略（如禁止前次未完成时重叠启动） |
@@ -3286,29 +3286,30 @@ ${F}text
                                        ✕ 拦截其它来源   ✓ 仅放行 user-service
 ${F}
 
-### 1. 四种 Service 类型与端口映射
+### 1. 四种 Service 类型及 Headless 配置
 
 | 类型 | 暴露范围 | 关键参数 / 场景 |
 |---|---|---|
-| **ClusterIP**（默认） | 仅集群内部虚拟 IP，只允许集群内其它 Pod 访问 | ${C}port${C} 是 Service 对内统一端口（如 80），${C}targetPort${C} 是后端容器实际监听端口（如 8080）；适合微服务与数据库 |
-| **NodePort** | 每台 Worker 节点映射固定端口（默认 30000–32767） | 外部访问任意 ${C}节点IP:NodePort${C}；常用于开发测试或自建集群接外部代理 |
-| **LoadBalancer** | 向云厂商自动申请公网 LB（SLB/ELB） | 公网流量分发至后端 Service，适合生产直接对外暴露 |
-| **Headless Service**（${C}clusterIP: None${C}） | 不分配虚拟 IP | DNS 直接解析出后端所有 Pod 真实 IP 列表，专用于 StatefulSet 节点间点对点通信 |
+| **ClusterIP**（默认） | 默认提供集群内虚拟 IP；实际访问受路由与策略限制 | ${C}port${C} 是 Service 对内统一端口（如 80），${C}targetPort${C} 是后端容器实际监听端口（如 8080）；适合微服务与数据库 |
+| **NodePort** | 在符合配置的节点 IP 上暴露端口（默认 30000–32767，可配置） | 在路由、防火墙及 externalTrafficPolicy 等条件允许时访问相应 节点IP:NodePort；常用于开发测试或自建集群接外部代理 |
+| **LoadBalancer** | 由提供程序实现外部或内部负载均衡；是否公网、是否支持与资费取决于集群/provider | 按配置将外部流量转发至后端 Service，适合生产直接对外暴露 |
+| **ExternalName** | 以 DNS CNAME 映射外部名称 | 不做代理/负载均衡，注意 Host 与 TLS |
+| Headless（clusterIP: None，并非独立 type） | 不分配虚拟 IP | DNS 可返回选定后端地址（依 EndpointSlice、就绪和 DNS 配置），常用于 StatefulSet 但非专属 |
 
 ### 2. Ingress 七层统一网关
 
-若每个微服务都单独申请公网 LoadBalancer，成本高昂且 SSL 证书难以统一管理。**Ingress** 作为七层 HTTP/HTTPS 反向代理入口，基于域名（Host）与 URL 路径（Path）把流量精准路由到多个后端 ClusterIP Service；生产环境通常部署**多副本 Ingress Controller** 保障高可用。
+若每个微服务都单独申请公网 LoadBalancer，成本高昂且 SSL 证书难以统一管理。**Ingress** 对象声明七层 HTTP/HTTPS 路由，须有对应 Ingress Controller 实现才能成为入口，基于域名（Host）与 URL 路径（Path）把流量精准路由到多个后端 ClusterIP Service；生产环境通常部署**多副本 Ingress Controller** 保障高可用。
 
 ### 3. NetworkPolicy 内网微隔离防火墙
 
-集群默认「内网全通」：一旦某个边缘服务被攻破，攻击者可直接横向扫描访问数据库。NetworkPolicy 提供基于标签白名单的访问控制 —— **一旦某 Pod 被策略选中，未在规则中明确放行的流量一律阻断**。
+集群默认「内网全通」：一旦某个边缘服务被攻破，攻击者可直接横向扫描访问数据库。NetworkPolicy 提供基于标签白名单的访问控制 —— **当策略选择某 Pod 并隔离对应 Ingress/Egress 方向后，该方向流量按所有匹配策略允许项的并集判断；跨 Pod 连接还应同时满足源端 Egress 与目标端 Ingress。** 节点本地流量等例外及实际支持范围以规范和CNI为准。
 
 ${F}yaml
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: db-allow-user-service
-  namespace: prod-ns
+  namespace: tutorial-lab
 spec:
   podSelector:
     matchLabels:
@@ -3325,7 +3326,7 @@ spec:
           port: 3306              # 4. 仅开放 3306 数据库端口
 ${F}
 
-> **易踩的坑**：NetworkPolicy 由 CNI 插件实现（Calico/Cilium 等支持，部分简易 CNI 不生效），写了策略却「没效果」先确认插件能力；另外默认只管入站，要管出站需显式声明 ${C}Egress${C}。
+> **易踩的坑**：NetworkPolicy 由 CNI 插件实现（Calico/Cilium 等支持，部分简易 CNI 不生效），写了策略却「没效果」先确认插件能力；策略的 policyTypes 决定方向，未显式填写时按规则推导；建议分别明确声明并核对 DNS 与必要回包。
 
 ## 四、持久化存储与配置分离管理
 
@@ -3342,7 +3343,7 @@ ${F}
 ### 2. ConfigMap 与 Secret 配置解耦
 
 - **ConfigMap**：非敏感配置（环境变量、应用配置文件），支持以环境变量或只读文件卷挂载进 Pod；改配置**无需重新构建镜像**。
-- **Secret**：敏感凭据（数据库密码、API 密钥、TLS 证书），默认 Base64 编码存储（**编码 ≠ 加密**，可开启 etcd 静态加密）；节点上仅存于内存文件系统 tmpfs 不落盘；必须配合 RBAC 严格限制读取权限。
+- **Secret**：敏感凭据（数据库密码、API 密钥、TLS 证书），默认 Base64 编码存储（**编码 ≠ 加密**，可开启 etcd 静态加密）；Secret volume 通常以 tmpfs 挂载；etcd 默认可未加密，环境变量、应用日志和其他复制动作仍可能泄露；必须配合 RBAC 严格限制读取权限。
 
 ## 五、资源边界管控与自动弹性扩缩容
 
@@ -3353,7 +3354,7 @@ ${F}
 | 参数 | 含义 | 超限行为 |
 |---|---|---|
 | ${C}requests${C} | **调度保底值**：scheduler 挑节点的计算基准，确保节点上所有 Pod 的 requests 总和不超过物理容量；运行时至少能获得该保底资源 | 节点剩余量不够 → Pod 长期 ${C}Pending${C}（FailedScheduling） |
-| ${C}limits${C} | **硬性使用上限** | **CPU（可压缩）**：触发 Linux CFS 周期性节流（CPU Throttling），响应变慢但**不会被杀**；**Memory（不可压缩）**：突破 ${C}limits.memory${C} 直接 OOMKilled（**退出码 137**）强杀容器进程 |
+| ${C}limits${C} | **硬性使用上限** | **CPU（可压缩）**：触发 Linux CFS 周期性节流（CPU Throttling），节流可使响应变慢；CPU限流本身不直接触发杀进程，但其他探针/节点故障仍可能重启；**Memory（不可压缩）**：内存压力可能触发 OOM kill；是否/何时终止看 cgroup 和内核行为，137 是 SIGKILL 的常见退出编码，并非 OOM 专属证据 |
 
 ### 2. 水平自动扩缩容（HPA）
 
@@ -3365,14 +3366,14 @@ ${F}
 
 生产配置务必设置 ${C}minReplicas${C} 保障基础承压能力，同时设置 ${C}maxReplicas${C} 防止流量突发或异常死循环时无限扩容耗尽集群资源。注意 **CPU 型 HPA 的分母是 requests**：requests 填得过小，会过早触发扩容。
 
-## 六、三大健康检查探针与零停机发布
+## 六、三大健康检查探针与降低发布中断风险
 
 容器 ${C}Running${C} 不代表业务能处理请求（JVM 仍在加载、数据库连接池卡死）。kubelet 通过三类探针做全生命周期健康治理（图 4 文字化）：
 
 | 探针 | 职责 | 失败后果 | 设计红线 |
 |---|---|---|---|
 | **Startup Probe** | 慢启动初始化宽限期，期间挂起其余两类探针；成功一次后即退场交棒 | 超过阈值则重启容器 | 用 ${C}periodSeconds × failureThreshold${C} 覆盖最长冷启动时间 |
-| **Readiness Probe** | **就绪门禁 / 流量开关** | **不重启**，仅从 Service Endpoints 摘除流量；恢复后自动重新接入 | 可检查缓存、DB 连接等外部依赖 |
+| **Readiness Probe** | **就绪门禁 / 流量开关** | **不因 readiness 失败而重启**；通常将 EndpointSlice 后端标为未就绪，Service 新流量不再发往它（特殊配置及已有连接需核对）；恢复条件满足后通常重新纳入 | 可检查缓存、DB 连接等外部依赖 |
 | **Liveness Probe** | **存活巡检 / 死锁重启** | 连续失败则杀死并重启容器 | **仅查进程自身，勿查外部 DB**，否则依赖抖动会引发全量重启风暴 |
 
 ### 1. 生产级资源限制与探针配置范例
@@ -3389,7 +3390,7 @@ containers:
       memory: "512Mi"
     limits:
       cpu: "1000m"
-      memory: "1Gi"           # 超过 1Gi 将触发 OOMKilled (Exit Code 137)
+      memory: "1Gi"           # 内存限额；若被终止需检查 Last State reason 和事件
   startupProbe:
     httpGet: { path: /healthz, port: 8080 }
     periodSeconds: 5
@@ -3404,15 +3405,15 @@ containers:
     failureThreshold: 3
 ${F}
 
-### 2. 滚动更新（Rolling Update）与自动熔断回滚
+### 2. 滚动更新（Rolling Update）、停止推进与显式回滚
 
-Deployment 通过两个参数控制新旧 ReplicaSet 的替换节奏，配合就绪探针实现零停机发布：
+Deployment 通过两个参数控制新旧 ReplicaSet 的替换节奏，配合就绪探针等降低发布中断风险：
 
-- **${C}maxSurge${C}（最大超额数）**：升级期间允许超出期望副本数的最大 Pod 数（如 ${C}25%${C} 或 ${C}1${C}），**先拉起新版本 Pod 再销毁旧版本**。
+- **${C}maxSurge${C}（最大超额数）**：升级期间允许超出期望副本数的最大 Pod 数（如 ${C}25%${C} 或 ${C}1${C}），允许先启动部分新副本；实际替换顺序还取决于 maxUnavailable、容量和就绪状态。
 - **${C}maxUnavailable${C}（最大不可用数）**：升级期间允许同时不可用的最大副本数，生产高可用建议设为 ${C}0${C} 或 ${C}1${C}。
-- **自动熔断**：若新版 Pod 有缺陷导致无法通过 ${C}readinessProbe${C}，Service 绝不会把线上流量转给它，Deployment 也会立刻停止销毁旧版 Pod，更新**停滞在半路**保护业务零中断。此时 ${C}kubectl rollout undo deployment/order-service${C} 即可秒级回滚。
+- **停止推进并判断回退**：新版 Pod 未 Ready 通常不会成为 Service 的就绪后端（考虑 publishNotReadyAddresses、已有连接及实现）。可用副本和 rollout 策略限制推进，但不能保证零中断。progressDeadlineSeconds 仅报告 ProgressDeadlineExceeded，Kubernetes 不自动回滚；由授权人员或明确配置的发布控制器决定是否执行 kubectl rollout undo，并核对 revision 以及回退后的成功率。
 
-> 换句话说：滚动更新的安全性不来自「节奏参数」，而来自 **readinessProbe 是否真的能反映业务可用性**。探针写成永远返回 200，熔断机制就形同虚设。
+> 换句话说：滚动更新的安全性不能只靠「节奏参数」，还依赖实际副本可用、maxUnavailable/maxSurge、readinessProbe、应用兼容与回归指标等。探针写成永远返回 200，就绪门禁就形同虚设。
 
 ## 七、多租户隔离、RBAC 权限与 Helm 包管理
 
@@ -3427,7 +3428,7 @@ ${F}text
 ${F}
 
 - **Role / RoleBinding**：只在单个 Namespace 内生效，日常应用授权首选。
-- **ClusterRole / ClusterRoleBinding**：跨所有命名空间及集群级资源（node、pv、namespace），仅平台管理员使用。
+- **ClusterRole / ClusterRoleBinding**：ClusterRole 可描述集群级或命名空间资源权限；用 RoleBinding 可将其中命名空间权限限制到该空间，ClusterRoleBinding 则授予集群范围权限。按最小权限选择并审核授权。
 - 应用通常使用 **ServiceAccount** 作为主体，按「报错提示的动作 + 资源」授予**最小权限**，不要图省事绑定 ${C}cluster-admin${C}。
 
 ### 2. Helm 包管理与多环境交付
@@ -3436,9 +3437,9 @@ Helm 把同一应用的 Deployment、Service、Ingress、ConfigMap 等多份 YAM
 
 - **模板与参数分离**：模板用 Go Template 占位符（${C}{{ .Values.replicaCount }}${C}），部署时传入不同环境的 values 文件实现一套模板多环境复用：
   ${F}bash
-  helm upgrade --install order-app ./chart -f values-prod.yaml
+  helm template order-app ./chart -f values-lab.yaml --namespace tutorial-lab  # 离线渲染，不部署
   ${F}
-- **版本历史与回滚**：每次 install / upgrade 记录修订号（Revision），${C}helm rollback order-app 1${C} 可连同配置与镜像一键回退到指定版本。
+- **版本历史与回滚**：每次 install / upgrade 记录修订号（Revision），helm rollback order-app 1 可尝试恢复历史发布清单，不会自动恢复外部数据库和数据，先检查 revision、兼容性及审批。
 
 ## 八、生产环境标准排错四步闭环
 
@@ -3446,7 +3447,7 @@ Helm 把同一应用的 Deployment、Service、Ingress、ConfigMap 等多份 YAM
 
 ${F}text
 Step 1 看状态  kubectl get pods          Pending → 调度/PV ｜ ImagePull → 镜像 ｜ 0/1 Ready → 探针
-Step 2 查事件  kubectl describe pod      OOMKilled (137) → 调高内存 limits ｜ Unhealthy → 探针
+Step 2 查事件  kubectl describe pod      OOMKilled → 查内存限制、实际用量、OOM reason 及泄漏 ｜ Unhealthy → 探针
 Step 3 读日志  kubectl logs -p <pod>    --previous 查崩溃前完整堆栈，定位代码/依赖报错
 Step 4 验网络  kubectl get endpoints   核对 Selector 标签、targetPort、NetworkPolicy
 ${F}
@@ -3457,7 +3458,7 @@ ${F}
 |---|---|---|
 | **Forbidden**（权限拒绝） | 操作账号或应用 ServiceAccount 缺少目标命名空间下的 RBAC 权限 | 检查报错提示的动作与资源，在对应空间创建 Role 与 RoleBinding 授予最小权限 |
 | **Pending**（长期挂起） | 所有节点剩余 CPU/内存不足以满足 requests，或绑定的 PVC 尚未就绪 | ${C}kubectl describe pod${C} 看 FailedScheduling 事件；扩容节点或调整 requests |
-| **CrashLoopBackOff**（反复崩溃重启） | 进程启动报错退出（Exit Code 1），或内存超限 OOMKilled（Exit Code 137） | 看 describe 的 Last State；137 → 调高 ${C}limits.memory${C}，否则 ${C}kubectl logs --previous${C} 查代码异常 |
+| **CrashLoopBackOff**（反复崩溃重启） | 进程反复退出、探针故障或 OOM 等均可能导致；退出码不能单独定性 | 看 describe 的 Last State；若 Last State reason=OOMKilled，查实际压力、上限、配额并排查泄漏后再决定限额；不要凭137盲增资源，其他情况用 kubectl logs --previous、事件与实际退出原因继续定位 |
 | **Running 且零重启，但 0/1 Ready** | 主进程存活，但 ${C}readinessProbe${C} 失败（外部 DB 断连或接口返回 500） | ${C}kubectl logs${C} 排查下游依赖连通性；依赖恢复后探针通过，Service 自动恢复转发 |
 | **Pod 已 1/1 Ready，但外部仍无法访问** | Service 标签选择器写错、targetPort 与容器端口不一致，或被 NetworkPolicy 拦截 | ${C}kubectl get endpoints <svc>${C}；列表为空则修正 Selector，否则核对端口与网络策略 |
 
@@ -3488,6 +3489,8 @@ ${F}
 - [Kubernetes — Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/) 与 [RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)：微隔离与最小权限
 - [Helm — Chart Template Guide](https://helm.sh/docs/chart_template_guide/)：模板与 values 的工程化用法
 - 本站配套：${C}devops-mid-3${C}（K8s 核心对象逐节教程）、${C}devops-adv-3${C}（蓝绿/金丝雀发布策略）
+
+> **2026-12-27 官方复核**：[Service](https://kubernetes.io/docs/concepts/services-networking/service/)、[Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)、[NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)、[Secret安全实践](https://kubernetes.io/docs/concepts/security/secrets-good-practices/)。YAML 按授权测试命名空间与目标版本/CNI/存储类/配额，以 kubectl apply --dry-run=server -f test.yaml 验证 API；真实部署须获批准。故意使测试探针失败，记录 rollout status、可用副本、EndpointSlice 与5xx，再按回退策略恢复，不能承诺零停机或自动 rollback。
 `
           }
         ]
