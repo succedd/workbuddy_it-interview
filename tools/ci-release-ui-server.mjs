@@ -69,6 +69,7 @@ const server=http.createServer(async(req,res)=>{try{
   out=new Response(JSON.stringify(payload),{headers:{'content-type':'application/json','cache-control':'no-store'}});
  }
  else if(k==='current'&&(mode.includes('bad-reviewed-bank')||mode.includes('bad-reviewed-new-bank'))&&p==='/data/published.json')out=new Response('synthetic fallback unavailable',{status:503,headers:{'cache-control':'no-store'}});
+ else if(mode.includes('bad-prompt-tool')&&p==='/js/local-prompt.js')out=new Response('window.__QA_BAD_PROMPT__=true;',{status:200,headers:{'cache-control':'no-store','content-type':'application/javascript'}});
  else if(mode.includes('bad-net-pro-plan')&&p==='/js/docs/local-net-pro-plan.js')out=new Response('synthetic module failure',{status:503,headers:{'cache-control':'no-store','content-type':'text/plain'}});
  else if(mode.includes('no-worker')&&p==='/sw.js')out=new Response('temporary synthetic worker failure',{status:503,headers:{'cache-control':'no-store','content-type':'text/plain'}});
  else if(k!=='j'&&mode.includes('bad-doc-body')&&p==='/js/docs/lazy-body-ops.js')out=new Response('temporary public tutorial failure',{status:503,headers:{'cache-control':'no-store'}});

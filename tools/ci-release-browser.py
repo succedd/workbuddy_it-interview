@@ -4,6 +4,7 @@ Requires formal dist and an exact privacy-safe previous replay archive.
 from pathlib import Path
 import asyncio,ast,json,os,subprocess,time,urllib.request
 from urllib.parse import urlsplit
+import re
 from playwright.async_api import async_playwright,expect
 ROOT=Path(__file__).resolve().parents[1];PORT=os.getenv('ITI_CI_PORT','4541');O='http://127.0.0.1:'+PORT
 DIST=Path(os.getenv('ITI_CI_DIST',ROOT/'dist'));M=json.loads((DIST/'release-manifest.json').read_text());V=M['version'];P=M['previous'];N=0
@@ -63,6 +64,70 @@ async def cold_and_routes(b):
  await p.locator('.hub-nav a[data-nav=interview]').click();await expect(p.locator('#main')).to_contain_text('面试',timeout=20000);ok(True,'explicit interview entry usable with bank delayed')
  await p.locator('.hub-nav a[data-nav=portal]').click();await home(p,V);ok(True,'real back-to-home navigation remains responsive while question load pending')
  ok(not errs,'cold public tasks no page script errors '+str(errs));await c.close()
+async def prompt_generator(b):
+ # Real entry, old tools direct/back, safe synthetic values only. No model calls.
+ ctrl('phase=current&fault=delay-bank&clear=1');c,errs=await context(b)
+ p=await page(c,'/','.featured-tools');await home(p,V)
+ requests=[]
+ p.on('request',lambda r:requests.append((r.url,r.method,r.post_data or '')))
+ await p.locator('.hub-nav a[data-nav=tools]').click()
+ await p.get_by_role('searchbox',name='搜索工具').wait_for()
+ ok(not any('local-prompt.' in x['path'] for x in ctrl()['requests']),'prompt JS/CSS not prefetched by fresh home or tools directory')
+ await p.get_by_role('button',name='AI 工具',exact=True).click()
+ card=p.locator('.hub-tool[href="/tools/prompt-generator"]')
+ await expect(card).to_have_count(1);await expect(card.locator('.iti-origin-self')).to_contain_text('自研')
+ await p.get_by_role('searchbox',name='搜索工具').fill('Prompt')
+ await card.click();await p.locator('#pt-output').wait_for(timeout=30000)
+ values={'role':'资深 Linux 运维工程师','background':'某企业生产环境出现服务器性能异常','task':'分析故障原因并提供排查方案','data':'CPU 使用率95%，内存60%，磁盘45%','rules':'不得编造数据，不确定的原因必须说明，不得直接执行危险命令','format':'故障现象、可能原因、排查命令、处理建议、风险说明'}
+ for k,v in values.items():await expect(p.locator('#pt-'+k)).to_have_value(v)
+ expected='\n\n'.join('【'+label+'】\n'+v for label,v in zip(['角色','业务背景','任务目标','已知数据','约束条件','输出格式'],values.values()))
+ await expect(p.locator('#pt-output')).to_have_value(expected);ok(True,'actual tool entry exact six-field owner example and preview')
+ await expect(p.locator('#pt-total')).to_have_text('8 类 · 24 个')
+ await p.locator('#pt-category').select_option('AI 应用');await p.locator('#pt-search').fill('RAG')
+ await p.locator('#pt-template').select_option('rag-grounded');await p.locator('#pt-apply').click()
+ await expect(p.locator('#pt-output')).to_have_value(re.compile('证据不足'))
+ literal='<img src=x onerror="window.PT_INJECTION=true"> QA_ONLY_ITEVIDENCE'
+ await p.locator('#pt-task').fill(literal);await expect(p.locator('#pt-output')).to_have_value(re.compile(re.escape(literal)))
+ ok(await p.evaluate("!window.PT_INJECTION && !document.querySelector('.pt-workbench img[src=x]')"),'input markup is not evaluated')
+ permission_granted=True
+ try:await c.grant_permissions(['clipboard-read','clipboard-write'],origin=O)
+ except Exception:permission_granted=False
+ if permission_granted:
+  await p.locator('#pt-copy').click();await expect(p.locator('#pt-status')).to_have_text('已复制提示词。')
+  ok(await p.evaluate("navigator.clipboard.readText().then(x=>x===document.querySelector('#pt-output').value)"),'actual clipboard copies plain prompt')
+ else:print('INFO actual clipboard permission unavailable, forced denial fallback below is still mandatory')
+ # Explicit forced-denial regression independent of granted clipboard.
+ await p.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}});document.execCommand=()=>false")
+ await p.locator('#pt-copy').click();await expect(p.locator('#pt-status')).to_contain_text('结果已全选')
+ ok(await p.locator('#pt-output').evaluate("e=>e.selectionStart===0&&e.selectionEnd===e.value.length"),'clipboard fallback selection exact')
+ p.once('dialog',lambda d:d.dismiss());await p.locator('#pt-example').click();await expect(p.locator('#pt-task')).to_have_value(literal)
+ p.once('dialog',lambda d:d.accept());await p.locator('#pt-example').click();await expect(p.locator('#pt-output')).to_have_value(expected)
+ await p.locator('#pt-clear').click();await expect(p.locator('#pt-output')).to_have_value('');await expect(p.locator('#pt-copy')).to_be_disabled()
+ for theme in ['light','dark','paper','aurora','contrast']:
+  await p.set_viewport_size({'width':1280,'height':900});await p.locator('#theme-btn').click();await p.locator(f'[data-choice="{theme}"][role=menuitemradio]').first.click(timeout=3000)
+  await expect(p.locator('html')).to_have_attribute('data-palette',theme)
+  for w in [390,320]:
+   await p.set_viewport_size({'width':w,'height':900})
+   ok(await p.locator('.pt-workbench').evaluate("e=>e.scrollWidth<=e.clientWidth+2"),f'prompt mobile width {w} theme {theme} no horizontal overflow')
+ await p.go_back(wait_until='domcontentloaded');await p.get_by_role('searchbox',name='搜索工具').wait_for(timeout=20000)
+ await p.goto(O+'/tools/prompt-generator',wait_until='domcontentloaded');await p.locator('#pt-output').wait_for(timeout=30000)
+ await expect(p.locator('#pt-output')).to_have_value(expected)
+ # Input never leaves page: observe real local fixture requests, no AI endpoint or value.
+ ok(not any('QA_ONLY_ITEVIDENCE' in u or 'QA_ONLY_ITEVIDENCE' in d or '/api/ai' in u for u,m,d in requests),'no external model calls or user content in requests')
+ await no_heavy('prompt detail, directory, back and direct deep link remain lightweight')
+ ok(not errs,'prompt tool no unhandled page errors '+str(errs));await c.close()
+ ctrl('phase=current&fault=bad-prompt-tool&clear=1');c,errs=await context(b)
+ p=await page(c,'/tools/prompt-generator','#hub-work')
+ await p.get_by_role('button',name='重新打开',exact=True).wait_for(timeout=40000)
+ ok(not await p.evaluate("!!window.__QA_BAD_PROMPT__"),'wrong HTTP200 prompt module did not execute')
+ origin=await p.evaluate('performance.timeOrigin')
+ ctrl('phase=current&fault=&clear=1')
+ await p.get_by_role('button',name='重新打开',exact=True).click();await p.locator('#pt-output').wait_for(timeout=30000)
+ await expect(p.locator('#pt-output')).to_have_value(expected)
+ ok(await p.evaluate('performance.timeOrigin')==origin,'verified tool recovers through same-document retry')
+ await no_heavy('prompt integrity recovery')
+ ok(not errs,'prompt integrity retry no unhandled page errors '+str(errs));await c.close()
+
 async def legacy_j(b):
  ctrl('phase=j&fault=&clear=1');c,errs=await context(b);p=await page(c,'/','#legacy-draft');await wait(p,'()=>!!navigator.serviceWorker.controller');ok(await p.evaluate('window.PAGE_VER')=='20261225j','synthetic legacy J installed real versioned SW')
  await p.locator('#legacy-draft').fill('synthetic unsaved work');await p.evaluate("localStorage.setItem('ci-legacy-record','retained');localStorage.setItem('it_hub_theme','aurora')")
@@ -153,7 +218,7 @@ async def main():
   line=await asyncio.to_thread(proc.stdout.readline);assert b'CI_QA_READY' in line,line.decode()[:250]
   async with async_playwright() as pw:
    b=await pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN') or None,headless=True,args=['--no-sandbox','--disable-background-networking','--autoplay-policy=no-user-gesture-required','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'])
-   try:await featured_home(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
+   try:await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
    finally:await b.close()
   print('CI_BROWSER_GATE_PASS',N,flush=True)
  finally:proc.terminate();proc.wait(timeout=10)

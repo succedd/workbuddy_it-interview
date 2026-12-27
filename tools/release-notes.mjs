@@ -1,6 +1,6 @@
 // One auditable source for all three user-facing release surfaces.
 const types=new Set(["feature","improve","fix"]), categories=new Set(["learn","interview","tools","site"]);
-const validHref=/^\/(?:updates|learn|ai|interview|tools\/(?:screen-recorder|video-ratio|html-runner|qingjian|config-diff|network-toolbox)|questions\?quality=curated)$/;
+const validHref=/^\/(?:updates|learn|ai|interview|tools\/(?:screen-recorder|video-ratio|html-runner|qingjian|config-diff|network-toolbox|prompt-generator)|questions\?quality=curated)$/;
 const isVersion=v=>typeof v==="string"&&/^\d{8}[a-z]$/.test(v);
 export function releaseNotes(source){
  const {version,previous,date,records}=source;

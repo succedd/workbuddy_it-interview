@@ -139,8 +139,9 @@ async def previous_upgrade(browser):
    # navigation then exercises real IndexedDB in a separate old-K document.
    warm=await goto(c,'/interview','#fast-example-open');await wait(warm,"count=>window.Services&&Services.questions.length===count",OLDCOUNT,secs=90);await warm.close()
   prior=await goto(c,f'/question/{id}','#fav-btn');await prior.locator('#show-answer').click();await wait(prior,"async id=>!!(await Services.getQuestion(id))?.answer",id,secs=95)
-  raw=await prior.evaluate("""async id=>{const q=await DB.db.questions.get(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt')}}""",id)
+  raw=await prior.evaluate("""async id=>{const q=await DB.db.questions.get(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt'),marker:(await DB.getSetting('qualityAppliedRelease'))??null}}""",id)
   ok(raw['h']==OLD and raw['epoch']==KAT,'actual previous public app renders exact previous answer SHA and epoch (no old text emitted)')
+  if qa['mode']=='site-only-prior-proof':ok(raw['marker']==P and KAT==LAT,'same bank epoch must retain exact previous release marker before upgrade')
   if qa['answerChanged']:ok(OLD!=NEW,'approved edited answer differs from prior release')
   else:ok(OLD==NEW,'same answer allowed for metadata-only/add-only change; old version proof must still fail closed')
   if not REAL:ok(await prior.evaluate("async id=> (await Services.getQuestion(id)).answer==='synthetic prior K answer for QA'",id),'portable CI previous K uses invented old answer, not historical raw answer')
@@ -159,29 +160,29 @@ async def previous_upgrade(browser):
   editor=await goto(c,'/tools/html-runner','#hr-grid');await editor.locator('#hr-file').set_input_files({'name':'qa-draft.html','mimeType':'text/html','buffer':b'<p>synthetic L upgrade draft</p>'});await expect(editor.locator('#hr-html')).to_have_value('<p>synthetic L upgrade draft</p>');t=await editor.evaluate('performance.timeOrigin')
   ctrl('phase=current&fault=bad-reviewed-new-bank&clear=1');await old.bring_to_front();await c.set_offline(True);await asyncio.sleep(.25);await c.set_offline(False)
   await wait(old,"v=>window.PAGE_VER===v",V,secs=130);await expect(old.locator('#iti-update-panel strong')).to_have_text('更新成功',timeout=25000)
-  ok(True,'previous genuine K app safely auto-upgrades L and actually reports success')
+  ok(True,f'previous genuine {P} app safely auto-upgrades {V} and actually reports success')
   ok(await editor.evaluate('performance.timeOrigin')==t,'active old editor not forcibly reloaded');await expect(editor.locator('#hr-html')).to_have_value('<p>synthetic L upgrade draft</p>');ok(True,'unsaved synthetic draft retained')
   p=await goto(c,f'/question/{id}','#detail-body');await wait(p,"v=>window.PAGE_VER===v",V,secs=60)
   await wait(p,"()=>document.querySelector('#detail-body')?.innerText.includes('本题已校订')",secs=70)
   ok(await p.evaluate("async id=>{const q=await Services.getQuestion(id);return q._qualityPending&&!q.answer}",id),'current cache fence masks unverified prior proof despite same stable identity')
   await p.locator('#show-answer').click();await wait(p,"()=>document.querySelector('#detail-answer')?.innerText.includes('重试')",secs=70)
-  now=await p.evaluate("""async id=>{const q=await DB.db.questions.get(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt')}}""",id)
+  now=await p.evaluate("""async id=>{const q=await DB.db.questions.get(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt'),marker:(await DB.getSetting('qualityAppliedRelease'))??null}}""",id)
   ok(now==raw,'bad current shard and unavailable fallback cannot overwrite prior raw local row or advance sync epoch')
   ok(await p.evaluate("async id=>await Services.isFavorite(id)&&!!(await Services.getWeakQuestions()).find(x=>x.id===id)&&localStorage.getItem('quality-l-regression-note')==='synthetic preserved note'",id),'same ID favorite, weak review and synthetic local note preserved')
   ctrl('phase=current&fault=slow-reviewed-shard&clear=1');await p.evaluate("id=>App.go('/question/'+id+'?qa=valid-current')",id);await p.locator('#detail-body').wait_for(timeout=60000)
   ok(await current_answer(p,targeted=True)==NEW,'reconnect valid delayed proof restores exact current target row and actual UI')
-  after=await p.evaluate("""async id=>{const q=await DB.db.questions.get(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt')}}""",id)
-  ok(after==raw or after=={'h':NEW,'epoch':LAT},'targeted online read never partially overwrites an older verified bank or falsely advances epoch')
+  after=await p.evaluate("""async id=>{const q=await DB.db.questions.get(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt'),marker:(await DB.getSetting('qualityAppliedRelease'))??null}}""",id)
+  ok(after==raw or after=={'h':NEW,'epoch':LAT,'marker':V},'targeted online read never partially overwrites an older verified bank or falsely advances epoch')
   # Wait for the page's genuine startup sync first. The earlier direct test
   # call raced the application's already-running transaction; the existing
   # compare-and-set correctly rejected its duplicate write.
   settled,traces=await settle_real_background_sync(c,p)
   print('SYNC_BACKGROUND_SETTLED',json.dumps({'evidence':settled,'trace':traces},sort_keys=True),flush=True)
   ok(settled['guest'] and settled['favorite'] and settled['weak'] and settled['note'],'actual settled sync preserves anonymous owner and learning data')
-  if settled['epoch']==LAT or settled['marker']==V:
+  if settled['marker']==V or (KAT!=LAT and settled['epoch']==LAT):
    ok(settled['complete'],'current marker is accepted only with exact four-table digests, progress and learning records')
   else:
-   ok(settled['epoch']==KAT,'background failure leaves prior epoch unchanged before the explicit recovery')
+   ok(settled['epoch']==KAT and (KAT!=LAT or settled['marker']==raw['marker']),'background failure leaves prior epoch and same-bank prior release marker unchanged before the explicit recovery')
   # Return only scalar test evidence across Playwright's serialization boundary.
   # A rejected real sync still fails the original assertion; no runtime code is bypassed.
   sync=json.loads(await p.evaluate("""async()=>{window.__itiQaExplicitSync=true;try{const r=await Cloud.syncIfNeeded(false);return JSON.stringify({applied:r?.applied===true,reason:typeof r?.reason==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(r.reason)?r.reason:null,rejected:false});}catch(e){const name=typeof e?.name==='string'&&/^[A-Za-z0-9_.-]{1,60}$/.test(e.name)?e.name:'UnknownError';const known={'本机版本已变化，未覆盖题库。':'concurrentEpoch','本机记录已变化，未覆盖题库。':'concurrentRows','题库版本与当前网页不匹配，请安全更新后重试。':'revisionMismatch'};return JSON.stringify({applied:false,reason:null,rejected:true,errorName:name,errorCode:Object.hasOwn(known,e?.message)?known[e.message]:null});}finally{window.__itiQaExplicitSync=false;}}"""))
