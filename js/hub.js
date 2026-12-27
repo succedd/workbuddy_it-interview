@@ -5,11 +5,11 @@ window.Hub = (() => {
   const catalog = [
     { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
-    { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
-    { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
-    { id: "prompt-generator", title: "AI 提示词生成器", description: "企业级六项 Prompt、场景模板与本地复制", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
-    { id: "config-diff", title: "配置文件对比", description: "两份配置逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
-    { id: "network-toolbox", title: "网络工具箱", description: "专业排障、VLSM 网段规划、协议端口与工程计算", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
+    { id: "screen-recorder", title: "在线录屏", description: "录制屏幕、窗口或选区，可带声音", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
+    { id: "video-ratio", title: "视频比例转换", description: "横屏改竖屏，预览补边和字幕位置", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
+    { id: "prompt-generator", title: "AI 提示词生成器", description: "选择面试、学习或排障模板，修改后复制", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
+    { id: "config-diff", title: "配置文件对比", description: "逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
+    { id: "network-toolbox", title: "网络工具箱", description: "排查网站故障、算网段、查端口与协议", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
     { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
@@ -17,13 +17,22 @@ window.Hub = (() => {
     { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
   ];
 
+  const groups=[
+    ["网络与运维","network-toolbox","config-diff"],
+    ["开发与转换","html-runner","json","timestamp","base64","url"],
+    ["AI 与文本","prompt-generator","text"],
+    ["录屏与视频","screen-recorder","video-ratio"],
+    ["Windows 下载","qingjian"]
+  ];
+  for(const item of catalog){
+    item.keys+=" "+item.group;
+    item.group=groups.find(([, ...ids])=>ids.includes(item.id))[0];
+  }
   const featured = [
-    ["network-toolbox","综合网络工具箱","命令证据、网段规划、协议计算"],
-    ["config-diff","配置文件对比","两份配置逐行对照，一眼找出改动"],
-    ["html-runner","HTML 在线运行","粘贴网页代码，边改边看效果"],
-    ["qingjian","清鉴","C 盘快满、开机慢？先做电脑体检"],
-    ["screen-recorder","在线录屏","录屏幕、窗口或选区，录完直接下载"],
-    ["video-ratio","视频比例转换","横屏改竖屏，字幕和人物尽量不裁掉"]
+    ["prompt-generator","AI 提示词生成器","选面试、运维、开发模板"],
+    ["network-toolbox","网络工具箱","排查故障、算网段、查端口"],
+    ["config-diff","配置文件对比","定位两份配置的差异"],
+    ["html-runner","HTML 在线运行","粘贴代码，预览网页"]
   ].map(([id,title,description])=>({...catalog.find(t=>t.id===id),title,description}));
   function updateFeaturedBadges() {
     const nodes=document.querySelectorAll(".featured-tools [data-tool-debut]");
@@ -158,7 +167,7 @@ window.Hub = (() => {
         <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
           <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
-          <p>电脑维护、开发预览与实用工具</p><span>打开工具箱${icon("chevronRight")}</span></a>
+          <p>网络排查、代码预览与录屏</p><span>打开工具箱${icon("chevronRight")}</span></a>
       </div>
       ${staticMode?'<!-- ITI_STATIC_REST_STYLE -->':''}${LearningHub.homePanels(staticMode)}
       <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
@@ -342,15 +351,15 @@ window.Hub = (() => {
   function directory() {
     setMain(`<div id="hub-content">
       <div class="hub-head"><h1>IT 工具</h1>
-        <label class="hub-find">${icon("search")}<input type="search" placeholder="搜索工具" aria-label="搜索工具"></label>
+        <label class="hub-find">${icon("search")}<input type="search" placeholder="搜工具或问题，如网站打不开" aria-label="搜索工具"></label>
       </div>
       <div class="hub-filters" role="group" aria-label="工具分类">
-        ${["全部", ...new Set(catalog.map(t => t.group))].map(name =>
+        ${["全部", ...groups.slice(0,-1).map(t=>t[0])].map(name =>
           `<button type="button" aria-pressed="${name === "全部"}">${name}</button>`).join("")}
       </div>
-      <p class="tool-feedback" role="status" hidden></p><div class="hub-tools" aria-live="polite"></div>
+      <p class="tool-feedback" role="status" hidden></p><div class="tools-by-task" aria-live="polite"></div>
     </div>`);
-    const input = $(".hub-find input"), list = $(".hub-tools"), filters = $$(".hub-filters button");
+    const input = $(".hub-find input"), list = $(".tools-by-task"), filters = $$(".hub-filters button");
     const status=$(".tool-feedback");
     function draw() {
       const active=filters.find(b=>b.getAttribute("aria-pressed")==="true"), term=input.value.trim();
@@ -359,7 +368,20 @@ window.Hub = (() => {
       const visible=subset.length?subset:found;
       status.textContent=term&&found.length&&!subset.length?"本分类没有匹配，已显示其他分类的结果。":"";
       status.hidden=!status.textContent;
-      list.innerHTML=visible.map(t=>toolLinks([t]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"')).join("")||'<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>';
+      const renderLink=t=>toolLinks([t]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"');
+      const available=new Map(visible.map(t=>[t.id,t]));
+      list.innerHTML=groups.map(([name,...ids])=>{
+        const rows=ids.filter(id=>available.has(id));
+        if(!rows.length)return "";
+        const items=rows.map(id=>{
+          if(available.has("url")&&available.has("base64")){
+            if(id==="url")return "";
+            if(id==="base64")return '<div class="tool-codecs"><b>文本与网址编解码</b><div><a href="/tools/base64">Base64 编解码</a><a href="/tools/url">URL 编解码</a></div></div>';
+          }
+          return renderLink(available.get(id));
+        });
+        return '<section class="tool-group"><h2>'+name+'</h2><div class="hub-tools">'+items.join("")+'</div></section>';
+      }).join("")||'<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>';
       if(!visible.length)$("button",list).onclick=()=>{input.value="";filters[0].click();input.focus();};
       window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
     }
@@ -439,6 +461,11 @@ window.Hub = (() => {
       <div id="hub-work"></div>
     </div>`);
     const work = $("#hub-work");
+    if(id==="url"||id==="base64"){
+      const mode=document.createElement("nav");mode.className="codec-switch";mode.setAttribute("aria-label","编解码方式");
+      mode.innerHTML=["base64","url"].map(key=>'<a '+(key===id?'aria-current="page" ':'')+'href="/tools/'+key+'">'+(key==="url"?"URL 参数":"Base64 文本")+'</a>').join("");
+      work.before(mode);
+    }
     if (id==="config-diff"||id==="network-toolbox"||id==="prompt-generator") return localDetail(work,id);
     if (id === "qingjian") window.QingJianGuide(work);
     else if (id === "html-runner") window.HtmlRunner.mount(work);

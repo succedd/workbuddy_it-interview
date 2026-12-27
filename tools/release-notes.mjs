@@ -21,7 +21,7 @@ export function releaseNotes(source){
  const homeUpdates=records.filter(r=>r.featured).slice(0,3).map(compact);
  if(homeUpdates.length!==3||homeUpdates[0].id!==head.id)throw Error("three recent updates, latest first, required");
  const homeToolDebuts = {};
- for (const id of ['local-network-utilities','private-config-diff']) {
+ for (const id of ['local-network-utilities','private-config-diff','local-prompt-generator']) {
   const r=records.find(x=>x.id===id&&x.type==='feature'&&x.href);
   if(r)homeToolDebuts[r.href.split('/').pop()]=r.date;
  }
