@@ -55,3 +55,6 @@ html:not(.iti-shell-home) [data-iti-first]{display:none!important}html.iti-shell
 @media(max-width:420px){.hc #topbar{gap:8px;padding-inline:10px}.hc #topbar .brand{font-size:15px;gap:4px}.hc #topbar .logo{width:27px;height:27px}.hc .hub-nav{gap:9px}.hc .hub-nav a{font-size:12px}.hc #theme-btn{width:31px}.hc .hub-roles{grid-template-columns:repeat(2,minmax(0,1fr))}.hc .hub-tools{grid-template-columns:1fr}}
 
 .hc .iti-static-icon{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;flex:none}.hc .iti-static-icon[data-iti-icon=chevronRight]::after{content:"›";font-size:19px;line-height:1}
+
+@media(min-width:351px) and (max-width:890px){.hc .hub-tools.featured-tools{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:350px){.hc .hub-tools.featured-tools{grid-template-columns:minmax(0,1fr)}}
+.hc .featured-tools .hub-tool b{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.hc .featured-tools small{font:600 11px/1.5 system-ui;color:var(--text-secondary);background:var(--bg-subtle);border-radius:4px;padding:0 4px}

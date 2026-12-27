@@ -1,8 +1,22 @@
 {
-  "version": "20261227a",
-  "previous": "20261226i",
+  "version": "20261227b",
+  "previous": "20261227a",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "home-tool-shortcuts",
+      "date": "2026-12-27",
+      "version": "20261227b",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "首页直达六款特色工具",
+      "summary": "网络换算、配置对比、网页预览和录屏，从首页直接打开。",
+      "changes": [
+        "电脑每行三张卡片，手机自动适配",
+        "近期新增工具有短期提示，进入工具时才加载功能"
+      ]
+    },
     {
       "id": "local-network-utilities",
       "date": "2026-12-27",

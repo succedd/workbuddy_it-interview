@@ -94,13 +94,60 @@ async def native_slow_shell(b):
  ctrl('phase=current&fault=delay-light&clear=1');c,errs=await context(b);p=await page(c,'/','.hub-entry[href="/learn"]');await expect(p.locator('.hub-entry[href="/learn"]')).to_be_visible(timeout=5000);await expect(p.locator('.learn-updates-list .update-row')).to_have_count(3);await p.locator('#hub-search input').fill('synthetic native search');ok(await p.locator('#hub-search input').input_value()=='synthetic native search','native real homepage/search works before delayed CSS and fast');await no_heavy('delayed initial shell');await c.close()
  ctrl('phase=current&fault=delay-optional&clear=1');c,errs=await context(b);p=await page(c,'/','.hub-entry[href="/learn"]');await wait(p,'()=>window.__ITI_PUBLIC_LIGHT_SHELL__===true');await asyncio.sleep(10);await no_heavy('manager/lazy optional delay cannot trigger full app');await p.locator('.hub-nav a[data-nav=learn]').click();await p.locator('#learn-routes').wait_for(timeout=20000);ok(True,'actual learning remains usable with optional requests pending');await c.close()
  ctrl('phase=current&fault=bad-optional&clear=1');c,errs=await context(b);p=await page(c,'/','.hub-entry[href="/learn"]');await wait(p,'()=>window.__ITI_PUBLIC_LIGHT_SHELL__===true');await asyncio.sleep(7);ok(not await p.evaluate('!!window.__CI_BAD_OPTIONAL__'),'wrong tiny HTTP200 optional scripts not executed');await no_heavy('bad optional no full application');await c.close()
+async def featured_home(b):
+ """Same six native anchors before/after hydration and under all five palettes."""
+ ids=['network-toolbox','config-diff','html-runner','qingjian','screen-recorder','video-ratio']
+ urls=['/tools/'+i for i in ids]
+ ctrl('phase=current&fault=&clear=1')
+ c,errs=await context(b);p=await page(c,'/','.featured-tools');await home(p,V)
+ grid=p.locator('.featured-tools');cards=grid.locator(':scope>a')
+ async def check_layout(p,w,count):
+  await p.set_viewport_size({'width':w,'height':880})
+  g=p.locator('.featured-tools')
+  got=await g.locator(':scope>a').evaluate_all('(els)=>els.map(a=>a.getAttribute("href"))')
+  ok(got==urls,f'{w}px: six ordered real tool anchors')
+  dims=await g.locator(':scope>a').evaluate_all("""els=>els.map(a=>{const b=a.getBoundingClientRect();return [Math.round(b.x),Math.round(b.y),Math.round(b.height),a.scrollWidth-a.clientWidth]})""")
+  ok(len(set(d[0] for d in dims))==count and len(set(d[2] for d in dims))<=2 and max(d[3] for d in dims)<=1,f'{w}px: {count} columns, equal-height cards, no overflow: {dims}')
+ for w,cols in [(1280,3),(768,2),(390,2),(320,1)]: await check_layout(p,w,cols)
+ await p.set_viewport_size({'width':1280,'height':900})
+ for theme in ['light','dark','paper','aurora','contrast']:
+  await p.locator('#theme-btn').click()
+  await p.locator(f'[data-choice="{theme}"][role=menuitemradio]').first.click(timeout=3000)
+  await expect(p.locator('html')).to_have_attribute('data-palette',theme)
+  await expect(cards).to_have_count(6)
+ ok(True,'six cards preserved in all five real theme choices')
+ await p.locator('.hub-nav a[data-nav=learn]').click();await p.locator('#learn-routes').wait_for(timeout=20000)
+ await p.locator('.hub-nav a[data-nav=portal]').click();await home(p,V);await check_layout(p,1280,3)
+ await expect(grid.locator('.iti-origin-self')).to_have_count(2)
+ await expect(grid.locator('[href="/tools/qingjian"] small')).to_have_text('1.6.1 公测下载')
+ for el in await grid.locator('[data-tool-debut]').all():
+  ok(await el.evaluate("""e=>{let t=Date.parse(e.dataset.toolDebut+'T00:00:00+08:00');return !e.hidden===(Date.now()>=t&&Date.now()<t+7*864e5)}"""),'NEW follows actual introduction date')
+ if os.getenv('ITI_FEATURE_SCREENSHOTS'):
+  await p.locator('#theme-btn').click();await p.locator('[role=menuitemradio][data-choice=light]').click()
+  folder=Path(os.environ['ITI_FEATURE_SCREENSHOTS']);folder.mkdir(exist_ok=True)
+  await grid.screenshot(path=folder/'home-featured-desktop.png')
+  await p.set_viewport_size({'width':390,'height':844});await grid.screenshot(path=folder/'home-featured-mobile.png')
+ future=await c.new_page()
+ await future.clock.set_fixed_time('2030-01-01T00:00:00Z');await future.goto(O+'/',wait_until='domcontentloaded');await home(future,V)
+ await expect(future.locator('.featured-tools .tool-new:visible')).to_have_count(0)
+ await future.close()
+ rows=ctrl()['requests']; blocked=('/js/local-diff.js','/js/local-net.js','/css/local-diff.css','/css/local-net.css','/js/recorder-runtime.js','/js/video-ratio.js','/js/html-runner.js')
+ ok(not [r['path'] for r in rows if r['path'] in blocked],'homepage cards never preload the six tools')
+ ok(not errs,'no feature-card browser errors');await c.close()
+ # Browsers with JS disabled still have six usable links and no misleading permanent NEW badge.
+ nc=await b.new_context(java_script_enabled=False,viewport={'width':390,'height':844});np=await nc.new_page()
+ await np.goto(O+'/',wait_until='domcontentloaded');await check_layout(np,390,2)
+ await expect(np.locator('.featured-tools .tool-new:visible')).to_have_count(0)
+ await nc.close()
+
+
 async def main():
  proc=subprocess.Popen(['node','tools/ci-release-ui-server.mjs'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=os.environ.copy())
  try:
   line=await asyncio.to_thread(proc.stdout.readline);assert b'CI_QA_READY' in line,line.decode()[:250]
   async with async_playwright() as pw:
    b=await pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN') or None,headless=True,args=['--no-sandbox','--disable-background-networking','--autoplay-policy=no-user-gesture-required','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'])
-   try:await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
+   try:await featured_home(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
    finally:await b.close()
   print('CI_BROWSER_GATE_PASS',N,flush=True)
  finally:proc.terminate();proc.wait(timeout=10)

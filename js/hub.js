@@ -16,6 +16,27 @@ window.Hub = (() => {
     { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
   ];
 
+  const featured = [
+    ["network-toolbox","综合网络工具箱","查常用端口、算网段，估算文件传多久"],
+    ["config-diff","配置文件对比","两份配置逐行对照，一眼找出改动"],
+    ["html-runner","HTML 在线运行","粘贴网页代码，边改边看效果"],
+    ["qingjian","清鉴","C 盘快满、开机慢？先做电脑体检"],
+    ["screen-recorder","在线录屏","录屏幕、窗口或选区，录完直接下载"],
+    ["video-ratio","视频比例转换","横屏改竖屏，字幕和人物尽量不裁掉"]
+  ].map(([id,title,description])=>({...catalog.find(t=>t.id===id),title,description}));
+  function updateFeaturedBadges() {
+    const nodes=document.querySelectorAll(".featured-tools [data-tool-debut]");
+    clearTimeout(updateFeaturedBadges.timer);
+    if(!nodes.length)return;
+    let next=Infinity;
+    const now=Date.now(), day=86400000;
+    for(const el of nodes){
+      const first=Date.parse(el.dataset.toolDebut+"T00:00:00+08:00"),end=first+7*day;
+      el.hidden=!(now>=first && now<end);
+      if(now<first)next=Math.min(next,first);else if(now<end)next=Math.min(next,end);
+    }
+    if(next<Infinity)updateFeaturedBadges.timer=setTimeout(updateFeaturedBadges,Math.min(next-now+50,2147483647));
+  }
   // Dedicated capture never runs in the hub. Warm at most three small public
   // resources without evaluating them. Only the tools directory may warm on
   // card visibility, never the homepage / learning / interview or a hidden tab.
@@ -82,9 +103,13 @@ window.Hub = (() => {
 
   const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
   const ownLabel = t => (t.id==="config-diff"||t.id==="network-toolbox") ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
-  const toolLinks = (tools,staticMode=false) => tools.map(t =>
+  const newLabel = t => {
+    const d=window.ITI_RELEASE?.homeToolDebuts?.[t.id];
+    return /^\d{4}-\d{2}-\d{2}$/.test(d||"") ? `<small class="tool-new" data-tool-debut="${d}" aria-label="最近七天新增" hidden>NEW</small>` : "";
+  };
+  const toolLinks = (tools,staticMode=false,isFeatured=false) => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t,staticMode)}
-      <span><b>${t.title}${ownLabel(t)}${t.id === "qingjian" && !staticMode ? `<small>1.6.1 公测下载</small>` : ""}</b>
+      <span><b>${t.title}${isFeatured ? newLabel(t) : ""}${ownLabel(t)}${t.id === "qingjian" ? `<small>1.6.1 公测下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -118,7 +143,7 @@ window.Hub = (() => {
         ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
       </section>
       <section>${heading("特色工具", "全部工具", "/tools")}
-        <div class="hub-tools">${toolLinks(catalog.filter(t=>["qingjian","html-runner","screen-recorder","video-ratio"].includes(t.id)),staticMode)}</div>
+        <div class="hub-tools featured-tools">${toolLinks(featured,staticMode,true)}</div>
       </section>
       <section id="hub-positions"${roles.length?"":" hidden"}>${heading("面试岗位", "全部岗位", "/position")}
         <div class="hub-roles">${rolesMarkup(roles)}</div>
@@ -130,6 +155,7 @@ window.Hub = (() => {
     const first=$("#hub-content[data-iti-first]");
     if(first&&document.documentElement.classList.contains("iti-shell-home")){first.removeAttribute("data-iti-first");for(const node of first.querySelectorAll("[data-iti-icon]")){const mark=icon(node.dataset.itiIcon);if(mark)node.outerHTML=mark;}const image=$(".hub-qingjian",first);if(image)image.innerHTML='<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" loading="lazy" alt="">';}
     else setMain(homeMarkup((window.Services?.fuse||window.ITIHomeData)?getRoles():[]));
+    updateFeaturedBadges();
     LearningHub.bindUpdateTheme();
     bindSearch();
     bindVisitEntry();
