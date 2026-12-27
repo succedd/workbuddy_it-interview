@@ -166,7 +166,7 @@ ${F}
 
 ## 三、dict 为什么快
 
-dict 对键调用 ${C}hash()${C} 得到哈希值，映射到数组槽位，冲突时用开放寻址探测下一个位置。因此**键必须可哈希**（不可变）。CPython 3.6 起采用「紧凑字典」：索引数组和按插入顺序存放的条目数组分开，既省内存又保持顺序。
+dict 对键调用 ${C}hash()${C} 得到哈希值，映射到数组槽位，冲突时用开放寻址探测下一个位置。因此**键必须可哈希**（哈希值在生命周期中保持不变、相等对象哈希相同）。不可变并不自动代表可哈希，例如含列表的 tuple；默认用户类实例也可能可哈希。[官方术语表](https://docs.python.org/3/glossary.html#term-hashable)。CPython 3.6 起采用「紧凑字典」：索引数组和按插入顺序存放的条目数组分开，既省内存又保持顺序。
 
 ## 四、推导式
 
@@ -284,7 +284,7 @@ ${F}
 
 ## 五、uv：新一代包管理工具
 
-uv 由 Astral 用 Rust 编写，比 pip 快 10～100 倍，集成了 Python 版本管理、虚拟环境和锁文件，正在成为新项目的默认选择：
+uv 由 Astral 用 Rust 编写，可通过缓存等机制加速依赖解析和安装，集成 Python 版本管理、虚拟环境和锁文件；实际速度取决于项目、缓存和网络，不必替换现有 pip 工作流：
 
 ${F}bash
 uv init myapp && cd myapp      # 生成 pyproject.toml
@@ -356,22 +356,31 @@ ${F}
 **带参数的装饰器**要再套一层：
 
 ${F}python
+import functools
+import time
+
 def retry(times=3):
+    if times < 1:
+        raise ValueError("times must be >= 1")
     def deco(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             for i in range(times):
                 try:
                     return func(*args, **kwargs)
-                except Exception:
+                except TimeoutError:
                     if i == times - 1:
                         raise
+                    time.sleep(min(0.1 * 2 ** i, 1.0))
         return wrapper
     return deco
 
 @retry(times=5)
-def call_api(): ...
+def call_api():
+    return "ok"  # 模拟幂等请求
 ${F}
+
+实际重试只应针对明确可恢复的异常和幂等操作；非幂等业务须有幂等键或状态核对，避免重复提交；不要盲目捕获 Exception。
 
 标准库自带的常用装饰器：${C}@functools.lru_cache${C}（结果缓存）、${C}@property${C}、${C}@staticmethod${C}、${C}@classmethod${C}、${C}@dataclass${C}。
 
@@ -521,7 +530,7 @@ u = User(1, "Tom")
 print(u)            # User(id=1, name='Tom', tags=[])
 ${F}
 
-自动生成 ${C}__init__${C}、${C}__repr__${C}、${C}__eq__${C}；frozen=True 让对象不可修改并可哈希；slots=True 节省内存。需要数据校验时用 Pydantic 的 BaseModel。
+自动生成 ${C}__init__${C}、${C}__repr__${C}、${C}__eq__${C}；frozen=True 限制属性赋值（不是深度不可变），默认 eq=True 时生成哈希方法，但字段仍须可哈希；slots=True 节省内存。需要数据校验时用 Pydantic 的 BaseModel。
 
 ## ⚠ 踩坑
 
@@ -765,7 +774,7 @@ ${F}
 
 ## 一、GIL 是什么
 
-GIL（全局解释器锁）是 CPython 解释器里的一把互斥锁：**同一时刻只有一个线程能执行 Python 字节码**。它让 CPython 的内存管理（引用计数）实现简单、单线程性能好，代价是多线程无法利用多核做计算。
+在传统启用 GIL 的 CPython 构建中，GIL（全局解释器锁）是解释器里的一把互斥锁：**同一时刻只有一个线程能执行 Python 字节码**。它让 CPython 的内存管理（引用计数）实现简单、单线程性能好，代价是多线程无法利用多核做计算。
 
 ![GIL 与线程调度](/assets/diagrams/docs/py-gil.svg)
 
@@ -784,15 +793,15 @@ import time
 def cpu_task(n):
     return sum(i * i for i in range(n))
 
-for Pool in (ThreadPoolExecutor, ProcessPoolExecutor):
-    start = time.perf_counter()
-    with Pool(max_workers=4) as ex:
-        list(ex.map(cpu_task, [10_000_000] * 4))
-    print(Pool.__name__, f"{time.perf_counter() - start:.1f}s")
+if __name__ == "__main__":
+    for Pool in (ThreadPoolExecutor, ProcessPoolExecutor):
+        start = time.perf_counter()
+        with Pool(max_workers=4) as ex:
+            results = list(ex.map(cpu_task, [10_000_000] * 4))
+        print(Pool.__name__, f"{time.perf_counter() - start:.1f}s", results)
 
-# 4 核机器上的典型结果：
-# ThreadPoolExecutor  约 3.2s（和单线程差不多）
-# ProcessPoolExecutor 约 0.9s（接近 4 倍加速）
+# 保存成 .py 后执行（Windows 必须有主入口保护）；比较两组结果是否一致。
+# 耗时依 CPU、并发限制和进程开销而异，不能保证固定倍数。
 ${F}
 
 多进程能绕开 GIL，因为每个进程有自己的解释器和 GIL。代价是进程启动更慢、内存更多，进程间传数据要序列化。
@@ -808,7 +817,7 @@ ${F}
 
 ## 五、GIL 有了线程还要加锁吗
 
-要。GIL 只保证字节码一条条执行，**不保证你的业务操作是原子的**。${C}count += 1${C} 会拆成读取、相加、写回多条字节码，中间可能被切换：
+要。不要依赖 GIL 或特定版本的字节码实现保证同步，**不保证你的业务操作是原子的**。${C}count += 1${C} 会拆成读取、相加、写回多条字节码，中间可能被切换：
 
 ${F}python
 import threading
@@ -912,9 +921,8 @@ ${F}
 
 ${F}bash
 django-admin startproject mysite
+cd mysite
 python manage.py startapp blog
-python manage.py makemigrations && python manage.py migrate
-python manage.py createsuperuser     # 自带后台 /admin
 ${F}
 
 ${F}python
@@ -925,15 +933,35 @@ class Post(models.Model):
     title = models.CharField(max_length=200)
     created = models.DateTimeField(auto_now_add=True)
 
-# ORM 查询
-Post.objects.filter(title__contains="Python").order_by("-created")[:10]
+${F}
+
+把 blog 加入 mysite/settings.py 的 INSTALLED_APPS，保存模型后再执行：
+
+${F}bash
+python manage.py makemigrations blog
+python manage.py migrate
+python manage.py shell
+${F}
+
+在 Django shell 中运行：
+
+${F}python
+from blog.models import Post
+Post.objects.create(title="Python 示例")
+print(list(Post.objects.filter(title__contains="Python").order_by("-created")[:10]))
+${F}
+
+预期查询包含刚创建的 Post；后台账号可另行用 createsuperuser 创建。[Django 官方教程](https://docs.djangoproject.com/en/5.2/intro/tutorial02/)。
+
+${F}text
+退出 shell：exit()
 ${F}
 
 Django 的请求流程：URL 路由 → 中间件 → 视图 → 模型（ORM）→ 模板或 JSON。做 REST API 时通常配合 Django REST Framework。
 
 ## 四、上线部署
 
-- FastAPI：${C}uvicorn${C} 或 ${C}gunicorn -k uvicorn.workers.UvicornWorker${C}，进程数约为 CPU 核数。
+- FastAPI：${C}uvicorn${C} ；旧 ${C}uvicorn.workers${C} 已弃用，如需要 Gunicorn 使用独立 uvicorn-worker 包。并发按负载测试配置，不能只看 CPU 数。[Uvicorn部署说明](https://www.uvicorn.org/deployment/)。
 - Django：${C}gunicorn mysite.wsgi${C}，静态文件交给 Nginx 或 CDN。
 - 前面放 Nginx 处理 HTTPS、限流和静态资源，用 Docker 打包。
 
@@ -973,8 +1001,7 @@ Django 的请求流程：URL 路由 → 中间件 → 视图 → 模型（ORM）
 ${F}bash
 python -m cProfile -s cumtime app.py | head -30   # 函数级耗时排行
 pip install py-spy
-py-spy top --pid 12345                           # 不改代码，直接看线上进程
-py-spy record -o flame.svg --pid 12345           # 生成火焰图
+py-spy record -o flame.svg -- python app.py    # 仅分析自己授权的本地实验脚本
 ${F}
 
 小段代码对比用 ${C}timeit${C}：
@@ -986,7 +1013,7 @@ ${F}
 ## 二、内存管理：引用计数 + 分代回收
 
 - **引用计数**：每个对象记录被引用的次数，降到 0 立即释放。大部分对象靠它回收，及时且可预测。
-- **分代垃圾回收**：引用计数解决不了**循环引用**（A 引用 B，B 引用 A）。gc 模块定期扫描容器对象，把对象分为三代，新对象扫得勤，存活久的扫得少。
+- **分代垃圾回收**：引用计数解决不了**循环引用**（A 引用 B，B 引用 A）。在 CPython 中 gc 模块扫描受跟踪的容器；分代策略与版本有关，Python 3.14 移除第 1 代（后续补丁版本请核对文档）。[gc 文档](https://docs.python.org/3/library/gc.html)。
 
 ${F}python
 import sys, gc

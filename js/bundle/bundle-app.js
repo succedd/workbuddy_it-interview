@@ -1267,7 +1267,7 @@ setInterval(()=>{scheduleAutomatic();scheduleActivation();scheduleOfflinePrime()
       const row=map[lv.id+"/"+ch.id];
       if(!row||typeof row.body!=="string"||typeof ch.hasBody!=="boolean"||!!row.body!==ch.hasBody||!Array.isArray(row.practice))return false;
     }
-    for(const lv of dir.levels)for(const ch of lv.chapters){const row=map[lv.id+"/"+ch.id];ch.body=row.body;ch.practice=row.practice;}
+    for(const lv of dir.levels)for(const ch of lv.chapters){const row=map[lv.id+"/"+ch.id];ch.body=row.body;ch.practice=row.practice;if(row.guide&&typeof row.guide==="object")ch.guide=row.guide;}
     return true;
   }
   window.DocsLoader={load,loadDirection,isReady:ready,warmup:()=>Promise.resolve(false)};

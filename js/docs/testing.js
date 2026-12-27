@@ -296,6 +296,8 @@ ${F}
             body: `
 > **官方文档基线**：[Postman Learning Center](https://learning.postman.com/docs/) · [Postman · Writing tests](https://learning.postman.com/docs/tests-and-scripts/write-scripts/test-scripts/) · [Newman 命令行](https://learning.postman.com/docs/collections/using-newman-cli/command-line-integration-with-newman/) · [MDN · HTTP 状态码](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Status)
 
+以下所有请求、环境变量与测试账号仅用于授权的本地或独立测试环境；使用合成订单数据，不将真实凭据放入脚本、报告或共享集合，涉及新增和删除的请求先确认无生产数据连接。
+
 ## 一、为什么先测接口
 
 界面会经常改版，接口相对稳定；接口测试执行快，能在前端完成前就开始，定位问题也更直接。所以在测试金字塔里，接口测试的数量通常比 UI 测试多。
@@ -693,7 +695,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm ci && npx playwright install --with-deps
-      - run: npx playwright test --shard=1/2
+      - run: npx playwright test
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report, path: playwright-report }
@@ -778,13 +780,13 @@ import { check, sleep } from "k6";
 
 export const options = {
   stages: [
-    { duration: "2m", target: 100 },  // 2 分钟升到 100 个虚拟用户
-    { duration: "5m", target: 100 },  // 保持 5 分钟
-    { duration: "1m", target: 0 },
+    { duration: "10s", target: 1 },  // 安全的单用户冒烟
+    { duration: "20s", target: 1 },  // 按批准预算逐步扩容，不默认压测
+    { duration: "5s", target: 0 },
   ],
   thresholds: {
     http_req_duration: ["p(95)<300"],  // P95 小于 300ms
-    http_req_failed: ["rate<0.01"],    // 错误率小于 1%
+    http_req_failed: [{ threshold: "rate<0.01", abortOnFail: true, delayAbortEval: "5s" }],    // 错误率小于 1%
   },
 };
 
@@ -795,7 +797,7 @@ export default function () {
 }
 ${F}
 
-运行 ${C}k6 run -e BASE_URL=https://test.example.com order.js${C}。阈值不达标时 k6 返回非 0 退出码，可以直接放进 CI 做性能门禁。
+只允许对自己控制的隔离测试环境执行，先以单虚拟用户小流量确认，约定负载预算、停止条件、监控和清理；不得对生产或第三方网站直接压测。以下命令中的端口需为已启动的本地教学服务：运行 ${C}k6 run -e BASE_URL=http://127.0.0.1:8080 order.js${C}。阈值不达标时 k6 返回非 0 退出码，可以直接放进 CI 做性能门禁。
 
 ## 四、JMeter：图形界面和丰富插件
 
@@ -970,7 +972,7 @@ ${F}
 
 ## 三、Mock 服务：替换不受控的外部依赖
 
-第三方支付、短信、地图这类服务不能在测试中真实调用。用 WireMock 或 MockServer 起一个假的 HTTP 服务，按规则返回响应，还能模拟超时和错误：
+第三方支付、短信、地图这类服务不能在测试中真实调用。用 WireMock 或 MockServer 起一个假的 HTTP 服务，按规则返回响应，还能模拟延迟响应和错误：以下不是网络层超时，而是延迟 3000 ms 后返回 HTTP 200；只有客户端超时配置短于该延迟时才会触发客户端超时。应同时验证超时异常分支和未超时的业务码分支：
 
 ${F}json
 {
@@ -1182,7 +1184,7 @@ RAG 的问题可能出在检索，也可能出在生成，需要分开评估。R
 - **LitmusChaos**：CNCF 项目，有现成实验库 ChaosHub，适合编排多步实验。
 - **AWS FIS / 阿里云 AHAS 等云厂商服务**：直接对云主机、数据库等托管资源注入故障。
 
-用 Chaos Mesh 给订单服务加 500 毫秒网络延迟，持续 5 分钟：
+仅在隔离教学集群、得到明确许可且确认回滚/告警/停止阈值后，用 Chaos Mesh 给模拟订单服务加 500 毫秒网络延迟，持续 5 分钟。不要直接对共享或生产集群应用：
 
 ${F}yaml
 apiVersion: chaos-mesh.org/v1alpha1
@@ -1194,6 +1196,7 @@ spec:
   action: delay
   mode: one            # 只影响一个 Pod，控制爆炸半径
   selector:
+    namespaces: ["shop"] # 显式约束为隔离教学命名空间
     labelSelectors:
       app: order-service
   delay:
@@ -1202,7 +1205,7 @@ spec:
   duration: "5m"
 ${F}
 
-执行 ${C}kubectl apply -f order-delay.yaml${C}，实验结束后自动恢复；中途想停就 ${C}kubectl delete -f order-delay.yaml${C}。
+执行 ${C}kubectl apply -f order-delay.yaml${C}，确认实验结束后业务指标恢复；若提前达到停止阈值立即停止并检查状态，中途想停就 ${C}kubectl delete -f order-delay.yaml${C}。
 
 ## 五、没有可观测性，就看不到结果
 

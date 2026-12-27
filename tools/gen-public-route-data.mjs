@@ -1,5 +1,6 @@
 /* Build only derived PUBLIC metadata. No user data, no network and no new content source. */
 import fs from "node:fs";
+import {tutorialFlow} from "./tutorial-flow.mjs";
 import path from "node:path";
 import vm from "node:vm";
 import {fileURLToPath} from "node:url";
@@ -20,6 +21,7 @@ export function emitPublicRouteData(root=ROOT,out=path.join(root,"dist")){
  vmRead(c,root,"js/docs-data.js");vmRead(c,root,"js/mock-rubrics.js");
  const source=JSON.parse(JSON.stringify(c.window.DOCS));
  if(!Array.isArray(source?.dirs)||!source.dirs.length)throw Error("Missing public tutorial data");
+ const guides=tutorialFlow(root,source);
  const bank=JSON.parse(input(root,"data/published.json"));
  const questions=bank.questions.filter(q=>q.status==="published").sort((a,b)=>a.id-b.id);
  const categories=new Map(bank.categories.map(c=>[c.id,c]));
@@ -63,7 +65,7 @@ export function emitPublicRouteData(root=ROOT,out=path.join(root,"dist")){
     if(!safeId(chapter.id))throw Error("unsafe tutorial chapter");
     const key=level.id+"/"+chapter.id;if(Object.hasOwn(bodies,key))throw Error("duplicate tutorial chapter "+dir.id+"/"+key);
     const body=typeof chapter.body==="string"?chapter.body:"";
-    bodies[key]={body,practice:makeRows(chapter,questions)};
+    bodies[key]={body,practice:makeRows(chapter,questions),guide:guides.get(chapter.id)};
     chapter.hasBody=!!body;delete chapter.body;n++;if(body)readable++;
    }
   }

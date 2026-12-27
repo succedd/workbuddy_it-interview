@@ -106,7 +106,7 @@ ${F}bash
 docker image prune            # 删悬空镜像（<none>:<none>）
 docker image prune -a         # 删所有未被容器引用的镜像
 docker system df              # 先看磁盘被谁占了
-docker system prune --volumes # 慎用：连匿名卷一起删
+docker system df              # 先只读查看；不要在共享或生产宿主机运行 prune --volumes
 ${F}
 
 ## 四、容器生命周期与常用命令
@@ -127,7 +127,7 @@ ${F}
 - ${C}--restart unless-stopped${C}：宿主机重启后自动拉起（生产应交给编排平台，别依赖这个）。
 - ${C}-it${C}：分配伪终端并保持 stdin，交互式调试必备；后台服务不要加。
 
-**退出码语义**：容器退出码 = 主进程（PID 1）退出码。${C}137${C} 通常是 ${C}SIGKILL${C}（多半是 OOM），${C}143${C} 是 ${C}SIGTERM${C}，${C}0${C} 才是正常结束。排障第一步永远是看退出码，而不是看日志尾巴。
+**退出码语义**：容器退出码 = 主进程（PID 1）退出码。${C}137${C} 通常是 ${C}SIGKILL${C}（可能是 OOM，也可能是人工或其他原因发出的 SIGKILL，需结合 OOMKilled 与内核记录），${C}143${C} 是 ${C}SIGTERM${C}，${C}0${C} 才是正常结束。排障第一步永远是看退出码，而不是看日志尾巴。
 
 ## 五、数据持久化：官方三种挂载方式
 
@@ -143,7 +143,7 @@ ${F}bash
 docker volume create appdata
 docker volume ls && docker volume inspect appdata
 docker run -d --name db -v appdata:/var/lib/mysql mysql:8.4   # 命名卷
-docker volume prune            # 清理未被引用的卷（数据会没，谨慎）
+docker volume ls               # 只读；未引用卷也可能含数据，清理须逐项核实+备份
 ${F}
 
 **判断标准很简单**：这份数据在容器删掉之后还要不要？
@@ -429,7 +429,7 @@ git rebase -i HEAD~3          # pick/squash/reword 重排、压缩、改消息
 git rebase --abort            # 搞乱了随时退出，回到操作前
 ${F}
 
-**黄金法则**：rebase 出错不要慌，${C}git reflog${C} 记录了所有 HEAD 移动，${C}git reset --hard HEAD@{n}${C} 能捞回来。
+**黄金法则**：rebase 出错不要慌，${C}git reflog${C} 记录了所有 HEAD 移动，${C}git branch rescue HEAD@{n}${C} 可先保留旧提交，再检查或切换分支。不要盲用 reset --hard：它会覆盖索引和工作树，未提交内容可能不可恢复（[Git 官方 reset](https://git-scm.com/docs/git-reset)）。
 
 ## 五、Pull Request / Merge Request：评审是流程不是仪式
 
@@ -706,7 +706,7 @@ ${F}
 |---|---|---|
 | 目的 | 加速重复构建 | 在 job 之间传递 / 长期留存 |
 | 典型内容 | ${C}node_modules${C}、${C}~/.m2${C}、${C}.gradle${C} | 测试报告、构建产物 jar/dist、日志 |
-| 生命周期 | 7 天未命中自动清理，可能被淘汰 | 默认 90 天，可永久 |
+| 生命周期 | 7 天未命中自动清理，可能被淘汰 | 默认通常 90 天；公共仓库保留期 1–90 天，私有仓库按组织策略（[GitHub 官方](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)） |
 | 失败时的行为 | 缓存未命中只是慢，不影响正确性 | 缺失会直接导致后续 job 失败 |
 
 ${F}yaml
@@ -987,6 +987,8 @@ ${F}
             tags: ["Linux", "网络", "排障"],
             terms: ["Linux", "进程", "权限", "网络排障"],
             body: `
+> **实验安全与参考（2026-12-27）**：只读巡检自己的实验机；信号示例仅作用于刚启动的无业务任务。PID 0、负数等可把信号发送给进程组或多个进程，不能当作单进程命令。[Linux kill(2)](https://man7.org/linux/man-pages/man2/kill.2.html)。
+
 > **官方文档基线**：[Linux man-pages](https://man7.org/linux/man-pages/)（${C}man 7 signal${C} / ${C}man 5 proc${C} / ${C}man 8 ss${C}）· [systemd 官方文档](https://www.freedesktop.org/software/systemd/man/) · [man 5 systemd.service](https://www.freedesktop.org/software/systemd/man/systemd.service.html) · [man 8 iptables](https://man7.org/linux/man-pages/man8/iptables.8.html) · [RFC 1122](https://www.rfc-editor.org/rfc/rfc1122)（分层与差错模型）
 
 ## 一、进程：Linux 里一切皆文件，除进程之外
@@ -1013,10 +1015,14 @@ ${F}
 | SIGINT | 2 | 中断（Ctrl-C） | ✅ |
 
 ${F}bash
-kill -TERM <pid>        # 先礼
-sleep 5; kill -KILL <pid>   # 后兵（进程不响应 TERM 时）
-kill -HUP <pid>         # 让 nginx 之类重载配置，不断连接
-kill -9 -1              # ⚠ 千万别在 root 下敲
+# 用当前终端创建的无业务任务模拟优雅退出
+sleep 60 &
+lab_pid=$!
+ps -p "$lab_pid" -o pid,comm
+kill -TERM "$lab_pid"
+wait "$lab_pid" || true
+# 预期：测试 sleep 结束。KILL 是最后手段；不能用 PID -1 广播信号。
+# 官方语义见 kill(2)。实际服务何时可重载配置，以其文档和变更授权为准。
 ${F}
 
 **运维铁律**：先 ${C}TERM${C} 给应用收尾机会（关连接、刷缓冲、注销注册中心），超时再 ${C}KILL${C}。容器里这两步对应 K8s 的 ${C}terminationGracePeriodSeconds${C}。
@@ -1038,11 +1044,13 @@ ${F}
 - ${C}700${C}：只有属主可进 → ${C}~/.ssh${C}
 
 ${F}bash
-chmod 600 ~/.ssh/id_rsa        # 权限过宽 ssh 会直接拒绝使用密钥
-chmod -R u+rwX,go-rwx /etc/myapp
-chown -R deploy:ops /opt/myapp
-umask                          # 默认 022 → 新建文件 644、目录 755
-getfacl /data/shared           # ACL：需要比「属主/组/其他」更细时用
+# 仅对新建个人实验目录中的非敏感文本操作
+lab=$(mktemp -d) || exit 1
+printf 'example\\n' > "$lab/demo"
+chmod 600 -- "$lab/demo"
+stat -c '%a %U:%G %n' "$lab/demo"   # 预期：600，属主为当前用户
+umask                             # 查看当前 Shell 的掩码，实际值因环境而异
+# getfacl（安装且可用时）可只读查看测试文件 ACL；不要直接修改真实 SSH 私钥或系统目录。
 ${F}
 
 **高频事故清单**：
@@ -1275,8 +1283,8 @@ df -h                                    # 哪个挂载点满
 du -xh --max-depth=1 / | sort -h | tail  # 逐层下钻找目录
 # 更隐蔽的情况：文件已删但进程仍持有（空间未释放）
 lsof +L1                                 # 列出所有「已删除但仍被占用」的文件 ★ 关键
-# 修法：重启持有进程；或 : > /proc/<pid>/fd/<n> 清空内容
-find / -xdev -size +1G -type f -exec ls -lh {} \; 2>/dev/null | head
+# 不直接写 fd。确认是废弃日志后，由授权负责人安排重开或优雅重启；回测空间与服务。
+find . -xdev -size +1G -type f -print 2>/dev/null | head  # 先切换到确认的实验目录；只读筛查
 ${F}
 
 **inode 满也会导致「磁盘没满但写不进去」**：${C}df -i${C} 查看 inode 使用率——大量小文件（如 session 文件、缓存碎片）是典型原因。
@@ -1668,7 +1676,7 @@ ${F}text
 ⑧ 发布后验证          错误率/延迟/SLO 断言，失败自动回滚
 ${F}
 
-**为什么必须「快检查在前」**：开发者的反馈延迟每增加一倍，修复成本约增加一个量级。把 3 秒能查出的格式问题压在 10 分钟之后报，是纯粹的浪费。
+**为什么必须「快检查在前」**：快速反馈有助于减少等待与返工；具体修复成本受项目复杂度和流程影响。把 3 秒能查出的格式问题压在 10 分钟之后报，是纯粹的浪费。
 
 **并行化设计**：① ② ④ 可以并行；③ 依赖 ① ②；⑤ 依赖 ③；⑥ 依赖 ⑤。用 ${C}needs${C} 显式表达依赖，而不是把所有东西串成一条长链。
 
@@ -2187,7 +2195,7 @@ ${F}
 
 - **HPA 基于 requests 算利用率**。没设 requests 时 HPA 无法工作（会显示 ${C}<unknown>${C}）——这是「HPA 不生效」的第一原因。
 - **PDB 保护自愿中断**（节点维护、集群升级）。没有 PDB，运维一次 drain 就可能把全部副本干掉。
-- **QoS 等级**由 requests 与 limits 的关系决定：都设且相等 = Guaranteed（最不易被驱逐），都不设 = BestEffort（最先被驱逐）。
+- **QoS 等级**由 requests 与 limits 的关系决定：都设且相等 = Guaranteed（通常有保护，但节点压力下实际顺序取决于资源使用是否超过 requests、Priority 及使用量），都不设 = BestEffort（在内存压力下通常更易被驱逐；见 [节点压力驱逐](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)）。
 
 ## 七、Helm：把一堆 YAML 变成可参数化的包
 
@@ -2352,7 +2360,7 @@ ${C}${C}${C}
 Service（ClusterIP）→ kube-proxy 在每个节点维护转发规则 → 后端 Endpoints（就绪的 Pod IP）
 两种实现：
   iptables 模式：规则随 Service/Endpoint 数量线性增长 → 大规模下更新慢、查询 O(n)
-  IPVS 模式：哈希表 O(1)，支持更多调度算法（rr/lc/wrr…）→ 大规模集群推荐
+  IPVS 模式：历史方案，v1.35 起弃用；新集群评估 nftables（v1.36 起推荐、Linux≥5.13），见 [官方迁移说明](https://kubernetes.io/blog/2026/11/16/ipvs-removal/)
 ${C}${C}${C}
 
 | Service 类型 | 作用 | 依赖 |
@@ -2549,7 +2557,7 @@ ${F}
 
 **三条铁律**：
 
-1. **state 必须远端存储**（S3 + DynamoDB 锁 / GCS / Terraform Cloud / Azure Blob）。放本地意味着团队无法协作、丢失后无法管理已有资源。
+1. **state 必须远端存储**（S3 + use_lockfile（DynamoDB 锁已弃用，见 [Terraform S3 后端](https://developer.hashicorp.com/terraform/language/backend/s3)） / GCS / Terraform Cloud / Azure Blob）。放本地意味着团队无法协作、丢失后无法管理已有资源。
 2. **state 必须加锁**，防止两人同时 apply 造成资源错乱。
 3. **state 里含明文敏感信息**（数据库密码、密钥都会写进去）。存储桶必须加密、严格限制访问，**绝不进 Git**。
 
@@ -2668,10 +2676,10 @@ ${F}
 
 ${F}bash
 terraform plan -refresh-only     # ① 先看清漂移了什么
-terraform apply -refresh-only   # ② 接受现实，把 state 更新为真实状态（不修改资源）
+terraform plan -refresh-only # ② 审核漂移报告；apply -refresh-only 会写 state，仅获授权且备份后执行
 
 # ③ 资源被人删了，但 state 还记着
-terraform state rm aws_instance.app     # 从 state 移除记录（资源已不存在）
+terraform state list # 只读；state rm 仅解除 Terraform 跟踪，不删除实际资源，须先备份并经审批。参见 https://developer.hashicorp.com/terraform/language/state
 terraform apply                          # 重新创建
 
 # ④ 重命名资源地址（0.13+ 用 moved 块，避免删了重建！）
@@ -2742,7 +2750,7 @@ ${C}${C}${C}
 **由此产生三个必知结论**：
 1. **state 丢了就等于失控**：Terraform 不知道资源存在，会尝试重新创建（可能报「已存在」或产生重复资源）；所以 state 必须**远程存储 + 版本化 + 备份**；
 2. **state 是敏感的**：数据库口令、私钥、证书都会**明文**存在 state 里（即使你在变量里标了 ${C}sensitive${C}，也只是不打印，state 里仍有）——所以 state 的存储桶必须加密 + 严格最小权限；
-3. **多人协作必须有锁**：两个人同时 apply 会互相覆盖，造成「幽灵资源」。远程后端要开锁（S3+DynamoDB / Terraform Cloud / GitLab 托管 state）。
+3. **多人协作必须有锁**：两个人同时 apply 会互相覆盖，造成「幽灵资源」。远程后端要开锁（S3 use_lockfile / Terraform Cloud / GitLab 托管 state）。
 
 ${F}hcl
 terraform {
@@ -3031,7 +3039,7 @@ ${F}
 **保留策略**（别把回滚路断掉）：
 
 - 每个环境的**当前版本 + 最近 5 个版本**必须保留。
-- 生产环境用到的版本**永久保留**（或至少一个季度）。
+- 生产所用制品按合规与回滚窗口保留，使用制品仓库生命周期策略而非假设 Actions artifact 可永久存在。
 - 从未部署到任何环境的中间构建，7 天后清理。
 
 **依赖治理**：
@@ -3565,7 +3573,7 @@ ${F}
 
 **${C}prune${C} 与 ${C}selfHeal${C} 是双刃剑**，开启前必须想清楚：
 
-- ${C}prune: true${C}：Git 里删一个资源，集群里就真删。**必须配 ${C}allowEmpty: false${C}**，否则一次模板渲染失败（比如 ConfigMap 没找到）可能导致整套资源被判定为「都该删」。
+- ${C}prune: true${C}：Git 中删除资源可能导致实际集群删除；allowEmpty:false 能防空目标但不能阻止部分误删。生产开启前须审核 diff、权限、备份和回滚，先在隔离测试环境验证。
 - ${C}selfHeal: true${C}：有人手工改集群会被立刻覆盖。好处是防止「幽灵配置」，坏处是**应急时无法手工操作**——需要留一个「紧急通道」（临时暂停 sync）。
 
 ## 三、AppProject：把权限收进 GitOps 边界
@@ -4033,7 +4041,7 @@ ${F}
 ${F}bash
 kubectl kustomize overlays/prod            # 本地渲染，部署前必看
 kubectl kustomize overlays/prod | kubectl diff -f -    # 与集群现状对比
-kubectl apply -k overlays/prod
+kubectl kustomize overlays/prod # 仅渲染；部署前审核 diff、context、权限与回滚策略
 # 构建远程 base（Git 仓库 + 版本号）
 # resources:
 #   - https://github.com/myorg/base//k8s/base?ref=v1.2.0
@@ -4802,7 +4810,7 @@ ${F}
 | 类型 | 定义 | 例 |
 |---|---|---|
 | **可用性** | 成功请求 / 总请求 | 非 5xx 占比 ≥ 99.9% |
-| **延迟** | 快于阈值的请求占比 | P99 < 300ms 的占比 ≥ 99% |
+| **延迟** | 快于阈值的请求占比 | 有效请求中延迟 < 300ms 的比例 ≥ 99% |
 | **吞吐** | 单位时间处理的量 | 每秒处理订单 ≥ 1000 |
 | **正确性** | 结果正确的比例 | 金额计算正确的请求占比 |
 | **新鲜度** | 数据更新延迟 | 数据滞后 < 5 分钟的占比 |
@@ -5105,7 +5113,7 @@ ${C}${C}${C}
 2. **日志里带 trace_id**（MDC / 结构化日志字段），指标告警面板上能直接跳到日志查询；
 3. **指标维度可下钻**（按服务、接口、实例、版本、租户）——**「按版本标注指标」是发布期最有用的维度**（能立刻看出「新版本错误率是否更高」）。
 
-**采样与成本**：全量 Trace 成本极高，采用「头部采样（1~10%）+ 尾部采样（错误/超时 100%）」——**保证有问题的链路一定被记录**，这是可观测性的性价比关键。
+**采样与成本**：全量 Trace 成本极高，采用「头部采样（1~10%）+ 尾部采样（错误/超时 100%）」——**已被头部采样丢弃的链路无法由尾部采样恢复；尾采样也受容量、等待窗口等约束，不能保证所有异常完整保留（[OpenTelemetry 采样](https://opentelemetry.io/docs/concepts/sampling/)）**，这是可观测性的性价比关键。
 
 ### 五、告警质量：从「谁在响」到「该不该响」
 

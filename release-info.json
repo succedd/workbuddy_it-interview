@@ -1,8 +1,23 @@
 {
-  "version": "20261227i",
-  "previous": "20261227h",
+  "version": "20261227j",
+  "previous": "20261227i",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "tutorial-learning-flow-quality",
+      "date": "2026-12-27",
+      "version": "20261227j",
+      "category": "learn",
+      "type": "improve",
+      "featured": true,
+      "title": "教程学习路径升级",
+      "summary": "224章补学习主线与验证，修正已发现的错漏。",
+      "changes": [
+        "补先修、实操和下一步",
+        "修正错漏，保留学习记录和AI实验"
+      ],
+      "href": "/learn"
+    },
     {
       "id": "ai-principles-center",
       "date": "2026-12-27",

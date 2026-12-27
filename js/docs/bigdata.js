@@ -57,7 +57,7 @@
 ## 三、HDFS：分布式文件系统
 
 - **NameNode**：管理元数据，记录每个文件由哪些块组成、块在哪些机器上。
-- **DataNode**：实际存放数据块，默认块大小 128MB，每块默认 **3 副本**。
+- **DataNode**：实际存放数据块，常见 HDFS 配置块大小 128 MiB、副本数 3；可通过 dfs.blocksize、dfs.replication 覆盖，实际按集群配置核对。
 - 写入时客户端按管道（pipeline）依次写三个副本；读取时就近选一个副本。
 - NameNode 是单点，生产环境用 HA 方案：Active/Standby 两个 NameNode，加 JournalNode 同步编辑日志，ZooKeeper 负责故障切换。
 
@@ -136,8 +136,8 @@ ${F}
 
 | 概念 | 说明 |
 | --- | --- |
-| 内部表 | DROP 时数据一起删除 |
-| 外部表 | DROP 只删元数据，数据保留，ODS 层通常用外部表 |
+| 内部表 | 通常 DROP 管理元数据与数据，是否移到 Trash 取决于配置 |
+| 外部表 | 通常 DROP 只删元数据，external.table.purge 等属性可能改变行为；先 DESCRIBE FORMATTED 核验。练习勿删除真实数据。见 [Hive DDL](https://hive.apache.org/docs/latest/language/languagemanual-ddl/) |
 | 分区 | 按目录切分，如 ${C}dt=2026-11-20${C}；查询带分区条件时只扫对应目录 |
 | 分桶 | 按字段哈希切成固定数量文件，用于抽样和分桶 Join |
 
@@ -319,7 +319,7 @@ MapReduce 每一步都把中间结果写回磁盘；Spark 把多个步骤组成�
 | DataFrame | 带 Schema 的分布式表，经过 Catalyst 优化器，**优先使用** |
 | 转换（Transformation） | map、filter、join 等，惰性执行 |
 | 行动（Action） | count、collect、write 等，触发真正计算 |
-| Job / Stage / Task | 一个 Action 生成一个 Job；按 Shuffle 切分 Stage；每个分区一个 Task |
+| Job / Stage / Task | Action 触发计算，实际可能有多个 Job；通常按 Shuffle 依赖切 Stage，每个 Stage 内分区对应 Task |
 
 ## 三、PySpark 示例
 
@@ -448,25 +448,25 @@ ${F}
 | 环节 | 防丢配置 |
 | --- | --- |
 | 生产者 | ${C}acks=all${C}，${C}enable.idempotence=true${C}，配合重试 |
-| Broker | ${C}replication.factor=3${C}，${C}min.insync.replicas=2${C}，${C}unclean.leader.election.enable=false${C} |
+| Broker | Topic 副本数 3（创建参数 --replication-factor 或 broker 默认 default.replication.factor），${C}min.insync.replicas=2${C}，${C}unclean.leader.election.enable=false${C} |
 | 消费者 | 关闭自动提交，**业务处理成功后再提交 offset** |
 
 三种投递语义：
 
 - **至多一次**：先提交 offset 再处理，可能丢消息。
 - **至少一次**：先处理再提交，可能重复，是最常见的选择，下游要做幂等。
-- **精确一次**：幂等生产者 + 事务，配合 Flink 两阶段提交实现端到端 Exactly-Once。
+- **精确一次**：Kafka 事务可提供受支持的 Kafka 内读-处理-写语义；跨 Flink/外部目的地须确认事务性或幂等 sink、checkpoint 和提交边界。见 [Kafka 设计](https://kafka.apache.org/design/)。
 
 ## 六、分区与顺序
 
-- 需要同一订单的消息有序时，用订单 ID 作为消息 key，同一 key 总会进入同一分区。
+- 需要同一订单的消息有序时，用订单 ID 作为消息 key，在分区器与分区数保持稳定等前提下同一 key 进入同一分区；多线程业务处理仍需保证实际完成顺序。
 - 分区数决定消费并行度上限：12 个分区最多 12 个消费者同时工作。
 - 消费者加入或退出会触发 **Rebalance**，期间暂停消费；处理过慢超过 ${C}max.poll.interval.ms${C} 也会被踢出组。
 
 ## ⚠ 踩坑
 
 - **消费积压**：先看 LAG，再判断是消费逻辑慢还是分区太少；扩消费者数不能超过分区数。
-- **消息重复**：至少一次语义下重复是必然的，按业务主键去重或用 upsert 写入。
+- **消息重复**：至少一次语义下可能出现重复（尤其失败和重放），按业务主键去重或用 upsert 写入。
 - **分区数随意调大**：分区只能增不能减，增加后 key 的分区映射会改变，影响顺序。
 
 ## ✅ 自检清单
@@ -494,7 +494,7 @@ ${F}
 
 ## 一、为什么是 Flink
 
-Spark Streaming 把流切成小批处理，延迟通常在秒级。Flink 是**真正的逐条流处理**，延迟可到毫秒级，同时提供完善的状态管理和精确一次语义，是国内实时数仓、实时风控、实时大屏的主流引擎。
+传统 Spark Streaming 与 Structured Streaming 默认微批把流分成小批；Structured Streaming 也提供有适用范围与语义限制的低延迟模式。Flink 的有状态流引擎支持持续处理，适合需要事件时间、窗口、状态与低延迟的场景；实际延迟取决于数据量、算子、网络、资源、下游和 checkpoint，不能仅凭引擎名称保证毫秒级。端到端 exactly-once 还依赖可重放的源以及支持事务或幂等的写入端。[Spark Structured Streaming](https://spark.apache.org/docs/latest/streaming/index.html) · [Flink 容错文档](https://nightlies.apache.org/flink/flink-docs-stable/docs/learn-flink/fault_tolerance/)。
 
 ## 二、运行架构
 
@@ -710,7 +710,7 @@ ${F}
 
 ## 一、为什么需要表格式
 
-Hive 表本质是「目录 + 文件」，存在几个硬伤：不支持行级更新、没有事务（写入一半失败会留下脏数据）、改分区要重写数据、列出大量文件很慢。
+普通 Hive 非事务表常按目录和文件管理，单凭文件/目录组织难以原子更新、历史版本和跨引擎一致管理。Hive 已支持满足配置条件的 ACID 事务表；Iceberg/Hudi/Delta 等开放格式提供不同的事务、元数据及多引擎能力，不是说 Hive 全部没有事务。见 [Hive 官方 DDL](https://hive.apache.org/docs/latest/language/languagemanual-ddl/)。
 
 **开放表格式**在文件之上加了一层元数据，让对象存储上的 Parquet 文件拥有数据库一样的能力：ACID 事务、行级更新删除、时间旅行、Schema 演进。这种「数据湖的低成本 + 数仓的管理能力」就是**湖仓一体**（Lakehouse）。
 

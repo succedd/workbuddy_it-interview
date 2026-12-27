@@ -317,11 +317,31 @@ async def old_new(b):
  p=await c.new_page()
  try:
   await p.goto(O+"/",wait_until="domcontentloaded");await wait(p,"v=>window.PAGE_VER===v",P)
-  ck(not await p.locator('#topbar a[data-nav=ai]').count(),"previous exact release does not mix in new AI navigation")
-  ck(not [x for x in paths() if x in (AICSS,AIJS,LABCSS,LABJS)],"previous release doesn't request new AI resources")
+  prior=json.loads((ROOT/"release-history"/P/"metadata.json").read_text())
+  previous_has_ai=all(asset in prior["assets"] for asset in (AICSS,AIJS,LABJS,LABCSS))
+  if previous_has_ai:
+   # AI existed before this update: it must remain optional, use only the old digests,
+   # and open from the exact predecessor rather than silently mixing J's newer text.
+   await p.locator('#topbar a[data-nav=ai]').wait_for(timeout=30000)
+   ck(not [x for x in paths() if x in (AICSS,AIJS,LABCSS,LABJS)],"previous AI-aware homepage does not preload AI resources")
+   await p.locator('#topbar a[data-nav=ai]').click()
+   await wait(p,"v=>window.PAGE_VER===v&&!!document.querySelector('#ai-center-root a[href*=\"view=\"]')",P)
+   rows=ctrl()["requests"]
+   for asset in (AICSS,AIJS):
+    h=prior["assets"][asset]["sha256"]
+    ck(any(r["path"]==asset and "h="+h in r["query"] and r["status"]==200 for r in rows),"previous AI page requests its own authenticated digest "+asset)
+   ck(await p.evaluate("window.PAGE_VER")==P,"previous actual AI center stays in its own version")
+  else:
+   ck(not await p.locator('#topbar a[data-nav=ai]').count(),"pre-AI exact release does not mix in new AI navigation")
+   ck(not [x for x in paths() if x in (AICSS,AIJS,LABCSS,LABJS)],"pre-AI release doesn't request new AI resources")
   ctrl("phase=current&fault=&clear=1")
   await p.goto(O+"/",wait_until="domcontentloaded");await root_ready(p)
   await p.locator('#topbar a[data-nav=ai]').click();await center_ready(p)
+  await p.goto(O+"/ai?view=lab&experiment=foundation-rule-learning",wait_until="domcontentloaded")
+  await p.locator(".ailab[data-experiment]").wait_for(timeout=30000)
+  ck(await p.locator("#aic-lab-work").get_attribute("aria-busy") is None,"mounted experiment no longer reports loading")
+  ck(await p.locator("#aic-lab-work").get_attribute("role") is None,"mounted interactive experiment is not an alert/live region")
+  ck(await p.locator("#aic-lab-work").evaluate("e=>e.parentElement.querySelector('h2').textContent")=="原理实验","outer experiment title reflects interactive content")
   rows=ctrl()["requests"]
   for asset in (AICSS,AIJS):
    h=M["assets"][asset]["sha256"]

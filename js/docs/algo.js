@@ -144,7 +144,7 @@ ${F}
 
 ## 二、动态数组
 
-Python 的 ${C}list${C}、Java 的 ${C}ArrayList${C} 都是动态数组：容量不够时申请一块更大的内存（通常扩到 1.5～2 倍）并把旧数据复制过去。单次扩容 O(n)，均摊到每次追加仍是 O(1)。
+Python 的 ${C}list${C}、Java 的 ${C}ArrayList${C} 都是动态数组：容量不够时申请一块更大的内存（增长倍率由实现决定，不是语言规范（例如 CPython list 与 Java ArrayList 策略不同））并把旧数据复制过去。单次扩容 O(n)，均摊到每次追加仍是 O(1)。
 
 ${F}java
 List<Integer> list = new ArrayList<>(1000); // 已知规模时预设容量，避免反复扩容
@@ -417,6 +417,8 @@ ${F}
 ${F}python
 from collections import deque
 def max_sliding_window(nums, k):
+    if not 1 <= k <= len(nums):
+        raise ValueError("require 1 <= k <= len(nums)")
     dq, ans = deque(), []
     for i, x in enumerate(nums):
         while dq and nums[dq[-1]] <= x:
@@ -491,7 +493,7 @@ import random
 def quick_sort(a, lo, hi):
     if lo >= hi:
         return
-    p = random.randint(lo, hi)        # 随机基准，避免有序数据退化成 O(n²)
+    p = random.randint(lo, hi)        # 随机基准，降低有序数据触发最坏情况的概率
     a[p], a[hi] = a[hi], a[p]
     pivot, i = a[hi], lo
     for j in range(lo, hi):
@@ -502,6 +504,8 @@ def quick_sort(a, lo, hi):
     quick_sort(a, lo, i - 1)
     quick_sort(a, i + 1, hi)
 ${F}
+
+本实现仍有 O(n²) 最坏时间（如大量相同元素），递归栈最坏 O(n)；三路分区可改善重复元素场景。
 
 快排的"分区"思想还能用来做**快速选择**：找第 k 大只需递归一边，平均 O(n)。
 
@@ -682,7 +686,7 @@ Top K 用堆是 O(n log k)，比全排序 O(n log n) 快，而且适合数据流
 ## ⚠ 踩坑
 
 - 递归忘写终止条件 ${C}if not root${C}，空指针报错。
-- Python 的 ${C}heapq${C} 只有小顶堆，要大顶堆就存负数。
+- Python 3.13 及以前，${C}heapq${C} 通常用小顶堆配合取负值模拟数值大顶堆；3.14 增加 heapify_max、heappush_max、heappop_max 等公开 API。详见 [Python 3.14 heapq 文档](https://docs.python.org/3.14/library/heapq.html)。
 - 层序遍历必须先取 ${C}len(q)${C} 再循环，否则会把下一层也算进来。
 
 ## ✅ 自检清单
@@ -1090,11 +1094,15 @@ ${F}python
 from functools import lru_cache
 @lru_cache(None)               # 记忆化搜索：自顶向下
 def climb(n):
+    if n < 1:
+        raise ValueError("require n >= 1")
     if n <= 2:
         return n
     return climb(n - 1) + climb(n - 2)
 
 def climb_dp(n):               # 递推：自底向上，空间压缩到 O(1)
+    if n < 1:
+        raise ValueError("require n >= 1")
     a, b = 1, 2
     for _ in range(n - 1):
         a, b = b, a + b
@@ -1289,13 +1297,21 @@ ${F}
 
 ${F}python
 parent = list(range(n))
+size = [1] * n
 def find(x):
     while parent[x] != x:
         parent[x] = parent[parent[x]]  # 路径压缩
         x = parent[x]
     return x
 def union(a, b):
-    parent[find(a)] = find(b)
+    ra, rb = find(a), find(b)
+    if ra == rb:
+        return False
+    if size[ra] < size[rb]:
+        ra, rb = rb, ra
+    parent[rb] = ra
+    size[ra] += size[rb]
+    return True
 ${F}
 
 用途：连通分量个数（547 省份数量）、判断加边是否成环（684 冗余连接）、Kruskal 最小生成树。

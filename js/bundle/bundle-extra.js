@@ -5559,6 +5559,35 @@ async function pageHelp() {
 .docs-notes{border-top:1px solid var(--border);padding-top:14px;margin-top:20px}
 .docs-notes label{font-weight:600;display:block;margin-bottom:8px}
 .docs-notes textarea{width:100%;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:12px}
+
+.flow-guide,.flow-directory{border:1px solid var(--border);border-radius:12px;padding:16px;margin:16px 0;background:var(--bg-elevated);font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.flow-head{display:flex;align-items:start;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.flow-head h2{font-size:19px;margin:0 0 8px;color:var(--text)}
+.flow-caption{font-size:12px;font-weight:700;color:var(--c-primary);margin:0 0 5px}
+.flow-muted,.flow-count,.flow-step-text>span{font-size:12px;color:var(--text-secondary)}
+.flow-guide p,.flow-directory p{margin:8px 0}
+.flow-entry,.flow-check,.flow-upnext,.flow-prereq-wrap{padding:12px;margin-top:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-subtle)}
+.flow-guide h3{font-size:15px;margin:0 0 5px;color:var(--text)}
+.flow-guide a{color:var(--c-primary);text-decoration:underline;text-underline-offset:3px}
+.flow-answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0 0}
+.flow-answers>div{padding:12px;border:1px solid var(--border);border-radius:8px}
+.flow-answers dt{font-weight:700;color:var(--text);margin-bottom:5px}
+.flow-answers dd{margin:0;color:var(--text-secondary)}
+.flow-check{border-left:3px solid var(--c-primary)}
+.flow-steps{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0 0}
+.flow-step a{min-width:0;min-height:56px;padding:8px;display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);background:var(--bg-elevated)}
+.flow-step a:hover,.flow-step a:focus-visible{border-color:var(--c-primary);background:var(--bg-subtle)}
+.flow-step-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.flow-no,.flow-kind{flex:none;border:1px solid var(--border);border-radius:5px;padding:2px 5px;white-space:nowrap;font-size:11px;color:var(--text-secondary);background:var(--bg-elevated)}
+.flow-kind.kind-m{color:var(--c-primary);font-weight:700}.flow-b,.flow-r{font-size:13px}
+.flow-prereq,.flow-related ul{padding-left:20px;margin:4px 0}
+.flow-prereq li{padding:3px 0}.flow-prereq li .flow-muted{display:block}
+.flow-original summary{cursor:pointer;font-weight:700;padding:7px}
+.flow-to-practice{margin-right:5px}
+.doc-body,.doc-body h2,#doc-qs h3,.flow-guide{scroll-margin-top:90px}.flow-to-body{margin-left:4px}
+.flow-guide :is(a,button):focus-visible,.flow-directory a:focus-visible,.flow-original summary:focus-visible{outline:2px solid var(--c-primary);outline-offset:3px}
+@media(max-width:760px){.flow-answers,.flow-steps{grid-template-columns:1fr}.flow-guide,.flow-directory{padding:12px}.flow-kind{font-size:10px}.flow-count{font-size:11px}.flow-head h2{font-size:17px}}
+
 .docs-toc-toggle{display:none}
 @media(max-width:600px){.docs-hero{padding:20px}.docs-hero h1{font-size:24px}.docs-dir-grid{grid-template-columns:1fr}.docs-controls{gap:6px}.docs-controls label{font-size:12px}.docs-search-panel{padding:12px}.docs-dir-card{min-width:0}}
 @media (max-width:900px){
@@ -5609,6 +5638,49 @@ async function pageHelp() {
     if (!lv) return null;
     const ch = (lv.chapters || []).find(c => c.id === chId);
     return ch ? { lv, ch } : null;
+  }
+
+  const flowNames={m:"主线",b:"按需选学",r:"速查复盘"};
+  const pathHref=(d,l,c)=>"/docs/"+d.id+"/"+l.id+"/"+c.id;
+  function flowList(dir){
+    const existing=flat(dir);if(!Array.isArray(dir.flow?.path))return existing;
+    const map=new Map(existing.map(x=>[x.ch.id,x]));
+    const rows=dir.flow.path.map(([id,kind])=>map.has(id)?{...map.get(id),kind}:null).filter(Boolean);
+    return rows.length===existing.length&&new Set(rows.map(x=>x.ch.id)).size===existing.length?rows:existing;
+  }
+  function lookupDoc(id){
+    for(const d of window.DOCS.dirs||[]){const hit=flat(d).find(x=>x.ch.id===id);if(hit)return {...hit,d};}
+    return null;
+  }
+  const flowTag=kind=>'<span class="flow-kind kind-'+(kind==="m"?"m":kind==="b"?"b":"r")+'">'+U.esc(flowNames[kind]||"建议阅读")+'</span>';
+  const flowLink=(d,lv,ch,label)=>'<a href="'+U.esc(pathHref(d,lv,ch))+'">'+U.esc(label||ch.title)+'</a>';
+  function directionFlow(dir){
+    const rows=flowList(dir);if(!dir.flow||!rows[0]?.kind)return "";
+    const main=rows.filter(x=>x.kind==="m").length;
+    return '<section class="card flow-directory" aria-labelledby="flow-dir-title"><div class="flow-head"><div><p class="flow-caption">推荐学习路线 · 可自由探索</p><h2 id="flow-dir-title">为什么按这个顺序学？</h2></div><span class="flow-count">'+main+' 主线 · '+(rows.length-main)+' 按需/速查</span></div>'+
+      '<p>'+U.esc(dir.flow.intro)+'</p><div class="flow-entry"><b>适合起点：</b> '+U.esc(dir.flow.entry)+'</div>'+
+      '<p class="flow-muted">已掌握的内容可跳过；按需分支不是升级必经步骤。原初级 / 中级 / 高级与阅读进度保留。</p>'+
+      '<ol class="flow-steps">'+rows.map((x,i)=>{
+        const done=isDone(dir.id,x.lv.id,x.ch.id);
+        return '<li class="flow-step flow-'+U.esc(x.kind)+'"><a href="'+U.esc(pathHref(dir,x.lv,x.ch))+'"><span class="flow-no">'+(done?"✓":(i+1))+'</span><span class="flow-step-text"><b>'+U.esc(x.ch.title)+'</b><span>'+U.esc(x.lv.name)+' · '+(x.ch.minutes?Number(x.ch.minutes)+" 分钟":"时长未标注")+' · '+(done?"已标记阅读":"未标记阅读")+'</span></span>'+flowTag(x.kind)+'</a></li>';
+      }).join("")+'</ol></section>';
+  }
+  function flowToc(dir,list,lv,ch){
+    return '<div class="dt-level"><span>推荐阅读路线</span><span class="dt-cnt">'+dirStat(dir).done+'/'+list.length+'</span></div>'+
+      list.map(x=>{const active=x.lv.id===lv.id&&x.ch.id===ch.id,d=isDone(dir.id,x.lv.id,x.ch.id),label=x.kind==="m"?"":flowNames[x.kind]+" · ";
+      return '<a class="dt-item'+(active?" active":"")+(d?" done":"")+'" href="'+pathHref(dir,x.lv,x.ch)+'"'+(active?' aria-current="page"':'')+' data-flow-label="'+U.esc(label)+'">'+(d?"✓ ":"")+U.esc(label+x.ch.title)+'</a>';}).join("");
+  }
+  function guidePanel(dir,lv,ch,hit,next,related){
+    const g=ch.guide;if(!g||!hit.kind)return "";
+    const required=(Array.isArray(g.requires)?g.requires:[]).map(lookupDoc).filter(Boolean);
+    const prereq=required.length?'<ul class="flow-prereq">'+required.map(({d,lv,ch})=>'<li>'+flowLink(d,lv,ch)+'<span class="flow-muted">'+(isDone(d.id,lv.id,ch.id)?"已标记阅读":"建议先学，已掌握可跳过")+'</span></li>').join("")+'</ul>':'<p>本章是可直接开始的知识起点。</p>';
+    const supplement=related.length?'<div class="flow-related"><b>相关选学 / 速查</b><ul>'+related.map(x=>'<li>'+flowLink(dir,x.lv,x.ch)+'</li>').join("")+'</ul></div>':"";
+    return '<section class="flow-guide" aria-labelledby="flow-guide-title"><div class="flow-head"><div><p class="flow-caption">学习导览 · '+U.esc(flowNames[hit.kind])+'</p><h2 id="flow-guide-title">这一章为什么学？</h2></div>'+flowTag(hit.kind)+'</div>'+
+      '<p class="flow-muted flow-indication">先读导览，再看原教程；已会可跳过，阅读标记不等于掌握。 <button class="btn btn-sm flow-to-body" type="button">直接阅读原教程</button></p>'+
+      '<div class="flow-prereq-wrap"><h3>先修知识</h3>'+prereq+'</div>'+
+      '<dl class="flow-answers"><div><dt>之前的方法为什么不够？</dt><dd>'+U.esc(g.problem)+'</dd></div><div><dt>本章怎样解决？</dt><dd>'+U.esc(g.outcome)+'</dd></div></dl>'+
+      '<div class="flow-check"><h3>学到什么才算会？</h3><p>'+U.esc(g.verify)+'</p><p class="flow-muted">在正文示例、隔离实验或自测中验证。不要求使用生产环境或额外购买服务。</p><button class="btn btn-sm flow-to-practice" type="button">查看本章相关练习</button> <a href="/feedback">内容有错？反馈纠正</a></div>'+
+      '<div class="flow-upnext"><h3>接下来为什么学？</h3><p>'+U.esc(g.onward)+'</p>'+(next?'<p>推荐下一步：'+flowLink(dir,next.lv,next.ch)+'</p>':'<p><a href="/docs/'+U.esc(dir.id)+'">回到方向路线</a></p>')+supplement+'</div></section>';
   }
 
   /* ============================ 页面一：方向列表 ============================ */
@@ -5724,8 +5796,10 @@ async function pageHelp() {
         <h1 style="font-size:20px">${dir.icon || "📄"} ${U.esc(dir.name)}</h1>
         <p>${U.esc(dir.desc || "")}</p>
         <div class="docs-bar" style="max-width:420px"><i style="width:${pct}%"></i></div>
-        <div class="muted" style="font-size:12px;margin-top:6px">总进度 ${st.done}/${st.total}（${pct}%）· 建议按 初级 → 中级 → 高级 顺序阅读</div>
+        <div class="muted" style="font-size:12px;margin-top:6px">总进度 ${st.done}/${st.total}（${pct}%）· ${dir.flow?"建议按下方知识脉络阅读；不限制跳读":"建议按 初级 → 中级 → 高级 顺序阅读"}</div>
       </div>
+      ${directionFlow(dir)}
+      ${dir.flow?'<details class="flow-original card"><summary>按原难度（初 / 中 / 高级）查看全部章节</summary>':""}
       ${dir.levels.map(lv => {
         const done = lv.chapters.filter(c => isDone(dir.id, lv.id, c.id)).length;
         return `
@@ -5748,6 +5822,7 @@ async function pageHelp() {
           </div>
         </div>`;
       }).join("")}
+      ${dir.flow?"</details>":""}
     `);return true;
   }
 
@@ -5778,10 +5853,13 @@ async function pageHelp() {
       try{await Promise.all([U.loadScript("marked","/vendor/marked.min.js"),U.loadScript("DOMPurify","/vendor/purify.min.js")]);}catch(_){if(onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))setMain(docsLoadFailHtml("/docs/"+dirId+"/"+lvId+"/"+chId));return;}
       if(serial!==renderSerial||!onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))return;
     }
-    const list = flat(dir);
-    const idx = list.findIndex(x => x.lv.id === lv.id && x.ch.id === ch.id);
-    const prev = idx > 0 ? list[idx - 1] : null;
-    const next = idx < list.length - 1 ? list[idx + 1] : null;
+    const list=flowList(dir);
+    const idx=list.findIndex(x=>x.lv.id===lv.id&&x.ch.id===ch.id), flowHit=list[idx]||{};
+    const hasFlow=!!flowHit.kind;
+    const prev=hasFlow?list.slice(0,idx).reverse().find(x=>x.kind==="m")||null:idx>0?list[idx-1]:null;
+    const next=hasFlow?list.slice(idx+1).find(x=>x.kind==="m")||null:idx<list.length-1?list[idx+1]:null;
+    const nextIndex=next?list.indexOf(next):list.length;
+    const related=hasFlow?list.slice(idx+1,nextIndex).filter(x=>x.kind!=="m"):[];
     const done = isDone(dirId, lvId, chId);
     document.title = ch.title + " · " + dir.name;
     const href="/docs/"+dir.id+"/"+lv.id+"/"+ch.id;
@@ -5793,7 +5871,7 @@ async function pageHelp() {
       <div class="docs-toc toc-collapsed">
         <button class="btn btn-sm docs-toc-toggle" type="button" aria-expanded="false">展开课程目录</button><div class="docs-toc-items">
         <div class="dt-dir">${dir.icon || "📄"} ${U.esc(dir.name)}</div>
-        ${dir.levels.map(l => `
+        ${hasFlow?flowToc(dir,list,lv,ch):dir.levels.map(l => `
           <div class="dt-level"><span>${U.esc(l.name)}</span><span class="dt-cnt">${l.chapters.filter(c => isDone(dir.id, l.id, c.id)).length}/${l.chapters.length}</span></div>
           ${l.chapters.map(c => {
             const active = (l.id === lv.id && c.id === ch.id);
@@ -5825,6 +5903,7 @@ async function pageHelp() {
               ${(ch.tags || []).map(t => `<span class="tag">${U.esc(t)}</span>`).join("")}
             </div>
             ${ch.body ? `<div style="font-size:13px;color:var(--text-muted);margin-bottom:6px">⚠ 技术文档会过时，请以「适用版本」为准，并结合官方文档核对。</div>` : ""}
+            ${guidePanel(dir,lv,ch,flowHit,next,related)}
             ${ch.body && ch.body.includes("```") ? `<details><summary>实操准备与验收</summary><dl>
               <dt>环境</dt><dd>${U.esc(ch.applies || dir.name)}。先记录所用版本及示例的输入数据。</dd>
               <dt>准备知识</dt><dd>${U.esc((ch.terms || []).slice(0, 4).join("、"))}</dd>
@@ -5837,14 +5916,14 @@ async function pageHelp() {
             <section class="docs-notes"><label for="doc-note">我的笔记（仅本机）</label><textarea rows="3" maxlength="8000" id="doc-note" placeholder="记录理解、实验结果或待解决的问题"></textarea><div class="learn-actions"><button class="btn btn-sm" id="doc-note-save" type="button">保存笔记</button><span id="doc-note-status" role="status"></span></div></section>
             <div class="doc-done-bar">
               <button class="btn ${done ? "" : "btn-primary"}" id="doc-done">${done ? "✓ 已学完（点击取消）" : "标记本章已学完"}</button>
-              ${next ? `<a class="btn" href="/docs/${dir.id}/${next.lv.id}/${next.ch.id}">继续下一章 →</a>` : `<span class="muted" style="font-size:13px">🎉 本方向已读到最后一章</span>`}
+              ${next ? `<a class="btn" href="/docs/${dir.id}/${next.lv.id}/${next.ch.id}">${hasFlow?"推荐下一步":"继续下一章"} →</a>` : `<span class="muted" style="font-size:13px">${hasFlow?"已到达主线末端，按需回顾选学内容":"🎉 本方向已读到最后一章"}</span>`}
             </div>
           </div>
           <div class="doc-nav">
-            ${prev ? `<a href="/docs/${dir.id}/${prev.lv.id}/${prev.ch.id}"><span class="dn-t">← 上一章（${U.esc(prev.lv.name)}）</span>${U.esc(prev.ch.title)}</a>`
-                   : `<a style="opacity:.5;pointer-events:none"><span class="dn-t">← 上一章</span>已经是第一章</a>`}
-            ${next ? `<a class="next" href="/docs/${dir.id}/${next.lv.id}/${next.ch.id}"><span class="dn-t">下一章（${U.esc(next.lv.name)}）→</span>${U.esc(next.ch.title)}</a>`
-                   : `<a class="next" style="opacity:.5;pointer-events:none"><span class="dn-t">下一章 →</span>已经是最后一章</a>`}
+            ${prev ? `<a href="/docs/${dir.id}/${prev.lv.id}/${prev.ch.id}"><span class="dn-t">← ${hasFlow?"前一个主线":"上一章"}（${U.esc(prev.lv.name)}）</span>${U.esc(prev.ch.title)}</a>`
+                   : `<a style="opacity:.5;pointer-events:none"><span class="dn-t">← ${hasFlow?"前一个主线":"上一章"}</span>${hasFlow?"这里是建议起点":"已经是第一章"}</a>`}
+            ${next ? `<a class="next" href="/docs/${dir.id}/${next.lv.id}/${next.ch.id}"><span class="dn-t">${hasFlow?"推荐下一步":"下一章"}（${U.esc(next.lv.name)}）→</span>${U.esc(next.ch.title)}</a>`
+                   : `<a class="next" style="opacity:.5;pointer-events:none"><span class="dn-t">${hasFlow?"推荐下一步":"下一章"} →</span>${hasFlow?"已到主线末端":"已经是最后一章"}</a>`}
           </div>
           <div class="card" id="doc-qs" style="margin-top:14px${ch.body ? "" : ";display:none"}">
             <h3 style="font-size:17px;margin:0 0 8px">🎯 本章相关练习</h3>
@@ -5854,6 +5933,8 @@ async function pageHelp() {
       </div>
     `);
 
+    const read=$(".flow-to-body");if(read)read.onclick=()=>{const title=$(".doc-body h2")||$(".doc-body");if(title){title.setAttribute("tabindex","-1");title.focus({preventScroll:true});title.scrollIntoView({block:"start",behavior:"instant"});}};
+    const jump=$(".flow-to-practice");if(jump)jump.onclick=()=>{const title=$("#doc-qs h3");if(title){title.setAttribute("tabindex","-1");title.focus({preventScroll:true});title.scrollIntoView({block:"start",behavior:"instant"});}};
     const bookmark=$("#doc-bookmark");
     if(bookmark)bookmark.onclick=()=>{const next=getLocal(savedKey);if(next[href])delete next[href];else next[href]=ch.title;if(putLocal(savedKey,next)){bookmark.setAttribute("aria-pressed",String(!!next[href]));bookmark.textContent=next[href]?"已收藏 · 取消":"收藏教程";}else U.toast("本机存储不可用","warn");};
     const note=$("#doc-note");
@@ -5872,8 +5953,9 @@ async function pageHelp() {
       if (tocEl) {
         tocEl.querySelectorAll(".dt-item").forEach(a => {
           const m = a.getAttribute("href").match(/^\/docs\/[^/]+\/[^/]+\/(.+)$/);
-          if (m && m[1] === chId) { a.classList.toggle("done", now); a.textContent = (now ? "✓ " : "") + ch.title; }
+          if (m && m[1] === chId) { a.classList.toggle("done", now); a.textContent = (now ? "✓ " : "") + (a.dataset.flowLabel||"") + ch.title; }
         });
+        if(hasFlow){const count=tocEl.querySelector(".dt-level .dt-cnt");if(count)count.textContent=dirStat(dir).done+"/"+list.length;}
         dir.levels.forEach(l => {
           const cnt = l.chapters.filter(c => isDone(dir.id, l.id, c.id)).length;
           const els = tocEl.querySelectorAll(".dt-level");

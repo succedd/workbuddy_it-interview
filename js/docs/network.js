@@ -80,8 +80,8 @@ ${F}
 
 - **RFC 1122** 规定联网主机必须实现的协议行为，是主机的「合格线」。
 - **CIDR（RFC 4632）**：用 ${C}192.168.1.0/24${C} 表示「地址 + 前缀长度」，取代有类地址。
-- **私有地址（RFC 1918）**：${C}10.0.0.0/8${C}、${C}172.16.0.0/12${C}、${C}192.168.0.0/16${C} 仅限内网，出公网须 NAT。
-- **特殊地址**：${C}127.0.0.1${C} 回环（走本机协议栈，不经网卡）；${C}0.0.0.0${C} 作监听地址=所有网卡、作目地址=本机/默认路由；${C}169.254.0.0/16${C} 链路本地（DHCP 失败时自分配）。
+- **私有 IPv4 地址（RFC 1918）**：${C}10.0.0.0/8${C}、${C}172.16.0.0/12${C}、${C}192.168.0.0/16${C} 不可在公网直接路由；访问公网通常经 NAT 或代理。
+- **特殊地址**：${C}127.0.0.1${C} 回环（走本机协议栈，不经网卡）；${C}0.0.0.0${C} 作监听地址=所有网卡、不是常规目标地址；默认路由写为 0.0.0.0/0；${C}169.254.0.0/16${C} 链路本地（DHCP 失败时自分配）。
 - **MTU（RFC 1191）**：以太网默认 1500 字节，超长则 IP 分片；分片显著伤性能且易被中间设备丢弃，现代做法是**路径 MTU 发现 + 不分片**。
 
 ## 三、动手实践：ss / ip / ping 排查
@@ -273,7 +273,7 @@ HTTP 是请求-响应式的**无状态**协议：服务端不记得上一次请�
 ### 1.2 方法语义：安全性与幂等性
 RFC 9110 给每个方法规定了两个正交属性：
 - **安全性（safe）**：不改变服务端状态（GET/HEAD/OPTIONS/TRACE）。安全方法可被爬虫、预取、缓存随意调用。
-- **幂等性（idempotent）**：执行一次与执行 N 次效果相同（GET/PUT/DELETE/HEAD）。幂等方法可以**安全重试**；POST 不幂等，重试可能重复下单。
+- **幂等性（idempotent）**：执行一次与执行 N 次效果相同（GET/PUT/DELETE/HEAD）。幂等方法在满足业务、超时与重试预算等条件时可重试；POST 默认不幂等，但应用可实现去重。
 
 ### 1.3 报文结构
 ${F}http
@@ -340,7 +340,7 @@ ${F}
 
 ## 四、拓展：重试、幂等与压缩
 
-- **重试与幂等**：只有幂等方法（GET/PUT/DELETE）可无脑重试；POST 要重试必须用**幂等键（Idempotency-Key）**或去重表。
+- **重试与幂等**：幂等方法（GET/PUT/DELETE 等）也要限制重试次数、退避并遵循业务语义；POST 要重试必须用**幂等键（Idempotency-Key）**或去重表。
 - **压缩**：${C}Accept-Encoding: gzip, br, zstd${C}；Brotli 通常比 gzip 小 15%–20%，对文本资源显著。
 - **CORS 预检**：跨域且非简单请求会先发 ${C}OPTIONS${C}，服务端必须回 ${C}Access-Control-Allow-Origin/Methods/Headers${C}，否则浏览器拦截。
 - **状态码运维语义**：401 = 未认证（该带凭据），403 = 已认证但无权限，404 = 资源不存在，429 = 限流（看 ${C}Retry-After${C}），502 = 网关连不上后端，503 = 过载/维护，504 = 上游超时。
@@ -467,7 +467,7 @@ ${F}
 
 ${F}text
 安全（Safe）   ：不改变服务端状态 —— GET、HEAD、OPTIONS、TRACE
-幂等（Idempotent）：执行 1 次与 N 次效果相同 —— GET、HEAD、PUT、DELETE、OPTIONS
+幂等（Idempotent）：执行 1 次与 N 次效果相同 —— GET、HEAD、PUT、DELETE、OPTIONS、TRACE
 非幂等         ：POST、PATCH（取决于实现）
 工程含义：
   - 用 GET 做「删除/扣款」是严重违规（会被预取、被重试、被 CDN 缓存）
@@ -670,7 +670,7 @@ prio / nice   调度优先级
 cputime       累计 CPU 时间（用于统计与 cgroup 限制）
 ${F}
 
-*D 状态的进程是最难处理的一种*：不可中断睡眠意味着它不响应信号（连 ${C}kill -9${C} 也杀不掉），通常是卡在磁盘 IO 或 NFS。出现大量 D 进程往往意味着存储层故障。
+*D 状态的进程是最难处理的一种*：不可中断睡眠期间通常无法立即处理终止信号（即使发送 ${C}kill -9${C} 也可能要等内核等待结束后才会退出），通常是卡在磁盘 IO 或 NFS。出现大量 D 进程往往意味着存储层故障。
 
 ${F}bash
 # 查看进程状态分布（D 状态多 -> 存储问题）
@@ -848,7 +848,7 @@ ${F}
 ## ⚠ 常见误区
 
 1. **看 MemFree 判断内存不足**：应看 ${C}MemAvailable${C}，Page Cache 随时可回收。
-2. **以为 write 返回就是落盘**：默认只写页缓存，宕机丢数据；重要写入要 ${C}fsync${C} 或 ${C}O_DIRECT${C}。
+2. **以为 write 返回就是落盘**：默认只写页缓存，宕机丢数据；重要写入要 ${C}fsync${C} （O_DIRECT 只影响缓存路径，不保证持久化；参见 [open(2)](https://man7.org/linux/man-pages/man2/open.2.html)）。
 3. **把虚拟内存当物理占用**：VmSize 申请 4G 不代表真占 4G；看 VmRSS。
 4. **忽略 swap 换页**：内存紧张初期只是变慢，频繁 swap 后服务「假死」，要监控 si/so。
 5. **大对象放栈**：超大局部数组直接撑爆栈，崩溃现场难查。
@@ -936,7 +936,7 @@ ${F}
 ### 四、页缓存与脏页回写
 
 ${F}text
-所有文件读写都经过页缓存（Page Cache），除非使用 O_DIRECT：
+普通缓冲文件 I/O 通常经页缓存；O_DIRECT 等路径可能绕过它，具体取决于文件系统与配置：
   读：先从页缓存找 -> 未命中才读磁盘并填充缓存（readahead 预读）
   写：先写页缓存 -> 标为脏页 -> 由内核回写线程周期性刷盘
 
@@ -1080,8 +1080,8 @@ ss -tan | awk 'NR>1{print $1}' | sort | uniq -c | sort -rn
 ss -tan state close-wait | head
 
 # 短连接客户端端口耗尽时：调大端口范围并复用
-sysctl -w net.ipv4.ip_local_port_range="1024 65535"
-sysctl -w net.ipv4.tcp_tw_reuse=1     # 仅客户端有效
+sysctl net.ipv4.ip_local_port_range # 只读；端口范围调整须在隔离实验中评估并保存原值
+sysctl net.ipv4.tcp_tw_reuse # 只读；取值语义依内核版本，勿盲改
 ${F}
 
 **应用层分包（脆弱 vs 正确）**：
@@ -1213,7 +1213,7 @@ ${F}bash
 # 切换/查看拥塞控制算法
 sysctl net.ipv4.tcp_congestion_control
 sysctl net.ipv4.tcp_available_congestion_control
-sysctl -w net.ipv4.tcp_congestion_control=bbr
+sysctl net.ipv4.tcp_congestion_control # 只读；切换前须验证内核支持与业务压测
 # 查看单个连接的 cwnd 与拥塞算法
 ss -tin | grep -E "cwnd|bbr|cubic"
 ${F}
@@ -1304,11 +1304,11 @@ Linux 的 netfilter 会为每条连接记录一条 conntrack 条目
   新建连接随机失败（已建立的连接通常还能用）—— 极难定位
 
 调优：
-  sysctl -w net.netfilter.nf_conntrack_max=1048576
-  sysctl -w net.netfilter.nf_conntrack_tcp_timeout_established=3600   # 从默认 5 天缩短
+  sysctl net.netfilter.nf_conntrack_max # 只读；先测使用量、内存和超时
+  sysctl net.netfilter.nf_conntrack_tcp_timeout_established # 缩短可能中断空闲长连接
   # 提高哈希桶减少冲突
-  sysctl -w net.netfilter.nf_conntrack_buckets=262144
-根治：把不需要追踪的流量标记为 NOTRACK（raw 表），或使用无 netfilter 的转发路径
+  sysctl net.netfilter.nf_conntrack_buckets # 可写性依网络命名空间及内核版本
+进一步处理：仅在确认不需要 NAT/状态防火墙且获授权的隔离环境测试 NOTRACK 等方案；保留基线、验证并准备回滚。
 ${F}
 
 ### 九、常见误区
@@ -1365,14 +1365,14 @@ ${F}
 ![TLS 1.3 握手（1-RTT）](/assets/diagrams/docs/tls13-handshake.svg)
 
 - **TLS 1.2**：2-RTT，客户端等 ServerHello 后才发密钥材料；支持大量历史算法（含不安全的 RSA 密钥交换、CBC）。
-- **TLS 1.3**：**1-RTT**（客户端直接带上密钥共享），支持 **0-RTT** 会话恢复；只保留**前向安全**的密钥交换（ECDHE）与少量 AEAD 套件，砍掉 RC4/CBC/静态 RSA，攻击面大幅缩小。
+- **TLS 1.3**：**1-RTT**（客户端直接带上密钥共享），支持 **0-RTT** 会话恢复；证书认证的临时 (EC)DHE 握手具备前向安全；PSK-only 模式不提供该保证。保留少量 AEAD 套件（[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)），砍掉 RC4/CBC/静态 RSA，攻击面大幅缩小。
 
 **前向安全（PFS）**：会话密钥由临时 ECDHE 生成，**即使服务器私钥日后泄露，也无法解密历史流量**。
 
 ## 二、RFC 8446 与证书要求
 
 - **RFC 8446**：TLS 1.3 只允许 AEAD 密码套件（如 ${C}TLS_AES_128_GCM_SHA256${C}、${C}TLS_CHACHA20_POLY1305_SHA256${C}）。
-- **证书要求**：SAN 必须包含访问域名（现代浏览器已不看 CN）；有效期（CA/B 论坛强制 ≤398 天）；必须完整下发中间证书。
+- **证书要求**：SAN 必须包含访问域名（现代浏览器已不看 CN）；有效期（公开信任 TLS 证书：2026-03-15 至 2027-03-15 签发的新证书有效期≤200 天；具体阶段以 [CA/B Forum BR](https://cabforum.org/working-groups/server/baseline-requirements/requirements/) 为准）；必须完整下发中间证书。
 - **HSTS（RFC 6797）**：${C}Strict-Transport-Security: max-age=31536000; includeSubDomains; preload${C}，强制浏览器只用 HTTPS，防降级劫持。
 - **OCSP / CT**：在线吊销检查与证书透明日志；OCSP Stapling 由服务器代为获取并随握手下发，兼顾隐私与性能。
 - **SNI**：一个 IP 承载多域名时，客户端在 ClientHello 里带上目标域名，服务器据此选证书。ECH/加密 SNI 是新一代隐私增强方向。
@@ -1637,7 +1637,7 @@ ${F}
 
 - **RFC 1034/1035** 定义 DNS 的数据模型、报文格式与查询流程，是全部 DNS 实现的基础。
 - **resolv.conf(5)**：${C}nameserver${C}（可多个，按序尝试）、${C}search${C}、${C}options timeout:1 attempts:2 rotate${C}——配置不当会造成「每次都等超时」的整体变慢。
-- **EDNS0（RFC 6891）**：扩展 UDP 报文大小、携带客户端子网（ECS，用于 CDN 精准调度）。
+- **EDNS0（RFC 6891）**：扩展 UDP 报文大小、携带客户端子网（ECS 是可选扩展，用于 CDN 调度，注意隐私和缓存分片）。
 - **DNS 传输加密**：DoT（RFC 7858，853 端口）、DoH（RFC 8484，走 HTTPS）防窃听与劫持；DoH 与浏览器结合可绕过部分网络策略。
 - **DNSSEC**：用签名链验证解析结果真实，防止缓存投毒；与「加密」是两件事，需分别部署。
 
@@ -1753,7 +1753,7 @@ ${F}
 | DNS 调度 | 权威 DNS 根据解析器 IP 返回就近节点 | 实现简单、无额外设备 | 精度受限于解析器位置（递归服务器可能远离用户）；受 ECS 支持影响 |
 | Anycast | 多节点宣告同一 IP，由 BGP 选路 | 就近接入精准、天然容灾 | 需自有 AS 与 IP 段，成本高 |
 
-**EDNS Client Subnet（ECS）**的作用：解析器把用户网段（通常 /24）附带在查询里，让权威 DNS 能按用户位置而非解析器位置返回节点。但 ECS 有隐私争议，且 Google 8.8.8.8 等公共 DNS 默认不带 ECS —— 这是「自建 DNS 与公共 DNS 命中不同节点、速度差异明显」的根因。
+**EDNS Client Subnet（ECS）**的作用：解析器把用户网段（通常 /24）附带在查询里，让权威 DNS 能按用户位置而非解析器位置返回节点。但 ECS 有隐私争议，公共递归解析器的 ECS 行为各异，例如 Google Public DNS 会自动检测支持 ECS 的权威服务器，并非一律不发送。节点差异也可能来自缓存、递归位置、调度策略和运营商线路（[Google 官方 ECS 说明](https://developers.google.com/speed/public-dns/docs/ecs)）。
 
 ### 四、CDN 缓存：命中率才是核心指标
 
@@ -1916,14 +1916,14 @@ cat /proc/<pid>/limits | grep "open files"
 
 # 调大 fd 上限（Nginx/网关类服务必需）
 ulimit -n 65535
-sysctl -w fs.file-max=1000000
+sysctl fs.file-max # 只读；先检查进程限制、系统上限及资源
 ${F}
 
 ## 四、拓展：Reactor 与 Proactor
 
 - **Reactor vs Proactor**：Reactor 是「就绪后应用自己读」（epoll/Nginx/Netty），Proactor 是「内核读完通知你」（Windows IOCP / Linux io_uring）。Go 的 netpoller 在底层用 epoll，但给上层的仍是「同步风格」。
 - **谁在用 epoll**：Nginx（多 worker + epoll）、Redis（单线程 + epoll，纯内存无锁）、Node.js（libuv）、Netty（Java NIO）。理解它就懂了**为什么 Redis 单线程能扛高并发**。
-- **C10K → C10M**：万级连接靠 epoll + 事件驱动；千万级要内核旁路（DPDK / XDP / eBPF）与用户态协议栈。
+- **C10K → C10M**：万级连接靠 epoll + 事件驱动；千万级需按连接状态、流量、内存及硬件压测，内核旁路等是候选而非硬性要求。
 - **sendfile / splice**：静态文件与代理场景用零拷贝减少数据搬运，显著降低 CPU 与内存带宽占用。
 
 ## ⚠ 常见误区
@@ -2118,7 +2118,7 @@ Linux 用**虚拟文件系统（VFS）**把 ext4 / XFS / Btrfs / overlayfs / tmp
 ### 1.3 页缓存：读写很快的真相
 读文件时内核把内容缓存进 **Page Cache**，下次直接命中内存；写默认也是**先写页缓存（write-back）**，由内核异步刷盘。所以：
 - ${C}write()${C} 返回快 ≠ 数据已落盘；
-- 要持久化必须 ${C}fsync()${C}（或 ${C}O_SYNC${C} / ${C}O_DIRECT${C}，代价是慢）。
+- 要持久化必须 ${C}fsync()${C}（或使用适当同步写入标志 O_SYNC；O_DIRECT 不保证持久化；新增或重命名文件时还应考虑父目录 fsync）。
 
 ### 1.4 一次 IO 的完整路径
 
@@ -2139,7 +2139,7 @@ ${F}
 
 ## 二、POSIX 落盘语义
 
-- **POSIX 语义**：${C}read/write${C} 不保证落盘；${C}fsync${C} 同步数据与元数据，${C}fdatasync${C} 只同步数据；${C}O_DIRECT${C} 绕过页缓存（数据库常用）。
+- **POSIX 语义**：${C}read/write${C} 不保证落盘；${C}fsync${C} 同步数据与元数据，${C}fdatasync${C} 同步数据及读回数据所需元数据；${C}O_DIRECT${C} 绕过页缓存（数据库常用）。
 - **/proc/meminfo dirty 页**：${C}Dirty${C} / ${C}Writeback${C} 反映待写回数据量；脏页过多时写压力集中爆发，表现为周期性卡顿。
 - **挂载选项**：${C}noatime${C}（减少 atime 更新写）、${C}data=ordered${C}、${C}discard/trim${C}（SSD）、${C}nosuid/noexec/nodev${C}（安全加固）。
 - **文件系统选择**：ext4 通用稳妥；XFS 大文件与高并发元数据操作更好；overlayfs 用于容器镜像分层；tmpfs 纯内存（重启即失）。
@@ -2428,20 +2428,20 @@ ${F}
 
 ${F}bash
 # —— 队列与端口 ——
-sysctl -w net.core.somaxconn=65535            # accept 队列上限
-sysctl -w net.ipv4.tcp_max_syn_backlog=65535  # 半连接队列上限
-sysctl -w net.ipv4.ip_local_port_range="1024 65535"  # 短连接客户端端口范围
+sysctl net.core.somaxconn # 只读；accept 队列上限
+sysctl net.ipv4.tcp_max_syn_backlog # 只读；半连接队列上限
+sysctl net.ipv4.ip_local_port_range # 只读；端口范围调整须在隔离实验中评估并保存原值  # 短连接客户端端口范围
 
 # —— TIME_WAIT（仅客户端有效；NAT 环境不要开 tw_recycle）——
-sysctl -w net.ipv4.tcp_tw_reuse=1
+sysctl net.ipv4.tcp_tw_reuse # 只读
 
 # —— 缓冲区：长肥管道吞吐 ——
-sysctl -w net.ipv4.tcp_rmem="4096 87380 67108864"
-sysctl -w net.ipv4.tcp_wmem="4096 65536 67108864"
+sysctl net.ipv4.tcp_rmem # 只读
+sysctl net.ipv4.tcp_wmem # 只读
 
 # —— 拥塞算法与 TFO ——
-sysctl -w net.ipv4.tcp_congestion_control=bbr
-sysctl -w net.ipv4.tcp_fastopen=3
+sysctl net.ipv4.tcp_congestion_control # 只读；切换前须验证内核支持与业务压测
+sysctl net.ipv4.tcp_fastopen # 只读
 
 # 查看是否发生「全连接队列溢出」（Send-Q 含义随状态而变，配合内核计数看）
 ss -lnt
@@ -2476,7 +2476,7 @@ ${F}
 
 1. **盲开 tcp_tw_recycle**：NAT 环境下会随机丢连接，内核 4.12 已移除；用 ${C}tcp_tw_reuse${C} 即可。
 2. **somaxconn 没调，高并发丢连接**：网关/Proxy 尤甚，且现象是「偶发超时」，很难查。
-3. **参数改了没持久化**：${C}sysctl -w${C} 重启即失效，必须写配置文件。
+3. **参数改了没持久化**：${C}sysctl -w${C} 通常重启失效；先记录原值、隔离环境单项修改、同负载验证及回滚，确有需要才经审批持久化。参考 [Linux 内核 IP sysctl](https://docs.kernel.org/networking/ip-sysctl.html)。
 4. **单核软中断打满**：没开多队列 / RSS，小包流量就能把一核吃满，其他核闲着。
 5. **buffer 一味调大**：${C}rmem/wmem${C} 过大会增加缓冲延迟（bufferbloat），按业务权衡。
 6. **只看带宽不看 PPS**：小包场景下 PPS 才是瓶颈，带宽远未打满但 CPU 已满。
@@ -2675,7 +2675,7 @@ ${F}
 ## 一、C10K 到 C10M 与 Reactor
 
 ### 1.1 从 C10K 到 C10M
-- **C10K**（单机 1 万并发连接）：传统「一连接一线程」撑不住，催生**事件驱动 + epoll**（Nginx、Node、Redis）。
+- **C10K**（单机 1 万并发连接）：传统「一连接一线程」常有较高调度和内存成本，催生**事件驱动 + epoll**（Nginx、Node、Redis）。
 - **C10M**（1 千万）：内核协议栈本身成为瓶颈，要在**内核旁路（DPDK / XDP / eBPF）**、用户态协议栈、批量 syscall、零拷贝上做文章。
 
 ### 1.2 主流并发模型对比
@@ -2962,12 +2962,12 @@ ${F}
 | overlay | 跨主机虚拟网络（Swarm/K8s CNI） | 集群 |
 
 ### 1.5 K8s 网络模型与 CNI
-K8s 的网络「三约法」：① **所有 Pod 可直接互通**（无需 NAT，扁平网络）；② **Pod 重建 IP 可变，但命名空间内所有容器共享同一 IP**；③ **Service 有稳定虚拟 IP**。实现靠 **CNI 插件**在 Pod 沙箱（pause 容器）的 netns 上插 veth、分配 IP、写路由。
+K8s 基本网络模型：① **Pod 可直接互通**（无需 NAT，但策略可能限制）；② **Pod 重建 IP 可变，同一 Pod 的容器共享网络命名空间和 IP**；③ **Service 有稳定虚拟 IP**。实现靠 **CNI 插件**在 Pod 沙箱（pause 容器）的 netns 上插 veth、分配 IP、写路由。
 
 ## 二、CNI 与 Service 负载均衡
 
 - **CNI 规范**：定义容器运行时如何调用插件（ADD/DEL/CHECK），输入输出为标准 JSON；插件负责 veth 创建、IPAM、路由。
-- **Service 负载均衡**：kube-proxy 有 **iptables 模式**（规则随 Service 数线性膨胀，大规模下匹配变慢）与 **IPVS 模式**（哈希表，O(1)，大规模更稳）。
+- **Service 负载均衡**：kube-proxy 有 **iptables 模式**（规则随 Service 数线性膨胀，大规模下匹配变慢）、历史 **IPVS 模式**（Kubernetes v1.35 起弃用）以及 nftables 模式（v1.36 起推荐，Linux 内核至少 5.13；参考 [Kubernetes IPVS 迁移说明](https://kubernetes.io/blog/2026/11/16/ipvs-removal/)）。
 - **NetworkPolicy**：默认「全通」，需显式声明入/出白名单；**这要求 CNI 支持策略**（Calico/Cilium 支持，Flannel 默认不支持）。
 - **MTU**：overlay 封装（如 VXLAN）会额外占用字节，Pod MTU 必须相应调小（常见 1450/1440），否则大包被丢或分片。
 
@@ -3049,6 +3049,7 @@ ${F}
 
 ${F}bash
 # 手工复现"Docker 网络"的全过程（理解这套机制的最好方式）
+ # 以下写操作仅在一次性隔离实验 VM 中执行（勿在生产宿主机运行）
 ip netns add ns1
 ip link add veth1 type veth peer name veth1-br
 ip link set veth1 netns ns1
@@ -3059,14 +3060,14 @@ ip netns exec ns1 ip addr add 172.18.0.2/24 dev veth1
 ip netns exec ns1 ip link set veth1 up
 ip netns exec ns1 ip route add default via 172.18.0.1
 # 宿主开启转发（容器访问外网的前提）
-sysctl -w net.ipv4.ip_forward=1
+sysctl net.ipv4.ip_forward # 仅观察；以下网络实验限完全隔离、可销毁 VM，勿改办公/生产主机
 ${F}
 
 ### 二、出网与 DNAT：为什么需要 iptables
 
 ${F}text
 容器访问外网：内网地址 172.18.0.2 -> 需转成宿主的外网 IP
-  iptables -t nat -A POSTROUTING -s 172.18.0.0/16 ! -o docker0 -j MASQUERADE
+  示意：POSTROUTING 按隔离实验网段和出接口匹配后 MASQUERADE；不可直接修改宿主机全局规则
   这就是 SNAT/MASQUERADE
 
 外部访问容器端口：DNAT
@@ -3118,7 +3119,7 @@ Service 只是一个"虚拟 IP + 端口"的抽象，后端由不同机制实现�
         每次变更要全量重写规则表（大规模集群下变更慢、CPU 抖动）
         负载均衡是随机的，不是"最少连接"
 
-2) IPVS 模式
+2) IPVS 模式（历史模式，v1.35 起弃用；新集群优先评估 nftables）
    用内核 IPVS 做四层负载均衡，支持 rr/wrr/lc 等多种调度算法
    用哈希表存储，规则数量增长时性能稳定
    缺点：需要内核模块；某些场景下 iptables 规则仍需保留（如 NodePort）
@@ -3164,7 +3165,7 @@ ${F}
 | 损耗来源 | 量级 | 缓解 |
 |---|---|---|
 | VXLAN 封装/解封装 | 每包数十微秒 CPU | 用 Underlay/BGP，或开启硬件卸载（VXLAN offload） |
-| iptables 规则链过长 | 随规则数线性增长 | 换 IPVS 或 eBPF |
+| iptables 规则链过长 | 随规则数线性增长 | 评估 nftables 或支持替代 kube-proxy 的 CNI（按版本/内核） |
 | conntrack 查询 | 每包一次哈希查找 | 减少 NAT，或用 eBPF 旁路 |
 | MTU 减少导致分片 | 显著（分片重组昂贵） | 正确设置 MTU，让应用不发超大包 |
 | 用户态代理（如早期 kube-proxy userspace） | 极高 | 不要用 userspace 模式 |
@@ -3174,7 +3175,7 @@ ${F}
 
 1. **「容器网络慢是 Docker 的锅」**。VXLAN + iptables 的组合才是主因；同宿主 bridge 转发几乎无损耗。
 2. **「ping 通就说明网络没问题」**。MTU 问题只在大包上显现，小包 ping 完全正常 —— 必须测大包。
-3. **「Service 是真实存在的 IP」**。ClusterIP 是虚拟的，只在 iptables/IPVS/eBPF 规则里存在，任何主机上都不存在这个网卡。
+3. **「Service 是真实存在的 IP」**。ClusterIP 是虚拟的，只在 iptables/IPVS/eBPF 规则里存在，IPVS 等实现可能在虚拟接口上配置该地址，不能据此判断具体实现。
 4. **「改了 iptables 规则只影响新连接」**。移除 conntrack 相关规则会让已有连接失联；变更应通过 K8s API 而非手工改规则。
 5. **「所有跨主机通信都要走 VXLAN」**。同节点通信走 bridge，根本不出宿主；这也是"同节点 Pod 通信比跨节点快很多"的原因。
 
@@ -3205,7 +3206,7 @@ ${F}
 ${C}perf${C} 以固定频率（如 99Hz）中断并记录当前调用栈，统计后生成**火焰图**：
 - 纵轴 = 调用栈（谁调用了谁），横轴 = 采样占比（宽度 = 耗时占比）；
 - 找**最宽的平顶**就是最耗时的路径，别被最顶端的小尖迷惑；
-- 采样开销低（~1%），可在生产短时使用。
+- 采样开销取决于频率、栈深度和负载；先在测试环境评估，再经授权短时采集并妥善保管敏感数据。
 
 ### 1.3 eBPF：不改代码看清内核态
 eBPF 允许在**内核事件点**（syscall 入口/出口、调度、IO、TCP 状态机）安全挂载沙箱程序，做低开销观测与统计。工具层：${C}bcc${C}（Python 封装，${C}execsnoop/biostack/tcpretrans${C} 等）、${C}bpftrace${C}（一行式 DSL）。**这是现代 Linux 性能分析的主力**。
@@ -3323,7 +3324,7 @@ ${F}bash
 # 1) 快速看热点函数（实时，适合先摸底）
 perf top -p <pid>
 
-# 2) 采样记录（-g 采集调用栈，频率 99Hz 开销可忽略）
+# 2) 采样记录（-g 采集调用栈，频率 99Hz 仍有开销，先评估）
 perf record -F 99 -p <pid> -g -- sleep 30
 
 # 3) 生成火焰图
@@ -3471,7 +3472,7 @@ ${F}
 ${F}text
 1) 观测是有成本的：先估开销再上，能用低开销工具就别上高开销的
 2) 先看全局再钻细节：dstat/sar 一屏判断层次，再针对性深挖
-3) 采样优于追踪：perf 采样对生产几乎无感，全量追踪可能拖垮服务
+3) 采样优于追踪：perf 采样通常开销较低但需测量，全量追踪可能拖垮服务
 4) 一次只改一个变量：同时改多个参数无法判断哪个起了作用
 5) 留证据：采样数据、火焰图、命令输出都存档，作为复盘与基线对比的材料
 6) 别在生产上"试试看"：所有追踪脚本先在预发验证过再上生产

@@ -43,7 +43,7 @@ FROM / JOIN     → 确定数据源（先做笛卡尔积，再按 ON 连接）
   → HAVING       → 组级过滤（WHERE 之后，可用聚合函数）
   → SELECT       → 计算输出列 / 聚合（此时才诞生别名）
   → DISTINCT     → 去重
-  → ORDER BY     → 排序（唯一能用 SELECT 别名的阶段）
+  → ORDER BY     → 排序（可使用 SELECT 别名；MySQL 的 GROUP BY/HAVING 也支持部分别名引用）
   → LIMIT/OFFSET → 截取结果行
 ${F}
 
@@ -58,7 +58,7 @@ ${F}
 ## 二、SQL 标准与写法规范
 
 - **SQL 标准（ISO/IEC 9075）语义**：INNER/LEFT/RIGHT/FULL JOIN 的语义由标准定义，对应 MySQL RM 13.2.9.2。实践中 ${C}RIGHT JOIN${C} 一律改写成 ${C}LEFT JOIN${C}，可读性更好。
-- **GROUP BY 语义**：开启 ${C}ONLY_FULL_GROUP_BY${C}（8.0 默认）后，SELECT 中的非聚合列必须全部出现在 GROUP BY 中或被聚合函数包裹，否则直接报错。这是反「薛定谔的查询结果」的硬约束。
+- **GROUP BY 语义**：开启 ${C}ONLY_FULL_GROUP_BY${C}（8.0 默认）后，非聚合 SELECT/HAVING/ORDER BY 表达式须满足 GROUP BY、函数依赖或受 WHERE 单值约束等规则，否则报错；不是每个投影列都必须逐一写入 GROUP BY。参见 [MySQL 8.0 GROUP BY Handling](https://dev.mysql.com/doc/refman/8.0/en/group-by-handling.html)。这是反「薛定谔的查询结果」的硬约束。
 - **NULL 的三值逻辑**：SQL 里 ${C}NULL${C} 既不是 TRUE 也不是 FALSE，而是 UNKNOWN。${C}WHERE col = NULL${C} 永远不成立，必须用 ${C}col IS NULL${C}。这是新手丢数据的头号来源。
 - **LIMIT / OFFSET 语义**：OFFSET 越大越慢——它要先读出并丢弃前 N 行；所以「深分页」不能用 OFFSET，要用键集分页。
 
@@ -262,7 +262,7 @@ ${F}
 | ${C}WHERE DATE(created_at) = '2026-01-01'${C} | 列被函数包裹，索引失效 | ${C}created_at >= '2026-01-01' AND created_at < '2026-01-02'${C} |
 | ${C}WHERE a = 1 OR b = 2${C} | 常见走索引合并或全表 | 拆两条 ${C}UNION ALL${C}，或建联合索引 |
 | ${C}WHERE name LIKE '%张%'${C} | 前缀通配无法走 B+Tree | 改前缀匹配 ${C}'张%'${C}，或上全文索引 |
-| ${C}WHERE id NOT IN (SELECT ...)${C} | NOT IN 遇 NULL 返回空集，且难优化 | ${C}NOT EXISTS${C} 或 ${C}LEFT JOIN ... IS NULL${C} |
+| ${C}WHERE id NOT IN (SELECT ...)${C} | 右侧含 NULL 时，未匹配项可能得到 UNKNOWN 而被 WHERE 排除；要先明确 NULL 语义，再用 NOT EXISTS 等改写 | ${C}NOT EXISTS${C} 或 ${C}LEFT JOIN ... IS NULL${C} |
 | ${C}SELECT *${C} | 破坏覆盖索引、放大网络与内存 | 明确列清单 |
 | ${C}LIMIT 1000000, 20${C} | 深翻页要扫 100 万行再丢弃 | 游标分页（见下） |
 | 在 WHERE 里对列做运算 ${C}amount+1 > 100${C} | 无法用索引 | 移项 ${C}amount > 99${C} |
@@ -456,7 +456,7 @@ ${F}
 | IP | ${C}VARCHAR(15)${C} | ${C}INT UNSIGNED${C} + ${C}INET_ATON${C}/${C}INET_NTOA${C} | 4 字节 vs 15 字节 |
 | 大 JSON | 拆成列 | ${C}JSON${C} + 生成列索引 | 8.0 支持多值索引 |
 
-**为什么不建议用 TEXT 做业务字段**：TEXT/BLOB 的溢出页机制会让行内只留 20 字节指针，每次读取都可能多一次随机 IO；而且 TEXT 列无法直接建索引（只能前缀索引），排序时会强制落盘。
+**TEXT 的选型**：是否溢出到页外取决于行格式、长度和页空间，可能增加额外 I/O；普通 B-tree 索引需要前缀长度，全文索引另有规则。排序是否落盘取决于执行计划与内存等配置，并非 TEXT 必然落盘。长文本业务仍可合理使用 TEXT。
 
 ### 三、行格式与溢出页（很多人不知道的一层）
 
@@ -556,6 +556,8 @@ ${F}
             terms: ["备份", "恢复", "容灾", "MySQL"],
             body: `
 > **官方文档基线**：[MySQL 8.0 RM → Ch.7 Backup and Recovery](https://dev.mysql.com/doc/refman/8.0/en/backup-and-recovery.html) · [MySQL RM → Ch.19 The Binary Log](https://dev.mysql.com/doc/refman/8.0/en/binary-log.html) · [PostgreSQL → Ch.25 Backup and Recovery](https://www.postgresql.org/docs/current/backup.html) · [redis.io → Persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+
+**练习边界**：所有恢复、覆盖、导入只在自己建的独立数据库实例做，先校验备份文件和目标库名；原始 binlog 可能含敏感字段，不上传日志或口令。既有备份是否可用，以实际恢复及业务校验为证据。
 
 ## 一、备份两条路线：逻辑与物理
 
@@ -770,6 +772,8 @@ ${F}
             body: `
 > **官方文档基线**：[MySQL 8.0 RM → Ch.8 Security](https://dev.mysql.com/doc/refman/8.0/en/security.html)（8.2 Access Control and Account Management / 8.4 Using Encrypted Connections）· [PostgreSQL → Ch.21 Database Roles](https://www.postgresql.org/docs/current/user-manag.html) · [redis.io → ACL](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)
 
+**练习边界**：在独立测试实例创建角色和账号，检查 SHOW GRANTS 后撤销临时账号/角色。例中读写权限是按场景演示，生产实际仅授权业务必要表和操作；全局密码策略变化需变更审批。
+
 ## 一、两级访问控制
 
 MySQL 的访问控制是**两级验证**（官方 8.2.7），理解它就能理解为什么「host 限定」是第一条防线：
@@ -901,7 +905,8 @@ CREATE ROLE 'role_readonly', 'role_app_rw', 'role_dba_readonly';
 -- 给角色授权
 GRANT SELECT ON appdb.* TO 'role_readonly';
 GRANT SELECT, INSERT, UPDATE, DELETE ON appdb.* TO 'role_app_rw';
-GRANT SELECT ON performance_schema.*, SELECT ON sys.* TO 'role_dba_readonly';
+GRANT SELECT ON performance_schema.* TO 'role_dba_readonly';
+GRANT SELECT ON sys.* TO 'role_dba_readonly';
 
 -- 授予账号角色，并设定默认激活的角色
 GRANT 'role_app_rw' TO 'app_rw'@'10.0.%';
@@ -1003,7 +1008,7 @@ ${F}
 
 ## 二、四处一致的统一规范
 
-- **统一规范**：全库、全表、全列、连接串四处的字符集与排序规则必须一致，避免「列 A 是 utf8mb4_general_ci、列 B 是 utf8mb4_0900_ai_ci」导致 JOIN 报 ${C}Illegal mix of collations${C}。
+- **统一规范**：优先统一业务需要互相比较的列、客户端编码和默认配置；MySQL 也有合法的字符集转换、排序规则推导与显式 COLLATE，避免「列 A 是 utf8mb4_general_ci、列 B 是 utf8mb4_0900_ai_ci」导致 JOIN 报 ${C}Illegal mix of collations${C}。
 - **版本一致性**：8.0 默认 ${C}utf8mb4_0900_ai_ci${C}，5.7 默认 ${C}utf8mb4_general_ci${C}；跨版本主从/迁移要显式指定排序规则，否则比较行为不一致。
 - **时区规范**：服务器 ${C}time_zone${C} 设为具体时区（如 ${C}+08:00${C} 或 ${C}Asia/Shanghai${C}）而非 SYSTEM；JDBC 连接串加 ${C}serverTimezone${C}，避免 JDBC 与服务器时区不一致造成 TIMESTAMP 漂移。
 
@@ -1052,7 +1057,7 @@ ${F}
 
 ## ✅ 自检清单
 
-- [ ] 库/表/列/连接串四处字符集与排序规则一致
+- [ ] 库/表/列/连接串编码与需要比较的列排序规则相容，跨字符集转换经测试
 - [ ] 全库使用 utf8mb4，无 utf8(utf8mb3) 残留
 - [ ] 服务器 time_zone 与 JDBC serverTimezone 一致且不为 SYSTEM
 - [ ] 业务时间用 DATETIME，绝对时刻才用 TIMESTAMP
@@ -1216,6 +1221,8 @@ ${F}
             terms: ["索引", "执行计划", "B+树", "MySQL"],
             body: `
 > **官方文档基线**：[MySQL 8.0 RM → Ch.10.3 Optimizer and Index Statistics](https://dev.mysql.com/doc/refman/8.0/en/optimization-indexes.html) · [MySQL RM → 8.8.2 EXPLAIN Output Format](https://dev.mysql.com/doc/refman/8.0/en/explain-output.html) · [InnoDB → 17.6.2.1 Clustered and Secondary Indexes](https://dev.mysql.com/doc/refman/8.0/en/innodb-index-types.html) · [InnoDB → 17.6.2.3 Invisible / Descending Indexes](https://dev.mysql.com/doc/refman/8.0/en/descending-indexes.html)
+
+**安全验证**：EXPLAIN 是计划估算；EXPLAIN ANALYZE 实际执行受支持语句，所以不是所有情况下的无副作用预览。仅在测试库运行限定范围 SELECT，先确认计划和资源负载；修改语句不可为了看计划而盲目执行。见 [MySQL EXPLAIN](https://dev.mysql.com/doc/refman/8.0/en/explain.html)。
 
 ## 一、B+ 树：聚集索引与二级索引
 
@@ -1468,7 +1475,7 @@ ${F}
 
 *SQL 标准里 RR 不防幻读，但 InnoDB 通过 **MVCC + Next-Key Lock** 在快照读与当前读两个通道都大幅抑制了幻读，这是面试与实战都常考的点。
 
-规范：业务默认用 RR；高并发写冲突场景可降 RC 配合「乐观锁版本号 / 唯一索引」防幻读；SERIALIZABLE 吞吐断崖，几乎不用。
+选型取决于业务不变量。RR 是 MySQL InnoDB 默认；RC 可减少某些锁冲突，但版本号与唯一索引只保护相应记录/唯一约束，不能普遍消除幻读；SERIALIZABLE 可能降低并发度，须基于压测和正确性选择。
 
 ## 三、动手实践：死锁定位与解除
 
@@ -1506,7 +1513,7 @@ ${F}
 
 1. **「InnoDB 行锁就是锁行」**：锁在索引记录上；无索引时退化成锁全表扫描路径。给 UPDATE/DELETE 的 WHERE 列建索引是锁粒度优化的第一课。
 2. **RC 没有幻读问题的错觉**：RC 下当前读不锁间隙，幻读真实存在；只是 RR 下业务感知不到。
-3. **长事务无感知**：${C}information_schema.innodb_trx${C} 里 TIME 巨大的事务会拖长 undo 链、阻塞 purge、放大死锁概率。监控 ${C}SELECT * FROM innodb_trx WHERE TIME > 60${C} 告警。
+3. **长事务无感知**：${C}information_schema.innodb_trx${C} 里 TIME 巨大的事务会拖长 undo 链、阻塞 purge、放大死锁概率。监控 ${C}SELECT trx_id,trx_started,trx_state FROM information_schema.innodb_trx WHERE TIMESTAMPDIFF(SECOND,trx_started,NOW()) > 60${C} 告警。
 4. **死锁当成故障**：InnoDB 自动检测并回滚代价小的事务，应用捕获 1213 错误重试即可；**不重试才是故障**。
 5. **用 SERIALIZABLE 追求「绝对安全」**：吞吐断崖式下跌，且仍不解决应用层并发写冲突，性价比极低。
 
@@ -1543,7 +1550,7 @@ for 版本 in 该行版本链（从最新往回）:
         沿 roll_ptr 找更早版本，重复判断
 ${F}
 
-**RC 与 RR 的唯一实现差异就在这里**：RC 每条语句都重建 Read View，RR 只在事务内第一次读时建一次并复用。所以 RR 下同一个事务里两次查询结果一致（可重复读），而 RC 下会看到别人新提交的数据。
+**RC 与 RR 的重要区别不止快照时机**：RC 的一致性读每次建立快照，RR 的一致性读通常复用首次快照（本事务自己的写仍可见）；锁定读与写操作不同：RR 范围搜索可能使用 next-key lock，RC 一般减少间隙锁（外键和重复键检查仍有例外）。参见 [InnoDB 事务隔离级别](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)。
 
 ### 二、四种隔离级别与它们真实解决的异常
 
@@ -1789,12 +1796,12 @@ log_slow_admin_statements = 1
 log_slow_slave_statements = 1
 ${F}
 
-**动态开关（无需重启）**：
+**动态开关（仅独立测试实例）**：先记录原值，验证日志容量和额外 I/O，测试完恢复；生产开关需变更审批。
 
 ${F}sql
 SET GLOBAL slow_query_log = ON;
 SET GLOBAL long_query_time = 0.5;   -- 注意：对已有连接不生效，需重连
-SET GLOBAL log_queries_not_using_indexes = ON;
+-- 不默认打开 log_queries_not_using_indexes；会扩大日志量，须评估后短时启用。
 ${F}
 
 ### 二、从日志到「Top SQL」：指纹化聚合
@@ -1904,6 +1911,8 @@ ${F}
             terms: ["主从", "读写分离", "复制", "MySQL"],
             body: `
 > **官方文档基线**：[MySQL 8.0 RM → Ch.19 Replication](https://dev.mysql.com/doc/refman/8.0/en/replication.html)（19.2 Replication Sources / 19.2.1 Binary Log File Position Based / 19.4.11 Semisynchronous Replication / 19.3 GTID-Based Replication）· [MySQL RM → 19.2.5 Replication Channels](https://dev.mysql.com/doc/refman/8.0/en/replication-channels.html) · [MySQL RM → 19.4.3 Replication Threads](https://dev.mysql.com/doc/refman/8.0/en/replication-implementation-details.html)
+
+**练习边界**：复制配置、半同步与账号修改仅用于明确版本的独立主从实验环境，勿在生产执行 SET GLOBAL 或改主；使用状态指标区分连接/relay log/应用延迟，不能只看 Seconds_Behind_Source。
 
 ## 一、复制原理：三个线程与延迟三段
 
@@ -2128,9 +2137,11 @@ ${F}
             body: `
 > **官方文档基线**：[redis.io → Data Types](https://redis.io/docs/latest/develop/data-types/) · [redis.io → Persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) · [redis.io → Latency 诊断](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/) · [redis.io → Key Eviction](https://redis.io/docs/latest/operate/oss_and_stack/management/config/)
 
+**持久化验证**：Redis 可以是缓存或持久化数据服务，RDB/AOF 按数据正确性与恢复目标取舍；WAIT/副本确认不等于强一致保证，真实故障可能超出每秒刷盘的通常损失范围。见 [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)。
+
 ## 一、单线程模型与多态编码
 
-Redis 命令执行是**单线程**（6.0+ 仅网络 IO 多线程），**任何一条慢命令都会阻塞所有请求**。理解这点就理解了所有延迟问题的根源。其数据结构采用**多态编码**：同一逻辑类型根据数据量自动在多种底层编码间切换，以平衡内存与性能：
+Redis 大多数普通命令由主线程串行执行（部分网络 I/O、后台任务和特定实现可能用多线程），**任何一条慢命令都会阻塞所有请求**。理解这点就理解了所有延迟问题的根源。其数据结构采用**多态编码**：同一逻辑类型根据数据量自动在多种底层编码间切换，以平衡内存与性能：
 
 | 类型 | 底层编码（自动转换） | 高频场景 |
 |---|---|---|
@@ -2155,7 +2166,7 @@ ${F}
 
 ${F}conf
 appendonly yes
-appendfsync everysec      # always=不丢 | everysec=最多丢 1 秒 | no=交给 OS
+appendfsync everysec      # always=高耐久性（仍受设备、故障条件限制） | everysec=通常约 1 秒；故障和刷盘延迟可能扩大损失 | no=交给 OS
 auto-aof-rewrite-percentage 100
 auto-aof-rewrite-min-size 64mb
 ${F}
@@ -2266,7 +2277,7 @@ ${F}ini
 # 推荐配置：开启混合持久化
 appendonly yes
 appendfilename "appendonly.aof"
-appendfsync everysec                  # 每秒钟 fsync，最多丢 1 秒（默认且均衡）
+appendfsync everysec                  # 每秒钟 fsync，通常约 1 秒；故障和刷盘延迟可能扩大损失（默认且均衡）
 aof-use-rdb-preamble yes              # 混合持久化
 auto-aof-rewrite-percentage 100
 auto-aof-rewrite-min-size 64mb
@@ -2280,7 +2291,7 @@ ${C}appendfsync${C} 三档的真实取舍：
 
 ${F}text
 always   ：每条命令 fsync -> 最安全，吞吐可能掉到 1/100（SSD 也扛不住）
-everysec ：后台每秒 fsync -> 生产默认；最坏丢 1 秒数据
+everysec ：后台每秒 fsync -> 生产默认；通常约 1 秒；不是绝对 RPO 保证
 no       ：交给 OS 决定 -> 性能最好，可能丢 30 秒
 ${F}
 
@@ -2370,6 +2381,8 @@ ${F}
             body: `
 > **官方文档基线**：[MySQL 8.0 RM → 5.1.8 Server System Variables (max_connections)](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html#sysvar_max_connections) · [MySQL RM → 5.1.14 Wait Timeout](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html#sysvar_wait_timeout) · [PostgreSQL → Ch.27 Client Connection Defaults](https://www.postgresql.org/docs/current/runtime-config-client.html) · [PgBouncer Docs](https://www.pgbouncer.org/)
 
+**连接排查**：先看运行指标、账号及语句来源；KILL 示例仅用于自己创建并识别的测试连接，生产不得直接执行自动生成的会话终止命令。
+
 ## 一、连接的成本与连接池本质
 
 数据库连接是**有成本的资源**：每个连接对应一个后端线程/进程、占用内存（MySQL 每连接默认约数 MB 的 buffer）、持有事务与锁。连接数失控是「数据库突然挂掉」的头号非 SQL 原因。
@@ -2381,7 +2394,7 @@ ${F}
 ## 二、连接数、超时与池参数规范
 
 - **max_connections 设定规范**：按「应用连接池上限之和 + 运维/监控余量」设定，而不是拍脑袋。预留 10%~20% 给运维，避免连不上无法排查。
-- **超时规范**：${C}wait_timeout${C} / ${C}interactive_timeout${C} 控制空闲连接回收（默认 8 小时太长，建议 300~600s）；连接池的 maxIdle 与之对齐，避免「连接被服务端回收后客户端还在用」的 ${C}MySQL server has gone away${C}。
+- **超时规范**：${C}wait_timeout${C} / ${C}interactive_timeout${C} 控制空闲连接回收（默认 8 小时太长，建议 300~600s）；连接池空闲超时 idleTimeout、最大生命周期 maxLifetime 应结合数据库和中间网络设备的实际回收策略调整（maxIdle 通常是空闲连接数，非时间），避免「连接被服务端回收后客户端还在用」的 ${C}MySQL server has gone away${C}。
 - **连接池参数规范**：最大池大小按「并发峰值 / 单连接处理能力」估算；${C}maxWait${C} 控制获取连接超时，避免线程无限堆积。
 - **PgBouncer 模式规范**：PostgreSQL 短连接成本极高，生产必须用连接池；transaction 模式复用率最高但要求应用不依赖会话级状态（如临时表、SET 变量）。
 
@@ -2629,9 +2642,9 @@ ${F}
 | **Sharding（分片）** | 中间件 / 应用 | 否（跨实例跨库） |
 | **NoSQL** | 换存储 | 否 |
 
-**分区**解决单表文件与查询范围问题：${C}PARTITION BY RANGE${C}（时间序列归档）、${C}HASH${C}（打散热点）。原理是表数据按分区键落到不同物理文件，范围查询可「剪枝」掉无关分区。限制：分区键必须是主键/唯一键的子集、跨分区查询仍单实例、单实例仍有容量上限。
+**分区**解决单表文件与查询范围问题：${C}PARTITION BY RANGE${C}（时间序列归档）、${C}HASH${C}（打散热点）。原理是表数据按分区键落到不同物理文件，范围查询可「剪枝」掉无关分区。限制：MySQL 分区表达式涉及的每个列必须包含在该表的每一个唯一键（含主键）中、跨分区查询仍单实例、单实例仍有容量上限。
 
-**分片**解决单实例容量与吞吐天花板：数据散到 N 个 MySQL 实例。**先分区后分片**——大多数业务走到分区就够了。
+**分片**解决单实例容量与吞吐天花板：数据散到 N 个 MySQL 实例。先通过查询、索引、机器容量与可靠性验证瓶颈；分区是可选优化，分片不是必经阶段。
 
 ## 二、分片键选择
 
@@ -2654,22 +2667,16 @@ ShardingSphere 两种形态（官方 Concepts）：
 | **ShardingSphere-JDBC** | 应用内 jar | 性能无代理损耗，Java 技术栈首选 |
 | **ShardingSphere-Proxy** | 独立进程 | 语言无关、DBA 直接用 SQL 客户端管理 |
 
-${F}yaml
-# ShardingSphere-JDBC 分片配置示例（简化）
-rules:
-  sharding:
-    tables:
-      orders:
-        actual-data-nodes: ds_\${0..7}.orders_\${0..63}     # 8 库 64 表
-        table-strategy:
-          standard:
-            sharding-column: user_id
-            sharding-algorithm-name: orders-mod
-    sharding-algorithms:
-      orders-mod:
-        type: INLINE
-        props:
-          algorithm-expression: ds_\${user_id % 8}.orders_\${user_id % 8}
+${F}text
+# ShardingSphere 5.x 分片概念骨架（伪配置；不是可直接启动的完整 YAML）
+# 每库 64 表、8 库：将逻辑桶 0..511 映射为 (db, table)。
+# 示例假设 user_id 为非负整数；散列/迁移策略须单独验证。
+logical_bucket = user_id % 512
+database = logical_bucket // 64
+table = logical_bucket % 64
+# user_id=81 -> ds_1.orders_17
+# 验收：检查所有512个逻辑桶是否都能路由，不要让库表使用同一个取模导致大量节点空闲。
+# 真正的 JDBC/Proxy 配置按所用 ShardingSphere 版本官方 YAML 规范补齐数据源/策略。
 ${F}
 
 ## 四、拓展：分片后失去的能力与 Vitess
@@ -2742,9 +2749,9 @@ ${F}
 | hash 取模 | **灾难**：几乎全量搬迁 | 最简单 | 分片数固定不再变 |
 | range | 只搬迁相邻段 | 简单 | 时间/ID 有序，可预分片 |
 | 一致性哈希 | 只影响相邻节点约 1/N | 需虚拟节点 | 缓存类、节点动态增减 |
-| 预分片 + 映射表 | 扩容时只改映射 | 需维护元数据 | **生产首选**（如 1024 个逻辑分片映射到 N 个物理库） |
+| 预分片 + 映射表 | 迁移对应逻辑分片后更新映射 | 需维护元数据 | **生产首选**（如 1024 个逻辑分片映射到 N 个物理库） |
 
-**预分片是唯一「扩容不需搬迁」的设计**：一开始就按 1024 个逻辑分片建表，物理上先放 4 个库、每库 256 张表；未来扩到 8 个库，只需把部分逻辑分片整体迁移 —— 单次迁移量可控、可灰度、可回滚。
+**预分片让扩容时迁移粒度更可控，并不意味着不用搬迁**：一开始就按 1024 个逻辑分片建表，物理上先放 4 个库、每库 256 张表；未来扩到 8 个库，只需把部分逻辑分片整体迁移 —— 单次迁移量可控、可灰度、可回滚。
 
 ### 四、ShardingSphere 配置骨架
 
@@ -2760,7 +2767,7 @@ spring:
         tables:
           t_order:
             actual-data-nodes: ds$->{0..1}.t_order_$->{0..15}
-            database-strategy:                      # 库分片：user_id 后 1 位决定库
+            database-strategy:                      # 旧版 Spring Boot 配置骨架；按实际版本核对
               standard:
                 sharding-column: user_id
                 sharding-algorithm-name: db-inline
@@ -2771,7 +2778,7 @@ spring:
         sharding-algorithms:
           db-inline:
             type: INLINE
-            props: { algorithm-expression: ds$->{user_id % 2} }
+            props: { algorithm-expression: ds$->{(int)(user_id / 16) % 2} }
           tbl-inline:
             type: INLINE
             props: { algorithm-expression: t_order_$->{user_id % 16} }
@@ -2997,11 +3004,11 @@ ${F}
 ### 五、容灾演练：唯一的验收方式
 
 ${F}text
-演练清单（每季度至少一次）：
-  [ ] 单副本 kill -9：验证自动切换是否在 RTO 内完成
-  [ ] 模拟网络分区（iptables DROP 掉主从端口）：验证不脑裂
+演练清单（仅授权隔离环境，频率按业务风险和恢复目标设定，先备份并写明停止、回滚及验收条件）：
+  [ ] 隔离测试副本退出：验证自动切换是否在 RTO 内完成；先确认模拟目标和数据备份
+  [ ] 在批准的隔离实验中模拟网络分区：验证不脑裂；不得修改生产防火墙规则
   [ ] 主库磁盘满：验证告警是否触发、是否有只读兜底
-  [ ] 误删表：验证 PITR 能否恢复到指定时间点，实测 RTO
+  [ ] 在测试数据库模拟误操作：验证 PITR 能否恢复到指定时间点，实测 RTO；禁止删真实业务表
   [ ] 机房断电演练：验证异地副本可用性与数据差异
   [ ] 记录每次演练的真实 RTO/RPO，与承诺值对照并写进报告
 ${F}
@@ -3199,7 +3206,7 @@ sysbench oltp_read_write \\
 sysbench oltp_read_write --mysql-db=bench cleanup
 ${F}
 
-**${C}--rand-type=zipfian${C} 不能省**：均匀分布（uniform）会让索引访问过于平均，压不出真实的热点效应；线上访问几乎总是幂律分布，zipfian 更接近现实。
+分布参数来自真实业务：uniform 测均匀基线，zipfian 模拟热点，按生产分布或匿名聚合指标构造负载；不同分布的结果不可直接混比。sysbench prepare/run/cleanup 仅在专用测试库执行，cleanup 会删除测试表。
 
 ### 四、压测的正确姿势（八条纪律）
 
@@ -3301,7 +3308,7 @@ ${F}text
 阶段⑦ 下线旧库     : 观察一个业务周期后回收
 ${F}
 
-双写实现要点：先写旧库成功，再写新库（新库失败仅告警不影响主流程）；CDC 重放可能重复，目标端按主键 UPSERT 保证幂等；两库写不追求分布式事务，靠「以谁为准 + 对账修复」收敛。
+双写实现要点：先写旧库成功，再写新库（新库失败仅告警不影响主流程）；CDC 重放可能重复，目标端按主键及单调业务版本（或可靠 CDC 顺序）条件 UPSERT，拒绝过时事件；纯覆盖可能让迟到旧值覆盖新值；两库写不追求分布式事务，靠「以谁为准 + 对账修复」收敛。
 
 ## 四、拓展：gh-ost / pt-osc 影子表
 
@@ -3443,7 +3450,7 @@ FROM t GROUP BY blk ORDER BY blk;
 ${F}
 
 ${F}bash
-# pt-table-checksum 用于主从一致性（也适用于两个结构相同的库，通过 --databases 指定）
+# pt-table-checksum 用于主从一致性（不能直接用于两套彼此独立的数据库；独立迁移库采用一致时间点的分块业务对账）
 pt-table-checksum --host=... --databases=appdb --tables=orders \\
   --chunk-size=1000 --max-load="Threads_running=30" --replicate=percona.checksums
 # 差异行同步（先 --dry-run 查看，再实跑）
@@ -3460,12 +3467,12 @@ ${F}text
   4) 观察期内随时可回滚：把读切回旧库（旧库仍在同步，数据不丢）
 
 回滚的前提条件（必须提前准备）：
-  - 旧库保持双向同步或至少保持可写（否则新库期间产生的数据无法回到旧库）
+  - 旧库必须通过可靠反向同步或迁移补齐成为与权威侧一致且可安全接管的状态；仅保持可写不代表有新数据
   - 补偿表清空/对账无差异
   - 回滚脚本已演练过，且知道确切的回滚时间点
 ${F}
 
-**最危险的状态是「停掉旧库同步但还在双写」**：此时旧库落后、新库有增量，一旦想回滚就要做反向数据补齐，成本极高。要么保持双向同步，要么早点决定不回头。
+**危险状态包括切写后旧库停止接收增量**：此时旧库落后、新库有增量，一旦想回滚就要做反向数据补齐，成本极高。要么保持双向同步，要么早点决定不回头。
 
 ### 七、常见误区
 
@@ -3493,6 +3500,8 @@ ${F}
             body: `
 > **官方文档基线**：[Percona Toolkit → pt-table-checksum](https://docs.percona.com/percona-toolkit/pt-table-checksum.html) · [pt-table-sync](https://docs.percona.com/percona-toolkit/pt-table-sync.html) · [MySQL 8.0 RM → 19.5.1.30 Replication and Transaction Inconsistencies](https://dev.mysql.com/doc/refman/8.0/en/replication-features-transactions.html) · [Google SRE Book → Ch.26 Data Integrity](https://sre.google/sre-book/data-integrity/)
 
+**隔离与取证**：工具会在源端创建/写校验表并依赖复制，非纯读操作；仅在测试拓扑操作，保持安全检查打开。不要执行自动生成的修复 SQL，先以主键/权威侧定范围、保留备份并验证恢复。
+
 ## 一、主从为何分叉与校验原理
 
 复制是「尽力而为」的传输：网络闪断、从库磁盘坏块、人为在从库改数据、版本差异的 SQL 行为不同——都可能导致主从数据悄悄分叉。**分叉不会自己告警**，只会某天以「用户余额对不上」的形式爆发。所以一致性校验是 DBA 的例行体检，不是事故后的补救。
@@ -3504,16 +3513,15 @@ ${F}
 - **校验频率规范**：主从环境每周例行 pt-table-checksum；双写/迁移期间 T+0 与 T+1 双轨对账。
 - **chunk 规范**：${C}--chunk-size${C} 控制每块行数（自动调节），太大则单块锁/负载高，太小则 overhead 大。
 - **权威侧规范**：每类数据明确谁是 Source of Truth（资金类通常以银行流水为准，而非任一数据库）。
-- **Redis 一致性规范**：任何缓存 key 都必须设 TTL，否则成为一致性黑洞（无法自然收敛）。
+- **Redis 一致性规范**：对可能变旧的缓存设置 TTL 和失效机制；持久化索引、状态键等由生命周期与重建流程决定，不能统一套用 TTL。
 
 ## 三、动手实践：pt-table-checksum 与业务对账
 
 ${F}bash
 pt-table-checksum \\
-  --host=主库IP --user=dba --password=... \\
+  --host=127.0.0.1 --user=lab_checker --ask-pass \\
   --databases=shop \\
-  --chunk-size=1000 \\          # 每块行数，自动调节
-  --no-check-binlog-format \\   # ROW 格式时需要
+  --chunk-size=1000 \\
   --replicate=percona.checksums
 
 # 结果：DIFFS 列 > 0 的表即分叉
@@ -3524,7 +3532,7 @@ ${F}
 ${F}bash
 # 只修复分叉的分块，以主库为准（会把数据写回主库再同步到从库）
 pt-table-sync --replicate=percona.checksums \\
-  --tables=shop.orders h=主库IP,u=dba,p=... --print   # 先 --print 预览
+  --tables=orders h=127.0.0.1,D=shop,u=lab_checker --print   # 先 --print 预览
 ${F}
 
 **双写/迁移场景的业务对账**（pt-table-checksum 只解决主从复制一致性，跨库需自建）：
@@ -3623,20 +3631,19 @@ ${F}text
 ${F}
 
 ${F}bash
-pt-table-checksum --host=primary --user=checker --password=*** \\
+pt-table-checksum --host=127.0.0.1 --user=lab_checker --ask-pass \\
   --databases=appdb \\
   --chunk-size=1000 --chunk-time=0.5 \\
   --max-load="Threads_running=25" --critical-load="Threads_running=60" \\
-  --replicate=percona.checksums --no-check-binlog-format
+  --replicate=percona.checksums
 
-# 只显示有差异的表
-pt-table-checksum --replicate=percona.checksums --databases=appdb ... 2>/dev/null
+# 校验完成后直接查询已有 checksums 表（不要隐藏校验工具报错）
 # 差异行的定位
 SELECT db, tbl, chunk, this_cnt, master_cnt, this_crc, master_crc
 FROM percona.checksums WHERE master_cnt <> this_cnt OR master_crc <> this_crc;
 ${F}
 
-**重要限制**：${C}binlog_format${C} 必须是 ROW（否则校验和语句会以 STATEMENT 形式复制，产生误判）；且表必须有唯一索引或主键用于分块。
+**重要限制**：Percona pt-table-checksum 依赖语句型复制：工具尝试为源端会话设 STATEMENT；级联 ROW 副本可能无法传播正确校验，PXC 8.0+ 不支持。保留默认安全检查、核对拓扑、表索引与权限限制，仅在授权测试环境验证；不得为了校验而关闭检查或随意切换全局日志格式。见 [官方适用限制](https://docs.percona.com/percona-toolkit/pt-table-checksum.html)。
 
 ### 四、漂移的成因清单
 
@@ -3782,7 +3789,7 @@ Redis 侧用 redis_exporter 采集命中率（${C}redis_keyspace_hits/(hits+miss
 | P1 | QPS 异常抖动 / 慢查询数环比 ×3 / 连接数逼近上限 | 30 分钟内 |
 | P2 | 磁盘 > 85% / 复制中断但已降级 | 工作时间 |
 
-边界：监控要覆盖「隐性故障」——长事务（${C}innodb_trx TIME > 60${C}）、MDL 锁等待（${C}metadata_locks${C}）、复制 IO/SQL 线程断；日志需要集中收集（ELK/Loki）并带 traceId；告警必须有人认领、有升级路径，否则告警噪声化。
+边界：监控要覆盖「隐性故障」——长事务（${C}TIMESTAMPDIFF(SECOND,trx_started,NOW()) > 60（information_schema.innodb_trx）${C}）、MDL 锁等待（${C}metadata_locks${C}）、复制 IO/SQL 线程断；日志需要集中收集（ELK/Loki）并带 traceId；告警必须有人认领、有升级路径，否则告警噪声化。
 
 ## ⚠ 常见误区
 

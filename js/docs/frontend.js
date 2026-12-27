@@ -306,7 +306,7 @@ meta.set(el, computedStuff);   // el 被回收时条目自动消失
 ${F}
 
 ### ESM vs CommonJS：live binding 与静态结构
-ESM 是**静态结构 + 实时绑定**：import 拿到的是「引用」而非拷贝，导出方改了值，导入方看得到最新值；CommonJS 是运行时的值拷贝。ESM 的静态特性让打包器能做 tree-shaking 与循环依赖分析。
+ESM 是**静态结构 + 实时绑定**：import 拿到的是「引用」而非拷贝，导出方改了值，导入方看得到最新值；CommonJS 在运行时返回 module.exports；若导出对象，同一对象属性的变更可被观察，但解构拿到的普通值不是 ESM 的实时绑定。[Node.js 模块文档](https://nodejs.org/api/modules.html)。ESM 的静态特性让打包器能做 tree-shaking 与循环依赖分析。
 
 ${F}js
 // counter.mjs
@@ -559,7 +559,7 @@ MDN 明确强调这是 fetch 最常见的误用点。配套：${C}AbortControlle
 
 1. **POST 302 重定向后变 GET 引发困惑**：301/302 按规范允许改写方法，浏览器普遍把 POST 降为 GET；接口设计不要依赖「重定向保留 POST」。
 2. **给 HTML 也设长 max-age**：发版后用户拿旧 HTML 引用旧哈希 JS，旧文件已被清理则白屏。入口文件 no-cache、静态资源才 immutable。
-3. **CORS 报错去查服务端日志没头绪**：预检失败只看 OPTIONS 响应头；DevTools Network 面板勾选「Preserve log」并看 Console 的 CORS 具体提示。
+3. **CORS 报错去查服务端日志没头绪**：先查看 OPTIONS 预检（若有）、正式请求/响应、重定向、证书与网络错误；实际响应也必须包含匹配的 CORS 头；DevTools Network 面板勾选「Preserve log」并看 Console 的 CORS 具体提示。
 4. **以为加了 CDN 就自动有缓存**：CDN 尊重源站 Cache-Control；${C}private${C} / ${C}no-store${C} 的资源 CDN 不缓存，需按目录策略明确配置。
 
 ## ✅ 自检清单
@@ -602,7 +602,7 @@ HTTP/1.1 的 ${C}keep-alive${C} 复用 TCP 连接，但请求是**串行**的—
 ${C}ETag${C} 是内容指纹，比 ${C}Last-Modified${C}（秒级精度）更精确；弱校验 ${C}W/"..."${C} 表示「语义等价即可」。命中条件请求返回 **304 且无 body**——省的是整包流量，不是请求本身。
 
 ### 实战：Service Worker 缓存与 HTTP 缓存的分层
-SW 拦截 fetch，可自建策略（CacheFirst / NetworkFirst / StaleWhileRevalidate）。注意**两层缓存会叠加**：SW 的 Cache Storage 存的是 HTTP 响应，若资源带 ${C}immutable${C} 长缓存，SW 逻辑更新了也拿不到新资源——**发版必须靠 SW 版本升级 + skipWaiting 流程**（本站 it-interview 右下角的「有新版本，点击刷新」胶囊正是此机制）。
+SW 拦截 fetch，可自建策略（CacheFirst / NetworkFirst / StaleWhileRevalidate）。注意**两层缓存会叠加**：SW 的 Cache Storage 存的是 HTTP 响应，若资源带 ${C}immutable${C} 长缓存，SW 逻辑更新了也拿不到新资源——应使用内容哈希资源、明确的 HTML 缓存策略与版本一致性校验。SW 可在旧页面安全退出后启用新版本，skipWaiting 不是必须，直接激活可能让旧页面混用新资源。本站应在安全启用点确认版本更新，保护录制和编辑中的状态。[ServiceWorker 生命周期](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API)。
 
 ${F}js
 // SW 发版：新 SW 安装后等待，由页面提示用户点击再接管
@@ -839,7 +839,7 @@ async function load() {
 }
 ${F}
 
-三条纪律：① 无依赖的 await 用 ${C}Promise.all${C} 并行（串行 await 是接口耗时翻倍的常见原因）；② ${C}await${C} 只在 ${C}async${C} 函数内；forEach 回调里的 await 不生效（用 ${C}for...of${C} 串行）；③ async 函数永远返回 Promise，${C}return x${C} 等价 ${C}return Promise.resolve(x)${C}。
+三条纪律：① 无依赖的 await 用 ${C}Promise.all${C} 并行（串行 await 是接口耗时翻倍的常见原因）；② ${C}await${C} 可在 ${C}async${C} 函数内和 ES 模块顶层使用；async forEach 回调里的 await 会等待各自任务，但 forEach 本身不等待这些 Promise（用 ${C}for...of${C} 串行）；③ async 函数永远返回 Promise，${C}return x${C} 等价 ${C}return Promise.resolve(x)${C}。
 
 ## 四、错误处理与取消
 
@@ -858,10 +858,10 @@ ${F}
 
 ## ⚠ 常见误区
 
-1. **在 Promise 链里 try/catch**：链上错误只在 ${C}.catch${C} 出现；async 函数里才用 try/catch。
+1. **在 Promise 链里 try/catch**：未 await 或 return 的异步 rejection 不会被外层同步 try/catch 捕获；可用 ${C}.catch${C}，或在 async 函数中 await 并 try/catch。
 2. **new Promise 后又 .then 链再套回调**（Promise 构造反模式）：只有包装「真正的回调 API」时才用 ${C}new Promise${C}，且 resolve/reject 只能调用其一。
 3. **漏 await 导致「悬空 Promise」**：错误无人接收（unhandledrejection）；ESLint 的 ${C}no-floating-promises${C}（TS 规则）可拦截。
-4. **以为 setTimeout(fn, 0) 立即执行**：最少 4ms 嵌套限制 + 排队等待；要「DOM 更新后立即跑」用 ${C}queueMicrotask${C} 或 ${C}requestAnimationFrame${C}。
+4. **以为 setTimeout(fn, 0) 立即执行**：定时器需排队，超过规定嵌套层数才有最少 4ms 限制；按需要在微任务或下一帧绘制前运行可考虑 ${C}queueMicrotask${C} 或 ${C}requestAnimationFrame${C}。
 
 ## ✅ 自检清单
 
@@ -1812,7 +1812,7 @@ ${F}
 ## 三、上报设计的工程细节
 
 1. **采样率**：全量上报在高峰期会打爆接收端；按用户尾号哈希采样（错误类 10%~100%，性能类 1%~10%），错误率高时自动提额（动态采样）。
-2. **批量与容错**：队列 + 定时批量（${C}navigator.sendBeacon(url, blob)${C}——页面卸载也不丢，比 fetch keepalive 更省心）。
+2. **批量与容错**：队列 + 定时批量（${C}navigator.sendBeacon(url, blob)${C}——适于轻量离开页面上报；返回 true 只表示已排队，不保证送达，false 表示未排队；[MDN 文档](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon)）。
 3. **上下文齐备**：版本号（release）、用户标识（哈希后）、面包屑（最近 20 个动作）、设备信息——没有 release 字段的错误无法对应代码版本，等于白收。
 4. **Source Map 管控**：压缩产物 + map 文件**只传给监控平台，不部署到线上**（防源码泄露）；Sentry 的 release + sourcemaps 上传工作流即为此设计。
 
@@ -1842,7 +1842,7 @@ ${F}
 ## ⚠ 常见误区
 
 1. **只监控「有异常抛出」的错误**：白屏、接口静默失败、数据错乱不抛异常；需要「页面存活心跳 + 关键节点埋点」兜底。
-2. **上报接口用普通 fetch**：页面关闭/崩溃时丢最后一批数据；卸载场景必须 ${C}sendBeacon${C}。
+2. **上报接口用普通 fetch**：页面关闭/崩溃时丢最后一批数据；退出页面时可优先在 visibilitychange 进入 hidden 时用 ${C}sendBeacon${C} 或适用条件下 fetch keepalive，仍不保证送达。
 3. **错误堆栈没有 sourcemap 就当噪音**：压缩堆栈几乎不可读；release+sourcemap 是监控可用的前提。
 4. **监控平台当垃圾桶**：无人值守的告警群比没有告警更糟；每条规则必须有 owner 与响应 SLA。
 
@@ -1994,7 +1994,7 @@ new ModuleFederationPlugin({
 // 使用：const Cart = React.lazy(() => import("cart/Cart"));
 ${F}
 
-${C}shared + singleton: true${C} 让 React 只加载一份——**版本协商失败时会回退到一方自带版本**，两端 React 大版本必须兼容。
+${C}shared + singleton: true${C} 让 React 只加载一份——版本冲突的处理依 requiredVersion、strictVersion、fallback 等配置而异，可能警告或报错；两端 React 版本必须兼容。[Webpack Module Federation 配置](https://webpack.js.org/plugins/module-federation-plugin/)。
 
 ## 四、隔离：样式与 JS 沙箱
 
@@ -2171,10 +2171,10 @@ ${F}
 
 ## ⚠ 常见误区
 
-1. **「一套代码全端」的过度承诺**：跨端框架省的是 70% 代码，剩下 30% 是平台差异——预算与排期必须包含它。
+1. **「一套代码全端」的过度承诺**：跨端框架可共享部分代码，但比例取决于功能和平台限制——预算与排期必须包含它。
 2. **RN 版本长期滞留旧架构**：新架构（0.68+）性能差异显著，升级要排期；社区模块的架构兼容性先查再说。
 3. **小程序把 setData 当 setState 用**：全量 setData 是性能第一杀手；路径更新 + 数据瘦身。
-4. **Electron 用默认配置裸奔**：contextIsolation 关闭 = 渲染进程 XSS 直接升级为系统级 RCE。
+4. **Electron 安全边界被破坏**：现代 Electron 默认启用 contextIsolation，但还应确保 sandbox 启用、nodeIntegration 关闭、IPC 白名单；关闭隔离会扩大风险，不意味着所有 XSS 必然升级为 RCE。[Electron 安全指南](https://www.electronjs.org/docs/latest/tutorial/security)。
 
 ## ✅ 自检清单
 
@@ -2312,12 +2312,12 @@ ${F}
 
 ## 二、CSP：纵深防御的宪法
 
-CSP 用白名单声明「页面允许加载什么」——即使 XSS 漏了，payload 也跑不起来。MDN CSP 章核心指令：
+CSP 用白名单声明「页面允许加载什么」——可降低未授权脚本执行风险，但仍有策略绕过面，不能替代上下文编码和输入处理。MDN CSP 章核心指令：
 
 ${F}http
 Content-Security-Policy:
   default-src 'self';
-  script-src 'self' 'nonce-r4nd0m';   /* 脚本白名单：同源 + 带 nonce */
+  script-src 'self' 'nonce-REPLACE_WITH_PER_RESPONSE_RANDOM';   /* 脚本白名单：同源 + 带 nonce */
   style-src 'self';
   img-src 'self' data: https://cdn.example.com;
   object-src 'none';                  /* 禁 Flash/嵌入对象 */
@@ -2325,17 +2325,19 @@ Content-Security-Policy:
   report-uri /csp-report;             /* 违规上报 */
 ${F}
 
+上面 nonce 是占位符，必须由服务器每次响应生成不可预测的随机值，并与对应 script 标签匹配；不得实际复用固定字符串。HTTP 响应头应作为一行合法值发送。
+
 关键细节：**禁用 ${C}unsafe-inline${C}**（等于没防），内联脚本改用 nonce 或 hash；先上 ${C}Content-Security-Policy-Report-Only${C} 观察违规报告再收紧，避免一刀切弄瞎业务。
 
 ## 三、CSRF：请求伪造与 SameSite
 
 CSRF 成立的条件：**浏览器自动携带 cookie + 接口不校验来源**。OWASP 推荐组合：
 
-1. **SameSite=Lax/Strict**（cookie 属性，现代浏览器默认 Lax）——跨站请求不带 cookie，已挡掉大多数场景；
+1. **SameSite=Lax/Strict**（cookie 属性，现代浏览器默认 Lax）——Strict 限制更强；Lax 仍允许某些顶层安全方法导航携带 cookie，因此 GET 不得修改状态，并继续校验 CSRF Token 与来源；
 2. **CSRF Token**：服务端下发、表单/头携带、请求时校验——SameSite 之外的必须项（尤其兼容旧浏览器）；
 3. **SameSite=None 必须 Secure + HTTPS**。
 
-注意：**纯 token 认证（localStorage + Authorization 头）天然免疫 CSRF**——但 localStorage 存 token 引入 XSS 窃取面；两种方案是风险转移，不是消除（认证设计详见安全方向「认证授权设计」篇）。
+注意：**只接受应用主动设置的 Authorization 令牌且不依赖环境自动附带凭据，可降低传统 CSRF 风险**——但 localStorage 存 token 引入 XSS 窃取面；两种方案是风险转移，不是消除（认证设计详见安全方向「认证授权设计」篇）。
 
 ## 四、其他必修项（OWASP/MDN 清单）
 
@@ -2375,18 +2377,15 @@ CSRF 成立的条件：**浏览器自动携带 cookie + 接口不校验来源**�
 | ${C}<script>${C} 内联 JS | JSON 序列化 + 特殊字符转义（${C}<${C}、${C}>${C}） | ${C}</script><script>alert(1)</script>${C} |
 | CSS 上下文 | 只允许白名单属性值，别拼 ${C}url()${C} | ${C}background:url(javascript:...)${C} |
 
-三类 XSS 的区别就在于**恶意代码存在哪里**：**存储型**（入库，所有访问者中招）、**反射型**（随请求回显）、**DOM 型**（全程不经过服务端，由前端 JS 把不可信数据写入 ${C}innerHTML/eval/location${C}）。
+三类 XSS 的区别就在于**恶意代码存在哪里**：**存储型**（入库，所有访问者中招）、**反射型**（随请求回显）、**DOM 型**（关键是前端 JS 把不可信数据写入 ${C}innerHTML/eval/location${C}）。
 
 DOM 型最容易被漏掉，因为服务端过滤管不到：
 
 ${F}js
-// ❌ 一串危险的 sink
-el.innerHTML = location.hash.slice(1);
-el.insertAdjacentHTML("beforeend", userInput);
-eval(location.search);
-new Function(userInput)();
-location.href = userInput;              // javascript: 伪协议
-setTimeout(userInput, 0);               // 字符串形式等价于 eval
+// ❌ 以下是危险写法说明，切勿运行：
+// innerHTML / insertAdjacentHTML：把不可信输入解析为 HTML。
+// eval / new Function / 字符串 setTimeout：把输入当代码。
+// location.href：须校验协议及允许的目标。
 
 // ✅ 安全等价写法
 el.textContent = location.hash.slice(1);      // 纯文本插入
@@ -2401,7 +2400,7 @@ CSP 是纵深防御的最后一层——即使注入了脚本，也能让它无�
 ${F}
 Content-Security-Policy:
   default-src 'self';
-  script-src 'self' 'nonce-r4nd0m' 'strict-dynamic';
+  script-src 'self' 'nonce-REPLACE_WITH_PER_RESPONSE_RANDOM' 'strict-dynamic';
   object-src 'none';
   base-uri 'self';
   frame-ancestors 'self';
@@ -2420,7 +2419,7 @@ ${F}
 2. **自定义请求头 / CSRF Token**（${C}X-Requested-With${C} 或双提交 Cookie）：跨站无法自设头，天然拦截；
 3. **校验 Origin / Referer**（配合白名单）。
 
-纯 Token 放 ${C}Authorization${C} 头的方案本身不受 CSRF 影响，但会换成 **XSS 后 Token 被直接偷走**的问题——所以「放 localStorage 还是 Cookie」不是安全性之争，而是「防 XSS 还是防 CSRF」的取舍：Cookie + HttpOnly 挡住 XSS 窃取，代价是要处理 CSRF；localStorage 反之。
+纯 Token 放 ${C}Authorization${C} 头的方案本身不受 CSRF 影响，但会换成 **XSS 后 Token 被直接偷走**的问题——所以「放 localStorage 还是 Cookie」不是安全性之争，而是「防 XSS 还是防 CSRF」的取舍：HttpOnly 只防直接读取 Cookie，不能阻止 XSS 借会话执行请求；localStorage 中的凭据可被恶意同源脚本直接读取。两种方案都要处理 XSS，Cookie 模式还应处理 CSRF。
 
 **点击劫持**用 ${C}frame-ancestors 'none'${C}（或 ${C}X-Frame-Options: DENY${C}，前者优先）+ 关键操作二次确认。
 
@@ -2435,7 +2434,7 @@ ${F}
 
 | 数据 | 推荐位置 | 理由 |
 |---|---|---|
-| 会话凭证 | HttpOnly + Secure + SameSite Cookie | JS 读不到，XSS 也偷不走 |
+| 会话凭证 | HttpOnly + Secure + SameSite Cookie | HttpOnly 阻止脚本直接读取 Cookie；XSS 仍可能借已认证会话发出请求或读取页面数据 |
 | 短期 access token | 内存变量（闭包） | 刷新即失效，减少暴露窗口 |
 | 非敏感偏好 | localStorage | 同源可读，无泄露价值 |
 | 绝不出现 | 前端源码 / 构建变量 / 日志 | 打包即公开，等同于泄露 |

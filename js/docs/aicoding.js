@@ -405,7 +405,7 @@ ${F}
 
 | 工具 | 文件位置 | 说明 |
 | --- | --- | --- |
-| Codex、Cursor、Copilot Agent 等 | 仓库根目录 ${C}AGENTS.md${C} | 跨工具的开放约定，子目录可再放一份，离代码越近优先级越高 |
+| Codex、Cursor、Copilot Agent 等 | 仓库根目录 ${C}AGENTS.md${C} | 跨工具的开放约定，子目录可再放一份，具体加载与优先级按所用工具官方规则决定 |
 | Claude Code | ${C}CLAUDE.md${C}（项目）、${C}~/.claude/CLAUDE.md${C}（个人） | 支持 ${C}@path${C} 导入其他文件 |
 | GitHub Copilot | ${C}.github/copilot-instructions.md${C} | 也支持 ${C}.github/instructions/*.instructions.md${C} 按路径生效 |
 | Cursor | ${C}.cursor/rules/*.mdc${C} | 可设置始终生效、按文件匹配或手动引用 |
@@ -442,7 +442,7 @@ ${F}
 
 ## 四、分层与优先级
 
-规则通常分三层：**个人全局**（你的习惯，比如回复用中文）、**项目级**（团队约定）、**子目录级**（比如 ${C}frontend/AGENTS.md${C} 写前端专属命令）。冲突时一般以更近、更具体的为准，用户在对话里的直接要求优先级最高。
+规则通常分三层：**个人全局**（你的习惯，比如回复用中文）、**项目级**（团队约定）、**子目录级**（比如 ${C}frontend/AGENTS.md${C} 写前端专属命令）。不同工具的发现、合并和冲突优先级并不统一；用户直接要求仍须遵守系统权限和组织策略。先查所用版本的官方规则说明，用无害的小任务验证实际生效的规则。
 
 ## ⚠ 常见坑
 
@@ -587,11 +587,11 @@ AI 编程工具默认只能读写本地文件、执行命令。想让它查数�
 
 ## 三、动手接入一个 MCP Server
 
-以接入 Playwright（让 AI 能打开浏览器、点击、截图）为例：
+以接入 Playwright（让 AI 能打开浏览器、点击、截图）为例。以下是配置结构示例，VERSION 须替换成审核过的确切发行版本；先检查官方来源、许可证、依赖和权限，再安装。使用专用测试浏览器，不复用个人登录状态。
 
 ${F}bash
 # Claude Code：一条命令添加
-claude mcp add playwright -- npx @playwright/mcp@latest
+claude mcp add playwright -- npx @playwright/mcp@VERSION
 claude mcp list        # 查看已接入的 Server
 ${F}
 
@@ -602,7 +602,7 @@ ${F}json
   "servers": {
     "playwright": {
       "command": "npx",
-      "args": ["@playwright/mcp@latest"]
+      "args": ["@playwright/mcp@VERSION"]
     }
   }
 }
@@ -632,13 +632,13 @@ mcp = FastMCP("order-tools")
 @mcp.tool()
 def get_order_status(order_id: str) -> str:
     """查询订单状态"""
-    return query_db(order_id)   # 换成你的实现
+    return {"demo-001": "待发货", "demo-002": "已发货"}.get(order_id, "订单不存在")  # 仅模拟数据，不连接真实数据库
 
 if __name__ == "__main__":
     mcp.run()
 ${F}
 
-函数的说明文字会被发给模型，**写清楚它做什么、参数什么含义**，模型才知道何时调用。
+本例验收：使用 demo-001 得到「待发货」，未知编号得到「订单不存在」。SDK 安装请固定审核过的版本，实际部署还须有认证、参数校验与权限约束。函数的说明文字会被发给模型，**写清楚它做什么、参数什么含义**，模型才知道何时调用。
 
 ## ⚠ 安全注意
 
@@ -1040,7 +1040,7 @@ ${F}
 
 ## 三、Hooks：在固定时机自动执行脚本
 
-Hooks 是在 Agent 生命周期的某个事件发生时自动运行的命令，不依赖模型「记得」去做。常用事件有 ${C}PreToolUse${C}（工具调用前，可拦截）、${C}PostToolUse${C}（调用后）、${C}Stop${C}（回答结束）。例如每次改完文件自动格式化：
+Hooks 是在 Agent 生命周期的某个事件发生时自动运行的命令，不依赖模型「记得」去做。常用事件有 ${C}PreToolUse${C}（工具调用前，可拦截）、${C}PostToolUse${C}（调用后）、${C}Stop${C}（回答结束）。例如每次改完文件只做格式检查（先由用户确认，且须已审核并安装项目内的 Prettier）：
 
 ${F}json
 {
@@ -1048,7 +1048,7 @@ ${F}json
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{ "type": "command", "command": "npx prettier --write \\"\${CLAUDE_PROJECT_DIR}\\"/src" }]
+        "hooks": [{ "type": "command", "command": "npx --no-install prettier --check \\"\${CLAUDE_PROJECT_DIR}\\"/src" }]
       }
     ]
   }
@@ -1075,31 +1075,24 @@ ${F}
 
 放进 GitHub Actions，就能在每个 PR 上自动审查。官方也提供了 ${C}anthropics/claude-code-action${C} 和 ${C}openai/codex-action${C}：
 
-${F}yaml
-on: pull_request
-jobs:
-  ai-review:
-    runs-on: ubuntu-latest
-    permissions: { contents: read, pull-requests: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: \${{ secrets.ANTHROPIC_API_KEY }}
-          prompt: "/review 关注安全和测试覆盖"
+${F}text
+安全的 CI 设计（教学示意，不直接运行）：
+受信任内部提交 -> 用户批准的只读审查作业 -> 脱敏报告
+外部或不可信 PR 不读取 Secrets，不将其内容交给拥有写权限的 Agent；
+评论发布另行审批，使用受限权限，依赖固定审核过的完整提交 SHA。
 ${F}
 
 ## ⚠ 常见坑
 
 - **在 CI 里给 Agent 写权限又处理外部 PR**：外部 PR 的内容可能含提示词注入，只给只读权限，评论由单独步骤发出。
-- **Hook 脚本太慢**：每次工具调用都会触发，跑全量测试会让 Agent 卡住，只做格式化或增量检查。
+- **Hook 脚本太慢**：每次工具调用都会触发，跑全量测试会让 Agent 卡住，只做只读增量检查。
 - **命令文件写成长篇大论**：命令应聚焦一件事，通用规则放在 AGENTS.md / CLAUDE.md。
 - **无头模式不设预算**：用 ${C}--max-turns${C} 等参数限制轮数，避免循环消耗大量额度。
 
 ## ✅ 自检清单
 
 - 能写一个带参数和工具限制的自定义斜杠命令。
-- 能配置一个 PostToolUse 格式化钩子和一个拦截危险命令的 PreToolUse 钩子。
+- 能配置一个 PostToolUse 只读格式检查钩子和一个拦截危险命令的 PreToolUse 钩子。
 - 能说出子 Agent 的好处和适用场景。
 - 能用无头模式在脚本里调用 Agent 并拿到 JSON 结果。
 - 能在 GitHub Actions 中接入 AI 审查，并控制好权限。

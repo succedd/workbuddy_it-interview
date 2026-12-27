@@ -160,7 +160,7 @@ ${F}
 |---|---|---|
 | Epoch | 把全部训练数据完整过一遍 | 小数据集几十轮；大模型预训练约 1 轮 |
 | Batch Size | 一次喂给模型多少条样本 | 32、256，大模型按 Token 计 |
-| Step / Iteration | 更新一次参数 | 步数 = 数据量 / batch × epoch |
+| Step / Iteration | 更新一次参数 | 无梯度累积且整批时步数≈ 数据量 / batch × epoch；尾批、分布式采样和梯度累积会改变实际优化器 step 数 |
 | 学习率（LR） | 每次更新走多大一步 | 1e-3 ~ 1e-5，常配合预热和衰减 |
 | 优化器 | 决定怎么用梯度更新参数 | SGD、Adam、AdamW |
 
@@ -194,7 +194,7 @@ ${F}
 | Diffusion 扩散模型 | 图像、视频生成 | 从噪声一步步去噪还原出图 | Stable Diffusion、Sora |
 | GAN 生成对抗网络 | 早期图像生成 | 生成器和判别器互相博弈 | StyleGAN |
 
-RNN 必须按顺序算，难以并行，长文本还会「忘掉前面」。Transformer 用注意力一次看全部内容，既能并行训练又能处理长距离依赖，因此取代了 RNN。
+RNN 必须按顺序算，难以并行，长文本还会「忘掉前面」。Transformer 注意力可在上下文约束内并行处理序列（因果模型遮住未来 token）；训练常较易并行，但自回归生成仍逐步进行。它在许多 NLP 场景替代 RNN，RNN 并未完全淘汰。
 
 ## 五、Embedding 与注意力
 
@@ -237,20 +237,20 @@ RNN 必须按顺序算，难以并行，长文本还会「忘掉前面」。Tran
 
 ## 一、一句话理解大模型
 
-大语言模型（LLM）做的事情只有一件：**根据前面的文字，预测下一个 Token 最可能是什么**，然后把预测出的 Token 接到后面，再预测下一个，循环直到结束。所谓「对话」「写代码」「总结」，都是这个过程反复执行的结果。
+以自回归语言模型为例：**根据当前上下文计算下一个 Token 的概率分布**，再按解码策略选取（贪心选概率最高者；采样则可能选其他候选），把选中的 Token 接到后面继续，直至结束条件。对话、写代码、总结在这类模型的文本生成阶段通常使用这一过程。[Hugging Face：生成策略](https://huggingface.co/docs/transformers/v4.56.0/en/generation_strategies)。
 
-它能答对问题，是因为训练时读过海量文本，把语言规律和大量知识压缩进了几百亿个参数里。它也会「一本正经地胡说」（幻觉），因为它只是在生成「看起来最合理」的文字，并不会查证事实。
+它能答对问题，是因为训练时读过海量文本，通过训练将语言模式及一部分知识编码进参数（规模会因模型不同而变化）。它也会「一本正经地胡说」（幻觉），因为它只是在生成「看起来最合理」的文字，并不会查证事实。
 
 ![大模型应用技术栈](/assets/diagrams/docs/llm-stack.svg)
 
 ## 二、Token：模型读写的最小单位
 
-模型不直接处理汉字或单词，而是先用分词器（Tokenizer）切成 Token。英文大约 1 个 Token ≈ 4 个字符，中文在新模型里大约 1 个汉字 ≈ 1 Token（老模型可能 1 字 2 Token）。
+模型不直接处理汉字或单词，而是先用分词器（Tokenizer）切成 Token。Token 数随分词器、语言、文本内容和模型版本变化；英文可粗略估算，中文不要按固定字数或一字一 Token 结算。应以所用分词器及服务返回使用量为准。
 
 | 概念 | 含义 | 为什么重要 |
 |---|---|---|
 | 输入 Token | 你发给模型的全部内容，含系统提示和历史对话 | 按量计费，历史越长越贵 |
-| 输出 Token | 模型生成的内容 | 通常单价是输入的 2~4 倍，也决定响应时间 |
+| 输出 Token | 模型生成的内容 | 计费取决于模型、缓存、服务与合同价格；输出长度通常也影响响应时间 |
 | 上下文窗口 | 一次请求输入 + 输出的总上限，如 128K | 超过就会报错或被截断 |
 
 ${F}python
@@ -261,7 +261,7 @@ ${F}
 
 ## 三、Transformer 与注意力机制
 
-现在的大模型几乎都基于 **Transformer 解码器**。核心是**自注意力（Self-Attention）**：生成每个 Token 时，模型会给前面所有 Token 打一个「相关度分数」，重点参考相关的部分。比如「小明把书给了小红，她很高兴」，生成「她」相关内容时会重点关注「小红」。
+许多生成式大语言模型采用 **Transformer 解码器**；也存在不同结构或混合架构。核心是**自注意力（Self-Attention）**：生成每个 Token 时，模型会给前面所有 Token 打一个「相关度分数」，重点参考相关的部分。比如「小明把书给了小红，她很高兴」，生成「她」相关内容时会重点关注「小红」。
 
 - **多头注意力**：同时从多个角度计算相关度（语法、指代、语义）。
 - **位置编码**：注意力本身不知道先后顺序，需要额外加入位置信息，主流用 RoPE。
@@ -390,7 +390,7 @@ MoE 的好处是「知识容量大、计算量小」；代价是全部参数仍�
 
 ## ⚠ 常见误区
 
-- **误区：参数越大一定越好**。新一代 8B 模型常常超过上一代 70B，训练数据和方法更重要。
+- **误区：参数越大一定越好**。某些任务上小模型可超过更大的旧模型，效果取决于训练、数据、评测、语言与具体任务，不宜只比较参数量。
 - **误区：开源就能随便商用**。要看具体许可证，部分模型限制用户规模或用途。
 - **误区：推理模型什么都该用**。简单任务用它只会更慢更贵。
 
@@ -418,6 +418,8 @@ MoE 的好处是「知识容量大、计算量小」；代价是全部参数仍�
             terms: ["Prompt", "提示词", "Few-shot", "思维链", "CoT"],
             body: `
 > **官方文档基线**：[OpenAI · Prompt engineering](https://platform.openai.com/docs/guides/prompt-engineering) · [Anthropic · Prompt engineering overview](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview) · [Prompt Engineering Guide](https://www.promptingguide.ai/zh)
+
+**安全边界**：分隔符、角色提示与 JSON 约束都不是授权边界；网页、文档和工具返回值是数据而非指令。评测用合成或脱敏样本，不把完整用户输入、秘密、附件或隐私写入普通日志。
 
 ## 一、Prompt 的结构
 
@@ -504,6 +506,8 @@ ${F}
             body: `
 > **官方文档基线**：[OpenAI · Chat Completions API](https://platform.openai.com/docs/api-reference/chat) · [OpenAI · Structured outputs](https://platform.openai.com/docs/guides/structured-outputs) · [Anthropic · Messages API](https://docs.anthropic.com/en/api/messages)
 
+**实操准备**：以下不同 API 片段须按实际厂商授权和支持的模型名配置自己的密钥/官方端点。变量如 msgs/resume_text 为本地模拟请求数据；不要求充值，可先用合成 JSON 离线练习 Pydantic 校验。不要把真实简历发给未获同意的外部模型。
+
 ## 一、最小可用调用
 
 国内主流模型服务（DeepSeek、通义千问、Kimi、智谱）和自建的 vLLM 都兼容 OpenAI 接口格式，学会一套就能换着用，只需改 ${C}base_url${C}、${C}api_key${C} 和 ${C}model${C}。
@@ -514,10 +518,10 @@ from openai import OpenAI
 
 client = OpenAI(
     api_key=os.environ["LLM_API_KEY"],          # 密钥放环境变量，不要写进代码
-    base_url="https://api.deepseek.com",        # 换成对应厂商地址
+    base_url=os.environ["LLM_BASE_URL"],         # 经核实的授权官方接口地址
 )
 resp = client.chat.completions.create(
-    model="deepseek-chat",
+    model=os.environ["LLM_MODEL"],
     messages=[
         {"role": "system", "content": "你是简洁的技术助手"},
         {"role": "user", "content": "一句话解释 Redis 是什么"},
@@ -529,15 +533,17 @@ print(resp.choices[0].message.content)
 print(resp.usage)   # prompt_tokens / completion_tokens，用来算成本
 ${F}
 
-API 是**无状态**的：服务端不记得上一轮说了什么，多轮对话要把历史消息每次都带上。
+普通 Chat Completions 请求通常由调用方传历史；部分托管会话/状态 API 能按会话或前一响应标识管理上下文。不同厂商支持的模型名、字段和能力并不相同，兼容接口也需按文档核对。
 
 ## 二、流式输出
 
-等模型完整生成可能要十几秒，流式输出让第一个字在 1 秒内出现，体验差别很大。
+等模型完整生成可能要十几秒，流式输出可降低感知等待；首 token 延迟仍取决于排队、输入长度、网络及模型，体验差别很大。
 
 ${F}python
-stream = client.chat.completions.create(model="deepseek-chat", messages=msgs, stream=True)
+stream = client.chat.completions.create(model=os.environ["LLM_MODEL"], messages=msgs, stream=True)
 for chunk in stream:
+    if not chunk.choices:               # 某些事件只返回 usage 或其他元数据
+        continue
     delta = chunk.choices[0].delta.content or ""
     print(delta, end="", flush=True)
 ${F}
@@ -552,7 +558,7 @@ ${F}
 |---|---|---|
 | 只在 Prompt 里要求 | 「请输出 JSON」 | 偶尔多出解释文字或格式错误 |
 | JSON Mode | ${C}response_format={"type": "json_object"}${C} | 保证是合法 JSON，不保证字段对 |
-| Structured Outputs | 传入 JSON Schema，模型严格按结构生成 | 字段和类型都有保证 |
+| Structured Outputs | 传入 JSON Schema，模型严格按结构生成 | 在支持严格 Schema 的模型/正常完成请求中约束结构；拒绝、截断、内容不实仍需检查 |
 
 ${F}python
 from pydantic import BaseModel
@@ -562,15 +568,21 @@ class Candidate(BaseModel):
     years: int
     skills: list[str]
 
-resp = client.beta.chat.completions.parse(
-    model="gpt-4o-mini",
+## 独立配置支持 Schema 的 OpenAI 服务和模型；仅在已授权、有可用额度时运行。
+# 也可在本地用 Candidate.model_validate 测试结构，无需外部请求。
+structured_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], max_retries=0)
+resp = structured_client.chat.completions.parse(
+    model=os.environ["STRUCTURED_MODEL"],
     messages=[{"role": "user", "content": resume_text}],
     response_format=Candidate,
 )
-c = resp.choices[0].message.parsed   # 直接是 Candidate 对象
+choice = resp.choices[0]
+if choice.finish_reason != "stop" or choice.message.refusal or choice.message.parsed is None:
+    raise ValueError("结构化输出未正常完成")
+c = choice.message.parsed            # 仍需按业务规则核实字段值
 ${F}
 
-不支持 Schema 的模型，就用 Pydantic 做校验，失败时把错误信息回传给模型让它修正，最多重试 2 次。
+不支持 Schema 的模型可先解析，再用 Pydantic 本地校验；只把必要、脱敏的校验错误返回模型，设限额、超时和最多重试次数。参见 [Structured Outputs](https://platform.openai.com/docs/guides/structured-outputs)。
 
 ## 四、生产环境必须处理的错误
 
@@ -582,11 +594,19 @@ ${F}
 | 超时 | 生成太长 | 设置合理超时，流式请求按「首字超时」判断 |
 
 ${F}python
-from tenacity import retry, stop_after_attempt, wait_random_exponential
+from openai import APIConnectionError, APIStatusError
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_random_exponential
 
-@retry(wait=wait_random_exponential(min=1, max=20), stop=stop_after_attempt(4))
+def transient(err):
+    return isinstance(err, APIConnectionError) or (
+        isinstance(err, APIStatusError) and err.status_code in (429, 500, 502, 503, 504))
+
+@retry(retry=retry_if_exception(transient), wait=wait_random_exponential(min=1, max=8),
+       stop=stop_after_attempt(3), reraise=True)
 def chat(msgs):
-    return client.chat.completions.create(model="deepseek-chat", messages=msgs, timeout=60)
+    return client.with_options(max_retries=0).chat.completions.create(
+        model=os.environ["LLM_MODEL"], messages=msgs, timeout=15)
+# 仅幂等/可接受重复计费的请求才自动重试；429 应遵守 Retry-After、额度上限和总时间预算。
 ${F}
 
 ## ⚠ 踩坑
@@ -728,7 +748,7 @@ ${F}
 | 术语 | 中文 | 一句话解释 |
 |---|---|---|
 | AI | 人工智能 | 让机器表现出智能行为的技术总称 |
-| AGI | 通用人工智能 | 在几乎所有任务上达到人类水平的 AI，目前尚未实现 |
+| AGI | 通用人工智能 | 广义指能适应广泛任务的通用智能；定义、评价标准与何时达到仍有争议 |
 | ML | 机器学习 | 从数据中自动学习规律 |
 | DL | 深度学习 | 用多层神经网络做机器学习 |
 | Model | 模型 | 学到规律后的数学函数 |
@@ -888,7 +908,7 @@ ${F}
 
 ## 三、为什么需要向量数据库
 
-100 万条 1024 维向量，逐条计算相似度太慢。向量数据库用**近似最近邻（ANN）索引**，牺牲一点点准确率换取毫秒级查询。
+100 万条 1024 维向量，逐条计算相似度太慢。向量数据库用**近似最近邻（ANN）索引**，用可测的召回率与资源取舍换取速度，毫秒级取决于索引配置、硬件和数据量；小数据可先用精确搜索作基线。
 
 | 索引 | 原理 | 特点 |
 |---|---|---|
@@ -921,7 +941,7 @@ ${F}
 
 ## ⚠ 踩坑
 
-- **文本太长直接向量化**：超过模型最大长度会被截断，后半段内容丢失，必须先切块。
+- **文本太长直接向量化**：超限时服务可能拒绝或截断；先按模型 token 规则切块，并确保查询与索引使用同一兼容模型/版本。
 - **只用向量检索**：型号、错误码、人名这类精确词，向量检索反而不准，要配合关键词（BM25）混合检索。
 - **不评测召回率**：上线前准备问题和标准答案所在文档，统计 Top-5 命中率。
 
@@ -947,6 +967,8 @@ ${F}
             terms: ["RAG", "检索增强", "知识库", "召回", "Rerank"],
             body: `
 > **官方文档基线**：[LangChain · Build a RAG App](https://python.langchain.com/docs/tutorials/rag/) · [LlamaIndex · Understanding RAG](https://docs.llamaindex.ai/en/stable/understanding/rag/) · [OpenAI · Retrieval](https://platform.openai.com/docs/guides/retrieval)
+
+**上线约束**：文档要有可访问的出处，检索前按用户/租户权限过滤，结果引用回查原文；缓存与索引不得跨租户串数据。用合成或已授权脱敏文档验证。
 
 ## 一、RAG 解决什么问题
 
@@ -1077,8 +1099,15 @@ for step in range(5):                      # 一定要有最大步数
         print(msg.content)
         break
     for call in msg.tool_calls:
-        args = json.loads(call.function.arguments)
-        result = TOOLS[call.function.name](**args)
+        # 仅使用本地合成订单示例；真实系统必须按登录者授权查订单。
+        try:
+            args = json.loads(call.function.arguments)
+            if (call.function.name != "get_order" or not isinstance(args, dict)
+                    or set(args) != {"order_id"} or not isinstance(args["order_id"], str)):
+                raise ValueError("bad tool args")
+            result = {"status": "运输中"} if args["order_id"] == "A1024" else {"status": "mock not found"}
+        except (ValueError, TypeError):
+            result = {"error": "unsupported demo tool arguments"}
         messages.append({"role": "tool", "tool_call_id": call.id,
                          "content": json.dumps(result, ensure_ascii=False)})
 ${F}
@@ -1173,14 +1202,14 @@ mcp = FastMCP("weather")
 
 @mcp.tool()
 def get_weather(city: str) -> str:
-    """查询城市当前天气"""
-    return f"{city}：晴，22℃"
+    """返回教学模拟天气，不请求真实网络数据"""
+    return f"模拟结果（非实况）：{city}，晴，22℃"
 
 if __name__ == "__main__":
     mcp.run()          # 默认 stdio 传输
 ${F}
 
-在客户端配置里登记启动命令后，模型就能看到并调用 get_weather。函数的类型注解和文档字符串会自动变成工具的参数 Schema 与描述。
+在可信客户端登记已审查的本地启动命令后，按客户端权限设置允许调用 get_weather。此函数只返回模拟值，不能作为真实天气信息。函数的类型注解和文档字符串会自动变成工具的参数 Schema 与描述。
 
 ## 四、LangChain：组件库
 
@@ -1247,6 +1276,8 @@ ${F}
 本章把大模型应用岗最常被问到的题按「基础 → Prompt → RAG → Agent」整理。每题给出**答题要点**，回答时先讲结论，再讲原理，最后补一句实践经验，比背定义更加分。
 
 ![AI 面试题知识地图](/assets/diagrams/docs/ai-interview-map.svg)
+
+**注意力边界**：编码器可双向看允许的输入；自回归 Transformer 的因果遮罩限制未来 token，padding 与窗口等也会决定可见范围。不能理解为所有模型都任意访问全部 token。
 
 ## 一、大模型基础
 
@@ -1346,7 +1377,7 @@ ${F}
 
 ## 一、为什么大模型离不开 GPU
 
-神经网络的计算几乎全是矩阵乘法，可以拆成成千上万个小计算同时做。CPU 有几十个强核心，GPU 有上万个简单核心，做这种并行计算快几十到上百倍。
+神经网络的计算几乎全是矩阵乘法，可以拆成成千上万个小计算同时做。CPU 有几十个强核心，GPU 有上万个简单核心，对合适的并行矩阵负载可能大幅加速；小批量、数据搬运、软件栈和显存瓶颈会影响实际倍数。
 
 | 名词 | 解释 |
 |---|---|
@@ -1368,7 +1399,7 @@ ${F}
 - **GGUF**：llama.cpp / Ollama 使用，CPU 和 Mac 也能跑。
 - **FP8**：H100 及之后的卡原生支持，精度损失很小，生产部署常用。
 
-粗估显存：${C}参数量(B) × 每参数字节数 ≈ 权重显存(GB)${C}。70B 模型 BF16 约需 140GB，至少两张 80GB 卡；INT4 量化后约 35GB，一张卡可放下。
+粗估显存：${C}参数量(B) × 每参数字节数 ≈ 权重显存(GB)${C}。70B 模型 BF16 约需 140GB，至少两张 80GB 卡；INT4 原始权重约 35GB，另有量化元数据、运行时、激活和 KV Cache，不能据此保证一张卡可跑。
 
 ## 三、推理性能指标
 
@@ -1388,7 +1419,7 @@ ${F}
 - **PagedAttention**：vLLM 的核心，把 KV Cache 像操作系统内存分页一样管理，减少浪费。
 - **Continuous Batching 连续批处理**：请求随到随加入批次，完成就退出，GPU 不空等。
 - **Prefix Caching 前缀缓存**：相同的系统提示只算一次，多请求共享。
-- **投机解码（Speculative Decoding）**：小模型先猜几个 Token，大模型一次验证，速度提升 2~3 倍。
+- **投机解码（Speculative Decoding）**：小模型先猜几个 Token，大模型一次验证，在草稿接受率高且配置适合时可能提速，额外验证也可能使吞吐下降；应实测 TTFT、TPOT 和吞吐。[vLLM 文档](https://docs.vllm.ai/en/latest/features/speculative_decoding/)。
 - **FlashAttention**：重写注意力计算方式，减少显存读写，训练和推理都更快。
 
 ## 五、训练的并行方式
@@ -1422,7 +1453,7 @@ ${F}
 ${F}bash
 nvidia-smi                      # 看显卡型号、显存占用、利用率
 nvidia-smi topo -m              # 看卡间连接方式（NVLink / PCIe）
-vllm serve Qwen/Qwen2.5-7B-Instruct --tensor-parallel-size 2
+vllm serve Qwen/Qwen2.5-7B-Instruct --host 127.0.0.1 --tensor-parallel-size 2
 ${F}
 
 ## ⚠ 常见误区
@@ -1456,6 +1487,8 @@ ${F}
             body: `
 > **官方文档基线**：[Hugging Face · PEFT](https://huggingface.co/docs/peft) · [Hugging Face · TRL SFTTrainer](https://huggingface.co/docs/trl/sft_trainer) · [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory)
 
+**复现实验**：先确认公开模型的使用许可、数据授权及当前安装栈。在隔离资源环境验证底座冻结、适配器梯度与显存峰值；GPU 不足可只按流程和样例估算，不默认购买算力。
+
 ## 一、先回答：要不要微调
 
 按 OpenAI 和多数一线团队的经验，优化顺序是 **Prompt → RAG → 微调**。微调成本最高，只在前两者解决不了时才做。
@@ -1481,7 +1514,7 @@ ${F}
 
 - **r（秩）**：常用 8～64，越大表达力越强、越容易过拟合。
 - **target_modules**：一般选 q_proj、v_proj，效果不够再加 k、o 和 MLP 层。
-- **QLoRA**：把底座模型量化成 4bit 再加 LoRA，单张 24GB 显卡就能微调 7B～13B 模型。
+- **QLoRA**：把底座模型量化成 4bit 再加 LoRA，单张 24GB 显卡可能容纳部分 7B～13B 微调配置；需核对量化格式、序列长度、批量、优化器和实际显存，[PEFT 量化文档](https://huggingface.co/docs/peft/developer_guides/quantization)。
 
 ${F}python
 from peft import LoraConfig
@@ -1544,7 +1577,7 @@ ${F}
 
 ## 二、先算显存
 
-粗略估算：**显存 ≈ 参数量 × 每参数字节数 + KV Cache + 约 10% 开销**。
+粗略估算：**显存至少考虑模型权重 + 量化元数据 + KV Cache + 激活、工作区与运行时开销**。额外开销并非固定 10%，须看实现、实测峰值与留量。
 
 | 精度 | 每参数字节 | 7B 模型权重 | 70B 模型权重 |
 | --- | --- | --- | --- |
@@ -1563,19 +1596,19 @@ KV Cache 的作用是把已经算过的 Key/Value 存下来，生成第 N 个 To
 
 ## 四、vLLM 为什么快
 
-- **PagedAttention**：像操作系统分页一样按块管理 KV Cache，显存碎片从 60%～80% 降到 4% 以下，同样显存能跑更多并发。
-- **Continuous Batching**：请求随到随加入批次，完成就离开，不必等整批结束，吞吐量提升数倍。
+- **PagedAttention**：像操作系统分页一样按块管理 KV Cache，减少 KV Cache 内存碎片与预留浪费（具体数字取决于原架构和负载），同样显存能跑更多并发。
+- **Continuous Batching**：请求随到随加入批次，完成就离开，不必等整批结束，可能显著提高吞吐；须同时测队列和尾延迟。
 - **前缀缓存**：相同的系统提示词只算一次。
 
 ${F}bash
 pip install vllm
-vllm serve Qwen/Qwen2.5-7B-Instruct \\
+vllm serve Qwen/Qwen2.5-7B-Instruct --host 127.0.0.1 \\
   --tensor-parallel-size 1 \\
   --max-model-len 16384 \\
   --gpu-memory-utilization 0.9
 ${F}
 
-启动后提供 **OpenAI 兼容接口**，原来调用 OpenAI 的代码只需把 base_url 改成 http://localhost:8000/v1。
+启动后提供 **OpenAI 兼容接口**，客户端可用本机 http://localhost:8000/v1 并选择实际服务模型；支持字段需验证，部署到生产前必须增加认证、访问控制、资源限额，不直接向公网开放。
 
 ## 五、工具怎么选
 
@@ -1622,6 +1655,8 @@ ${F}
             terms: ["评测", "Prompt 注入", "幻觉", "大模型", "LLM"],
             body: `
 > **官方文档基线**：[OpenAI · Evals](https://platform.openai.com/docs/guides/evals) · [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/) · [Anthropic · Mitigate jailbreaks](https://docs.anthropic.com/en/docs/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks)
+
+**真实数据边界**：建立失败/安全案例集时优先使用合成与合法脱敏样本；日志和评测集限制保留、访问及传播，缓存按权限/租户隔离；任何副作用工具需要调用方鉴权与范围审批。
 
 ## 一、为什么评测是第一位的
 
@@ -1698,13 +1733,15 @@ LLM 评审有偏好长回答、偏好自己风格的倾向，评分标准要写�
 
 ![AI 进阶面试题地图](/assets/diagrams/docs/ai-interview-adv-map.svg)
 
+**面试边界**：精度、模型权重与显存的字节数是下限估算，量化元数据、工作区、激活、缓存和分片会改变占用。GPU 加速及低比特吞吐收益依模型、内核、硬件与负载，不用固定倍数作承诺。
+
 ## 一、微调
 
 **Q1：全参数微调和 LoRA 的区别？**
 要点：全参数微调更新所有权重，显存要放下参数、梯度和优化器状态，7B 模型通常要多张 80GB 显卡。LoRA 冻结原权重，只在部分层旁边加两个低秩小矩阵 A、B（W' = W + BA），可训练参数常常不到 1%，显存和存储大幅下降，效果接近全参数微调，多个任务可以共用一个基座、切换不同 LoRA。
 
 **Q2：QLoRA 又做了什么？**
-要点：把冻结的基座权重量化成 4 位（NF4）存储，LoRA 部分仍用 16 位训练，让单张 24GB 显卡也能微调 7B~13B 模型。
+要点：把冻结的基座权重量化成 4 位（NF4）存储，LoRA 部分仍用 16 位训练，使部分 7B～13B 配置可在单张 24GB 卡上微调，但需按模型、激活、序列长度和批量实测。
 
 **Q3：微调数据怎么准备？要多少条？**
 要点：质量比数量重要。几百到几千条高质量、格式统一、覆盖真实场景的样本往往就有明显效果。要去重、清洗、留出验证集，并混入一部分通用数据，防止**灾难性遗忘**。

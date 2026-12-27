@@ -94,13 +94,13 @@ async function mount(work,query={}){
  if(!work||!work.isConnected)return false;
  const get=k=>typeof query.get==='function'?query.get(k):query[k];const raw=get('view'),view=['main','courses','labs','lab','interview'].includes(raw)?raw:'main', token={};const prior=mounts.get(work);if(prior?.cleanup)prior.cleanup();mounts.set(work,token);
  const active=()=>work.isConnected&&mounts.get(work)===token;
- work.innerHTML=hero(view)+(view==='main'?main():view==='courses'?coursePage():view==='labs'?labPage():view==='interview'?interviewPage():'<section class="aic-section"><h2>加载实验</h2><div id="aic-lab-work" role="status"><p>正在准备本地实验模块…</p>'+link('/ai?view=labs','返回实验目录')+'</div></section>');
+ work.innerHTML=hero(view)+(view==='main'?main():view==='courses'?coursePage():view==='labs'?labPage():view==='interview'?interviewPage():'<section class="aic-section"><h2>原理实验</h2><div id="aic-lab-work" role="status"><p>正在准备本地实验模块…</p>'+link('/ai?view=labs','返回实验目录')+'</div></section>');
  if(view==='main')bindQuiz(work);if(['courses','labs','interview'].includes(view))bindFilters(work,view);
  if(view==='lab'){
  const id=get('experiment'),target=work.querySelector('#aic-lab-work');if(!experiments.some(r=>r.id===id)){target.innerHTML='<p>没有找到该实验，请返回实验目录选择。</p>'+link('/ai?view=labs','返回实验目录');return true;}
- async function load(){target.innerHTML='<p>正在准备本地实验模块…</p>'+link('/ai?view=labs','返回实验目录');
- try{await Promise.all([style(),U.loadScript('AILab','/js/docs/ai-lab.js')]);if(!active())return;target.removeAttribute('role');token.cleanup=window.AILab.mount(target,id,{back:'/ai?view=labs'});}
- catch(_){if(!active())return;target.innerHTML='<p>实验模块暂时不可用，原站其他课程不受影响。请检查网络后重试。</p><button id="aic-lab-retry" class="aic-primary">重试加载</button> '+link('/ai?view=labs','返回实验目录');target.querySelector('button').onclick=load;}
+ async function load(){target.setAttribute('role','status');target.setAttribute('aria-busy','true');target.innerHTML='<p>正在准备本地实验模块…</p>'+link('/ai?view=labs','返回实验目录');
+ try{await Promise.all([style(),U.loadScript('AILab','/js/docs/ai-lab.js')]);if(!active())return;target.removeAttribute('role');target.removeAttribute('aria-busy');token.cleanup=window.AILab.mount(target,id,{back:'/ai?view=labs'});}
+ catch(_){if(!active())return;target.removeAttribute('aria-busy');target.setAttribute('role','alert');target.innerHTML='<p>实验模块暂时不可用，原站其他课程不受影响。请检查网络后重试。</p><button id="aic-lab-retry" class="aic-primary">重试加载</button> '+link('/ai?view=labs','返回实验目录');target.querySelector('button').onclick=load;}
  }
  await load();
  }

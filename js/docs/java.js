@@ -52,7 +52,7 @@ ${C}equals${C}/${C}hashCode${C} 是后面所有坑的总根，必须从 JVM 与 
 2. ${C}equals${C} 相等的两个对象，${C}hashCode${C} **必须**相等；
 3. ${C}hashCode${C} 相等，${C}equals${C} 不必相等（哈希冲突是允许的）。
 
-违反契约 2 的直接后果：对象放进 ${C}HashMap${C} 后「找不到了」——因为查找时先按 hash 分桶，桶都对不上，${C}equals${C} 根本没机会执行。更底层一点：对象默认的 ${C}hashCode${C} 来自对象头里的 **identity hash code**（与内存地址相关，但经扰动），所以只要重写了 ${C}equals${C} 就必须重写 ${C}hashCode${C}，否则逻辑相等的对象会被当成两个桶里的不同实体。
+违反契约 2 的直接后果：对象放进 ${C}HashMap${C} 后「找不到了」——因为查找时先按 hash 分桶，桶都对不上，${C}equals${C} 根本没机会执行。更底层一点：对象默认的 ${C}hashCode${C} 是 JVM 实现的 identity hash code；Java API 不保证它取自内存地址，所以只要重写了 ${C}equals${C} 就必须重写 ${C}hashCode${C}，否则逻辑相等的对象会被当成两个桶里的不同实体。
 
 HashMap 的哈希不是直接拿 key 的 hash 当下标，而是经过一次**扰动函数**（JDK 8 是 ${C}(h = key.hashCode()) ^ (h >>> 16)${C}，把高位也掺入低位）再与表长取模。为什么要扰动？因为下标只用到 hash 的低几位，如果 key 的 hash 高位变化大、低位雷同，就会全挤进少数桶。扰动让高位参与运算，分布更均匀。冲突解决官方选的是「数组 + 链表 + 红黑树」的拉链法变体（而非开放寻址），因为拉链法在删除、扩容时更简单，且链表转红黑树后能兜住极端哈希攻击。
 
@@ -62,8 +62,8 @@ JLS 与 API 文档对集合的规范是「契约优先」：
 
 - ${C}Collection${C}/${C}Map${C} 接口的 API 文档首页列了**通用约定（general contracts）**，例如「本接口的实现是否支持某操作由具体实现决定，不支持时抛 ${C}UnsupportedOperationException${C}」——这正是 ${C}Arrays.asList()${C} 的 ${C}add${C} 会抛异常的依据，不是 bug，是规范。
 - ${C}Iterator${C} 的 fail-fast 在 Javadoc 里被明确定义为**尽力而为（best-effort）**：*fail-fast behavior ... should be used only to detect bugs*。它**不能**作为并发正确性保证。实现靠一个 ${C}modCount${C} 计数器，迭代期间结构被修改就抛 ${C}ConcurrentModificationException${C}，但文档明确说「不保证一定抛出」。
-- 不可变集合规范：${C}List.of${C}/${C}Set.of${C}/${C}Map.of${C}（Java 9+）返回**真·不可变**集合，任何写操作抛 ${C}UnsupportedOperationException${C}；且它们的 ${C}equals${C}/${C}hashCode${C} 严格按元素/键值对定义，可安全作为 Map 的 key。对比 ${C}Collections.unmodifiableList${C} 只是「视图不可改」，底层集合仍可被原引用改动——这是两者最常踩的坑。
-- 排序接口 ${C}Comparable${C}/${C}Comparator${C} 的约定：${C}compareTo${C} 必须与 ${C}equals${C} 一致（${C}sgn(compareTo(y))==-sgn(compareTo(x))${C} 等三定律），否则放进 ${C}TreeSet${C}/${C}TreeMap${C} 会出现「逻辑相等却被当不同元素」。
+- 不可变集合规范：${C}List.of${C}/${C}Set.of${C}/${C}Map.of${C}（Java 9+）返回**不可修改（unmodifiable）**的集合，任何写操作抛 ${C}UnsupportedOperationException${C}；且它们的 ${C}equals${C}/${C}hashCode${C} 严格按元素/键值对定义，元素本身可变时其逻辑哈希值仍可能变化，因此只有相等和哈希契约稳定时才适合作为 Map 的 key。对比 ${C}Collections.unmodifiableList${C} 只是「视图不可改」，底层集合仍可被原引用改动——这是两者最常踩的坑。
+- 排序接口 ${C}Comparable${C}/${C}Comparator${C} 的约定：自然排序应尽量与 equals 一致，但 API 不强制。BigDecimal 的 4.0 与 4.00 在 compareTo 下相等、equals 下不相等；TreeSet/TreeMap 使用排序判等。参见 [Comparable 契约](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Comparable.html)。
 
 ## 三、动手实践：equals/hashCode 契约
 
@@ -111,7 +111,7 @@ ${F}
 | 去重 | ${C}HashSet${C} / ${C}LinkedHashSet${C} | 元素需正确实现 equals/hashCode |
 | 频繁头部操作 / 当栈 | ${C}ArrayDeque${C} | 官方明确推荐优先于 Stack（Stack 继承 Vector 是历史设计错误） |
 | 多线程 map | ${C}ConcurrentHashMap${C} | CAS + 锁单桶头节点，读无锁 |
-| 只读共享 | ${C}List.of(...)${C}（Java 9+） | 不可变，天然线程安全 |
+| 只读共享 | ${C}List.of(...)${C}（Java 9+） | 容器不可修改；元素与发布方式仍要满足并发安全 |
 
 **边界与进阶**：① 并发容器还有 ${C}CopyOnWriteArrayList${C}（读多写少、遍历期间允许写）、${C}ConcurrentSkipListMap${C}（并发有序）；② 海量原始类型用 Eclipse Collections / fastutil 的 primitive 集合，避免 ${C}Integer${C} 装箱的对象头开销（每个对象 12–16 字节头 + 4 字节值 + 对齐，比原生 int 数组胖一个数量级）；③ ${C}EnumMap${C}/${C}EnumSet${C} 用位数组/数组实现，极省内存且极快；④ ${C}BitSet${C} 做布尔标记比 ${C}boolean[]${C} 省 8 倍内存；⑤ ${C}LinkedHashMap${C} 重写 ${C}removeEldestEntry${C} 即可做 LRU 缓存；⑥ ${C}Collections${C} 工具类的 ${C}unmodifiable${C}/${C}synchronized${C}/${C}checked${C} 包装各有边界，包装后的同步集合迭代仍需手动加锁。
 
@@ -266,7 +266,7 @@ ${F}
 
 ![Maven default 生命周期（常用阶段）](/assets/diagrams/docs/maven-lifecycle.svg)
 
-Maven 坐标 ${C}groupId:artifactId:version${C} 是仓库世界的唯一地址。版本解析不是「取最新」，而是按依赖树位置裁决（见第二节）。Gradle 的 configuration 则把「编译 classpath」「运行 classpath」建模成可组合的容器，比 Maven 的 scope 粒度的概念更灵活。
+Maven 基础坐标是 groupId:artifactId:version；完整构件还区分类型/扩展名与 classifier，固定版本及 Wrapper 分发地址，离线缓存不等同依赖锁。版本解析不是「取最新」，而是按依赖树位置裁决（见第二节）。Gradle 的 configuration 则把「编译 classpath」「运行 classpath」建模成可组合的容器，比 Maven 的 scope 粒度的概念更灵活。
 
 ## 二、依赖范围（scope）语义
 
@@ -464,7 +464,7 @@ ${F}
 
 ## 三、动手实践：JOIN 语义
 
-**JOIN 语义（错误 vs 正确）**：LEFT JOIN 时过滤右表的条件必须写进 ON，写进 WHERE 会把 LEFT 退化成 INNER：
+**JOIN 语义（错误 vs 正确）**：若要保留未匹配左表行，过滤右表的条件通常放 ON。WHERE 中对右表非空拒绝条件（如 p.status=1）会过滤掉 NULL 扩展行；IS NULL 等条件不一定：
 
 ${F}sql
 -- ✅ 左表全保留，右侧仅取 status=1 的匹配
@@ -511,7 +511,7 @@ ${F}
 
 1. **用 float/double 存金额**：舍入误差在累加时爆发。
 2. **WHERE 里对索引列套函数**：索引直接失效。
-3. **LEFT JOIN 后在 WHERE 过滤右表**：悄悄变 INNER JOIN。
+3. **LEFT JOIN 后在 WHERE 使用会排除右表 NULL 扩展行的条件**：悄悄变 INNER JOIN。
 4. **不用事务包裹多表写**：进程崩了就出现半成品数据。
 5. **TEXT 大字段和业务列混在一张热表**：缓冲池被大字段挤占，整体性能劣化。
 6. **在生产直接跑无 LIMIT 的 UPDATE/DELETE**：先 ${C}SELECT${C} 确认影响面，再改写为 DML。
@@ -521,7 +521,7 @@ ${F}
 
 - [ ] 金额一律 DECIMAL，时间字段统一时区口径
 - [ ] 能口头解释 NULL 的三值逻辑与 NOT IN 遇 NULL 的行为
-- [ ] LEFT JOIN 的过滤条件写在 ON 里而不是 WHERE
+- [ ] 能解释 ON 和 WHERE 的区别；按业务是否保留未匹配行选择
 - [ ] 知道当前库的隔离级别，并说得出它的并发异常面
 - [ ] 所有 UPDATE/DELETE 都带精确 WHERE 且先验证影响行数
 
@@ -577,7 +577,7 @@ ReadView = { m_ids（活跃事务集合）, min_trx_id, max_trx_id, creator_trx_
   trx_id == creator_trx_id→ 我自己改的，可见
 ${F}
 
-**RR 与 RC 的唯一区别**：ReadView 的生成时机。RC **每次 SELECT 都重新生成**（所以能看到别人刚提交的）；RR **只在第一次 SELECT 时生成并复用**（所以整个事务看到同一快照）。这也解释了「RR 下无法读到别人已提交的新数据」——是快照读，不是锁。
+**RR 与 RC 有快照和锁定范围两类重要差异**：RC 的一致性读每次取快照，RR 通常复用第一次的一致性读快照；本事务自己的写可见。锁定读和写不等同快照读，RR 范围搜索可能有 next-key lock，RC 的间隙锁主要用于外键和重复键检查。参见 [MySQL 8.0 官方隔离级别](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)。
 
 ⚠️ RR 并不能完全避免幻读：**当前读**（${C}SELECT ... FOR UPDATE${C}、${C}UPDATE${C}、${C}DELETE${C}）会读最新版本并用**间隙锁**防止插入，这是 InnoDB 用锁补齐快照读缺口的设计。
 
@@ -676,7 +676,7 @@ ${F}
 
 ❌ 字段注入（${C}@Autowired${C} 到字段）：无法声明 final、单测只能靠反射注入、易藏循环依赖。✅ 构造器注入让依赖不可变且可测试。
 
-**错误响应**：Spring Boot 3 对 ${C}/error${C} 默认输出 **ProblemDetail**（RFC 7807/9457 结构），统一错误体不用自己发明，前端按 ${C}type/title/status/detail${C} 消费即可。
+**错误响应**：Spring Boot 的默认错误响应与 ProblemDetail 不是一回事；需要 RFC 9457 的 API 可在支持的 Spring Boot 3 版本启用 spring.mvc.problemdetails.enabled=true 或用异常处理器显式返回 ProblemDetail，并测试未匹配路由/业务异常等实际 JSON 契约。
 
 ## 四、Actuator 生产可观测
 
@@ -755,7 +755,7 @@ ${F}
 ③ 装：通过者自己就是个 @Configuration，注册其中的 @Bean
 ${F}
 
-**记住 ${C}@ConditionalOnMissingBean${C} 这一条**，它解释了 Spring Boot 最重要的设计哲学：**约定优于配置，且用户定义永远覆盖自动配置**。这就是「加一个 ${C}@Bean DataSource${C} 就能接管数据源」的原理。
+**记住 ${C}@ConditionalOnMissingBean${C} 这一条**，它解释了 Spring Boot 最重要的设计哲学：**约定优于配置；满足相应条件（例如 ConditionalOnMissingBean）时自动配置会退让，但不是所有 Bean 都可随意覆盖**。这就是「加一个 ${C}@Bean DataSource${C} 就能接管数据源」的原理。
 
 调试验证手段：
 ${F}bash
@@ -849,6 +849,9 @@ ${F}
             terms: ["Git", "分支模型", "rebase", "Code Review"],
             body: `
 ## 官方文档基线
+
+
+> **官方来源入口（2026-12-27 核对）**：[Pro Git：分支与变基](https://git-scm.com/book/en/v2/Git-Branching-Rebasing)。文档版本须与本机安装版本匹配。
 
 - **Pro Git**（git-scm.com/book，官方文档）第 2/3/7 章：分支模型、分布式工作流、rebase 与 reflog；
 - **GitHub Flow / GitLab Flow 官方指南**：现代协作模型的出处；
@@ -1045,6 +1048,9 @@ ${F}
             body: `
 ## 官方文档基线
 
+
+> **官方来源入口（2026-12-27 核对）**：[Oracle JDK 17：垃圾收集调优](https://docs.oracle.com/en/java/javase/17/gctuning/)。文档版本须与本机安装版本匹配。
+
 - **JVMS（Java Virtual Machine Specification）§2.5 Runtime Data Areas**：运行时数据区的权威定义；
 - **HotSpot Virtual Machine Garbage Collection Tuning Guide**（Oracle 官方）：G1 及各收集器的调优手册；
 - **JEP 333（ZGC）/ JEP 439（Generational ZGC）/ JEP 377（弃用 CMS）**：收集器演进的一手记录。
@@ -1223,6 +1229,9 @@ ${F}
             terms: ["并发", "JMM", "ThreadPoolExecutor", "虚拟线程"],
             body: `
 ## 官方文档基线
+
+
+> **官方来源入口（2026-12-27 核对）**：[JDK 17：ThreadPoolExecutor](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html)。文档版本须与本机安装版本匹配。
 
 - **JLS §17（Threads and Locks）**：Java 内存模型（JMM）与 happens-before 的语言级定义；
 - **java.util.concurrent 包文档（package summary）**：Executor 框架、并发集合、同步器的官方总述；
@@ -1453,6 +1462,9 @@ ${F}
             body: `
 ## 官方文档基线
 
+
+> **官方来源入口（2026-12-27 核对）**：[Spring Bean 生命周期与作用域](https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html) · [事务传播](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html)。文档版本须与本机安装版本匹配。
+
 全部取自 **Spring Framework Reference** 官方目录（docs.spring.io/spring-framework/reference）：
 
 - **Core → IoC Container**：Bean 概念、容器职责、依赖注入、Bean 作用域与生命周期；
@@ -1640,6 +1652,9 @@ ${F}
             body: `
 ## 官方文档基线
 
+
+> **官方来源入口（2026-12-27 核对）**：[MySQL 8.0：EXPLAIN 输出](https://dev.mysql.com/doc/refman/8.0/en/explain-output.html)。文档版本须与本机安装版本匹配。
+
 - **MySQL 8.0 Reference Manual Ch.8 Optimization**：优化总纲，其中「Optimizing Queries with EXPLAIN」「Multi-Range Read / Index Condition Pushdown」是索引优化的正文；
 - **Ch.10 EXPLAIN Output Format**：EXPLAIN 每个字段的官方定义；
 - **Ch.17 InnoDB「Index Structures」**：B+Tree 与聚簇索引的底层描述。
@@ -1824,6 +1839,9 @@ ${F}
             body: `
 ## 官方文档基线
 
+
+> **官方来源入口（2026-12-27 核对）**：[Redis：数据类型](https://redis.io/docs/latest/develop/data-types/)。文档版本须与本机安装版本匹配。
+
 - **redis.io 官方文档「Data Types」**：String/List/Hash/Set/ZSet/Stream/Bitmap/HyperLogLog 的官方教程页；
 - **「Persistence」**：RDB 与 AOF 的官方机制说明；
 - **「Replication」**：主从复制官方文档。
@@ -1884,7 +1902,7 @@ ${F}
 ## 四、持久化与主从（官方 Persistence / Replication 章）
 
 - **RDB**：定时全量快照，恢复快，但两次快照之间的数据会丢；
-- **AOF**：追加写命令，官方推荐 ${C}appendfsync everysec${C}——最多丢 1 秒，性能损耗可接受；重写（rewrite）压缩体积；
+- **AOF**：追加写命令，官方推荐 ${C}appendfsync everysec${C}——通常约 1 秒，不能当绝对 RPO，性能损耗可接受；重写（rewrite）压缩体积；
 - 两者可同时开启，恢复时优先 AOF；
 - **主从复制**：初次全量（RDB + 缓冲）、后续命令传播；**哨兵（Sentinel）**负责故障自动转移与通知；
 - 读从库要注意**复制延迟**：写后立刻读的场景读主库，或用官方 ${C}WAIT${C} 命令确认同步。
@@ -1955,7 +1973,7 @@ ${F}
 | 形式 | 某时刻的**数据快照**（二进制） | **写命令追加**（文本，可读） |
 | 触发 | ${C}save${C}（阻塞）/ ${C}bgsave${C}（fork 子进程）/ 自动阈值 | ${C}appendfsync${C} 策略 |
 | 恢复速度 | 快（直接加载） | 慢（重放命令） |
-| 数据安全性 | 差（可能丢两次快照间的数据） | 好（everysec 最多丢 1 秒） |
+| 数据安全性 | 差（可能丢两次快照间的数据） | 好（everysec 通常约 1 秒，不能当绝对 RPO） |
 | 体积 | 小 | 大 |
 | 代价 | fork 时 COW 复制页表，大内存下 fork 可能卡顿 | 重写时同样 fork；fsync 频繁伤盘 |
 
@@ -1963,7 +1981,7 @@ ${F}
 
 **混合持久化（4.0+，推荐）**：${C}aof-use-rdb-preamble yes${C}——AOF 文件前半是 RDB 格式的全量快照、后半是增量命令。兼得「恢复快」与「丢数据少」。
 
-${C}appendfsync${C} 三档：${C}always${C}（每个写都 fsync，最安全、性能最差）、${C}everysec${C}（默认，最多丢 1 秒）、${C}no${C}（交给 OS，可能丢 30 秒）。
+${C}appendfsync${C} 三档：${C}always${C}（每个写都 fsync，最安全、性能最差）、${C}everysec${C}（默认，通常约 1 秒，不能当绝对 RPO）、${C}no${C}（交给 OS，可能丢 30 秒）。
 
 ### 四、缓存三兄弟与热 key
 
@@ -2008,6 +2026,9 @@ Redis 的「单线程」特指**命令执行**是单线程的（6.0 起网络 IO
             terms: ["消息队列", "Kafka", "RabbitMQ", "幂等消费"],
             body: `
 ## 官方文档基线
+
+
+> **官方来源入口（2026-12-27 核对）**：[Apache Kafka：设计与投递语义](https://kafka.apache.org/design/)。文档版本须与本机安装版本匹配。
 
 - **RabbitMQ 官方「Reliability Guide」**：把可靠性按「发布 → 存储 → 消费」三段拆解，是本章主线；
 - **Apache Kafka 官方「Design」/「Implementation」文档**：交付语义（delivery semantics）的官方定义。
@@ -2212,6 +2233,9 @@ ${F}
             body: `
 ## 官方文档基线
 
+
+> **官方来源入口（2026-12-27 核对）**：[Redis：分布式锁及其假设](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。文档版本须与本机安装版本匹配。
+
 - **Redis 官方「Distributed Locks」页**：正确实现、Redlock 算法、以及官方对争议的表述；
 - **Martin Kleppmann《How to do distributed locking》**：对 Redlock 安全性的著名质疑与 fencing token 方案（Redis 官方页面直接回应过此文）；
 - **Stripe API 文档「Idempotency」**：幂等键机制的工业级范例；
@@ -2415,6 +2439,9 @@ ${F}
             body: `
 ## 官方文档基线
 
+
+> **官方来源入口（2026-12-27 核对）**：[Oracle JDK 17：诊断工具](https://docs.oracle.com/en/java/javase/17/troubleshoot/diagnostic-tools.html) · [jcmd](https://docs.oracle.com/en/java/javase/17/docs/specs/man/jcmd.html)。文档版本须与本机安装版本匹配。
+
 - **官方《Troubleshooting Guide for HotSpot VM》**：按故障类型（崩溃/OOM/挂起/泄漏）给标准排查路径；
 - **${C}jcmd${C} / ${C}jmap${C} / ${C}jstack${C} / ${C}jstat${C} 工具文档**：JDK 自带排障工具的官方用法；
 - **Java Flight Recorder (JFR) 与 Mission Control**：官方低开销持续诊断方案（JDK 11 起开源免费）。
@@ -2600,6 +2627,9 @@ jstack 会**主动检测**并输出死锁回路（哪两个线程、各自持有
             body: `
 ## 官方文档基线
 
+
+> **官方来源入口（2026-12-27 核对）**：[MySQL 8.0：复制](https://dev.mysql.com/doc/refman/8.0/en/replication.html) · [组复制](https://dev.mysql.com/doc/refman/8.0/en/group-replication.html)。文档版本须与本机安装版本匹配。
+
 - **MySQL 8.0 Reference Manual Ch.19 Replication**：GTID、半同步、复制拓扑的官方定义；
 - **Ch.20 Group Replication / InnoDB Cluster**：官方高可用方案；
 - **ShardingSphere 官方文档**（shardingsphere.apache.org）：分片内核、弹性伸缩。
@@ -2772,6 +2802,9 @@ ${F}
             terms: ["Saga", "TCC", "Outbox", "最终一致"],
             body: `
 ## 官方文档基线
+
+
+> **官方来源入口（2026-12-27 核对）**：[Apache Seata：事务模型](https://seata.apache.org/docs/overview/what-is-seata/) · [TCC](https://seata.apache.org/docs/user/mode/tcc/)。文档版本须与本机安装版本匹配。
 
 - **microservices.io（Chris Richardson）官方 pattern 目录**：Saga / Transactional Outbox / Idempotent Consumer——微服务事务模式的权威出处；
 - **Seata 官方文档**：AT / TCC / Saga / XA 四种模式的官方定义；
@@ -2954,6 +2987,9 @@ ${F}
             terms: ["高并发", "限流", "压测", "过载保护"],
             body: `
 ## 官方文档基线
+
+
+> **官方来源入口（2026-12-27 核对）**：[Google SRE：过载处理](https://sre.google/sre-book/handling-overload/)。文档版本须与本机安装版本匹配。
 
 - **Google SRE Book**：Ch.22「Addressing Cascading Failures」与「Handling Overload」章节——过载保护的官方方法论；
 - **Gatling / JMeter 官方文档**：压测方法论；
@@ -3146,6 +3182,9 @@ ${F}
             terms: ["微服务", "熔断器", "Sentinel", "Resilience4j"],
             body: `
 ## 官方文档基线
+
+
+> **官方来源入口（2026-12-27 核对）**：[Spring Cloud Circuit Breaker：Resilience4j 配置](https://docs.spring.io/spring-cloud-circuitbreaker/reference/spring-cloud-circuitbreaker-resilience4j.html)。文档版本须与本机安装版本匹配。
 
 - **microservices.io 官方 pattern 目录**（Chris Richardson）：Service Registry / API Gateway / Circuit Breaker / Bulkhead——每个模式的标准定义与适用条件；
 - **Resilience4j User Guide**：熔断器状态机与参数的官方定义；
@@ -3341,6 +3380,9 @@ ${F}
             terms: ["容量规划", "USE 方法", "USL", "水位"],
             body: `
 ## 官方文档基线
+
+
+> **官方来源入口（2026-12-27 核对）**：[Google SRE：过载处理与请求成本](https://sre.google/sre-book/handling-overload/)。文档版本须与本机安装版本匹配。
 
 - **Google SRE Book「Capacity Planning」与「Software Engineering in SRE」**：容量管理的官方流程；
 - **USE Method（Brendan Gregg）**：系统资源排查的标准化方法；

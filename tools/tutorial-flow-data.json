@@ -1,0 +1,2732 @@
+{
+  "ops": {
+    "intro": "从操作系统管理文件、用户和运行任务出发，再诊断资源与日志、形成排故闭环。多机服务才引出编排；SLO 和事故管理是可靠性分支，不是替代 Linux。",
+    "entry": "先完成计算机、终端入门，或已能在本机或实验机执行基本命令；生产操作须有权限。",
+    "order": [
+      "fs-basics",
+      "perm-sudo",
+      "process-basics",
+      "perf-four",
+      "log-system",
+      "troubleshoot-manual",
+      "k8s-ops",
+      "slo-sli",
+      "incident-review"
+    ],
+    "chapters": {
+      "fs-basics": {
+        "kind": "m",
+        "requires": [
+          "terminal-files"
+        ],
+        "problem": "没有目录约定时，找日志、配置、磁盘问题全靠猜。",
+        "outcome": "用 Linux 文件统一抽象、目录标准、VFS/inode 和文件命令解释对象在哪。",
+        "verify": "在实验目录验证软硬链接区别，并能解释 df 与 du 为何不一致。",
+        "onward": "文件找到了还可能读不了；权限章解决谁能操作。"
+      },
+      "perm-sudo": {
+        "kind": "m",
+        "requires": [
+          "fs-basics"
+        ],
+        "problem": "文件路径正确仍报拒绝访问，全部给 777 会破坏隔离。",
+        "outcome": "用 uid/gid、rwx、特殊位和最小 sudo 规则限定访问。",
+        "verify": "解释父目录无 x 为何访问失败；用权限查看结果核对属主。",
+        "onward": "权限最终由运行程序的身份体现，下一步认识进程。"
+      },
+      "process-basics": {
+        "kind": "m",
+        "requires": [
+          "perm-sudo"
+        ],
+        "problem": "会改文件却不知道服务是否启动或为何卡住。",
+        "outcome": "从 PID、进程状态、信号、systemd 区分程序和运行实例。",
+        "verify": "用 ps/top 或 systemctl 查看指定服务的状态、PID 和资源。",
+        "onward": "知道谁在运行后，需要判断哪类资源拖慢它。"
+      },
+      "perf-four": {
+        "kind": "m",
+        "requires": [
+          "process-basics"
+        ],
+        "problem": "看到 CPU 高或内存少就盲目扩容，容易错判真正瓶颈。",
+        "outcome": "通过 USE 四项资源的使用率、饱和度、错误做定位。",
+        "verify": "给出 CPU、内存、磁盘、网络证据并说明哪项排除。",
+        "onward": "指标说明哪里不对；日志说明何时发生、具体报错是什么。"
+      },
+      "log-system": {
+        "kind": "m",
+        "requires": [
+          "process-basics"
+        ],
+        "problem": "重启或轮转后证据丢失；单机手工翻文件效率低。",
+        "outcome": "用 journald、logrotate、采集与留存组织事件记录。",
+        "verify": "按服务和时间筛日志，并能说明轮转后旧记录如何保留。",
+        "onward": "将日志和性能证据联合使用，才能形成可重复的排障流程。"
+      },
+      "troubleshoot-manual": {
+        "kind": "m",
+        "requires": [
+          "perf-four",
+          "log-system"
+        ],
+        "problem": "重复试错或只按现象重启，会遮住根因。",
+        "outcome": "按现象、定性、定位、处理梳理典型故障和止损步骤。",
+        "verify": "用一个故障示例输出影响、证据、处理前后检查。",
+        "onward": "跨节点服务可选 K8s 运维；即使单机也应进入稳定性目标管理。"
+      },
+      "k8s-ops": {
+        "kind": "b",
+        "requires": [
+          "troubleshoot-manual",
+          "devops-mid-3"
+        ],
+        "problem": "服务实例跨多节点时，逐台启动和观察容易漏失异常。",
+        "outcome": "用控制循环、Pod 状态、事件、探针及资源配额诊断集群。",
+        "verify": "区分调度失败、启动失败、就绪失败，指出最早可信证据。",
+        "onward": "不使用集群可跳过；规模扩张后同样需要 SLO 衡量服务是否健康。"
+      },
+      "slo-sli": {
+        "kind": "m",
+        "requires": [
+          "troubleshoot-manual"
+        ],
+        "problem": "只报服务器正常不代表用户体验达标，故障预算也难决策。",
+        "outcome": "用 SLI 指标、SLO 阈值和预算燃烧率把可靠性变为可量化目标。",
+        "verify": "为请求定义有效分母，计算一个可用性预算并解释多窗口告警。",
+        "onward": "目标未达标要止损及复盘，推动制度和变更改进。"
+      },
+      "incident-review": {
+        "kind": "m",
+        "requires": [
+          "slo-sli"
+        ],
+        "problem": "单次救火后问题反复出现，团队仍靠个人经验。",
+        "outcome": "按时间线、风险级别、回滚与无责复盘制定可验收改进。",
+        "verify": "写出一次复盘的检测、止损、工程修复三类行动和验证方法。",
+        "onward": "到达本方向收束；可选择平台工程或企业技术支持深化，不是必须上新技术。"
+      }
+    }
+  },
+  "java": {
+    "intro": "先写正确的 Java 代码与集合、异常，再用构建工具和 Git 可重复协作；数据库与 Spring Boot 形成业务服务。负载、并发、数据及跨服务需求分别引出 JVM、缓存、队列、幂等及治理；最终用容量证据决定优化。",
+    "entry": "会电脑终端操作，有一点程序概念；可先学后端所需 SQL。",
+    "order": [
+      "syntax-collection",
+      "exception-log",
+      "build-tool",
+      "git-flow",
+      "mysql-basic",
+      "springboot-first",
+      "spring-principle",
+      "jvm-gc",
+      "concurrency",
+      "mysql-index",
+      "redis-cache",
+      "mq-async",
+      "distributed-lock-idempotent",
+      "dist-tx",
+      "sharding-ha",
+      "microservice-governance",
+      "high-concurrency",
+      "jvm-troubleshoot",
+      "capacity-planning"
+    ],
+    "chapters": {
+      "syntax-collection": {
+        "kind": "m",
+        "requires": [
+          "computer-basics"
+        ],
+        "problem": "硬编码若干变量无法管理不断变化的记录集合。",
+        "outcome": "用 Java 类型、集合接口与 equals/hashCode 契约组织数据。",
+        "verify": "比较 List/Set/Map 的行为，解释自定义对象去重结果。",
+        "onward": "正常数据处理之外要处理异常和保留证据。"
+      },
+      "exception-log": {
+        "kind": "m",
+        "requires": [
+          "syntax-collection"
+        ],
+        "problem": "忽略错误或全部打印堆栈，不知道程序为何失败。",
+        "outcome": "用异常分类、资源关闭、异常链与日志级别明确失败路径。",
+        "verify": "在测试代码区分正常、异常及 finally/资源关闭的结果。",
+        "onward": "代码越多依赖越复杂，下一步构建项目。"
+      },
+      "build-tool": {
+        "kind": "m",
+        "requires": [
+          "syntax-collection"
+        ],
+        "problem": "手工下载 jar 和编译文件难复现依赖版本。",
+        "outcome": "用 Maven/Gradle 的依赖、范围、BOM 与模块管理构建。",
+        "verify": "读依赖树并说明版本冲突和 test/provided 范围。",
+        "onward": "可重复构建后，要让团队同步修改而非覆盖项目。"
+      },
+      "git-flow": {
+        "kind": "m",
+        "requires": [
+          "build-tool"
+        ],
+        "problem": "通过文件包协作容易覆盖改动，缺少版本审计。",
+        "outcome": "用 Git 分支、提交、合并与评审建立协作规则。",
+        "verify": "在测试仓库说明 merge/rebase 历史差别和冲突处理。",
+        "onward": "服务代码与数据库都将受版本约束；进入 SQL 和业务服务。"
+      },
+      "mysql-basic": {
+        "kind": "m",
+        "requires": [
+          "sql-basics"
+        ],
+        "problem": "程序只存内存无法持久保存业务记录或联表查询。",
+        "outcome": "从 InnoDB 行存、类型、JOIN 与事务理解持久层。",
+        "verify": "运行测试 JOIN 比较结果，说明字段与事务选择。",
+        "onward": "数据库准备好，下一步 Spring Boot 对外提供服务。"
+      },
+      "springboot-first": {
+        "kind": "m",
+        "requires": [
+          "build-tool",
+          "mysql-basic"
+        ],
+        "problem": "手工拼装 Web 服务依赖、配置及启动过程重复。",
+        "outcome": "用 Spring Boot 自动配置、starter、REST 和 Actuator 形成服务。",
+        "verify": "查看样例接口返回及健康端点，并说明配置覆盖优先级。",
+        "onward": "服务能启动后还要理解依赖注入、事务和运行效率。"
+      },
+      "spring-principle": {
+        "kind": "m",
+        "requires": [
+          "springboot-first"
+        ],
+        "problem": "仅使用注解不懂代理或事务传播，遇失效难排查。",
+        "outcome": "沿 Bean 生命周期、IoC、AOP 代理、事务传播理解机制。",
+        "verify": "根据示例判断事务代理作用范围及 self-invocation 问题。",
+        "onward": "掌握框架后，还要处理 JVM 内存与并发资源。"
+      },
+      "jvm-gc": {
+        "kind": "m",
+        "requires": [
+          "springboot-first"
+        ],
+        "problem": "进程内存持续增大或 GC 暂停影响响应，只扩堆可能掩盖原因。",
+        "outcome": "理解运行时内存区域、GC 算法和调优参数。",
+        "verify": "读示例 GC 指标并区分不同内存区域和收集器行为。",
+        "onward": "JVM 有了运行模型，接着了解线程间共享与任务调度。"
+      },
+      "concurrency": {
+        "kind": "m",
+        "requires": [
+          "jvm-gc"
+        ],
+        "problem": "多个请求并发访问变量会有竞态，线程无限创建消耗资源。",
+        "outcome": "用 JMM、happens-before、线程池与异步编排控制并发。",
+        "verify": "根据示例判断可见性、队列饱和及拒绝策略何时发生。",
+        "onward": "程序可并发后，存储访问量也增大，检查 SQL 与索引瓶颈。"
+      },
+      "mysql-index": {
+        "kind": "m",
+        "requires": [
+          "mysql-basic"
+        ],
+        "problem": "每请求全表扫描，数据多后线程和连接可能被慢 SQL 占用。",
+        "outcome": "用 InnoDB 索引、EXPLAIN、统计信息与慢查询定位。",
+        "verify": "比较索引改写前后计划的扫描行数/回表代价。",
+        "onward": "热点读优化仍有边界，Redis 是额外缓存而非数据库替代。"
+      },
+      "redis-cache": {
+        "kind": "m",
+        "requires": [
+          "mysql-index"
+        ],
+        "problem": "数据库反复读取热点数据，易出现高延迟及压力。",
+        "outcome": "设计 Redis 数据结构、Cache-Aside、穿透/击穿/雪崩防护。",
+        "verify": "按样例说明读写顺序及缓存失效后如何避免大量回源。",
+        "onward": "热点读减少后，写入和下游工作仍可能拖慢请求。"
+      },
+      "mq-async": {
+        "kind": "m",
+        "requires": [
+          "springboot-first"
+        ],
+        "problem": "下游慢或突发写入时，同步调用让调用方都被拖住。",
+        "outcome": "通过消息队列削峰解耦，理解确认、交付语义和重试死信。",
+        "verify": "解释一条消息在哪三个环节可能丢失或重复，核对消费证据。",
+        "onward": "重复投递引出幂等和并发互斥需求。"
+      },
+      "distributed-lock-idempotent": {
+        "kind": "m",
+        "requires": [
+          "mq-async",
+          "redis-cache"
+        ],
+        "problem": "重复请求、消息重试或多个实例并写会重复扣库存。",
+        "outcome": "比较分布式锁与业务幂等，使用唯一键和状态校验。",
+        "verify": "根据秒杀案例检验重复请求不重复扣减，并说明锁超时风险。",
+        "onward": "单一服务内边界明确，多数据存储需要跨服务一致性设计。"
+      },
+      "dist-tx": {
+        "kind": "m",
+        "requires": [
+          "distributed-lock-idempotent"
+        ],
+        "problem": "本地事务不能原子覆盖多个远程服务和消息提交。",
+        "outcome": "比较 2PC、Saga、TCC、Outbox 的场景与权衡。",
+        "verify": "在案例失败路径说明补偿、重放或最终一致如何验收。",
+        "onward": "跨服务机制更完善；容量不足时另考虑数据层扩展。"
+      },
+      "sharding-ha": {
+        "kind": "b",
+        "requires": [
+          "mysql-index",
+          "dist-tx"
+        ],
+        "problem": "单库存储或写入达到证实的瓶颈；多副本并不自动扩写。",
+        "outcome": "用复制、高可用及分片键设计数据扩展。",
+        "verify": "画出读写拓扑/分片路由，说明复制延迟和跨片查询成本。",
+        "onward": "按容量选学；并行问题是跨服务调用的不健康传播。"
+      },
+      "microservice-governance": {
+        "kind": "m",
+        "requires": [
+          "springboot-first",
+          "dist-tx"
+        ],
+        "problem": "服务数量变多后硬编码地址、无超时和无隔离会扩大故障。",
+        "outcome": "通过注册发现、网关、熔断限流与隔离治理调用链。",
+        "verify": "从示例追踪一条请求，解释熔断三态和限流拒绝的差别。",
+        "onward": "治理组件需在压力下验证，而不是只背术语。"
+      },
+      "high-concurrency": {
+        "kind": "m",
+        "requires": [
+          "concurrency",
+          "mq-async",
+          "microservice-governance"
+        ],
+        "problem": "增加线程或缓存不保证吞吐，突发请求可能压垮下游。",
+        "outcome": "以容量演算、读写分路、削峰和过载保护组织系统。",
+        "verify": "比较吞吐、p95 与错误率，说明背压/降级启动条件。",
+        "onward": "出现具体 JVM 异常可深入排障；最终做容量工程。"
+      },
+      "jvm-troubleshoot": {
+        "kind": "b",
+        "requires": [
+          "jvm-gc",
+          "concurrency"
+        ],
+        "problem": "只看到 CPU 满或 OOM 不能定位代码热点或泄漏。",
+        "outcome": "用线程栈、堆转储、JFR/剖析把问题定位到证据。",
+        "verify": "根据样例区分热线程、内存泄漏和 GC 压力的证据。",
+        "onward": "需要 JVM 深入时选学；回归全链路容量与资源成本。"
+      },
+      "capacity-planning": {
+        "kind": "m",
+        "requires": [
+          "high-concurrency"
+        ],
+        "problem": "持续扩机器可能边际收益下降，不能支撑可靠成本决策。",
+        "outcome": "用 USE、USL、容量估算与全链路压测建立持续基线。",
+        "verify": "按需求量和实测吞吐评估容量，记录瓶颈和安全余量。",
+        "onward": "收束后选择数据库/SRE/系统设计的专项，按岗位深入。"
+      }
+    }
+  },
+  "network": {
+    "intro": "先理解主机联网、可靠传输和地址解析，再走通 HTTP 与 TLS；并行学习操作系统的进程、内存和文件，继而理解内核收包、IO 并发、容器隔离及性能剖析。实际协议有多条分支，并非新技术总是淘汰旧技术。",
+    "entry": "先懂文件、运行程序和基本终端；需要网络排障时从 TCP/IP 开始，系统方向可直接选进程。",
+    "order": [
+      "tcp-ip-model",
+      "tcp-reliable",
+      "dns-cdn",
+      "http-detail",
+      "https-tls",
+      "process-thread",
+      "memory-basics",
+      "fs-disk-io",
+      "io-multiplexing",
+      "kernel-net-tune",
+      "high-conn-model",
+      "container-net",
+      "syscall-profiling"
+    ],
+    "chapters": {
+      "tcp-ip-model": {
+        "kind": "m",
+        "requires": [
+          "terminal-files"
+        ],
+        "problem": "两台主机要通信，同时面临寻址、转发、丢包和应用约定。",
+        "outcome": "用分层、封装、地址、路由与端到端原则把问题分开。",
+        "verify": "用 ip、ss、ping 输出辨别本机地址、默认路由和连接状态。",
+        "onward": "分层明确后，再解释为什么传输还要补偿丢包和拥塞。"
+      },
+      "tcp-reliable": {
+        "kind": "m",
+        "requires": [
+          "tcp-ip-model"
+        ],
+        "problem": "尽力而为的数据包可能丢失、乱序，应用不能假定自动完整。",
+        "outcome": "用 TCP 确认、重传、流量和拥塞控制解释可靠字节流。",
+        "verify": "看 ss -ti 或抓包示例，解释 RTT、重传、窗口和 TIME_WAIT。",
+        "onward": "有可靠连接还要找到服务器地址；域名解析是独立服务。"
+      },
+      "dns-cdn": {
+        "kind": "m",
+        "requires": [
+          "tcp-ip-model"
+        ],
+        "problem": "直接记 IP 无法灵活迁移资源，远端站点访问可能慢。",
+        "outcome": "用 DNS 委派、TTL 缓存和 CDN 调度把名字与服务位置分开。",
+        "verify": "用 dig 追溯域名解析链，区分解析失败与回源问题。",
+        "onward": "地址和传输已明确；接着看浏览器如何用 HTTP 交换应用数据。"
+      },
+      "http-detail": {
+        "kind": "m",
+        "requires": [
+          "tcp-reliable",
+          "dns-cdn"
+        ],
+        "problem": "建立连接只解决传送，双方还需请求格式、响应语义和缓存规则。",
+        "outcome": "理解 HTTP 方法、状态码和协议版本的连接演进。",
+        "verify": "用 curl 观察响应头、状态及缓存，区别 304 与网络超时。",
+        "onward": "HTTP 明文仍可能被窃听或篡改，TLS 为它补上安全通道。"
+      },
+      "https-tls": {
+        "kind": "m",
+        "requires": [
+          "http-detail"
+        ],
+        "problem": "HTTP 明文无法可靠验证服务器身份与传输内容。",
+        "outcome": "用 TLS 握手、证书链、对称加密及完整性验证形成 HTTPS。",
+        "verify": "读 openssl 证书示例，解释证书名、链、有效期与握手失败。",
+        "onward": "应用通信完成；系统分支将解释请求在主机内如何被处理。"
+      },
+      "process-thread": {
+        "kind": "m",
+        "requires": [
+          "computer-basics"
+        ],
+        "problem": "程序运行多个任务时，需要隔离资源同时协调并发。",
+        "outcome": "区分进程、线程、上下文切换、POSIX 创建与 IPC。",
+        "verify": "使用 ps 等观察线程/进程，并解释僵尸进程或上下文切换。",
+        "onward": "进程有独立地址空间；内存章解释为何物理内存不直接暴露。"
+      },
+      "memory-basics": {
+        "kind": "m",
+        "requires": [
+          "process-thread"
+        ],
+        "problem": "有限物理内存上多程序并行，直接共享地址会冲突。",
+        "outcome": "用虚拟地址、页表/TLB、缺页、mmap 与 OOM 组织内存访问。",
+        "verify": "读 free、vmstat、进程内存指标，区分缓存利用与内存压力。",
+        "onward": "内存与存储之间存在落盘边界，继续文件系统及磁盘 IO。"
+      },
+      "fs-disk-io": {
+        "kind": "m",
+        "requires": [
+          "memory-basics",
+          "fs-basics"
+        ],
+        "problem": "写入返回不等于落盘成功，目录大小也未必等于磁盘占用。",
+        "outcome": "通过 VFS、inode、页缓存及 POSIX 同步语义理解 IO。",
+        "verify": "区分 df/du、inode 满与容量满；说明 fsync 保障的边界。",
+        "onward": "系统调用和文件描述符已熟，学习怎样同时等待大量网络 IO。"
+      },
+      "io-multiplexing": {
+        "kind": "m",
+        "requires": [
+          "process-thread",
+          "tcp-reliable"
+        ],
+        "problem": "每连接一线程或逐个扫描描述符，在连接多时开销迅速增加。",
+        "outcome": "说明 select、poll、epoll 的差异，使用非阻塞描述符和事件循环。",
+        "verify": "从 epoll 骨架识别注册、等待与处理，区别水平与边缘触发。",
+        "onward": "应用层 IO 方案明确后，延迟也可能源自内核队列与中断。"
+      },
+      "kernel-net-tune": {
+        "kind": "b",
+        "requires": [
+          "tcp-reliable",
+          "io-multiplexing"
+        ],
+        "problem": "应用看着空闲但收包丢失，改线程数无法解决内核队列问题。",
+        "outcome": "沿网卡中断、NAPI、队列和 TCP 参数辨别收包瓶颈。",
+        "verify": "从示例指标定位队列/端口或丢包问题，先测量再调参数。",
+        "onward": "生产调优为可选分支；主线继续高连接数服务模型。"
+      },
+      "high-conn-model": {
+        "kind": "m",
+        "requires": [
+          "io-multiplexing"
+        ],
+        "problem": "有 epoll 仍可能因纯计算或慢下游阻塞整个事件循环。",
+        "outcome": "用 Reactor、线程分工、背压和池化组织高连接服务。",
+        "verify": "画出 accept、读写与业务处理分工，找出背压作用的位置。",
+        "onward": "若服务放进容器，进一步看虚拟网卡与命名空间；再统一用剖析定位。"
+      },
+      "container-net": {
+        "kind": "b",
+        "requires": [
+          "tcp-ip-model",
+          "devops-basic-1"
+        ],
+        "problem": "容器内外网络隔离，宿主机可达不代表跨容器可达。",
+        "outcome": "用 netns、veth、网桥、NAT、CNI 与 Service 说明路径。",
+        "verify": "画出容器到宿主机/服务的数据路径，用只读检查区分路由和代理。",
+        "onward": "容器网络按部署需要选学；返回系统级性能剖析。"
+      },
+      "syscall-profiling": {
+        "kind": "m",
+        "requires": [
+          "fs-disk-io",
+          "high-conn-model"
+        ],
+        "problem": "通用指标只显示慢，不能定位是在系统调用、计算还是等待。",
+        "outcome": "用 strace、perf 及采样证据逐层分析实际热点。",
+        "verify": "根据示例区分 CPU 热点、磁盘等待与阻塞调用，保存基线。",
+        "onward": "完成网络与系统基础；后续按岗位选择云原生、网络运维专题。"
+      }
+    }
+  },
+  "sysdesign": {
+    "intro": "先澄清用户需求、用估算验证量级再画最简架构。单机瓶颈分别由负载均衡、缓存、数据库扩展和异步承担；分布式额外引入一致性与容灾。各案例是独立练习，不意味着必须单线使用全部组件。",
+    "entry": "建议了解 HTTP、数据库基本结构、线程与服务启动；入门先看方法及估算。",
+    "order": [
+      "sd-method",
+      "sd-estimation",
+      "sd-scale-basics",
+      "sd-cache",
+      "sd-sharding",
+      "sd-mq",
+      "sd-consistency",
+      "sd-shorturl",
+      "sd-rate-limiter",
+      "sd-unique-id",
+      "sd-leaderboard",
+      "sd-flash-sale",
+      "sd-feed",
+      "sd-chat",
+      "sd-notification",
+      "sd-autocomplete",
+      "sd-file-storage",
+      "sd-high-availability"
+    ],
+    "chapters": {
+      "sd-method": {
+        "kind": "m",
+        "requires": [
+          "http-detail",
+          "sql-basics"
+        ],
+        "problem": "一听需求就堆组件，不知道真实容量、成功标准和限制。",
+        "outcome": "使用需求、估算、高层设计与深挖四步明确讨论。",
+        "verify": "针对样例列功能/非功能需求和需要追问的量级。",
+        "onward": "确认问题后先算资源数量，避免盲目扩容。"
+      },
+      "sd-estimation": {
+        "kind": "m",
+        "requires": [
+          "sd-method"
+        ],
+        "problem": "只说百万用户而无 QPS、带宽和存储数量级，架构选择缺依据。",
+        "outcome": "用请求、存储、流量及机器数公式估算容量。",
+        "verify": "完成样例换算并指出峰值、平均以及主要假设。",
+        "onward": "依据结果逐步将单机扩展为多实例服务。"
+      },
+      "sd-scale-basics": {
+        "kind": "m",
+        "requires": [
+          "sd-estimation"
+        ],
+        "problem": "单台服务达到并发或存储边界，故障还会导致全站停。",
+        "outcome": "比较纵向横向扩展、负载均衡、无状态与 CDN。",
+        "verify": "画出增加实例前后请求路径，解释为何会话要外置。",
+        "onward": "读热点可能仍然压在同一数据层，进入缓存设计。"
+      },
+      "sd-cache": {
+        "kind": "m",
+        "requires": [
+          "sd-scale-basics"
+        ],
+        "problem": "重复热点读取让数据库和网络承担高成本。",
+        "outcome": "比较缓存读写模式与穿透、击穿、雪崩及一致性边界。",
+        "verify": "判断模拟热点失效的影响，并说明相应防护。",
+        "onward": "缓存解决读压力，不一定解决数据库本身写入/容量。"
+      },
+      "sd-sharding": {
+        "kind": "m",
+        "requires": [
+          "sd-cache"
+        ],
+        "problem": "SQL 和缓存优化后仍有真实写/容量瓶颈，单库扩容收益有限。",
+        "outcome": "依次比较读写分离、垂直拆分及分片路由。",
+        "verify": "用实例说明复制延迟、热点分片与代价，只有必要才分片。",
+        "onward": "数据层策略明确，接着处理突发请求和同步依赖。"
+      },
+      "sd-mq": {
+        "kind": "m",
+        "requires": [
+          "sd-scale-basics"
+        ],
+        "problem": "同步等待很慢的工作或突发峰值导致调用链阻塞。",
+        "outcome": "用队列异步、确认重试与幂等形成背压和可靠传递。",
+        "verify": "画出生产、存储、消费三段，指出丢失/重复可能环节。",
+        "onward": "跨节点传递引入状态差异，必须明确一致性要求。"
+      },
+      "sd-consistency": {
+        "kind": "m",
+        "requires": [
+          "sd-sharding",
+          "sd-mq"
+        ],
+        "problem": "跨服务和数据库拆分后，一次业务操作可能只部分提交。",
+        "outcome": "理解 CAP、BASE、事务一致性及补偿方案。",
+        "verify": "在模拟转账/下单失败中说明选型及最终验收条件。",
+        "onward": "一致性约束清楚后，按业务需求学习可选设计案例。"
+      },
+      "sd-shorturl": {
+        "kind": "b",
+        "requires": [
+          "sd-cache",
+          "sd-scale-basics"
+        ],
+        "problem": "长 URL 不便传播，高并发跳转需定位记录且不冲突。",
+        "outcome": "设计短码生成、映射表、重定向和缓存。",
+        "verify": "给出短码容量估计，说明重复码处理和跳转路径。",
+        "onward": "练习短链是读多写少案例；其他案例覆盖不同压力。"
+      },
+      "sd-rate-limiter": {
+        "kind": "b",
+        "requires": [
+          "sd-scale-basics"
+        ],
+        "problem": "峰值或异常请求占用共享资源，使正常用户被拖慢。",
+        "outcome": "比较固定/滑动窗口、令牌桶等及集群限流。",
+        "verify": "按样例推算令牌或窗口行为，检查超限响应。",
+        "onward": "限流可与秒杀、API 网关结合；不是所有业务都同一阈值。"
+      },
+      "sd-unique-id": {
+        "kind": "b",
+        "requires": [
+          "sd-sharding"
+        ],
+        "problem": "单库自增 ID 在多分片或多写入节点间可能难协调。",
+        "outcome": "比较 UUID、雪花算法、号段及单调性约束。",
+        "verify": "计算示例时间位/序列容量，解释时钟回拨风险。",
+        "onward": "需要分布式编号时按场景采用，不是每个应用必需。"
+      },
+      "sd-leaderboard": {
+        "kind": "b",
+        "requires": [
+          "sd-cache"
+        ],
+        "problem": "高频更新与查询排名，普通关系库反复全量排序昂贵。",
+        "outcome": "用有序集合/索引维护排序、Top K 和分页。",
+        "verify": "解释样例成员、分数、同分顺序和一致性策略。",
+        "onward": "读写排名是专项；下一案例可看突发交易。"
+      },
+      "sd-flash-sale": {
+        "kind": "b",
+        "requires": [
+          "sd-rate-limiter",
+          "sd-mq",
+          "sd-consistency"
+        ],
+        "problem": "瞬间大量购买可能造成过载和重复扣库存。",
+        "outcome": "设计分层拦截、库存原子扣减、排队与幂等保障。",
+        "verify": "根据样例分析超卖、重复请求和失败补偿如何验收。",
+        "onward": "高峰业务专项完成；信息流读写形态不同，分支选学。"
+      },
+      "sd-feed": {
+        "kind": "b",
+        "requires": [
+          "sd-cache",
+          "sd-mq"
+        ],
+        "problem": "每用户关注数和粉丝数差异大，实时拼时间线成本不均。",
+        "outcome": "比较推、拉和混合模式，设计存储与分页。",
+        "verify": "根据普通/头部账号数据说明写扩散和读延迟权衡。",
+        "onward": "消息互动场景若需即时送达，另看长连接。"
+      },
+      "sd-chat": {
+        "kind": "b",
+        "requires": [
+          "sd-mq",
+          "sd-scale-basics"
+        ],
+        "problem": "轮询频繁且延迟高，离线用户还需要可靠消息恢复。",
+        "outcome": "组织长连接、路由、存储、确认与重连。",
+        "verify": "画出发送、接收、ACK 与离线重放路径。",
+        "onward": "非即时业务可采用通知；实时聊天与推送目标不同。"
+      },
+      "sd-notification": {
+        "kind": "b",
+        "requires": [
+          "sd-mq"
+        ],
+        "problem": "直接同步发送短信、邮件或推送，失败重试容易重复。",
+        "outcome": "通过渠道抽象、消息队列、限流和去重组织通知。",
+        "verify": "从消息记录判断送达、失败、重试与重复抑制。",
+        "onward": "发送可靠性练习可复用到其他异步任务。"
+      },
+      "sd-autocomplete": {
+        "kind": "b",
+        "requires": [
+          "sd-cache"
+        ],
+        "problem": "输入每个字符都扫描词库，响应慢且难提供热门建议。",
+        "outcome": "用前缀树、Top-K、缓存与前端触发控制查询。",
+        "verify": "针对样例前缀画匹配路径，解释热词更新和缓存边界。",
+        "onward": "检索案例完成；大量资源内容可走独立文件存储设计。"
+      },
+      "sd-file-storage": {
+        "kind": "b",
+        "requires": [
+          "sd-scale-basics",
+          "sd-consistency"
+        ],
+        "problem": "大文件经应用服务器一次上传、存进关系库，利用率和失败恢复差。",
+        "outcome": "拆分文件内容与元数据，设计分块、断点和去重。",
+        "verify": "按模拟上传步骤检查分块状态、合并及校验结果。",
+        "onward": "各种案例都需检查单点、故障影响和恢复目标。"
+      },
+      "sd-high-availability": {
+        "kind": "m",
+        "requires": [
+          "sd-consistency",
+          "sd-scale-basics"
+        ],
+        "problem": "组件扩展后依赖更多，一处故障可能拖累整个服务。",
+        "outcome": "用可用性、冗余、故障隔离、容灾及 SLO 制定稳定性。",
+        "verify": "指出架构单点与切换/降级条件，验算恢复目标与代价。",
+        "onward": "主线收束，选择已学案例做一次从需求到验收的综合设计。"
+      }
+    }
+  },
+  "aicoding": {
+    "intro": "先区分生成代码与真正完成工作，学习补全、对话和清晰任务说明；再让 Agent 理解项目、运行测试并遵守规则。CLI、MCP、云端执行只是不同工作方式，最后用安全和团队质量指标决定是否扩大自动化。",
+    "entry": "愿意学习基本代码、Git与文件，模型既可用已有授权服务也可讨论示例，不要求购置工具。",
+    "order": [
+      "aic-overview",
+      "aic-copilot",
+      "aic-prompting",
+      "aic-read-code",
+      "aic-rules",
+      "aic-cli-agent",
+      "aic-mcp",
+      "aic-test-review",
+      "aic-cloud-agent",
+      "aic-security",
+      "aic-team",
+      "aic-workflow"
+    ],
+    "chapters": {
+      "aic-overview": {
+        "kind": "m",
+        "requires": [
+          "computer-basics"
+        ],
+        "problem": "复制回答无法持续修改项目，补全也不等于自动解决任务。",
+        "outcome": "比较补全、聊天、Agent 的信息范围和执行闭环。",
+        "verify": "给定改一行、读项目、完成多步修改三任务，能选合适方式。",
+        "onward": "知道工具类别再练基础操作，而不是直接授权无限执行。"
+      },
+      "aic-copilot": {
+        "kind": "b",
+        "requires": [
+          "aic-overview"
+        ],
+        "problem": "对一个函数反复手写样板，逐句复制聊天回答效率低。",
+        "outcome": "学习编辑器补全、对话引用上下文和行内修改的操作模型。",
+        "verify": "依据截图/例子确认补全与实际接受修改是不同动作。",
+        "onward": "没有对应账号可跳过安装；核心是下一章任务表达。"
+      },
+      "aic-prompting": {
+        "kind": "m",
+        "requires": [
+          "aic-overview"
+        ],
+        "problem": "指令模糊或目标过大，模型可能修改错文件或漏测试。",
+        "outcome": "写明背景、目标、约束、验收和边界，并分小任务。",
+        "verify": "将模糊需求改成可检查任务，列至少一条验收与不改范围。",
+        "onward": "指令要结合实际项目，下一步学习读取目录和调用链。"
+      },
+      "aic-read-code": {
+        "kind": "m",
+        "requires": [
+          "aic-prompting"
+        ],
+        "problem": "直接要求修 bug 但不了解项目结构，容易改错边界。",
+        "outcome": "让 AI 从目录、入口、调用链、报错证据逐步定位。",
+        "verify": "检查示例分析是否能指出具体文件/调用关系，不能只给泛泛结论。",
+        "onward": "反复说明同一规则成本高，接下来把稳定要求记录。"
+      },
+      "aic-rules": {
+        "kind": "m",
+        "requires": [
+          "aic-read-code"
+        ],
+        "problem": "团队规范、测试方式、禁改范围每轮重新说明容易遗漏。",
+        "outcome": "用项目规则文件及作用域表达持久的工作要求。",
+        "verify": "根据样例定位根目录与局部规则覆盖关系，避免放入秘密。",
+        "onward": "规则不能代替权限与结果验证，执行方式可按需选择。"
+      },
+      "aic-cli-agent": {
+        "kind": "b",
+        "requires": [
+          "aic-rules"
+        ],
+        "problem": "编辑器单文件帮助难覆盖多文件、命令和测试组合。",
+        "outcome": "理解终端 Agent 的轮次、文件/命令能力及授权设置。",
+        "verify": "用本地模拟任务核对计划、修改范围、测试日志与确认边界。",
+        "onward": "只用图形编辑器可跳过；外部工具接入又是独立需求。"
+      },
+      "aic-mcp": {
+        "kind": "b",
+        "requires": [
+          "aic-rules",
+          "ai-agent"
+        ],
+        "problem": "每个 Agent 手写库、数据或浏览器接口会重复集成。",
+        "outcome": "用 MCP 客户端和服务端工具协议组织外部能力。",
+        "verify": "画出只读工具与需要确认的写入工具的调用边界。",
+        "onward": "无外部工具场景可跳过；无论哪种执行都必须验证产物。"
+      },
+      "aic-test-review": {
+        "kind": "m",
+        "requires": [
+          "aic-read-code",
+          "aic-rules"
+        ],
+        "problem": "AI 生成看似合理的代码可能无法运行或造成回归。",
+        "outcome": "用测试、先验收后实现、审阅 diff 和调试闭环。",
+        "verify": "设置正常及故意失败用例，检查错误被发现且修复后通过。",
+        "onward": "任务验证可移到云端，但不是必需；先明确安全底线。"
+      },
+      "aic-cloud-agent": {
+        "kind": "b",
+        "requires": [
+          "aic-test-review",
+          "git-flow"
+        ],
+        "problem": "本机执行长任务占用工作环境，协作者也难复用结果。",
+        "outcome": "将适合的任务放云端，以分支/PR 回传并评审。",
+        "verify": "根据示例检查 diff、测试状态和最小修改范围。",
+        "onward": "无授权云端服务可跳过，仍须按统一安全规范工作。"
+      },
+      "aic-security": {
+        "kind": "m",
+        "requires": [
+          "aic-rules",
+          "aic-test-review"
+        ],
+        "problem": "Agent 可读密钥、执行不当命令或误信外部文字中的指令。",
+        "outcome": "用最小权限、分离敏感数据、审阅与数据/指令边界防护。",
+        "verify": "审查模拟操作的授权范围、密钥处理和不执行外部指令理由。",
+        "onward": "安全和质量可重复后，组织级应用开始衡量成效。"
+      },
+      "aic-team": {
+        "kind": "m",
+        "requires": [
+          "aic-security"
+        ],
+        "problem": "工具使用次数增长不代表团队交付更快或缺陷更少。",
+        "outcome": "通过试点、质量指标和评审能力改进团队规范。",
+        "verify": "为一组模拟任务定义周期、回归缺陷与评审工作量的比较。",
+        "onward": "成功的重复任务可选自定义工作流，失败的不要扩大。"
+      },
+      "aic-workflow": {
+        "kind": "b",
+        "requires": [
+          "aic-team"
+        ],
+        "problem": "重复且稳定的提示、检查步骤仍需重做，容易漏检。",
+        "outcome": "用命令、Hooks、子任务和无头自动化固化经过测试的流程。",
+        "verify": "为一项低风险任务画输入、权限、检查和输出边界。",
+        "onward": "自动化只用于明确重复流程；最终仍用测试与人工评审。"
+      }
+    }
+  },
+  "testing": {
+    "intro": "从需求和报告问题开始，把盲目操作变成覆盖关键条件的用例；分别验证接口、单元和 UI，随后用 CI 与质量门禁组合。性能、契约、大模型评测和混沌需要不同证据，并不是用更难工具替代基础测试。",
+    "entry": "会电脑操作和描述问题；编码自动化建议具备 Python 或 Java 最基本语法。",
+    "order": [
+      "ts-basics",
+      "ts-case-design",
+      "ts-defect",
+      "ts-api",
+      "ts-unit",
+      "ts-ui-auto",
+      "ts-pyramid-ci",
+      "ts-orders-lab",
+      "ts-perf",
+      "ts-strategy",
+      "ts-contract",
+      "ts-llm",
+      "ts-chaos"
+    ],
+    "chapters": {
+      "ts-basics": {
+        "kind": "m",
+        "requires": [
+          "computer-basics"
+        ],
+        "problem": "仅浏览功能认为正常，没有可比较的预期和明确范围。",
+        "outcome": "以测试目的、分类、流程、术语建立基本验证观念。",
+        "verify": "根据样例区别预期和实际、功能和非功能测试。",
+        "onward": "知道要检验什么后，下一步设计有限但有效的用例。"
+      },
+      "ts-case-design": {
+        "kind": "m",
+        "requires": [
+          "ts-basics"
+        ],
+        "problem": "每个可能输入全测不可行，只测一个正常值又漏边界。",
+        "outcome": "用等价类、边界、判定表和场景法筛选重点输入。",
+        "verify": "给一个范围规则挑正常、边界和非法值并写明预期。",
+        "onward": "发现失败还需他人可复现，进入缺陷管理。"
+      },
+      "ts-defect": {
+        "kind": "m",
+        "requires": [
+          "ts-case-design"
+        ],
+        "problem": "只写“有问题”无法复现，影响修复优先级和验收。",
+        "outcome": "用环境、步骤、预期、实际和严重/优先级组织缺陷报告。",
+        "verify": "为模拟失败填完整报告，并定义关闭前需要的复测。",
+        "onward": "报告方式明确后，从接口层开始独立验证业务。"
+      },
+      "ts-api": {
+        "kind": "m",
+        "requires": [
+          "ts-case-design",
+          "http-detail"
+        ],
+        "problem": "UI 错误可能来自服务器，靠点页面不能区分接口故障。",
+        "outcome": "用 HTTP 请求、状态、字段和断言做接口测试并保留记录。",
+        "verify": "用样例分别验证正常响应和非预期输入的错误返回。",
+        "onward": "接口检查不代替更细粒度单元验证，下一步隔离依赖。"
+      },
+      "ts-unit": {
+        "kind": "m",
+        "requires": [
+          "ts-case-design",
+          "py-func-module"
+        ],
+        "problem": "所有回归均运行完整系统，故障定位慢且依赖外部环境。",
+        "outcome": "用 pytest/JUnit、断言与测试替身隔离函数或组件。",
+        "verify": "构造一个通过和一个故意失败的单元案例，观察断言结果。",
+        "onward": "单元正确不代表真实浏览器流程正常，需 UI 验证。"
+      },
+      "ts-ui-auto": {
+        "kind": "m",
+        "requires": [
+          "ts-api",
+          "dom-event"
+        ],
+        "problem": "人工每轮点相同页面成本高，脚本也可能因不稳定位误报。",
+        "outcome": "用 Playwright/Selenium 定位、等待及页面对象组织端到端测试。",
+        "verify": "验证动态页面元素和真实断言，区别选择器失败与业务失败。",
+        "onward": "多种测试同时运行会慢；用金字塔规定快速门禁。"
+      },
+      "ts-pyramid-ci": {
+        "kind": "m",
+        "requires": [
+          "ts-unit",
+          "ts-ui-auto",
+          "ts-api"
+        ],
+        "problem": "全量 UI 自动化耗时且不稳定，单一测试层无法覆盖风险。",
+        "outcome": "按测试金字塔将不同验证分阶段接入 CI 和门禁。",
+        "verify": "依据一次失败确定哪类门禁禁止发布，并保留测试输出。",
+        "onward": "用可复现订单项目把接口、UI、CI 合成真实练习。"
+      },
+      "ts-orders-lab": {
+        "kind": "m",
+        "requires": [
+          "ts-pyramid-ci"
+        ],
+        "problem": "分页改动可能接口正常但 UI 漏数据，单层测试无法独立保证交付。",
+        "outcome": "按正文固定五条订单、只读接口与列表构建验收。",
+        "verify": "模拟非法页码失败、第三页只有 A05、末页禁用按钮，核对 CI 结果。",
+        "onward": "掌握功能回归后，增加性能与风险策略而非仅增加脚本数量。"
+      },
+      "ts-perf": {
+        "kind": "m",
+        "requires": [
+          "ts-api"
+        ],
+        "problem": "单请求通过并不说明高并发下延迟、错误率及吞吐达标。",
+        "outcome": "用 k6/JMeter 的负载、指标和分布判断服务性能。",
+        "verify": "读测试报告的吞吐、p95、错误率及变化，确认是否满足预设目标。",
+        "onward": "把功能、性能证据纳入风险驱动的总体测试策略。"
+      },
+      "ts-strategy": {
+        "kind": "m",
+        "requires": [
+          "ts-perf",
+          "ts-pyramid-ci"
+        ],
+        "problem": "无限增加用例不现实，关键业务风险可能未覆盖。",
+        "outcome": "用风险优先级、质量度量、准入/准出条件组织测试投入。",
+        "verify": "为模拟需求列最高风险及可量化通过条件，而非只算用例数。",
+        "onward": "微服务、AI 及弹性测试是不同专项，按风险选学。"
+      },
+      "ts-contract": {
+        "kind": "b",
+        "requires": [
+          "ts-api",
+          "ts-strategy"
+        ],
+        "problem": "外部依赖不稳定时集成测试难重复，服务字段变更易误伤调用方。",
+        "outcome": "用测试数据、Mock 与消费者驱动契约隔离并检测边界。",
+        "verify": "依据模拟接口变更核对消费者契约失败与版本协商。",
+        "onward": "微服务适用；没有多服务时可先不做契约。"
+      },
+      "ts-llm": {
+        "kind": "b",
+        "requires": [
+          "ts-strategy",
+          "ai-rag"
+        ],
+        "problem": "大模型输出可能不同措辞，同一字符串断言无法评价质量。",
+        "outcome": "用评测集、规则/人工/模型评分和 RAG 指标测回归。",
+        "verify": "检查检索与回答样例以及评分标准，解释误判和人工复核。",
+        "onward": "含 AI 产品时选学；其余软件保持既有确定性测试。"
+      },
+      "ts-chaos": {
+        "kind": "b",
+        "requires": [
+          "ts-strategy",
+          "sd-high-availability"
+        ],
+        "problem": "平常测试通过不能证明依赖或节点故障时系统能恢复。",
+        "outcome": "以稳态假设、可停止、受控故障和观察指标组织实验。",
+        "verify": "在隔离模拟场景写故障、停止条件与恢复证据，避免线上破坏性测试。",
+        "onward": "具备成熟监控和授权后再开展；回到风险策略持续迭代。"
+      }
+    }
+  },
+  "it-foundation": {
+    "intro": "先认识计算机作为工具、系统如何管理程序与数据；再把图形界面操作变成可复用的命令，最后用检测证据交付一个小项目。",
+    "entry": "完全零基础，能打开自己的电脑；不需要安装服务器或购买服务。",
+    "order": [
+      "computer-basics",
+      "terminal-files",
+      "first-support-lab"
+    ],
+    "chapters": {
+      "computer-basics": {
+        "kind": "m",
+        "requires": [],
+        "problem": "只会鼠标操作时，很难解释卡顿、文件在哪、正在运行什么。",
+        "outcome": "区分硬件、系统、应用、文件和进程，建立计算机分工地图。",
+        "verify": "找出自己电脑里的程序、文件与正在运行的进程，能分别说明用途。",
+        "onward": "理解系统对象后再学命令行；用同一批对象练习可重复检查。"
+      },
+      "terminal-files": {
+        "kind": "m",
+        "requires": [
+          "computer-basics"
+        ],
+        "problem": "逐个点击窗口很难重复巡检，也难记录结果。",
+        "outcome": "用终端、路径、退出码与管道批量查看并保留输出。",
+        "verify": "在实验目录练习路径切换和文本筛查，区分 Bash 与 PowerShell 管道结果。",
+        "onward": "命令输出只是原料；下一步把它整理为能复现的证据。"
+      },
+      "first-support-lab": {
+        "kind": "m",
+        "requires": [
+          "terminal-files"
+        ],
+        "problem": "看到一条异常不能直接证明原因，交付也不能只说已解决。",
+        "outcome": "把回环服务、连通性测试、故障复现串成最小支持项目。",
+        "verify": "保留正常、故障、恢复三组证据和可重做步骤。",
+        "onward": "后续选系统、网络或技术支持方向；按实际岗位分支，不需要全学。"
+      }
+    }
+  },
+  "windows": {
+    "intro": "从 Windows 本机只读巡检入手，解释多个账户和网络共享为何需要权限分层，再把日志、端口、资源与权限串成恢复验证。",
+    "entry": "先认识 Windows 文件、程序、进程和终端；建议完成 IT 零基础前两章。",
+    "order": [
+      "powershell-inspect",
+      "ad-smb",
+      "windows-incident"
+    ],
+    "chapters": {
+      "powershell-inspect": {
+        "kind": "m",
+        "requires": [
+          "terminal-files"
+        ],
+        "problem": "只看任务管理器截图很难复现系统状态，也难追查历史错误。",
+        "outcome": "用 PowerShell 对象查询服务、磁盘和事件日志，形成巡检记录。",
+        "verify": "输出带时间的服务/磁盘/错误记录，明确哪些只是观察没有更改。",
+        "onward": "本机能读到资源仍可能无法访问共享；下一步分清身份和权限。"
+      },
+      "ad-smb": {
+        "kind": "m",
+        "requires": [
+          "powershell-inspect",
+          "computer-basics"
+        ],
+        "problem": "局域网共享失败时随意放宽 Everyone，既不安全也未必有效。",
+        "outcome": "分层检查域认证、共享权限、NTFS 权限及 SMB 访问。",
+        "verify": "在模拟授权表中判断真正拒绝环节，提出最小所需权限。",
+        "onward": "权限之外，服务也可能因端口或资源停止；下一章联合各种证据定位。"
+      },
+      "windows-incident": {
+        "kind": "m",
+        "requires": [
+          "ad-smb"
+        ],
+        "problem": "事件日志、端口、资源各查一遍仍不能证明故障或恢复。",
+        "outcome": "按影响与时间线收集证据，以最小变更和恢复验收作闭环。",
+        "verify": "给出故障前后状态、端口/服务证据及回滚触发条件。",
+        "onward": "完成 Windows 支持主线；向企业交付和云访问诊断扩展。"
+      }
+    }
+  },
+  "support": {
+    "intro": "支持先识别工单实际影响和问题范围；网络访问沿 DNS、路由、策略、负载均衡与应用分层取证，最终以变更、回滚和验收交付。",
+    "entry": "先认识计算机和终端；已有 IT 基础可从工单或网络问题直接进入。",
+    "order": [
+      "ticket-triage",
+      "cloud-network",
+      "delivery-acceptance"
+    ],
+    "chapters": {
+      "ticket-triage": {
+        "kind": "m",
+        "requires": [
+          "first-support-lab"
+        ],
+        "problem": "用户说“不能用”信息不全，盲目处理可能扩大影响且漏反馈。",
+        "outcome": "用工单分级、复现、证据与清晰沟通确认范围。",
+        "verify": "用模拟工单写影响、复现、下一次更新时间和待核实事项。",
+        "onward": "访问失败是重要工单类型，继续练云上路径定位。"
+      },
+      "cloud-network": {
+        "kind": "m",
+        "requires": [
+          "ticket-triage",
+          "tcp-ip-model"
+        ],
+        "problem": "实例正常不代表客户端可达，仅看一个安全组容易猜错。",
+        "outcome": "串起路由、安全组、负载均衡、DNS 与后端监听逐段诊断。",
+        "verify": "依据正文模拟 VPC/8080 超时，解释哪层规则不符，列验证顺序。",
+        "onward": "技术故障定位后还须可控变更及用户确认恢复。"
+      },
+      "delivery-acceptance": {
+        "kind": "m",
+        "requires": [
+          "cloud-network",
+          "ticket-triage"
+        ],
+        "problem": "只告知部署完成不等于客户可用，缺回滚与验收导致争议。",
+        "outcome": "制定范围、变更步骤、停止条件、回滚方案及验收记录。",
+        "verify": "编写模拟交付单，列原状态、实际恢复证据和客户验收项。",
+        "onward": "完成通用支持流程；按岗位学习 AI、Windows 或大数据支持。"
+      }
+    }
+  },
+  "ai-support": {
+    "intro": "依托 API、推理服务与外部知识的基本机制，先区分调用失败，再诊断算力与排队，最后验证知识库交付结果。不以盲目换模型替代证据分析。",
+    "entry": "先学大模型 API/Embedding/RAG 和推理资源术语；可直接选择当前遇到的故障。",
+    "order": [
+      "api-ticket",
+      "inference-diagnosis",
+      "rag-customer-acceptance"
+    ],
+    "chapters": {
+      "api-ticket": {
+        "kind": "m",
+        "requires": [
+          "ai-api",
+          "ticket-triage"
+        ],
+        "problem": "同样调用失败可能是认证、限流、服务异常或超时，盲重试有副作用。",
+        "outcome": "按 401/429/5xx/超时分层收集请求 ID、状态和脱敏证据。",
+        "verify": "用示例说明哪些检查权限、哪些退避，避免暴露密钥。",
+        "onward": "接口通了仍可能首字慢、队列长或资源不足，进入推理诊断。"
+      },
+      "inference-diagnosis": {
+        "kind": "m",
+        "requires": [
+          "api-ticket",
+          "ai-infra-terms"
+        ],
+        "problem": "看到推理慢就加卡，可能实际是输入长度、排队、批处理等原因。",
+        "outcome": "利用显存、队列、TTFT、生成速度及部署日志分层排查。",
+        "verify": "按示例区分 OOM、排队、生成慢并提出可测的下一步。",
+        "onward": "服务响应速度好还不代表回答正确，需知识与评测验收。"
+      },
+      "rag-customer-acceptance": {
+        "kind": "m",
+        "requires": [
+          "inference-diagnosis",
+          "ai-rag"
+        ],
+        "problem": "知识库答非所问可能检索失败或模型生成偏离，单问一次不可靠。",
+        "outcome": "沿切块/检索/提示/生成证据定位，用固定评测和版本回归交付。",
+        "verify": "用模拟样本核查检索片段、引用、答案与通过标准。",
+        "onward": "完成支持闭环；按实际问题回到 AI应用、企业支持对应章。"
+      }
+    }
+  },
+  "bigdata-support": {
+    "intro": "以大数据分布式存储和作业调度为基础，先巡检节点与任务，再检查消息流、实时计算及下游写入，最后验证数据正确性和报表时效。",
+    "entry": "先懂 HDFS/YARN、Kafka/Flink 的基本分工和日志；按工单问题选择阅读。",
+    "order": [
+      "hdfs-yarn-inspection",
+      "stream-lag",
+      "data-delivery"
+    ],
+    "chapters": {
+      "hdfs-yarn-inspection": {
+        "kind": "m",
+        "requires": [
+          "bd-overview",
+          "ticket-triage"
+        ],
+        "problem": "Hadoop 任务未运行时，数据损坏、资源不足和调度状态容易混淆。",
+        "outcome": "用 HDFS 节点容量、YARN 队列/应用状态组织巡检。",
+        "verify": "根据模拟 ACCEPTED 作业判断存储节点与资源调度两层证据。",
+        "onward": "批平台巡检后，实时链路需看积压和下游写入。"
+      },
+      "stream-lag": {
+        "kind": "m",
+        "requires": [
+          "hdfs-yarn-inspection",
+          "bd-flink"
+        ],
+        "problem": "看到 Kafka lag 就增消费者，可能实际是 Flink 处理或下游存储慢。",
+        "outcome": "比较生产消费进度、Flink 背压/状态与最终写入。",
+        "verify": "用给出的指标区分积压位置并写下一步验证，不把单指标当根因。",
+        "onward": "排障完成还要按业务口径验收延迟、漏数和重复。"
+      },
+      "data-delivery": {
+        "kind": "m",
+        "requires": [
+          "stream-lag",
+          "bd-warehouse"
+        ],
+        "problem": "作业都成功但报表可能延迟、重复或与来源口径不一致。",
+        "outcome": "根据数据血缘、延迟、对账、回滚和复盘组织交付。",
+        "verify": "用示例数据给出时间窗口、期望记录数、缺重比对及验收标准。",
+        "onward": "完成平台支持闭环；回大数据或 DBA 专项深入具体引擎。"
+      }
+    }
+  },
+  "annotation": {
+    "intro": "从统一任务口径与标注边界开始，再将质量标准应用到模型回答评测；多人协作的分歧、误判和漏标引出抽检与交付。",
+    "entry": "不要求编程；能按示例阅读文字并保护真实数据，建议先认识 AI 概念。",
+    "order": [
+      "annotation-guidelines",
+      "rubric-review",
+      "qa-sampling"
+    ],
+    "chapters": {
+      "annotation-guidelines": {
+        "kind": "m",
+        "requires": [
+          "ai-concepts-map"
+        ],
+        "problem": "不同人员对类别、边界和不确定样本理解不同，模型训练数据难用。",
+        "outcome": "用标注规则、例外、不确定转审及数据保护建立口径。",
+        "verify": "对同一模拟样本给出标签、依据和需要复核的条件。",
+        "onward": "有规则后，可以对模型产出的回答使用同类可复核评分。"
+      },
+      "rubric-review": {
+        "kind": "m",
+        "requires": [
+          "annotation-guidelines"
+        ],
+        "problem": "“我觉得回答不错”主观且难复核，事实和风格容易混在一起打分。",
+        "outcome": "使用评分表、事实证据及 A/B 盲评拆分质量维度。",
+        "verify": "独立评判两个示例，分别记录证据和评分理由。",
+        "onward": "评分口径统一仍可能存在标注者分歧，需要抽检。"
+      },
+      "qa-sampling": {
+        "kind": "m",
+        "requires": [
+          "rubric-review"
+        ],
+        "problem": "全量审核成本高，少量抽检又可能掩盖长尾类别错误。",
+        "outcome": "用金标、分层抽样、一致率与复核流程管理质量。",
+        "verify": "计算模拟一致率，列出错因分布及复标触发条件。",
+        "onward": "交付时沿用标注规则和评测基线；按业务迭代而非只看数量。"
+      }
+    }
+  },
+  "dba": {
+    "intro": "数据先能正确查询和保存，再考虑表结构、并发、恢复及安全。读写压力和故障要求引出索引、慢查询、连接池、缓存、复制；容量证据决定是否分片，最后用迁移、对账和监控维持可用性。",
+    "entry": "了解程序与文件，能使用 SQL 实验环境；实操仅测试库，不操作真实客户库。",
+    "order": [
+      "sql-basics",
+      "schema-normalization",
+      "backup-restore",
+      "user-privilege",
+      "charset-collation",
+      "index-execplan",
+      "tx-isolation-lock",
+      "slow-query",
+      "connection-management",
+      "redis-internals",
+      "replication",
+      "capacity-bench",
+      "sharding-middleware",
+      "ha-dr",
+      "migration-doublewrite",
+      "consistency-check",
+      "db-observability"
+    ],
+    "chapters": {
+      "sql-basics": {
+        "kind": "m",
+        "requires": [
+          "computer-basics"
+        ],
+        "problem": "应用保存大量记录后，逐行翻文件不能灵活查询组合条件。",
+        "outcome": "用 SQL 的逻辑执行顺序组织查询、连接、聚合与分页。",
+        "verify": "对照查询示例说明 WHERE、GROUP BY、HAVING 和排序的不同作用。",
+        "onward": "能读数据还要设计可靠结构，消除重复引起的更新矛盾。"
+      },
+      "schema-normalization": {
+        "kind": "m",
+        "requires": [
+          "sql-basics"
+        ],
+        "problem": "把用户、订单字段全塞一张表，修改和删除会产生不一致。",
+        "outcome": "通过范式、主键、字段类型和受控反范式组织结构。",
+        "verify": "按示例识别一种插入/删除/修改异常，设计约束后的表。",
+        "onward": "数据写得正确，还要处理多个用户同时操作的事务。"
+      },
+      "backup-restore": {
+        "kind": "m",
+        "requires": [
+          "schema-normalization"
+        ],
+        "problem": "硬盘故障或误操作时，单份正确的数据也无法保证恢复。",
+        "outcome": "区分逻辑与物理备份，设计恢复策略并实际验证。",
+        "verify": "在测试库验证备份能恢复、行数/结构一致，记录恢复时间。",
+        "onward": "恢复保障之外，必须限制日常访问权限和误操作范围。"
+      },
+      "user-privilege": {
+        "kind": "m",
+        "requires": [
+          "sql-basics"
+        ],
+        "problem": "所有程序共用管理员账号，权限过宽且无法定位访问边界。",
+        "outcome": "按用户、权限级别、认证插件和最小授权组织账号。",
+        "verify": "核对测试账号能完成所需查询、无权进行非授权操作。",
+        "onward": "权限和结构清楚后，先理解访问路径，再看并发锁与事务；字符规则按需补充。"
+      },
+      "charset-collation": {
+        "kind": "b",
+        "requires": [
+          "schema-normalization"
+        ],
+        "problem": "跨语言导入、排序、时区不统一会导致错误显示或结果不一致。",
+        "outcome": "统一字符集、排序规则、连接设置和时间处理。",
+        "verify": "读测试样例中大小写、中文字符、时间的比较与存储结果。",
+        "onward": "国际化或数据交换时建议选学；主线接索引。"
+      },
+      "tx-isolation-lock": {
+        "kind": "m",
+        "requires": [
+          "schema-normalization",
+          "index-execplan"
+        ],
+        "problem": "同时扣减库存或改同一行，可能发生更新覆盖和读到不稳定数据。",
+        "outcome": "用隔离级别、MVCC 与锁明确并发访问规则。",
+        "verify": "在隔离测试事务比较可见性，读死锁记录定位冲突双方。",
+        "onward": "隔离和访问路径都明确后，结合实际慢日志治理扫描、排序与锁等待。"
+      },
+      "index-execplan": {
+        "kind": "m",
+        "requires": [
+          "sql-basics",
+          "schema-normalization"
+        ],
+        "problem": "数据增多后全表扫描响应变慢，盲目加索引也会增加写成本。",
+        "outcome": "用 B+树、聚集/二级索引、最左前缀和执行计划选择访问路径。",
+        "verify": "比较 EXPLAIN 的 key、rows、Extra，解释覆盖索引或排序开销。",
+        "onward": "访问路径确定后，学习事务并发与不同锁范围；再结合实际慢查询。"
+      },
+      "slow-query": {
+        "kind": "m",
+        "requires": [
+          "index-execplan",
+          "tx-isolation-lock"
+        ],
+        "problem": "只优化一条显眼 SQL，可能忽略累计耗时和锁等待。",
+        "outcome": "用慢日志聚合、执行计划和 trace 找实际耗时来源。",
+        "verify": "对比改写前后的计划与耗时，区分锁等待、扫描和排序。",
+        "onward": "SQL 调优仍可能卡在连接建立/等待；继续连接管理。"
+      },
+      "connection-management": {
+        "kind": "m",
+        "requires": [
+          "slow-query"
+        ],
+        "problem": "每请求建立数据库连接会增加开销；连接池无限扩张会压垮服务。",
+        "outcome": "通过连接成本、池大小、超时和 MySQL 统计辨别排队。",
+        "verify": "从连接数与等待证据识别连接耗尽或泄漏，不只扩大池。",
+        "onward": "优化仍不足时缓存是可选加速，复制则处理读扩展和冗余。"
+      },
+      "redis-internals": {
+        "kind": "b",
+        "requires": [
+          "slow-query"
+        ],
+        "problem": "重复热点读打到数据库会放大压力，需要低延迟的数据路径。",
+        "outcome": "理解 Redis 的数据结构、单线程延迟、淘汰和持久化取舍。",
+        "verify": "根据示例选择数据类型，说明淘汰及 RDB/AOF 的风险差异。",
+        "onward": "缓存不替代事务数据库；读扩展或灾备仍看主从。"
+      },
+      "replication": {
+        "kind": "m",
+        "requires": [
+          "backup-restore",
+          "tx-isolation-lock"
+        ],
+        "problem": "单库读压力大且故障会中断，增加备份不等于在线冗余。",
+        "outcome": "通过 binlog、GTID 和复制线程解释主从及读写分离。",
+        "verify": "根据示例识别复制延迟的读取、传输、应用阶段，知道读后写风险。",
+        "onward": "有副本仍需容灾策略；复制拓扑与扩容方案分别判断。"
+      },
+      "capacity-bench": {
+        "kind": "m",
+        "requires": [
+          "slow-query",
+          "connection-management"
+        ],
+        "problem": "凭经验买机器或先分库可能浪费投入且引入复杂度。",
+        "outcome": "用容量估算、缓冲池规划和 sysbench 识别实际瓶颈。",
+        "verify": "在测试库记录吞吐、p95、CPU/IO 等基线和瓶颈。",
+        "onward": "只有单库及读扩展仍不够时再考虑分片；容灾目标另行设计。"
+      },
+      "sharding-middleware": {
+        "kind": "b",
+        "requires": [
+          "capacity-bench",
+          "replication"
+        ],
+        "problem": "达到可验证的单库写入/容量上限时，纵向扩容和读副本未必够。",
+        "outcome": "比较分区、水平分片与路由中间件，设计分片键。",
+        "verify": "给出示例数据分布及跨片查询代价，避免热点分片。",
+        "onward": "规模不够无需分库；高可用和恢复仍是独立要求。"
+      },
+      "ha-dr": {
+        "kind": "m",
+        "requires": [
+          "replication",
+          "backup-restore"
+        ],
+        "problem": "主从有副本不等于自动故障切换，更不等于异地可恢复。",
+        "outcome": "根据 RTO/RPO 比较高可用、容灾拓扑和 MGR 等方式。",
+        "verify": "根据假想故障列恢复目标、切换条件与演练验收。",
+        "onward": "有明确恢复边界后才设计迁移与变更。"
+      },
+      "migration-doublewrite": {
+        "kind": "m",
+        "requires": [
+          "ha-dr"
+        ],
+        "problem": "停机一次搬完数据库可能超过业务窗口；同步写入还会产生分叉。",
+        "outcome": "规划在线 DDL、全量增量、双写、切流和回滚流程。",
+        "verify": "用模拟迁移表明确每阶段验收和何时可回退，不直接迁生产。",
+        "onward": "搬迁完成不能只看成功日志，需要对账核实数据一致性。"
+      },
+      "consistency-check": {
+        "kind": "m",
+        "requires": [
+          "migration-doublewrite"
+        ],
+        "problem": "新旧库行数相同仍可能有字段错、缺行或重复。",
+        "outcome": "用分块校验与业务对账定位主从或双写分叉。",
+        "verify": "依据模拟校验差异确认权威侧，并记录不一致范围。",
+        "onward": "对账只是某时刻结果，接下来持续观察数据库健康。"
+      },
+      "db-observability": {
+        "kind": "m",
+        "requires": [
+          "consistency-check",
+          "capacity-bench"
+        ],
+        "problem": "临时排障和一次验收无法发现持续慢增、错误或容量风险。",
+        "outcome": "用指标、日志、追踪及 RED/SLO 建持续告警。",
+        "verify": "列出连接、延迟、磁盘与复制的监测证据，说明告警行动。",
+        "onward": "完成 DBA 主线；系统设计、数据平台是其他岗位分支。"
+      }
+    }
+  },
+  "frontend": {
+    "intro": "网页先有结构、布局与行为，再解决浏览器网络和多屏适配。复杂交互引出异步、框架组件和工程化；性能、监控、安全分别约束体验和可靠性，多端/微前端是规模化的可选分支。",
+    "entry": "会打开浏览器、编辑本机文件即可入门，建议先掌握终端。",
+    "order": [
+      "html-css-layout",
+      "js-core",
+      "dom-event",
+      "browser-http",
+      "responsive",
+      "es6-async",
+      "framework-principle",
+      "component-state",
+      "build-tooling",
+      "typescript",
+      "render-perf",
+      "fe-monitor",
+      "fe-security",
+      "micro-frontend",
+      "cross-platform"
+    ],
+    "chapters": {
+      "html-css-layout": {
+        "kind": "m",
+        "requires": [
+          "computer-basics"
+        ],
+        "problem": "纯文本缺结构与布局，靠手写位置难适配不同内容。",
+        "outcome": "用语义 HTML、盒模型及 Flex/Grid 组织页面。",
+        "verify": "调整示例内容和窗口，看布局及标签语义是否正确。",
+        "onward": "页面有结构后，JavaScript 才能加入计算与行为。"
+      },
+      "js-core": {
+        "kind": "m",
+        "requires": [
+          "html-css-layout"
+        ],
+        "problem": "静态标签不会根据输入计算或调整展示。",
+        "outcome": "理解 JS 类型、作用域、闭包、this 和原型。",
+        "verify": "预测示例表达式、闭包与 this 的输出，避免只记语法。",
+        "onward": "掌握语言后，让程序读写页面并响应事件。"
+      },
+      "dom-event": {
+        "kind": "m",
+        "requires": [
+          "js-core"
+        ],
+        "problem": "为每个元素独立绑定事件难维护动态列表。",
+        "outcome": "用 DOM 树、事件传播与委托组织交互。",
+        "verify": "验证动态新增节点也能被父级事件处理，区分捕获和冒泡。",
+        "onward": "交互常需远程数据，了解 HTTP 与浏览器约束。"
+      },
+      "browser-http": {
+        "kind": "m",
+        "requires": [
+          "dom-event",
+          "http-detail"
+        ],
+        "problem": "页面请求可能缓存旧数据、跨域失败或等待错误。",
+        "outcome": "理解方法/状态、缓存、CORS 和 Fetch 请求生命周期。",
+        "verify": "通过开发者工具区分 200/304、跨域失败和 HTTP 错误。",
+        "onward": "网络等待不能卡住界面，下一步理解异步调度。"
+      },
+      "responsive": {
+        "kind": "m",
+        "requires": [
+          "html-css-layout"
+        ],
+        "problem": "固定宽高布局在窄屏溢出、点击目标小或显示缩放异常。",
+        "outcome": "用 viewport、媒体查询、相对单位和移动布局规则调整。",
+        "verify": "在桌面/手机不同宽度验证排版和交互区域无溢出。",
+        "onward": "能够适配页面后，异步事件仍需正确组织。"
+      },
+      "es6-async": {
+        "kind": "m",
+        "requires": [
+          "js-core",
+          "browser-http"
+        ],
+        "problem": "慢请求和回调层层嵌套，让加载、取消与错误难控。",
+        "outcome": "用事件循环、Promise、async/await 与取消设计异步。",
+        "verify": "预测宏/微任务输出；模拟请求失败检查错误捕获。",
+        "onward": "当交互和数据变化越来越多，框架提供组件更新模型。"
+      },
+      "framework-principle": {
+        "kind": "m",
+        "requires": [
+          "dom-event",
+          "es6-async"
+        ],
+        "problem": "手写 DOM 同步业务状态容易遗漏，更新顺序难追踪。",
+        "outcome": "比较 React 单向数据流、Vue 响应式及 Diff/key。",
+        "verify": "修改同一状态，说明两种框架如何决定重新渲染。",
+        "onward": "框架基础明确后，要划分组件边界和状态所有权。"
+      },
+      "component-state": {
+        "kind": "m",
+        "requires": [
+          "framework-principle"
+        ],
+        "problem": "重复存状态会不一致，把所有状态全局化也复杂。",
+        "outcome": "通过状态分类、提升、组合和受控表单组织组件。",
+        "verify": "验证共享状态只有一个来源，并能解释谁更新表单值。",
+        "onward": "组件增多时引出模块打包和工程门禁。"
+      },
+      "build-tooling": {
+        "kind": "m",
+        "requires": [
+          "component-state"
+        ],
+        "problem": "许多源码逐个引用，重复依赖和大文件影响发布与首屏。",
+        "outcome": "用 ESM、Tree-shaking、代码分割与构建管线组织产物。",
+        "verify": "比较按需/完整加载的产物，说明什么代码能被消除。",
+        "onward": "协作规模大时类型工具可减少错误，运行性能仍要实测。"
+      },
+      "typescript": {
+        "kind": "b",
+        "requires": [
+          "js-core",
+          "build-tooling"
+        ],
+        "problem": "动态类型代码跨模块时接口假设容易不匹配。",
+        "outcome": "用结构类型、收窄、泛型与 tsconfig 提前发现不一致。",
+        "verify": "让示例类型错误被编译器捕获，并说明运行时仍需校验。",
+        "onward": "TS 是 JS 开发期补充，不替代测试或浏览器性能测量。"
+      },
+      "render-perf": {
+        "kind": "m",
+        "requires": [
+          "responsive",
+          "build-tooling",
+          "es6-async"
+        ],
+        "problem": "代码成功运行但首次显示慢或交互卡顿，主观评价不够。",
+        "outcome": "串起渲染管线、Core Web Vitals、长任务和资源优先级。",
+        "verify": "用性能工具或正文案例确定主要延迟来自网络、布局或主线程。",
+        "onward": "一次优化只代表当下；上线需持续收集真实体验错误。"
+      },
+      "fe-monitor": {
+        "kind": "m",
+        "requires": [
+          "render-perf"
+        ],
+        "problem": "开发机正常，线上异常或长尾问题缺少用户侧证据。",
+        "outcome": "通过错误通道、性能指标与上报策略收集线索。",
+        "verify": "用测试异常核对分类、关联信息和是否最小化敏感数据。",
+        "onward": "监控可以发现问题，前端安全还需预防和纵深处理。"
+      },
+      "fe-security": {
+        "kind": "m",
+        "requires": [
+          "dom-event",
+          "browser-http"
+        ],
+        "problem": "不受信输入、越权请求和嵌入脚本可能危害用户数据。",
+        "outcome": "按 XSS/CSRF 与 CSP 等浏览器边界进行防护设计。",
+        "verify": "在模拟例子判断输出编码、Cookie 策略和服务端校验的分工。",
+        "onward": "核心网页能力已完整；多团队/多端需求可选择专项。"
+      },
+      "micro-frontend": {
+        "kind": "b",
+        "requires": [
+          "component-state",
+          "build-tooling"
+        ],
+        "problem": "多人维护巨大单体前端时独立发布和隔离可能受阻。",
+        "outcome": "比较微前端方案、Module Federation 与沙箱隔离。",
+        "verify": "根据团队边界给出独立部署决策及共享依赖风险。",
+        "onward": "小团队不必采用；跨平台是另一条需求线。"
+      },
+      "cross-platform": {
+        "kind": "b",
+        "requires": [
+          "responsive",
+          "component-state"
+        ],
+        "problem": "同一业务同时维护 Web、移动和桌面时重复工作较多。",
+        "outcome": "比较 React Native、小程序及 Electron 的渲染、通信与隔离。",
+        "verify": "根据目标平台、体验和维护成本说明选型，识别安全边界。",
+        "onward": "完成可选分支，可继续真实业务或测试方向。"
+      }
+    }
+  },
+  "devops": {
+    "intro": "先掌握 Linux/网络与 Git 的基本操作，再用容器固定运行环境；CI 把变更变成可验证制品，多节点编排解决调度/服务发现，GitOps、IaC、发布策略和 SRE 负责交付稳定。它们互补而非相互淘汰。",
+    "entry": "建议先学 Linux 文件/权限/进程与 TCP/IP；有基础可跳过 Linux 速览。",
+    "order": [
+      "devops-basic-4",
+      "devops-basic-2",
+      "devops-basic-1",
+      "devops-basic-3",
+      "devops-mid-1",
+      "devops-mid-2",
+      "devops-mid-5",
+      "devops-mid-3",
+      "devops-mid-6",
+      "devops-mid-4",
+      "devops-adv-1",
+      "devops-adv-2",
+      "devops-adv-3",
+      "devops-adv-4",
+      "devops-adv-5"
+    ],
+    "chapters": {
+      "devops-basic-4": {
+        "kind": "m",
+        "requires": [
+          "process-basics",
+          "tcp-ip-model"
+        ],
+        "problem": "直接学容器会不明白进程、端口、权限为什么报错。",
+        "outcome": "以进程权限、网络诊断命令建立宿主机与应用的观察能力。",
+        "verify": "用 ps、ss、日志等判断一个服务是否运行与监听。",
+        "onward": "先学代码修改如何可追溯，再把环境固化成容器。"
+      },
+      "devops-basic-2": {
+        "kind": "m",
+        "requires": [
+          "terminal-files"
+        ],
+        "problem": "靠压缩包传代码、多份项目互相覆盖，无法可靠追溯。",
+        "outcome": "用 Git 对象、工作区、分支和代码评审组织变更。",
+        "verify": "完成一次本地分支修改，明确暂存区、提交与合并关系。",
+        "onward": "版本受控了，但运行环境仍可能不一致，需要容器构建。"
+      },
+      "devops-basic-1": {
+        "kind": "m",
+        "requires": [
+          "devops-basic-4"
+        ],
+        "problem": "同份代码在不同机器缺依赖，手动配置难复现。",
+        "outcome": "用 OCI 镜像、容器、卷、网络区分环境包与运行实例。",
+        "verify": "在本地测试环境观察镜像与容器状态，识别持久数据所在。",
+        "onward": "固定环境后，人工验证仍可能漏掉，进入持续集成。"
+      },
+      "devops-basic-3": {
+        "kind": "m",
+        "requires": [
+          "devops-basic-2",
+          "devops-basic-1"
+        ],
+        "problem": "把大量修改攒到发布日才集成，会集中暴露依赖和测试问题。",
+        "outcome": "用 CI 事件、任务和 runner 把构建与检查放进可重跑流程。",
+        "verify": "读一次工作流日志，识别触发、测试成功或失败与产物版本。",
+        "onward": "镜像能产出不代表体积和构建成本合理，接下来优化构建。"
+      },
+      "devops-mid-1": {
+        "kind": "m",
+        "requires": [
+          "devops-basic-1"
+        ],
+        "problem": "随手写 Dockerfile 会导致缓存失效、镜像大或混入构建材料。",
+        "outcome": "用分层、多阶段构建、最小镜像和缓存规则控制制品。",
+        "verify": "对照构建产物体积、层次与运行所需文件；说明改一层的影响。",
+        "onward": "优质制品需要一致的自动测试、门禁及发版规则。"
+      },
+      "devops-mid-2": {
+        "kind": "m",
+        "requires": [
+          "devops-basic-3",
+          "devops-mid-1"
+        ],
+        "problem": "只跑一遍测试无法覆盖多环境和依赖发布次序。",
+        "outcome": "用流水线阶段、复用、门禁、缓存与产物传递规范交付。",
+        "verify": "指出工作流中的失败门禁，证明失败构建不能部署。",
+        "onward": "流水线部署到多节点时，需要编排；版本溯源也可单独深化。"
+      },
+      "devops-mid-5": {
+        "kind": "m",
+        "requires": [
+          "devops-mid-2"
+        ],
+        "problem": "复用 latest 标签时回滚或供应链审计难定位确切内容。",
+        "outcome": "用语义化版本、摘要、不可变制品与 SBOM 管理发布。",
+        "verify": "追溯同一构建的 commit、镜像摘要及版本，不以可变标签为准。",
+        "onward": "制品已确定，接下来让集群持续维持其期望副本和服务状态。"
+      },
+      "devops-mid-3": {
+        "kind": "m",
+        "requires": [
+          "devops-basic-1",
+          "devops-mid-5"
+        ],
+        "problem": "用 Docker 逐台启动需要人工处理故障、扩缩容和服务网络。",
+        "outcome": "用 K8s 控制循环、核心对象与 Helm 维护期望状态。",
+        "verify": "观察 Deployment/Pod/Service 关系和就绪状态，区别启动失败。",
+        "onward": "核心对象能运行后，真实生产还要处理存储、流量及排故。"
+      },
+      "devops-mid-6": {
+        "kind": "m",
+        "requires": [
+          "devops-mid-3"
+        ],
+        "problem": "单个 Demo 正常不代表生产流量、持久化与故障都可处理。",
+        "outcome": "串起控制平面、负载、Service/Ingress、存储、探针与事件。",
+        "verify": "给出从负载状态到访问和日志的逐层诊断证据。",
+        "onward": "基础设施也需复现，可分支学 IaC；主线进入声明式持续交付。"
+      },
+      "devops-mid-4": {
+        "kind": "b",
+        "requires": [
+          "devops-basic-2",
+          "devops-mid-3"
+        ],
+        "problem": "点控制台建环境难审计和复原，配置会逐渐不一致。",
+        "outcome": "用 Terraform 声明资源、计划与状态，配合十二要素配置。",
+        "verify": "读 plan 的增删改与状态风险，不直接对生产执行未审阅 apply。",
+        "onward": "IaC 是环境层，与 GitOps 的应用配置互补；需要多环境可继续。"
+      },
+      "devops-adv-1": {
+        "kind": "m",
+        "requires": [
+          "devops-mid-6",
+          "devops-mid-2"
+        ],
+        "problem": "CI 推送一次部署后，集群状态可能因手工修改漂移。",
+        "outcome": "用 GitOps 持续比较 Git 期望态和实际态，形成声明式 CD。",
+        "verify": "从模拟同步状态解释 drift、回滚与直接改集群为何被纠正。",
+        "onward": "多环境管理可按需学习；任何部署都还要控制新版本影响。"
+      },
+      "devops-adv-2": {
+        "kind": "b",
+        "requires": [
+          "devops-adv-1"
+        ],
+        "problem": "复制多份 YAML 容易让不同集群配置失联、更新遗漏。",
+        "outcome": "用 Kustomize 基础/覆盖和集群声明区分共享与差异化配置。",
+        "verify": "展示 base 与 overlay 生成结果的差异，说明环境专属设置。",
+        "onward": "单集群可跳过；转回安全发布策略，控制每次变更的风险。"
+      },
+      "devops-adv-3": {
+        "kind": "m",
+        "requires": [
+          "devops-adv-1"
+        ],
+        "problem": "一次替换所有实例，问题可能在全量暴露后才被发现。",
+        "outcome": "依业务约束选择滚动、蓝绿或金丝雀及观察回滚策略。",
+        "verify": "根据流量、就绪和错误指标判断暂停、继续还是回滚。",
+        "onward": "发布成功不是最终目标，需按用户体验量化稳定性。"
+      },
+      "devops-adv-4": {
+        "kind": "m",
+        "requires": [
+          "devops-adv-3",
+          "slo-sli"
+        ],
+        "problem": "只看流水线绿色不能保证服务可用，稳定性判断不一致。",
+        "outcome": "用 SLI/SLO、错误预算及指标日志追踪形成持续观察。",
+        "verify": "建立一个用户视角 SLI，解释何时停止高风险发布。",
+        "onward": "重复且成熟的工作流可抽象为平台服务，不强迫小团队采用。"
+      },
+      "devops-adv-5": {
+        "kind": "b",
+        "requires": [
+          "devops-adv-4"
+        ],
+        "problem": "成熟团队重复造环境、发布模板和工具入口，协作成本增大。",
+        "outcome": "通过 IDP、自助黄金路径和成熟度模型沉淀重复交付能力。",
+        "verify": "列出一个平台自助流程、负责人和体验指标，避免仅采购工具。",
+        "onward": "按组织成熟度选用；本方向收束，继续针对岗位深化。"
+      }
+    }
+  },
+  "security": {
+    "intro": "先知道资产、边界与常见风险，再分别处理输入、认证及系统基线；授权协议、加密、审计及供应链负责纵深防护。威胁建模把风险提前，应急、WAF、容器和合规按场景补充。",
+    "entry": "先学网络、Web请求、账号权限，只在授权实验环境验收；不针对未授权目标测试。",
+    "order": [
+      "security-basic-1",
+      "security-basic-2",
+      "security-basic-3",
+      "security-basic-4",
+      "security-mid-1",
+      "security-mid-2",
+      "security-mid-3",
+      "security-mid-4",
+      "security-mid-5",
+      "security-adv-1",
+      "security-adv-2",
+      "security-adv-3",
+      "security-adv-4",
+      "security-adv-5"
+    ],
+    "chapters": {
+      "security-basic-1": {
+        "kind": "m",
+        "requires": [
+          "http-detail"
+        ],
+        "problem": "功能能用并不表示用户数据和权限边界安全。",
+        "outcome": "按 OWASP 风险分类辨别输入、认证、配置和依赖问题。",
+        "verify": "对模拟网站列出资产、风险和验证标准，不按工具数量打勾。",
+        "onward": "先理解常见不安全输入如何发生，才能选择有针对性的防护。"
+      },
+      "security-basic-2": {
+        "kind": "m",
+        "requires": [
+          "security-basic-1"
+        ],
+        "problem": "外部数据被当成 SQL/HTML/服务请求处理，会跨过原定边界。",
+        "outcome": "比较注入、XSS、CSRF、SSRF 的成因和防护职责。",
+        "verify": "审核正文示例，解释参数化、编码、请求校验与网络边界各管什么。",
+        "onward": "输入防护不代表账号可信，接下来处理身份与会话。"
+      },
+      "security-basic-3": {
+        "kind": "m",
+        "requires": [
+          "security-basic-1"
+        ],
+        "problem": "弱口令存储、共享认证状态或会话管理不当容易造成越权。",
+        "outcome": "用口令哈希、多因素、登录保护与 Cookie/JWT 生命周期保护认证。",
+        "verify": "看示例配置能解释口令不明文存储和会话失效原则。",
+        "onward": "用户认证后还要限定权限；先确保运行系统基线安全。"
+      },
+      "security-basic-4": {
+        "kind": "m",
+        "requires": [
+          "perm-sudo",
+          "security-basic-3"
+        ],
+        "problem": "系统默认服务、过宽权限和配置可能扩大暴露面。",
+        "outcome": "按账号、SSH、文件权限、服务暴露等建立 Linux 安全基线。",
+        "verify": "只读检查实验机的配置和权限，记录差异与风险，不直接改生产。",
+        "onward": "基线与网页防护都具备后，可按授权范围做系统验证。"
+      },
+      "security-mid-1": {
+        "kind": "b",
+        "requires": [
+          "security-basic-2",
+          "security-basic-4"
+        ],
+        "problem": "只逐项检查漏洞名单可能漏掉边界和实际业务影响。",
+        "outcome": "用授权范围、资产确认、风险评估、报告和修复复测组织安全测试。",
+        "verify": "为模拟系统提出明确测试范围与风险证据报告。",
+        "onward": "非安全测试岗位可跳过；继续身份授权设计与防护工程。"
+      },
+      "security-mid-2": {
+        "kind": "m",
+        "requires": [
+          "security-basic-3"
+        ],
+        "problem": "本地用户名密码难协调多个应用的登录和细粒度授权。",
+        "outcome": "区分 OAuth/OIDC 认证/授权，以及 RBAC/ABAC 策略。",
+        "verify": "绘制登录和授权过程，说明 token 校验与业务对象授权差别。",
+        "onward": "跨系统传输与密钥也必须受保护，引出密码学边界。"
+      },
+      "security-mid-3": {
+        "kind": "m",
+        "requires": [
+          "https-tls",
+          "security-mid-2"
+        ],
+        "problem": "仅有权限判断不能解决数据窃听、完整性与密钥更新。",
+        "outcome": "用加密、签名、密码哈希和 KMS 管理不同边界。",
+        "verify": "能根据数据场景选择加密或签名并说明密钥轮换与存放。",
+        "onward": "防控仍可能失效，需要可追溯事件与审计证据。"
+      },
+      "security-mid-4": {
+        "kind": "m",
+        "requires": [
+          "security-basic-4",
+          "log-system"
+        ],
+        "problem": "异常发生后日志零散、时间不一致，难说明影响与原因。",
+        "outcome": "结合系统、Web 和审计日志建立保真时间线。",
+        "verify": "用模拟事件区分观察、判断与待核对，保留时间和来源。",
+        "onward": "审计是发现机制，代码和依赖门禁可提前减少风险。"
+      },
+      "security-mid-5": {
+        "kind": "m",
+        "requires": [
+          "security-basic-2",
+          "devops-basic-3"
+        ],
+        "problem": "仅审查自研代码会遗漏间接依赖和构建产物风险。",
+        "outcome": "用安全编码、SCA、SBOM 与 CI 门禁检查供应链。",
+        "verify": "从示例确认依赖来源、版本及门禁失败后的处置。",
+        "onward": "单项检查需要更早融入系统设计的威胁建模。"
+      },
+      "security-adv-1": {
+        "kind": "m",
+        "requires": [
+          "security-mid-5"
+        ],
+        "problem": "功能定完才检查安全，修正设计边界代价高。",
+        "outcome": "用 SDL、STRIDE 和数据流图在设计阶段分析威胁。",
+        "verify": "为模拟登录系统给出威胁、控制和验证对应表。",
+        "onward": "某些互联网服务还可增加 WAF 和风控，但不能代替安全编码。"
+      },
+      "security-adv-2": {
+        "kind": "b",
+        "requires": [
+          "security-adv-1"
+        ],
+        "problem": "业务接口上线后异常请求多且模式不断变化，事后人工处理慢。",
+        "outcome": "比较 WAF 边界、监控与业务风控，设计纵深策略。",
+        "verify": "在模拟日志中区分规则命中、误报及应用仍须修复的风险。",
+        "onward": "按对外暴露程度选学；核心必须准备事故响应。"
+      },
+      "security-adv-3": {
+        "kind": "m",
+        "requires": [
+          "security-mid-4",
+          "security-adv-1"
+        ],
+        "problem": "安全事件临时处置可能破坏证据或使影响扩大。",
+        "outcome": "按准备、分析、遏制与恢复过程明确授权和证据保存。",
+        "verify": "为模拟事故写出影响范围、恢复验证和复盘清单。",
+        "onward": "云原生环境有额外层次；不使用容器的团队可直接学治理。"
+      },
+      "security-adv-4": {
+        "kind": "b",
+        "requires": [
+          "security-basic-4",
+          "devops-mid-3"
+        ],
+        "problem": "容器、镜像、集群与云账号分别暴露新边界，单机基线不足。",
+        "outcome": "通过 4C、镜像审计、运行限制与准入建立多层控制。",
+        "verify": "检查模拟部署的权限、镜像来源及准入结果，指出责任层。",
+        "onward": "按部署情况选学；回到整体数据与合规治理。"
+      },
+      "security-adv-5": {
+        "kind": "m",
+        "requires": [
+          "security-adv-3"
+        ],
+        "problem": "技术防护有了但不清楚数据责任、使用范围和可追溯义务。",
+        "outcome": "用数据地图、分类分级及合规治理思路组织持续管理。",
+        "verify": "为样例数据划分角色与保护责任，适用法律以当前官方为准。",
+        "onward": "完成知识主线；实际合规需结合主体、行业和现行正式规则。"
+      }
+    }
+  },
+  "ai": {
+    "intro": "传统程序写规则，机器学习从例子提取规律；神经网络是学习方法的一类，Transformer 使序列建模更灵活，语言模型以逐 token 生成输出。工程应用从 API、提示词走向检索与工具；微调、部署、评测分别解决模型适配、资源和质量，互相补充。",
+    "entry": "从生活中的分类/预测示例起步，不要求数学；编程实操建议懂 Python 与 API 基础。",
+    "order": [
+      "ai-concepts-map",
+      "ai-nn-terms",
+      "ai-llm-basics",
+      "ai-llm-terms",
+      "ai-prompt",
+      "ai-api",
+      "ai-app-terms",
+      "ai-glossary",
+      "ai-embedding",
+      "ai-rag",
+      "ai-agent",
+      "ai-mcp",
+      "ai-interview-basics",
+      "ai-infra-terms",
+      "ai-finetune",
+      "ai-serving",
+      "ai-eval-safety",
+      "ai-release-lab",
+      "ai-gpu-lab",
+      "ai-interview-advanced"
+    ],
+    "chapters": {
+      "ai-concepts-map": {
+        "kind": "m",
+        "requires": [
+          "computer-basics"
+        ],
+        "problem": "把写死规则的程序、识别图片和生成文章都叫 AI，容易混淆机制。",
+        "outcome": "区分 AI、机器学习、深度学习与大模型，并理解训练和预测。",
+        "verify": "用一个生活例子区分规则程序、监督学习与自监督目标。",
+        "onward": "知道模型从数据学习后，进一步认识神经网络如何更新参数。"
+      },
+      "ai-nn-terms": {
+        "kind": "m",
+        "requires": [
+          "ai-concepts-map"
+        ],
+        "problem": "人工设计复杂特征难适应多变数据；模型怎样学到表示并不直观。",
+        "outcome": "以神经元、层、激活函数、损失、反向传播讲学习机制。",
+        "verify": "能说明一次前向、算损失、反向、更新的区别及过拟合表现。",
+        "onward": "语言是序列，下一章理解 Transformer、Token 和上下文。"
+      },
+      "ai-llm-basics": {
+        "kind": "m",
+        "requires": [
+          "ai-nn-terms"
+        ],
+        "problem": "规则或固定答案程序无法灵活生成不同上下文的文本。",
+        "outcome": "解释分词、Transformer、注意力、自回归与上下文限制。",
+        "verify": "用简单 token 示例说明输入到概率、逐步生成的过程和长文本限制。",
+        "onward": "核心机制明确，再区分模型规模、专家混合和对齐等产品术语。"
+      },
+      "ai-llm-terms": {
+        "kind": "m",
+        "requires": [
+          "ai-llm-basics"
+        ],
+        "problem": "参数量、MoE、对齐、多模态常被拿来作单维度优劣比较。",
+        "outcome": "按架构、训练、能力和推理等类别区分术语。",
+        "verify": "能解释两个相同总参数模型的激活计算为什么可不同。",
+        "onward": "理解能力边界后，开始像用户一样明确任务约束。"
+      },
+      "ai-prompt": {
+        "kind": "m",
+        "requires": [
+          "ai-llm-terms"
+        ],
+        "problem": "同一模型问题描述模糊时输出格式和内容可能不稳定。",
+        "outcome": "通过角色、目标、上下文、示例、约束及分隔设计 Prompt。",
+        "verify": "用正文的前后提示对照检查输出更符合约束，而非保证永远正确。",
+        "onward": "想在程序里稳定获取结果，需要 API 协议和失败处理。"
+      },
+      "ai-api": {
+        "kind": "m",
+        "requires": [
+          "ai-prompt"
+        ],
+        "problem": "手工网页对话不能支撑稳定自动化或对接应用。",
+        "outcome": "用 API、流式输出、结构化结果和重试策略建立调用链。",
+        "verify": "用测试环境/样例核对响应字段、错误类型和重试条件，无需付费调用。",
+        "onward": "只有对话功能仍不能读企业资料或操作工具，应用名词章可作路线图。"
+      },
+      "ai-app-terms": {
+        "kind": "r",
+        "requires": [
+          "ai-api"
+        ],
+        "problem": "Prompt、RAG、Agent、MCP 经常被误认为是同一个模型能力。",
+        "outcome": "按输入控制、外部知识、任务编排、工具协议分类。",
+        "verify": "能根据给出的业务需求选 RAG/工作流或 Agent 并说明原因。",
+        "onward": "可作为中级路线速览；深入知识检索从 Embedding 开始。"
+      },
+      "ai-glossary": {
+        "kind": "r",
+        "requires": [
+          "ai-llm-terms"
+        ],
+        "problem": "多份资料对高频术语的用法不统一，阅读容易停顿。",
+        "outcome": "集中整理 80 个术语及用途，便于按需查询。",
+        "verify": "查到陌生术语后能回到当前章节说明其所属层次。",
+        "onward": "这是索引，不是必修顺序；读到需要的术语再回来。"
+      },
+      "ai-embedding": {
+        "kind": "m",
+        "requires": [
+          "ai-api"
+        ],
+        "problem": "关键词匹配难找到措辞不同但意思相近的内容。",
+        "outcome": "用向量表示、相似度和近邻检索组织语义搜索。",
+        "verify": "比较同义和无关语句的相似度逻辑，解释向量维度与索引取舍。",
+        "onward": "找到相关段落后，还要让模型基于来源生成答案。"
+      },
+      "ai-rag": {
+        "kind": "m",
+        "requires": [
+          "ai-embedding"
+        ],
+        "problem": "模型未训练公司内部知识或新资料，单靠提示会编造。",
+        "outcome": "用切块、向量化、召回、重排和基于证据的生成补外部知识。",
+        "verify": "检查样例的检索片段是否含答案、引用是否吻合，不只看回复流畅。",
+        "onward": "问答已可检索；若需要执行任务，另学工具调用与控制流程。"
+      },
+      "ai-agent": {
+        "kind": "m",
+        "requires": [
+          "ai-api",
+          "ai-prompt"
+        ],
+        "problem": "一次问答无法执行多步任务、观察工具响应并继续。",
+        "outcome": "用函数调用、ReAct 与停止条件组织工具及任务决策。",
+        "verify": "逐步记录模型选择、工具返回和结束依据，固定流程不必用 Agent。",
+        "onward": "工具越多适配越复杂，MCP 为接口标准化提供可选方案。"
+      },
+      "ai-mcp": {
+        "kind": "b",
+        "requires": [
+          "ai-agent"
+        ],
+        "problem": "应用与不同外部工具逐个开发接口，重复适配成本高。",
+        "outcome": "通过 MCP client/server 和框架的状态图处理接口/工作流。",
+        "verify": "画出 Host、Client、Server 与工具的关系，区分框架和协议。",
+        "onward": "不接许多工具时可跳过；后续分别看算力资源、微调及服务部署。"
+      },
+      "ai-interview-basics": {
+        "kind": "r",
+        "requires": [
+          "ai-rag",
+          "ai-agent"
+        ],
+        "problem": "能背术语不代表能按问题说明技术边界和应用方案。",
+        "outcome": "用基础、提示词、检索和智能体题目检验概念理解。",
+        "verify": "不看参考答案，先说明选型理由和一个反例，再核对要点。",
+        "onward": "适合阶段复盘而非必学章节；高级从算力条件进入。"
+      },
+      "ai-infra-terms": {
+        "kind": "m",
+        "requires": [
+          "ai-llm-basics"
+        ],
+        "problem": "模型参数规模与真实运行资源不等价，速度和成本难估。",
+        "outcome": "从 GPU/显存、精度、并行、训练推理与性能指标理解资源。",
+        "verify": "能区分权重、KV 缓存和显存需求，说明首 token 与生成速度。",
+        "onward": "资源明确后，决定是否微调或仅部署已有模型。"
+      },
+      "ai-finetune": {
+        "kind": "b",
+        "requires": [
+          "ai-rag",
+          "ai-infra-terms"
+        ],
+        "problem": "检索能补资料但未必改变模型输出习惯、领域行为。",
+        "outcome": "梳理 SFT、LoRA/QLoRA 与微调所需数据和评测。",
+        "verify": "根据案例判断该用 RAG、提示词还是微调，并说明成本和验收。",
+        "onward": "非必须技术，已有模型满足时直接进入服务部署。"
+      },
+      "ai-serving": {
+        "kind": "m",
+        "requires": [
+          "ai-infra-terms"
+        ],
+        "problem": "单次调用效果好不等于并发服务延迟和显存可控。",
+        "outcome": "比较量化、KV Cache、vLLM、Ollama 与部署选择。",
+        "verify": "依据批大小、显存与首字延迟数据说明性能瓶颈；不要求实际 GPU。",
+        "onward": "能跑还需确定质量、安全、成本是否允许发布。"
+      },
+      "ai-eval-safety": {
+        "kind": "m",
+        "requires": [
+          "ai-rag",
+          "ai-serving"
+        ],
+        "problem": "少数演示问答不能覆盖错误回答、注入、安全和费用风险。",
+        "outcome": "用样本集、自动/人工评测及安全控制定义发布条件。",
+        "verify": "从示例说明正确、拒答、引用和耗时成本四类指标。",
+        "onward": "评测规则有了，用回归实践作上线决定。"
+      },
+      "ai-release-lab": {
+        "kind": "m",
+        "requires": [
+          "ai-eval-safety"
+        ],
+        "problem": "改 Prompt 或检索后一个样例提升可能让其他答案退化。",
+        "outcome": "用固定回归样本、比较和阻断门禁决定发布。",
+        "verify": "保存修改前后的得分和失败样例，指出通过或拒绝发布理由。",
+        "onward": "服务稳定后可按需要深化 GPU 调度实战和技术支持。"
+      },
+      "ai-gpu-lab": {
+        "kind": "b",
+        "requires": [
+          "ai-serving",
+          "devops-mid-3"
+        ],
+        "problem": "任务 Pending 或显存不够时，盲目加卡不能说明资源分配是否正确。",
+        "outcome": "逐节点核算 GPU、资源请求和调度事件，结合训练日志。",
+        "verify": "根据正文示例区分 Pending、拉镜像失败和运行后退出证据。",
+        "onward": "可按资源条件选实操；没有 GPU 用模拟表/日志完成判断。"
+      },
+      "ai-interview-advanced": {
+        "kind": "r",
+        "requires": [
+          "ai-serving",
+          "ai-eval-safety"
+        ],
+        "problem": "会实现局部功能却不能解释性能、对齐与风险取舍。",
+        "outcome": "通过高级面试问题综合检查方案、模型资源与交付约束。",
+        "verify": "先给选择、条件与可测证据，再核对参考答案，记录误区。",
+        "onward": "阶段参考；本方向学习可转 AI 技术支持或应用项目继续。"
+      }
+    }
+  },
+  "python": {
+    "intro": "先从脚本处理数据、用容器组织对象与函数复用开始，再管理依赖、类、迭代资源与失败。并发、Web、性能是程序规模变大后出现的不同需求，不是每个脚本都必须升级到框架。",
+    "entry": "懂文件与终端即可开始，练习使用测试文件和独立虚拟环境。",
+    "order": [
+      "py-syntax",
+      "py-datastruct",
+      "py-func-module",
+      "py-oop",
+      "py-decorator-gen",
+      "py-exception-typing",
+      "py-asyncio",
+      "py-gil-concurrency",
+      "py-web",
+      "py-performance"
+    ],
+    "chapters": {
+      "py-syntax": {
+        "kind": "m",
+        "requires": [
+          "terminal-files"
+        ],
+        "problem": "重复手动操作无法按条件自动完成任务。",
+        "outcome": "用变量、类型、可变性、分支和循环表达基本程序。",
+        "verify": "预测一段赋值、修改列表和分支的输出，能写简单循环。",
+        "onward": "单值无法组织较多信息，下一步用数据结构。"
+      },
+      "py-datastruct": {
+        "kind": "m",
+        "requires": [
+          "py-syntax"
+        ],
+        "problem": "大量变量记录数据难查找、去重和统计。",
+        "outcome": "比较 list/dict/set/tuple 与推导式的特点及复杂度。",
+        "verify": "根据模拟数据选择字典计数或集合去重，解释速度和顺序。",
+        "onward": "相同处理步骤反复出现，需要函数和模块复用。"
+      },
+      "py-func-module": {
+        "kind": "m",
+        "requires": [
+          "py-datastruct"
+        ],
+        "problem": "一个长脚本不断复制代码、全局变量互相影响，依赖也不易迁移。",
+        "outcome": "用函数参数、作用域和包管理分拆程序及独立依赖。",
+        "verify": "构造函数输入输出，核对虚拟环境隔离及导入路径。",
+        "onward": "有了函数，还可为对象组织状态或给处理过程附加通用行为。"
+      },
+      "py-oop": {
+        "kind": "m",
+        "requires": [
+          "py-func-module"
+        ],
+        "problem": "分散的函数与字典难维持同一业务对象的状态及规则。",
+        "outcome": "用类、组合/继承、MRO、dataclass 管理数据及行为。",
+        "verify": "根据示例预测方法查找与实例状态，解释组合的好处。",
+        "onward": "对象和函数需控制资源生命周期，继续高级函数工具。"
+      },
+      "py-decorator-gen": {
+        "kind": "m",
+        "requires": [
+          "py-func-module"
+        ],
+        "problem": "重复写日志/资源清理、一次读入大序列，增加代码和内存成本。",
+        "outcome": "用装饰器、生成器、迭代和上下文管理组织通用过程。",
+        "verify": "验证生成器惰性输出及 with 退出时执行清理。",
+        "onward": "复用代码也需健壮错误路径和可读类型约束。"
+      },
+      "py-exception-typing": {
+        "kind": "m",
+        "requires": [
+          "py-oop",
+          "py-decorator-gen"
+        ],
+        "problem": "失败被吞掉或传错参数，错误可能很晚才暴露。",
+        "outcome": "分类异常、finally、类型提示和静态质量门禁。",
+        "verify": "让测试输入触发明确异常，区分类型提示与运行时校验。",
+        "onward": "可靠程序开始处理慢 IO、并发和远程接口。"
+      },
+      "py-asyncio": {
+        "kind": "m",
+        "requires": [
+          "py-func-module",
+          "py-exception-typing"
+        ],
+        "problem": "网络或磁盘等待期间串行处理任务，吞吐受到等待限制。",
+        "outcome": "用事件循环、协程、await、并发控制及取消。",
+        "verify": "在样例中比较等待任务的执行顺序，识别阻塞操作。",
+        "onward": "不是所有工作负载适用协程；CPU密集或多进程另看 GIL。"
+      },
+      "py-gil-concurrency": {
+        "kind": "b",
+        "requires": [
+          "py-asyncio",
+          "process-thread"
+        ],
+        "problem": "增加线程对纯 Python CPU 任务未必提速，而 IO 并发可能有效。",
+        "outcome": "比较传统 GIL、线程、进程及自由线程构建的约束。",
+        "verify": "依据示例区分 CPU/IO 负载及线程、进程选型。",
+        "onward": "需要重并发时选学；应用主线继续提供 API。"
+      },
+      "py-web": {
+        "kind": "m",
+        "requires": [
+          "py-exception-typing",
+          "py-asyncio"
+        ],
+        "problem": "脚本只能本机运行，其他应用需要通过服务接口调用。",
+        "outcome": "比较 FastAPI、Django 等框架，组织 Web 接口及部署。",
+        "verify": "在只监听本机的示例中请求接口核对响应和失败状态。",
+        "onward": "服务业务完成后，实测资源和响应再优化。"
+      },
+      "py-performance": {
+        "kind": "m",
+        "requires": [
+          "py-web",
+          "py-datastruct"
+        ],
+        "problem": "看到代码慢便改所有循环，常常费力又不能改善主要耗时。",
+        "outcome": "用 profile、内存追踪与垃圾回收知识测量热点。",
+        "verify": "对同一个示例保留优化前后时间/内存，区分 CPU 与等待。",
+        "onward": "按目标选择 AI、自动化或后端项目继续，不盲目追求复杂度。"
+      }
+    }
+  },
+  "golang": {
+    "intro": "从编译语言基本类型和包开始，切片/map 组织数据、接口分离实现、错误路径控制资源。并发/取消解决任务沟通与清理，测试约束行为；GMP/GC/pprof 解释运行效率，Web/gRPC 形成可交付服务。",
+    "entry": "会终端、文件与程序的基本概念，可使用免费本地 Go 实验环境。",
+    "order": [
+      "go-basics",
+      "go-slice-map",
+      "go-struct-interface",
+      "go-error",
+      "go-goroutine-channel",
+      "go-sync-context",
+      "go-module-test",
+      "go-gmp",
+      "go-memory-gc",
+      "go-web-grpc",
+      "go-pprof"
+    ],
+    "chapters": {
+      "go-basics": {
+        "kind": "m",
+        "requires": [
+          "terminal-files"
+        ],
+        "problem": "没有统一项目结构和明确类型时，跨平台程序难维护。",
+        "outcome": "用 Go 的变量零值、类型、函数和 package 组织程序。",
+        "verify": "能编译运行示例、预测零值以及函数调用输出。",
+        "onward": "程序处理多条数据需要集合及内存行为知识。"
+      },
+      "go-slice-map": {
+        "kind": "m",
+        "requires": [
+          "go-basics"
+        ],
+        "problem": "固定长度数组不适合可变的数据，逐个扫描查找成本高。",
+        "outcome": "认识 slice 底层数组、append 和 map 的语义约束。",
+        "verify": "判断示例共享底层数组、扩容与 map 未命中结果。",
+        "onward": "集合用于记录，结构体和接口进一步清晰组织业务。"
+      },
+      "go-struct-interface": {
+        "kind": "m",
+        "requires": [
+          "go-slice-map"
+        ],
+        "problem": "业务类型和函数直接耦合某个实现，替换测试实现困难。",
+        "outcome": "用结构体、方法、隐式接口与嵌入实现组合。",
+        "verify": "按样例解释接口匹配、nil interface 和嵌入行为。",
+        "onward": "资源访问难免失败，先定义错误如何向调用方传递。"
+      },
+      "go-error": {
+        "kind": "m",
+        "requires": [
+          "go-struct-interface"
+        ],
+        "problem": "忽略错误和随意中断会丢失原因或资源。",
+        "outcome": "以 error 值、包装判断、defer 和有限 panic/recover 管理失败。",
+        "verify": "验证模拟错误是否被包装识别、defer 是否按预期收尾。",
+        "onward": "健壮的任务可以并发工作；下一步跨任务传递值。"
+      },
+      "go-goroutine-channel": {
+        "kind": "m",
+        "requires": [
+          "go-error"
+        ],
+        "problem": "阻塞调用逐个执行会闲置资源，手工共享可变数据易竞态。",
+        "outcome": "用 goroutine、channel、select 和并发模式组织任务。",
+        "verify": "预测例子缓冲/无缓冲阻塞与关闭行为，防止泄漏。",
+        "onward": "任务并行后还需要同步、限时和取消的完整控制。"
+      },
+      "go-sync-context": {
+        "kind": "m",
+        "requires": [
+          "go-goroutine-channel"
+        ],
+        "problem": "共享状态和慢任务若没有协调，容易竞争或一直挂起。",
+        "outcome": "用锁、原子操作、context 与 errgroup 表达同步和取消。",
+        "verify": "根据示例判断取消如何层层传播，解释锁粒度和失败处理。",
+        "onward": "并发正确性必须被重复验证，进入测试与项目工程化。"
+      },
+      "go-module-test": {
+        "kind": "m",
+        "requires": [
+          "go-sync-context"
+        ],
+        "problem": "手工依赖管理、只测试成功路径会让回归发生时难察觉。",
+        "outcome": "通过 Modules、包组织、表驱动测试及静态分析约束构建。",
+        "verify": "运行本地测试例子并理解表项失败和依赖版本来源。",
+        "onward": "程序稳定后，可学运行时再优化，或用 Web 实作服务。"
+      },
+      "go-gmp": {
+        "kind": "b",
+        "requires": [
+          "go-goroutine-channel",
+          "process-thread"
+        ],
+        "problem": "goroutine 很多不等于每个都有独立系统线程，调度异常难解释。",
+        "outcome": "通过 GMP、队列、阻塞与抢占解释运行时调度。",
+        "verify": "画出 G/M/P 与阻塞任务转移关系，指出 CPU 与 IO 的分工。",
+        "onward": "用于深入并发排障；GMP 不替代应用同步，另看内存与性能。"
+      },
+      "go-memory-gc": {
+        "kind": "b",
+        "requires": [
+          "go-slice-map",
+          "go-sync-context"
+        ],
+        "problem": "局部对象可能逃逸到堆，分配增多影响回收与性能。",
+        "outcome": "以栈/堆、逃逸分析、三色标记及调优参数解释资源。",
+        "verify": "读示例逃逸分析输出，说明 GC 目标与内存/延迟取舍。",
+        "onward": "可按性能需求选学；服务完成后再用 pprof 验证问题。"
+      },
+      "go-web-grpc": {
+        "kind": "m",
+        "requires": [
+          "go-module-test",
+          "go-sync-context"
+        ],
+        "problem": "命令行程序无法通过稳定协议与其他服务交互。",
+        "outcome": "用 net/http、Gin 或 gRPC 暴露接口，并实现优雅退出。",
+        "verify": "在本机实验核对 HTTP/gRPC 样例响应和服务结束行为。",
+        "onward": "提供服务后观察真实压力；性能剖析作最终验证。"
+      },
+      "go-pprof": {
+        "kind": "m",
+        "requires": [
+          "go-web-grpc"
+        ],
+        "problem": "服务慢时仅靠代码猜测，无法确定计算热点或阻塞。",
+        "outcome": "以 pprof/trace/火焰图测量 CPU、内存与调度。",
+        "verify": "比较样例剖析的热点或阻塞证据，记录修改前后的基线。",
+        "onward": "主线完成，按服务复杂度决定是否深入 GMP/GC。"
+      }
+    }
+  },
+  "bigdata": {
+    "intro": "从数据超出单机能力的实际问题开始，分布式文件存储和作业调度承载海量数据；Hive 用 SQL 简化离线分析，数仓分层控制指标，Spark 优化批计算。Kafka/Flink 是实时处理分支，OLAP 做交互分析，开放表格式连接流批能力。",
+    "entry": "先能读写 SQL、看日志与机器资源；零基础可先学数据库入门。",
+    "order": [
+      "bd-overview",
+      "bd-hive",
+      "bd-warehouse",
+      "bd-spark",
+      "bd-kafka",
+      "bd-flink",
+      "bd-olap",
+      "bd-lakehouse"
+    ],
+    "chapters": {
+      "bd-overview": {
+        "kind": "m",
+        "requires": [
+          "sql-basics"
+        ],
+        "problem": "每日数据达到单机存储和计算能力边界，独立服务器难扩展。",
+        "outcome": "以 HDFS 分块副本、YARN 资源调度和 MapReduce 说明分布式生态。",
+        "verify": "画出文件块、节点、作业和资源的关系，区分存储与计算故障。",
+        "onward": "存得下仍要分析；Hive 把分布式数据变成 SQL 可读的表。"
+      },
+      "bd-hive": {
+        "kind": "m",
+        "requires": [
+          "bd-overview",
+          "sql-basics"
+        ],
+        "problem": "直接编写分布式 MapReduce 作业进行日常统计复杂且重复。",
+        "outcome": "用 Hive 元数据、SQL、分区、分桶和列式格式组织离线分析。",
+        "verify": "核对测试 SQL 的分区过滤与输出，区分内部外部表。",
+        "onward": "SQL 可统计后，重复口径和原始数据需要统一的数仓建模。"
+      },
+      "bd-warehouse": {
+        "kind": "m",
+        "requires": [
+          "bd-hive"
+        ],
+        "problem": "每张报表各算一套指标，口径难追溯，还重复处理原始数据。",
+        "outcome": "以 ODS/DWD/DWS/ADS 分层及维度建模沉淀可复用数据。",
+        "verify": "设计一条数据入层到指标输出的血缘，说明事实表粒度。",
+        "onward": "离线层已清楚，大规模批处理可优化磁盘中间写入。"
+      },
+      "bd-spark": {
+        "kind": "m",
+        "requires": [
+          "bd-warehouse"
+        ],
+        "problem": "传统多阶段 MapReduce 的中间结果频繁落磁盘，迭代代价大。",
+        "outcome": "通过 DAG、RDD、DataFrame 及宽窄依赖/Shuffle 提升批处理效率。",
+        "verify": "根据 PySpark 示例解释分区、Shuffle 和数据倾斜如何影响运行。",
+        "onward": "批处理仍可长期使用；需要近实时数据时接入消息总线。"
+      },
+      "bd-kafka": {
+        "kind": "m",
+        "requires": [
+          "bd-overview"
+        ],
+        "problem": "事件生产快、消费能力不一，直接同步推送使进程互相拖住。",
+        "outcome": "利用分区提交日志、消费组、副本与 offset 支持异步可重放。",
+        "verify": "在示例中读消费进度与积压，说明分区内顺序及重复风险。",
+        "onward": "消息到达不等于结果生成，实时计算需要时间窗口及状态。"
+      },
+      "bd-flink": {
+        "kind": "m",
+        "requires": [
+          "bd-kafka",
+          "bd-spark"
+        ],
+        "problem": "离线或微批延迟可能无法满足实时风控和监控看板。",
+        "outcome": "用事件时间、水位线、窗口、状态和 checkpoint 处理流数据。",
+        "verify": "根据迟到事件示例解释窗口触发和恢复后的结果一致性。",
+        "onward": "结果需要低延迟查询时走实时 OLAP；批/流存储可由开放表格式连接。"
+      },
+      "bd-olap": {
+        "kind": "m",
+        "requires": [
+          "bd-warehouse",
+          "bd-flink"
+        ],
+        "problem": "交易型数据库和普通离线查询不适合大量维度聚合的交互分析。",
+        "outcome": "比较列式 ClickHouse、Doris 模型及分析查询适用场景。",
+        "verify": "为模拟实时聚合选择模型，指出更新方式和查询约束。",
+        "onward": "分析引擎不代替原始数据湖；湖仓解决跨引擎表管理。"
+      },
+      "bd-lakehouse": {
+        "kind": "m",
+        "requires": [
+          "bd-hive",
+          "bd-spark",
+          "bd-flink"
+        ],
+        "problem": "普通文件表难支持事务、行更新和多引擎一致表视图。",
+        "outcome": "比较 Iceberg/Paimon 的元数据、快照与流批组织。",
+        "verify": "说明一次写失败或增量更新时快照/表格式如何保持读者视图。",
+        "onward": "统一元数据后仍需计算和分析引擎；按需求选取，不必全部部署。"
+      }
+    }
+  },
+  "algo": {
+    "intro": "先理解计算的代价和基本存储，哈希、栈队列、树以及排序分别解决不同操作需求。在有序性、区间、递归或图形结构的条件下选合适算法；贪心与动态规划不是必然升级，需证明条件。",
+    "entry": "能用一门语言写数组、循环、函数；建议先完成编程基础。",
+    "order": [
+      "algo-complexity",
+      "algo-array-list",
+      "algo-hash",
+      "algo-stack-queue",
+      "algo-sort",
+      "algo-binary-search",
+      "algo-two-pointers",
+      "algo-tree-heap",
+      "algo-backtrack",
+      "algo-dp",
+      "algo-graph",
+      "algo-greedy-hot100"
+    ],
+    "chapters": {
+      "algo-complexity": {
+        "kind": "m",
+        "requires": [
+          "py-syntax"
+        ],
+        "problem": "小输入下看似很快的算法，数据增多后可能失控。",
+        "outcome": "用大 O 时间/空间描述增长趋势与权衡。",
+        "verify": "手算样例单层/嵌套循环以及额外容器的数量级。",
+        "onward": "理解代价后，比较存储组织对操作的影响。"
+      },
+      "algo-array-list": {
+        "kind": "m",
+        "requires": [
+          "algo-complexity"
+        ],
+        "problem": "连续内存利于查索引，但在中间插入要移动元素。",
+        "outcome": "比较数组和链表的布局、遍历、插入删除。",
+        "verify": "手画反转链表指针变化，并比较两种结构查找复杂度。",
+        "onward": "从顺序逐个查找进一步到按键查找的哈希表。"
+      },
+      "algo-hash": {
+        "kind": "m",
+        "requires": [
+          "algo-array-list"
+        ],
+        "problem": "反复线性扫描匹配元素，双层查找会放大成本。",
+        "outcome": "使用哈希映射、冲突处理、计数和分组代替部分扫描。",
+        "verify": "用两数之和例子列键和值，说明哈希冲突与平均复杂度。",
+        "onward": "不是所有问题需随机访问，栈和队列提供有序限制。"
+      },
+      "algo-stack-queue": {
+        "kind": "m",
+        "requires": [
+          "algo-array-list"
+        ],
+        "problem": "括号配对、排队或最近元素需维护严格先后次序。",
+        "outcome": "用栈、队列、单调结构组织受限操作。",
+        "verify": "跟踪有效括号样例的入栈/出栈，并区别 FIFO/LIFO。",
+        "onward": "线性结构认识后，排序与树提供更复杂的有序关系。"
+      },
+      "algo-sort": {
+        "kind": "m",
+        "requires": [
+          "algo-complexity",
+          "algo-array-list"
+        ],
+        "problem": "数据无序时查找或合并难高效，排序方法的成本不同。",
+        "outcome": "比较快排、归并、堆排序的时间、空间及稳定性。",
+        "verify": "手跟踪一次分区和归并、判断相等键顺序是否保持。",
+        "onward": "有序数据可以二分；树另支持层次与动态查找。"
+      },
+      "algo-binary-search": {
+        "kind": "m",
+        "requires": [
+          "algo-sort"
+        ],
+        "problem": "有序序列若逐个判断，则没有利用单调边界。",
+        "outcome": "用二分搜索模板与二分答案缩小范围。",
+        "verify": "在边界或旋转数组样例检查区间收缩及终止条件。",
+        "onward": "有序或连续区间还会用双指针和窗口，避免二重扫描。"
+      },
+      "algo-two-pointers": {
+        "kind": "m",
+        "requires": [
+          "algo-array-list",
+          "algo-sort"
+        ],
+        "problem": "相邻窗口或多个位置的相互关系若全部枚举，成本很高。",
+        "outcome": "利用对撞指针、快慢指针及滑动窗口维护条件。",
+        "verify": "跟踪移动零或三数之和样例的指针、窗口边界。",
+        "onward": "当问题有分支选择或层次结构，进入树与递归策略。"
+      },
+      "algo-tree-heap": {
+        "kind": "m",
+        "requires": [
+          "algo-stack-queue"
+        ],
+        "problem": "线性结构不能自然表达层次关系，也难高效维护 Top K。",
+        "outcome": "用二叉树遍历、BST、堆以及递归组织层次数据。",
+        "verify": "手写一种遍历次序，指出堆顶与 Top K 的关系。",
+        "onward": "递归的“选择、继续、撤销”通向搜索与回溯。"
+      },
+      "algo-backtrack": {
+        "kind": "m",
+        "requires": [
+          "algo-tree-heap"
+        ],
+        "problem": "穷举排列组合容易重复枚举或漏掉合法选择。",
+        "outcome": "用搜索树、路径、撤销和剪枝组织回溯。",
+        "verify": "对少量元素列出所有有效结果，检查去重和终止。",
+        "onward": "若重复子问题过多，用动态规划重用结果。"
+      },
+      "algo-dp": {
+        "kind": "m",
+        "requires": [
+          "algo-backtrack"
+        ],
+        "problem": "递归枚举反复计算相同子问题，复杂度快速增长。",
+        "outcome": "定义状态、转移、初始和计算顺序，比较背包等模型。",
+        "verify": "手算爬楼梯/背包状态表并验证边界。",
+        "onward": "DP 适用于重叠子问题，关系网络则需图算法。"
+      },
+      "algo-graph": {
+        "kind": "m",
+        "requires": [
+          "algo-tree-heap",
+          "algo-stack-queue"
+        ],
+        "problem": "树无法表达多对多连接、环以及依赖关系。",
+        "outcome": "用邻接表示、BFS/DFS、拓扑、最短路径及并查集求解。",
+        "verify": "在小图实例画访问顺序，说明有环时拓扑条件为何失效。",
+        "onward": "继续看具有局部最优性质的问题能否贪心；否则使用已学方法。"
+      },
+      "algo-greedy-hot100": {
+        "kind": "m",
+        "requires": [
+          "algo-dp",
+          "algo-graph"
+        ],
+        "problem": "某些求最优问题用 DP 或穷举代价过高，但局部选最优未必全局正确。",
+        "outcome": "以性质证明选择贪心，并用题型索引整合已学策略。",
+        "verify": "对一例给出贪心理由或反例，说明什么时候退回 DP。",
+        "onward": "以原创小题复盘选择依据；刷题目录按薄弱专题使用。"
+      }
+    }
+  }
+}

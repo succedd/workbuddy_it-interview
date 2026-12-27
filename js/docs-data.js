@@ -33,10 +33,14 @@
             title: "Linux 目录结构与文件操作",
             minutes: 20,
             updated: "2026-11-19",
-            applies: "CentOS 7+ / Ubuntu 20.04+",
+            applies: "Linux 通用（练习推荐维护中的 Ubuntu LTS；CentOS Linux 7 / Ubuntu 20.04 仅旧版参考）",
             tags: ["Linux", "基础"],
             terms: ["Linux", "文件"],
             body: `
+> **版本核对（2026-12-27）**：CentOS Linux 7 于 2024-06-30 停止维护；Ubuntu 20.04 LTS 于 2025-05-29 结束标准支持并进入 ESM 阶段。旧版本命令仅用于理解历史系统；新实验建议使用仍在维护的发行版，生产环境按组织支持策略选型。[CentOS 生命周期](https://centos.org/centos-linux/) · [Ubuntu 安全维护公告](https://lists.ubuntu.com/archives/ubuntu-security-announce/2025-May/009421.html)。
+
+> **文件模型依据**：[FHS 目录标准](https://specifications.freedesktop.org/fhs/latest/) · [unlink(2) 打开文件与链接](https://man7.org/linux/man-pages/man2/unlink.2.html)。
+
 > **官方文档基线**：[Linux man-pages](https://man7.org/linux/man-pages/) · [The Linux Programming Interface](https://man7.org/tlpi/) · [GNU Coreutils 手册](https://www.gnu.org/software/coreutils/manual/coreutils.html) · [filesystem hierarchy(7)](https://man7.org/linux/man-pages/man7/file-hierarchy.7.html)
 
 ## 一、一切皆文件：VFS、inode 与 FHS
@@ -46,9 +50,9 @@
 ![Linux 目录结构（FHS）](/assets/diagrams/docs/fhs-tree.svg)
 
 - **VFS（虚拟文件系统）**：上层应用不直接碰具体文件系统（ext4/xfs/overlay/btrfs），而是走 VFS 这一层。所以 open()/read()/write() 对你的代码一模一样，底层是本地盘、网络盘还是内存盘对应用透明。换存储类型不用改业务代码。
-- **inode 才是文件的本体**：目录里看到的名字只是「硬链接」——一个指向 inode 的指针。一个 inode 可以被多个名字指向（硬链接），删文件名只是减一个引用计数，引用归零才真正释放数据块。ls -i 能看到 inode 号；同一个 inode 的多个名字地位平等，没有「原文件」之分。
+- **inode 才是文件的本体**：目录里看到的名字只是「硬链接」——一个指向 inode 的指针。一个 inode 可以被多个名字指向（硬链接），删文件名只是减一个引用计数，链接数归零且没有进程继续持有打开的文件描述符之后，空间才可释放（具体文件系统还可能受快照等影响）。ls -i 能看到 inode 号；同一个 inode 的多个名字地位平等，没有「原文件」之分。
 - **路径解析是逐层走的**：访问 /a/b/c 要先权限检查 /、/a、/a/b 每一级的 x（执行位=可进入）。这就是为什么「父目录没 x 权限，里面 777 也访问不到」——你连门都进不去，更别说读里面的文件。
-- **FHS（文件系统层级标准）**规定各目录该放什么，所有发行版都遵守，所以你换一台机器也知道配置在 /etc、日志在 /var/log、数据在 /var/lib。这是运维的「肌肉记忆」起点。
+- **FHS（文件系统层级标准）**规定各目录该放什么，许多通用发行版参考这一标准，但实际系统布局可能有差异，所以你换一台机器也知道配置在 /etc、日志在 /var/log、数据在 /var/lib。这是运维的「肌肉记忆」起点。
 - **一切皆文件也意味着一切皆路径**：看进程 ${C}cat /proc/<pid>/cmdline${C}；看内核参数 ${C}cat /proc/sys/...${C} 或 ${C}sysctl${C}；看挂载 ${C}cat /proc/mounts${C}。排障时这些路径比记命令更可靠。
 
 ## 二、目录约定与操作红线
@@ -102,12 +106,18 @@ ${F}
 
 ### 增删与链接
 ${F}bash
-mkdir -p /data/app/logs      # -p 递归创建，已存在不报错
-cp -a src dst                # -a 保留属性（备份用，= -dR --preserve=all）
-mv old new
-rm -rf dir                   # ⚠ 危险，见误区
-ln -s /data/app/current /app # 软链接：指向路径，可跨分区，源删了就失效
-ln    f1 f2                  # 硬链接：指向同一 inode，同分区，删一个还在
+# 仅在新建的个人临时实验目录执行；不用 sudo，不改系统路径
+lab=$(mktemp -d) || exit 1
+printf 'hello\\n' > "$lab/original.txt"
+cp -a -- "$lab/original.txt" "$lab/test-copy.txt"
+ln -- "$lab/original.txt" "$lab/hard.txt"
+ln -s original.txt "$lab/soft.txt"
+ls -li -- "$lab"
+cat -- "$lab/soft.txt"
+mv -- "$lab/test-copy.txt" "$lab/renamed.txt"
+rm -i -- "$lab/renamed.txt"   # 按交互提示确认，仅处理本次创建的测试文件
+# 预期：original 与 hard inode 相同、链接数至少为2；soft 指向 original.txt。
+# 不清理未知文件；练习目录路径由 lab 变量给出，按需检查后处理。
 ${F}
 
 **软链接做版本切换（线上最常用）**：发布时把 /app 指向新版本目录，出问题把软链接指回旧目录即可秒级回滚，比重新部署快得多。配合 ${C}ln -s new /app.tmp && mv -T /app.tmp /app${C} 还能做到原子切换。
@@ -123,9 +133,9 @@ ${F}
 
 ## ⚠ 常见误区
 
-1. **rm -rf / 与变量未定义**：rm -rf $DIR/* 在 DIR 为空时变成 rm -rf /*。脚本里一律写 rm -rf "\${DIR:?}"/*（变量未定义直接报错退出，不执行删除）。
-2. **rm -rf 前不确认路径**：先把路径 ls 出来确认，或先 mv 到 /tmp 观察几天再删；生产用 rm -ri 逐条确认。
-3. **以为 df 有空间就能写**：90% 是 inode 耗尽，用 df -i 确认；海量小文件（会话、缓存碎片）是元凶。
+1. **空变量与目录误选**：在递归删除命令中，空路径变量可能让范围落到根目录。非空变量检查不足以确保安全，还必须核对 realpath、允许目录边界、目标内容、备份和授权。优先只读列出预定处理清单；不要在教材中复制生产删除命令。
+2. **rm -rf 前不确认路径**：先用 realpath 与 ls 核对真实路径和目录边界，优先按保留策略处理；误删系统或客户数据不可恢复。生产变更须授权、备份和验证回滚，不把业务目录直接迁入 /tmp。
+3. **以为 df 有空间就能写**：还可能是 inode 耗尽，用 df -i 确认；海量小文件（会话、缓存碎片）是元凶。
 4. **往 /tmp 放要长期留的东西**：会被清理，丢了别喊冤；长期文件放 /var/lib 或专用数据盘。
 5. **路径带空格不加引号**：rm -rf /data/old logs 会被当两个参数，必须加引号。
 6. **硬链接跨分区**：硬链接只能同文件系统，跨分区用软链接；软链接源删了链接就断。
@@ -181,7 +191,7 @@ ${F}
 
 **atime 不可靠**：现代发行版默认用 ${C}relatime${C} 挂载（只在 atime 早于 mtime 或超过 24h 时才更新），以节省写开销；要精确记录需 ${C}strictatime${C}（有性能代价）。**所以取证时不要只依赖 atime**。
 
-**ctime 无法被伪造**（攻击者改 mtime 也不影响 ctime），因此排查被篡改文件时 **ctime 比 mtime 更可信**——这是「文件时间线分析」的一个关键技巧：
+**ctime 是 inode 状态变更时间，而非创建时间。** 普通 touch 修改 mtime 往往也会更新 ctime，但 ctime 不是不可伪造的取证凭证：特权操作、系统时钟错误、底层文件系统恢复等会影响时间线。需与可信日志、时钟及其他证据交叉核验。参见 [Linux inode(7)](https://man7.org/linux/man-pages/man7/inode.7.html) 与 [utime(2)](https://man7.org/linux/man-pages/man2/utime.2.html)。下列命令仅用于自有或授权目录的只读检查：
 
 ${F}bash
 # 找最近 3 天 ctime 变化的文件（攻击者即使 touch 改了 mtime，ctime 也会变）
@@ -206,8 +216,8 @@ ${C}${C}${C}
 
 ${F}bash
 lsof +L1                       # ★ 列出「已删除但仍被占用」的文件（含大小）
-: > /proc/<pid>/fd/<n>         # 在线清空（不重启进程释放空间）
-# 或重启持有该文件的进程
+# 不要对未知 fd 写入或截断；仅记录持有进程与文件，交由服务负责人处理。
+# 若确认是无用的已删除文件，先按授权维护流程安排日志重开/服务优雅重启并校验。
 ${F}
 
 **另一个高频场景**：容器里的日志写到了可写层（未挂卷），容器重启才释放——这就是「容器磁盘占用只增不减」的常见根因。
@@ -238,7 +248,7 @@ ${F}
 | Btrfs | 快照/子卷/校验和 | 需要快照的实验性场景 |
 | ZFS | 校验和/去重/快照最强，内存需求高 | 存储服务器 |
 
-**四个操作风险提醒**：① ${C}rm -rf${C} 在变量为空时可能变成 ${C}rm -rf /${C}——脚本里必须用 ${C}\${VAR:?}${C} 或先判断目录非空；② ${C}dd${C} 写错设备会毁数据（一定先 ${C}lsblk${C} 确认）；③ 磁盘写满会导致数据库拒绝写入与日志丢失（必须有容量告警，阈值 80%/90% 两级）；④ 在满盘的文件系统上删除文件**可能仍然无法写入**（ext4 保留 5% 给 root，普通进程仍受限）——要留出余量。
+**四个操作风险提醒**：① 递归删除之前确认实际路径属于允许目录且数据已备份；仅检查变量不是空值不够。② 写块设备的操作可能造成不可逆数据损失，教材不提供可直接复制的生产擦写命令。③ 磁盘写满会导致服务异常，告警阈值按容量基线设定。④ ext 文件系统可能为特定用户保留容量，实际比例以配置为准；删除文件也未必立即释放空间。
 
 ## 📚 延伸阅读
 
@@ -253,10 +263,12 @@ ${F}
             title: "用户、权限与 sudo",
             minutes: 22,
             updated: "2026-11-19",
-            applies: "CentOS 7+ / Ubuntu 20.04+",
+            applies: "Linux 通用（练习推荐维护中的 Ubuntu LTS；CentOS Linux 7 / Ubuntu 20.04 仅旧版参考）",
             tags: ["Linux", "权限", "安全"],
             terms: ["Linux", "权限"],
             body: `
+> **版本核对（2026-12-27）**：CentOS Linux 7 于 2024-06-30 停止维护；Ubuntu 20.04 LTS 于 2025-05-29 结束标准支持并进入 ESM 阶段。旧版本命令仅用于理解历史系统；新实验建议使用仍在维护的发行版，生产环境按组织支持策略选型。[CentOS 生命周期](https://centos.org/centos-linux/) · [Ubuntu 安全维护公告](https://lists.ubuntu.com/archives/ubuntu-security-announce/2025-May/009421.html)。
+
 > **官方文档基线**：[file-hierarchy(7)](https://man7.org/linux/man-pages/man7/file-hierarchy.7.html) · [passwd(5)/credentials](https://man7.org/linux/man-pages/man5/passwd.5.html) · [sudoers 手册](https://www.sudo.ws/docs/man/sudoers.man/) · [TLPI 第 8 章 用户与组](https://man7.org/tlpi/) · [capabilities(7)](https://man7.org/linux/man-pages/man7/capabilities.7.html)
 
 ## 一、权限模型：主体·客体·模式·特殊位
@@ -287,13 +299,15 @@ sudoers 铁律：**永远用 visudo 编辑**，它会做语法检查，错了不
 ### 修改权限（错误 vs 正确）
 ${F}bash
 # ❌ 错误：图省事 777，等于任何人可读写执行，还绕过审计
-chmod 777 app.conf
+# 不实际执行全员读写执行操作
 
-# ✅ 正确：先想清楚「谁要访问、需要什么权限」
-chown app:app app.conf && chmod 640 app.conf   # owner 读写，组只读，其他无
-chmod 600 /etc/ssl/private/key.pem              # 私钥
-chmod +x deploy.sh                              # 脚本加执行位
-chmod 400 /etc/ssl/private/key.pem              # 只读，私钥更稳
+# ✅ 只在当前用户的新建实验目录理解权限变化
+lab=$(mktemp -d) || exit 1
+printf 'example\\n' > "$lab/app.conf"
+chmod 640 -- "$lab/app.conf"
+ls -l -- "$lab/app.conf"
+# 预期权限前十位：-rw-r-----。属主、组以实际当前账号为准。
+# 私钥与线上配置须按服务属主、组和正式文档确认权限；不要直接修改 /etc。
 ${F}
 
 ### sudo 用法
@@ -483,10 +497,14 @@ ${C}${C}${C}
             title: "进程与资源查看入门",
             minutes: 20,
             updated: "2026-11-19",
-            applies: "CentOS 7+ / Ubuntu 20.04+",
+            applies: "Linux 通用（练习推荐维护中的 Ubuntu LTS；CentOS Linux 7 / Ubuntu 20.04 仅旧版参考）",
             tags: ["Linux", "进程", "systemd"],
             terms: ["进程", "Linux"],
             body: `
+> **版本核对（2026-12-27）**：CentOS Linux 7 于 2024-06-30 停止维护；Ubuntu 20.04 LTS 于 2025-05-29 结束标准支持并进入 ESM 阶段。旧版本命令仅用于理解历史系统；新实验建议使用仍在维护的发行版，生产环境按组织支持策略选型。[CentOS 生命周期](https://centos.org/centos-linux/) · [Ubuntu 安全维护公告](https://lists.ubuntu.com/archives/ubuntu-security-announce/2025-May/009421.html)。
+
+> 信号实验只使用当前终端启动的测试任务；[kill(2) 信号范围](https://man7.org/linux/man-pages/man2/kill.2.html)。
+
 > **官方文档基线**：[proc(5)](https://man7.org/linux/man-pages/man5/proc.5.html) · [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html) · [systemd.service](https://www.freedesktop.org/software/systemd/man/systemd.service.html) · [TLPI 第 24~25 章 进程](https://man7.org/tlpi/) · [ps(1)](https://man7.org/linux/man-pages/man1/ps.1.html)
 
 ## 一、进程是什么：PID、状态与资源
@@ -530,10 +548,14 @@ ${F}
 
 ### 信号：kill 不是只能 -9
 ${F}bash
-kill -15 1234        # 先礼后兵：TERM 优雅退出，让程序保存状态、关连接、摘流量
-kill -9  1234        # 最后手段：KILL 不可捕获，来不及刷盘/释放锁/从注册中心摘除
-kill -HUP <pid>      # 让 nginx 等重读配置（不中断）
-pkill -f "java -jar app.jar"      # 按命令行匹配
+# 只操作当前终端刚启动的无业务测试任务
+sleep 60 &
+lab_pid=$!
+ps -p "$lab_pid" -o pid,comm
+kill -TERM "$lab_pid"
+wait "$lab_pid" || true
+# 预期：sleep 结束。真实服务响应 TERM/HUP 的行为由具体程序决定。
+# SIGKILL 无法被捕获，是不得已时经授权核对进程身份后的最后手段；不要用广泛匹配批量终止。
 ${F}
 
 ### systemd 一句话入门
@@ -541,7 +563,7 @@ ${F}bash
 systemctl status nginx           # 看状态（报错信息基本都在这）
 systemctl enable nginx           # 开机自启
 systemctl reload nginx           # 不中断服务重载配置（优先用这个）
-systemctl restart nginx          # 重启（会断连接）
+# systemctl restart 属写入服务状态的操作；按授权测试环境、备份及恢复验证执行，不直接重启系统现有服务。
 journalctl -u nginx -f           # 看该服务的日志
 journalctl -u nginx --since "10 min ago"
 ${F}
@@ -749,7 +771,7 @@ ${F}
 |---|---|---|---|
 | CPU | top / vmstat 1 / pidstat | run 队列 r、us/sy/wa、cs | r 持续 > 核数 |
 | 内存 | free -h / vmstat | available、si/so | si/so 非 0 |
-| 磁盘 | iostat -x 1 | %util、await、svctm | await 远超基线 |
+| 磁盘 | iostat -x 1 | %util、await、aqu-sz（指标随 sysstat 版本变化） | await 远超基线 |
 | 网络 | ss -s / sar -n | 状态分布、retrans、drop | retrans 持续涨 |
 
 线上规范：定位到瓶颈后**先保存现场快照**再重启；看趋势（sar/监控）而非瞬时；90% 问题在应用层（慢 SQL、死循环、连接不复用、锁竞争），不要一上来调内核参数。
@@ -1000,7 +1022,7 @@ ${F}
 持久化：
 ${F}bash
 mkdir -p /var/log/journal && systemd-tmpfiles --create --prefix /var/log/journal
-systemctl restart systemd-journald
+# 日志服务重启影响审计连续性；生产必须按版本文档、维护窗口和批准流程操作。先查当前状态、日志和轮转配置。
 ${F}
 
 配置 /etc/systemd/journald.conf：
@@ -1220,9 +1242,9 @@ ${C}${C}${C}
 ${F}bash
 df -h                                   # 确认满
 lsof | grep -i deleted                  # 找被删但还占着的（看 SIZE 列）
-: > /proc/<pid>/fd/<fd号>               # 谨慎：确认是日志文件才清空
+# 不直接写或截断 /proc 中的 fd；按批准方案重开日志/优雅重启后观察空间。
 ${F}
-预防：删大日志用 > file 截断而非 rm，或配好 logrotate。
+预防：按应用支持的日志轮转与重开机制设置 logrotate 等策略；不直接截断活跃日志，更不能清空业务数据。处置后核对空间、日志继续写入及服务状态。
 
 ### 2. No space left on device 但 df 有空间
 ${F}bash
@@ -1248,14 +1270,17 @@ ${F}
 
 ### 5. TIME_WAIT 过多（错误 vs 正确）
 ${F}bash
-# ❌ 错误：开 tcp_tw_recycle（NAT 下随机丢连接，4.12+ 已移除）
-sysctl -w net.ipv4.tcp_tw_recycle=1
-# ✅ 正确：客户端短连接场景用长连接/连接池根治，或仅客户端侧复用
-sysctl -w net.ipv4.tcp_tw_reuse=1
+# 仅查看自身授权实验主机的连接状态与内核当前配置，不修改
+ss -tan state time-wait
+sysctl net.ipv4.tcp_tw_reuse
+# TIME_WAIT 是 TCP 正常关闭的一部分，不等于故障；先看端口、重传、错误与请求行为。
+# 不使用已移除的 tcp_tw_recycle，也不要盲调复用参数。
 ${F}
 
+参考 [Linux 内核 IP sysctl](https://docs.kernel.org/networking/ip-sysctl.html) 与 [TCP RFC 9293](https://datatracker.ietf.org/doc/html/rfc9293)。若持续端口耗尽，优先在实验环境验证连接池复用、业务请求与资源关闭；需改 TCP 参数时记录当前值及回退方案，按内核版本和变更流程实测，而非直接照搬。
+
 ### 6. CLOSE_WAIT 堆积
-100% 程序 bug：对方已关闭，本地没调 close()，连接泄漏；查 http client 是否每次都关响应体。
+CLOSE_WAIT 表示已收到对端关闭发送方向的请求，等待本端应用关闭连接。短暂出现可正常；长期持续增长常提示应用未及时释放连接或处理阻塞。先结合 socket 所属进程、响应体关闭和线程状态、增长趋势定位，不能断言每次都是程序 bug。
 
 ### 7. DNS 解析慢导致超时
 ${F}bash
@@ -1517,7 +1542,7 @@ ${F}
 ## 四、拓展：调度与网络
 
 - **调度控制**：亲和/反亲和（同节点/同可用区）、污点容忍（专用节点 GPU/高性能盘）、TopologySpreadConstraints（比反亲和精细，推荐新项目）。
-- **网络三层**：CNI（Flannel 简单/Calico 有策略/Cilium eBPF）、Service（ClusterIP/NodePort/LoadBalancer，kube-proxy IPVS 模式更稳）、Ingress（Ingress-Nginx/Traefik/Gateway API）。
+- **网络三层**：CNI（Flannel 简单/Calico 有策略/Cilium eBPF）、Service（ClusterIP/NodePort/LoadBalancer，kube-proxy IPVS 为历史方案（v1.35 起弃用），新集群评估 nftables（[官方迁移说明](https://kubernetes.io/blog/2026/11/16/ipvs-removal/)））、Ingress（Ingress-Nginx/Traefik/Gateway API）。
 - **存储**：emptyDir（临时）、hostPath（慎用，漂移丢数据）、PVC+StorageClass（正解）；有状态优先云托管 RDS/Redis，别在 K8s 自建数据库。
 - **etcd 敏感度**：对磁盘延迟极敏感，必须 SSD，监控 fsync 延迟；慢则整个集群抖。
 - **升级与废弃 API**：先升控制面后升节点；一次升一个小版本；用 pluto/kubent 扫废弃 API。
@@ -1634,7 +1659,7 @@ CoreDNS 排查链
 
 常见根因排序
   1. conntrack 表满（调大 nf_conntrack_max + 优化应用复用连接）
-  2. ndots 配置导致解析放大（默认 ndots:5，外部域名会先试 5 个 search 域）
+  2. ndots 配置导致解析放大（默认 ndots:5；不足 5 个点的域名往往先按 search 列表尝试，尝试次数与列表及 resolver 行为有关）
      → 对频繁访问外部域名的应用，设 dnsConfig.options: ndots:2 或直接用 FQDN（末尾加点）
   3. CoreDNS 副本太少 / 资源不足（DNS QPS 很高，容易被限流）
   4. 节点本地 DNS 缓存（NodeLocal DNSCache）未部署，导致大量小包与 conntrack 占用
@@ -1755,7 +1780,7 @@ ${F}
 
 ## 四、拓展：有效请求与多窗口
 
-- **有效请求定义**：客户端 4xx 不算服务端错误预算，先定义边界，否则会被正常拒绝刷爆预算。
+- **有效请求定义**：合理拒绝请求是否计入预算取决于用户旅程与 SLI 定义，不能一律排除 4xx，先定义边界，否则会被正常拒绝刷爆预算。
 - **多窗口价值**：1h 窗口抓快故障，3d 窗口确认慢消耗，组合避免告警疲劳。
 - **用户旅程优先**：围绕「下单」「登录」定，不围绕组件定；组件指标（CPU）不等于用户体验。
 - **燃烧率档位**：1h(14.4) 快发现、6h(6) 确认、3d(1) 慢确认，组合成 Page/Ticket 两级。
@@ -1769,7 +1794,7 @@ ${F}
 3. **只有技术指标无业务视角**：围绕组件而非用户旅程，偏离真实体验。
 4. **当 KPI 考核个人**：导致瞒报、美化数据；SLO 是团队共同的健康指标。
 5. **不做预算策略**：定了 SLO 但耗尽了没人管，等于没定。
-6. **忘排除合理失败**：4xx 算进预算，预算被正常流量吃光。
+6. **忘排除合理失败**：未定义哪些请求有效、哪些拒绝属于业务失败，导致错误预算失真。
 7. **只看月度总览**：不在 Dashboard 上实时看燃烧率，等事故才发现预算早没了。
 
 ## ✅ 自检清单
@@ -1802,12 +1827,12 @@ ${C}${C}${C}
     测点：边缘网关。」
 ${C}${C}${C}
 
-**最实用的补充 SLI**：除了可用性，还应有**延迟 SLI**（如「P99 < 500ms 的请求比例」）——因为「全部返回 200 但慢到用户放弃」在可用性指标里是 100% 成功，这显然不符合用户感受。
+**最实用的补充 SLI**：除了可用性，还应有**延迟 SLI**（如「有效请求中延迟 < 500ms 的比例」）——因为「全部返回 200 但慢到用户放弃」在可用性指标里是 100% 成功，这显然不符合用户感受。
 
 ### 二、错误预算的计算与「预算表」
 
 ${C}${C}${C}
-SLO 99.9%，滚动 30 天（43200 分钟）
+基于时间可用性的 SLO 99.9%，滚动 30 天（43200 分钟）；基于请求的预算随流量分布而变，不能直接换算停机分钟（[Google SRE Workbook](https://sre.google/workbook/alerting-on-slos/)）
   允许不可用 = 43.2 分钟
   按请求算：100 万请求允许 1000 个失败
 
@@ -1817,7 +1842,7 @@ SLO 99.9%，滚动 30 天（43200 分钟）
   → 这个换算能有效说服产品：一个月只能承受约 43 分钟的完全不可用
 ${C}${C}${C}
 
-**多服务时的预算叠加**：如果前端页面依赖 5 个后端服务，每个 99.9%，串行可用性上界 ≈ 0.999⁵ ≈ 99.5%（年化停机约 44 小时）——**这解释了「为什么不能给每个服务都定 99.9% 然后指望整体 99.9%」**。依赖链越长，越需要更严的内部 SLO，或者在前端做优雅降级（依赖失败时页面仍可用）。
+**多服务时的预算叠加**：如果前端页面依赖 5 个后端服务，每个 99.9%，若五项依赖均必需且失败相互独立，串行可用性估算 ≈ 0.999⁵ ≈ 99.5%（年化停机约 44 小时）——**这解释了「为什么不能给每个服务都定 99.9% 然后指望整体 99.9%」**。依赖链越长，越需要更严的内部 SLO，或者在前端做优雅降级（依赖失败时页面仍可用）。
 
 ### 三、燃烧率告警的配置（可直接落地）
 
@@ -1908,7 +1933,7 @@ ${C}${C}${C}
 
 ## 一、止损优先与变更风险
 
-故障处理的第一优先级**永远是恢复服务**，不是找根因。顺序：**止损 → 收敛影响 → 定位 → 根治**。行业共识：**70%~80% 的故障由变更引起**（发布、配置、数据变更、基础设施调整）。所以变更管理比排障本身更重要——防住变更，就防住大多数故障。
+故障处理的第一优先级**永远是恢复服务**，不是找根因。顺序：**止损 → 收敛影响 → 定位 → 根治**。发布、配置、数据及基础设施变更是常见风险来源，但占比因组织、统计口径和时期而异。以自身事故数据制定变更策略，同时保留恢复和排查能力。
 
 ![故障处理时间线](/assets/diagrams/docs/incident-timeline.svg)
 
@@ -1925,7 +1950,7 @@ ${C}${C}${C}
 | Communicator | 对内对外同步进展（让其他人别来打断） |
 | Scribe | 记录时间线（复盘的唯一依据） |
 
-故障分级（提前公开定好）：P0 核心业务全面不可用/资金损失→立即召人、IC 上线、实时通报；P1 严重受损、大量用户→30 分钟内；P2 部分异常、有替代→工作时段；P3 轻微→排期。分级标准不公开，现场一定为「算 P0 还是 P1」吵起来。
+故障分级示例（具体阈值和响应时间由组织预先约定）：P0 核心业务全面不可用/资金损失→立即召人、IC 上线、实时通报；P1 严重受损、大量用户→30 分钟内；P2 部分异常、有替代→工作时段；P3 轻微→排期。分级标准不公开，现场一定为「算 P0 还是 P1」吵起来。
 
 ## 三、动手实践：复盘文档与变更三板斧
 

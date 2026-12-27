@@ -38,13 +38,12 @@
 
 ## 一、为什么是 Go
 
-Go 由 Google 在 2009 年发布，设计目标是**简单、编译快、天然支持并发**。Docker、Kubernetes、etcd、Prometheus 等云原生核心项目都用 Go 编写，它也是国内大厂后端和中间件的主力语言之一。编译产物是单个静态二进制文件，部署只需拷贝一个文件。
+Go 由 Google 在 2009 年发布，设计目标是**简单、编译快、天然支持并发**。Docker、Kubernetes、etcd、Prometheus 等云原生核心项目都用 Go 编写，它也是国内大厂后端和中间件的主力语言之一。纯 Go 程序通常可编译为单个二进制文件；使用 cgo 或外部动态库时还需要对应运行环境。
 
 ${F}bash
 go version                  # 建议 1.22+
 mkdir hello && cd hello
 go mod init example.com/hello
-go run .
 ${F}
 
 ${F}go
@@ -56,6 +55,8 @@ func main() {
     fmt.Println("hello, 世界")
 }
 ${F}
+
+将上述代码保存为 main.go，再运行 ${C}go run .${C}，预期输出 hello, 世界。
 
 ## 二、变量与零值
 
@@ -77,7 +78,7 @@ Go 没有未初始化的变量，每种类型都有**零值**：数值为 0、bo
 | --- | --- |
 | int、int64、uint8（byte） | 整数，int 在 64 位机器上是 64 位 |
 | float64 | 浮点数 |
-| string | 不可变的 UTF-8 字节序列 |
+| string | 不可变的字节序列；源码字符串字面量通常是 UTF-8，字符串本身也可包含任意字节 |
 | rune | 一个 Unicode 码点（int32） |
 | bool | true / false |
 
@@ -624,6 +625,9 @@ type Counter struct {
 func (c *Counter) Inc(key string) {
     c.mu.Lock()
     defer c.mu.Unlock()
+    if c.m == nil {
+        c.m = make(map[string]int)
+    }
     c.m[key]++
 }
 
@@ -831,7 +835,7 @@ ${F}
 | --- | --- | --- |
 | G | Goroutine | 要执行的任务，保存栈和程序计数器 |
 | M | Machine | 操作系统线程，真正执行代码的实体 |
-| P | Processor | 逻辑处理器，持有本地运行队列；数量等于 ${C}GOMAXPROCS${C}，默认为 CPU 核数 |
+| P | Processor | 逻辑处理器，持有本地运行队列；数量等于 ${C}GOMAXPROCS${C}，默认值取决于 Go 版本、CPU 和运行环境 |
 
 一句话：**M 必须绑定一个 P 才能执行 G。** P 的数量决定了同一时刻最多有几个 goroutine 在并行运行。
 
@@ -866,7 +870,7 @@ ${F}
 ## ⚠ 误区
 
 - **goroutine 越多越快**：CPU 密集任务的并行度上限就是 P 的数量，开太多只会增加调度和内存开销。
-- **容器里 GOMAXPROCS 等于 CPU 限额**：Go 1.25 之前读取的是宿主机核数，在 2 核限额的 Pod 里可能被设成 64，导致 CPU 被节流。旧版本可用 ${C}go.uber.org/automaxprocs${C}。
+- **容器里 GOMAXPROCS 不一定等于 CPU 限额**：Go 1.25 起，在 Linux 默认综合逻辑 CPU、CPU affinity 与 cgroup CPU quota（向上取整，通常至少为 2）；老版本或兼容模式可能不感知 quota。显式设置或 GODEBUG 会影响默认行为。旧版本可评估 ${C}go.uber.org/automaxprocs${C}。详见 [Go 1.25 发布说明](https://go.dev/doc/go1.25) 与 [runtime.GOMAXPROCS](https://pkg.go.dev/runtime#GOMAXPROCS)。
 
 ## ✅ 自检清单
 
@@ -939,11 +943,11 @@ Go 的 GC 是**并发、非分代、不移动对象**的标记清除。对象被
 
 | 参数 | 作用 |
 | --- | --- |
-| ${C}GOGC=100${C} | 默认值，堆增长到上次存活堆的 2 倍时触发 GC；调大则 GC 更少、内存更多 |
+| ${C}GOGC=100${C} | 默认值；堆目标约为上次存活堆 +（存活堆 + GC roots）× GOGC/100，实际启动 GC 时机不等于堆目标；较大值通常降低 GC 频率但增加内存（[GC 指南](https://go.dev/doc/gc-guide)） |
 | ${C}GOMEMLIMIT=1GiB${C} | Go 1.19+ 的软内存上限，接近上限时 GC 更积极，容器环境强烈建议设置 |
 | ${C}GODEBUG=gctrace=1${C} | 每次 GC 打印一行耗时和堆大小 |
 
-容器里常见做法：把 GOMEMLIMIT 设为 Pod 内存上限的 80%~90%，既避免 OOM，又不需要把 GOGC 调得很小。
+容器里常见做法：把 GOMEMLIMIT 设为 Pod 内存上限的 80%~90%，作为留出非 Go 内存和运行波动的起始估算；这是软上限，不能保证避免 OOM，也要监测 RSS、GC CPU、容器限额并压测。
 
 ## 五、减少分配的手段
 
@@ -995,32 +999,44 @@ Go 的 GC 是**并发、非分代、不移动对象**的标记清除。对象被
 ## 二、在服务中开启
 
 ${F}go
-import _ "net/http/pprof"
+package main
+
+import (
+    "log"
+    "net/http"
+    "net/http/pprof"
+)
 
 func main() {
-    go func() {
-        // 只监听本地或内网端口，不要暴露到公网
-        log.Println(http.ListenAndServe("127.0.0.1:6060", nil))
-    }()
-    // ... 业务代码
+    debugMux := http.NewServeMux()
+    debugMux.HandleFunc("/debug/pprof/", pprof.Index)
+    debugMux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+    debugMux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+    debugMux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+    debugMux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+    log.Fatal(http.ListenAndServe("127.0.0.1:6060", debugMux))
 }
+
+// 示例独立运行；业务服务务必使用自己的显式 mux。
 ${F}
+
+注意：导入 net/http/pprof 仍会向默认 mux 注册诊断路由；业务 HTTP 服务必须设置独立 Handler，不可使用 nil 或 DefaultServeMux。诊断端口与 GUI 都应绑定回环地址，生产采集须授权并控制开销。[官方包文档](https://pkg.go.dev/net/http/pprof)。
 
 ## 三、采集与分析
 
 ${F}bash
 # 采集 30 秒 CPU profile 并打开 Web 界面（含火焰图）
-go tool pprof -http=:8081 http://127.0.0.1:6060/debug/pprof/profile?seconds=30
+go tool pprof -http=127.0.0.1:8081 http://127.0.0.1:6060/debug/pprof/profile?seconds=30
 
 # 内存分配
-go tool pprof -http=:8081 http://127.0.0.1:6060/debug/pprof/heap
+go tool pprof -http=127.0.0.1:8081 http://127.0.0.1:6060/debug/pprof/heap
 
 # goroutine 数量异常时，直接看文本调用栈
 curl http://127.0.0.1:6060/debug/pprof/goroutine?debug=1
 
 # 执行轨迹
 curl -o trace.out http://127.0.0.1:6060/debug/pprof/trace?seconds=5
-go tool trace trace.out
+go tool trace -http=127.0.0.1:0 trace.out
 ${F}
 
 pprof 命令行里最常用的是 ${C}top${C}（按耗时排序）、${C}list 函数名${C}（逐行耗时）和 ${C}web${C}（调用图）。
@@ -1076,7 +1092,7 @@ mux.HandleFunc("GET /users/{id}", func(w http.ResponseWriter, r *http.Request) {
 })
 
 srv := &http.Server{
-    Addr:         ":8080",
+    Addr:         "127.0.0.1:8080",
     Handler:      mux,
     ReadTimeout:  5 * time.Second,  // 一定要设置超时
     WriteTimeout: 10 * time.Second,
@@ -1158,7 +1174,12 @@ ${F}
 ${F}go
 ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 defer stop()
-go srv.ListenAndServe()
+go func() {
+    if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+        log.Printf("server: %v", err)
+        stop()
+    }
+}()
 <-ctx.Done()
 shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 defer cancel()

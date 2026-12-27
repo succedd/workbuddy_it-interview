@@ -2,11 +2,11 @@
  *  js/docs/security.js — 技术教程「安全」方向数据
  *
  *  编写基线（目录骨架取自官方文档，正文按官方目录逐节展开）：
- *    · OWASP Top 10:2021             https://owasp.org/Top10/
+ *    · OWASP Top 10:2021             https://top10.owasp.org/2021/0x00_2021-notice/（历史版）
  *    · OWASP ASVS 4.0                应用安全验证标准（分级验证项）
  *    · OWASP WSTG                    Web 安全测试指南（测试用例分类）
  *    · OWASP Cheat Sheet Series      各主题防御速查
- *    · NIST SP 800-61r2              事件响应生命周期
+ *    · NIST SP 800-61r2（历史）/ r3  事件响应生命周期与风险管理
  *    · NIST SP 800-63B               数字身份认证指南（口令/多因素）
  *    · CIS Benchmarks                Linux / 容器加固基线
  *    · RFC 6749 / 7636 / 7519        OAuth 2.0 / PKCE / JWT
@@ -44,13 +44,13 @@
             tags: ["Web安全", "OWASP", "安全基线"],
             terms: ["OWASP", "Top 10", "失效的访问控制", "注入"],
             body: `
-> **官方文档基线**：[OWASP Top 10:2021](https://owasp.org/Top10/) · [OWASP ASVS 4.0](https://owasp.org/www-project-application-security-verification-standard/) · [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
+> **官方文档基线**：[OWASP Top 10:2021 历史版](https://top10.owasp.org/2021/0x00_2021-notice/)；[2025 版](https://top10.owasp.org/) · [OWASP ASVS 4.0](https://owasp.org/www-project-application-security-verification-standard/) · [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
 
 ## 一、先换成攻击者视角
 
 安全不是「加个验证码」「挂个 WAF」这类点状动作，而是**沿着数据流找破绽的思维方式**。OWASP 把全球真实泄露事件的根因归纳成一份榜单，就是 **OWASP Top 10**。它不是漏洞大全（覆盖不了逻辑漏洞、业务风险），但它是行业**事实上的共识清单**——一份被写进无数合规要求里的「安全必读书目」。
 
-先把 2021 版十条记成一句话：
+本章保留 2021 历史分类用于理解演进；新项目应采用 2025 版及当前 [ASVS 5.0](https://asvs.owasp.org/)，类别编号不能直接套用旧清单。先把 2021 版十条记成一句话：
 
 | 编号 | 名称 | 一句话本质 | 高频场景 |
 |---|---|---|---|
@@ -266,7 +266,7 @@ ${F}
 
 ## 📚 延伸阅读
 
-- OWASP Top 10:2021 官方：[owasp.org/Top10](https://owasp.org/Top10/)
+- OWASP Top 10:2021 历史版：[2021](https://top10.owasp.org/2021/0x00_2021-notice/)；实际审查请对照 [2025 版](https://top10.owasp.org/)
 - OWASP Cheat Sheet Series：[cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/)
 - OWASP ASVS：[owasp.org/www-project-application-security-verification-standard](https://owasp.org/www-project-application-security-verification-standard/)
 `
@@ -282,9 +282,9 @@ ${F}
             body: `
 > **官方文档基线**：[OWASP WSTG](https://owasp.org/www-project-web-security-testing-guide/)（WSTG-INPV 注入类） · [SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html) · [XSS Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html) · [CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) · [SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 
-## 一、SQL 注入：为什么「参数化」能一劳永逸
+## 一、SQL 注入：为什么优先分离 SQL 结构和参数值
 
-先看注入的分类，理解它们才能理解防护为什么这样设计：
+先看注入的分类。绑定参数只保护作为数据传入的值；动态表名、列名和排序方向等结构部分必须映射到固定白名单，仍需权限校验与最小数据库授权（[OWASP 参数化与白名单说明](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)）。
 
 | 类型 | 特征 | 探测手段 |
 |---|---|---|
@@ -615,7 +615,7 @@ String hash = encoder.encode(rawPassword);        // 存 hash
 boolean ok  = encoder.matches(rawPassword, hash); // 校验（内部使用恒定时间比较）
 ${F}
 
-**⚠ bcrypt 的 72 字节截断**：bcrypt 只取前 72 字节，超长口令后面的部分被静默丢弃。若允许超长口令又用 bcrypt，最好先做一次 SHA-256 预处理（base64 后传入），或直接换 Argon2id。
+**⚠ bcrypt 的 72 字节截断**：bcrypt 只取前 72 字节，超长口令后面的部分被静默丢弃。不同实现可能截断或拒绝超长输入；新系统优先 Argon2id。旧系统明确处理长度限制，不可静默裁切，也不要简单对 SHA-256 结果再做 bcrypt（可能引入口令预哈希攻击和兼容问题）；迁移方案应遵循上面的 OWASP Password Storage 指南。
 
 **永远不要**：
 - 在日志、错误信息、URL 里出现明文口令
@@ -736,7 +736,7 @@ ${F}java
 // ✅ 推荐：Argon2（抗 GPU/ASIC 最好）或 bcrypt（生态成熟）
 String hash = BCrypt.hashpw(password, BCrypt.gensalt(12));   // 12 = 2^12 轮
 boolean ok  = BCrypt.checkpw(input, hash);
-// 注意：bcrypt 有 72 字节上限，超长口令要先 SHA-256 再 bcrypt（或换 Argon2）
+// 注意：bcrypt 有 72 字节上限；明确长度校验，新系统优先 Argon2id，勿自行 SHA-256 预哈希。
 // 注意：同一个口令每次 hash 结果不同（盐随机），所以无法用「相等」判断，必须用 checkpw
 ${F}
 
@@ -820,10 +820,12 @@ ${F}
             title: "Linux 安全基线加固（CIS Benchmark 视角）",
             minutes: 22,
             updated: "2026-09-16",
-            applies: "CentOS 7+ / Ubuntu 20.04+ / 国产 Linux",
+            applies: "Linux 通用（以在维护发行版及实际 CIS 基线为准；旧版仅历史参考）",
             tags: ["Linux", "加固", "基线"],
             terms: ["SSH加固", "最小权限", "防火墙", "auditd"],
             body: `
+> **版本核对（2026-12-27）**：CentOS Linux 7 于 2024-06-30 停止维护；Ubuntu 20.04 LTS 于 2025-05-29 结束标准支持并进入 ESM 阶段。旧版本命令仅用于理解历史系统；新实验建议使用仍在维护的发行版，生产环境按组织支持策略选型。[CentOS 生命周期](https://centos.org/centos-linux/) · [Ubuntu 安全维护公告](https://lists.ubuntu.com/archives/ubuntu-security-announce/2025-May/009421.html)。
+
 > **官方文档基线**：[CIS Benchmarks](https://www.cisecurity.org/cis-benchmarks)（Distribution Independent Linux / Ubuntu Linux / RHEL） · [NIST SP 800-123](https://csrc.nist.gov/pubs/sp/800/123/final)（服务器安全指南） · ${C}man 5 sshd_config${C} / ${C}man 5 pam.d${C} / ${C}man 8 auditctl${C}
 
 ## 一、先建心智模型：基线加固的五个面
@@ -893,9 +895,10 @@ find / -xdev -type d -perm -0002 ! -perm -1000 2>/dev/null   # 无 sticky bit �
 find / -xdev -type f -perm -0002 -newermt '-7 days' 2>/dev/null
 
 # 3) 关键文件权限
-chmod 600 /etc/shadow /etc/gshadow
-chmod 644 /etc/passwd /etc/group
-chattr +i /etc/passwd /etc/shadow /etc/ssh/sshd_config   # 防篡改（注意会影响正常改密操作）
+# 只读检查，不修改系统认证文件
+stat -c '%a %U:%G %n' /etc/shadow /etc/gshadow /etc/passwd /etc/group
+# 核对所用发行版/版本的官方 CIS 基线及系统包默认值，不照抄固定 chmod。
+# 不给 passwd/shadow/sshd_config 设置不可变属性：可能妨碍合法改密、账号管理或软件升级。
 ${F}
 
 **umask 基线**：${C}/etc/profile${C} 中设 ${C}umask 027${C}，保证新建文件默认不对 other 开放。
@@ -918,12 +921,12 @@ ss -tulnp | grep -v '127.0.0.1\|::1'      # 只看对外监听
 
 # 2) 关闭无用服务
 systemctl list-unit-files --state=enabled
-systemctl disable --now avahi-daemon cups bluetooth telnet.socket
+# 先识别当前启用的单位及业务用途；不要复制“批量停用”命令。
 
 # 3) 防火墙默认拒绝（firewalld 示例）
-firewall-cmd --permanent --remove-service=dhcpv6-client
-firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=10.0.0.0/8 port port=3306 protocol=tcp accept'
-firewall-cmd --reload
+firewall-cmd --get-active-zones
+firewall-cmd --list-all
+# 对比实际来源、协议、端口；以上是只读查询。
 
 # nftables 等价思路（默认 drop，仅放行必要）
 # nft add rule inet filter input ct state established,related accept
@@ -931,7 +934,7 @@ firewall-cmd --reload
 # nft add rule inet filter input drop
 ${F}
 
-**最常见的致命配置**：数据库/缓存/ES **监听 0.0.0.0 且无认证**，被公网扫到直接拖库。加固顺序永远是：**先绑内网（bind 127.0.0.1 或内网 IP）+ 开认证 + 防火墙兜底**，三者叠加。
+[firewalld 官方命令手册](https://firewalld.org/documentation/man-pages/firewall-cmd.html)：防火墙变更先在授权隔离环境核对管理通道、必要服务及当前规则，明确回滚方式，验证正向访问和非授权拒绝，再按程序持久化；直接 reload 可能丢失仅运行态的规则。\n\n**高风险配置**：数据库/缓存/ES **监听 0.0.0.0 且无认证**，被公网扫到直接拖库。加固顺序永远是：**先绑内网（bind 127.0.0.1 或内网 IP）+ 开认证 + 防火墙兜底**，三者叠加。
 
 ## 五、补丁、内核参数与审计
 
@@ -1140,22 +1143,12 @@ ${F}
 - 搜索引擎语法：${C}site:example.com filetype:pdf${C}、${C}site:example.com inurl:admin${C}
 - 历史快照（Wayback）找已下线的旧接口
 
-**主动收集（会留日志）**：
-${F}bash
-# 子域枚举（多种来源交叉，避免单点漏）
-subfinder -d example.com -all -o subs.txt
-dnsx -l subs.txt -a -resp -o resolved.txt      # 解析存活
+**授权边界与练习**：主动测试可能产生负载、告警及数据访问风险。只能在书面许可明确的范围、时间窗口、速率和停止条件内开展。初学者先使用断开外网的个人实验环境和预先提供的模拟资产清单，不执行公网扫描或目录探测。
 
-# 端口与服务指纹
-nmap -sS -sV -p- --min-rate 2000 -oA nmap_full target.com
-
-# Web 指纹（框架/中间件/组件版本）
-whatweb -a 3 https://target.com
-httpx -l subs.txt -title -tech-detect -status-code -o http.txt
-
-# 目录与敏感文件（控制速率！别把生产打挂）
-ffuf -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt \\
-     -u https://target.com/FUZZ -mc 200,301,302,403 -rate 50
+${F}text
+模拟资产：training-app（隔离教学环境）
+记录字段：资产名、业务归属、已确认服务、证据时间、授权范围
+发现异常：记录现象，停止超范围测试，并报告负责人。
 ${F}
 
 **别漏的几处高价值信息**：前端 JS 里的接口与密钥（${C}/static/js/*.js${C} 全文搜 ${C}apiKey${C}、${C}token${C}、${C}internal${C}）、${C}robots.txt${C}、${C}sitemap.xml${C}、Swagger/Actuator 端点、Source Map（${C}.js.map${C} 能还原源码）、Git 泄露（${C}/.git/config${C}）。
@@ -1328,7 +1321,7 @@ ${F}
             tags: ["授权", "OAuth", "RBAC", "零信任"],
             terms: ["OAuth 2.0", "OIDC", "PKCE", "RBAC", "ABAC"],
             body: `
-> **官方文档基线**：RFC 6749（OAuth 2.0）· RFC 7636（PKCE）· RFC 6750（Bearer Token）· [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) · [OAuth 2.0 Security Best Current Practice](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics) · [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+> **官方文档基线**：RFC 6749（OAuth 2.0）· RFC 7636（PKCE）· RFC 6750（Bearer Token）· [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) · [OAuth 2.0 Security Best Current Practice](https://datatracker.ietf.org/doc/html/rfc9700) · [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
 
 ## 一、先把「认证」和「授权」彻底分开
 
@@ -1367,7 +1360,7 @@ ${F}
 
 ## 三、OAuth 2.0：它其实是「授权」协议，不是登录协议
 
-OAuth 2.0 解决的是「第三方应用在用户授权下访问用户在资源服务器上的数据」。**「用微信登录」这个需求本质是 OIDC（在 OAuth 之上加了一层身份层）。**
+OAuth 2.0 解决的是「第三方应用在用户授权下访问用户在资源服务器上的数据」。**登录需要经过身份认证协议（例如 OIDC，在 OAuth 之上加入身份层）。**具体平台登录接口是否符合 OIDC，应查该平台协议，不能仅凭第三方登录外观判断。
 
 ![OAuth 2.0 授权码 + PKCE](/assets/diagrams/docs/oauth-pkce.svg)
 
@@ -1375,7 +1368,7 @@ OAuth 2.0 解决的是「第三方应用在用户授权下访问用户在资源�
 
 | 类型 | 状态 | 说明 |
 |---|---|---|
-| 授权码 + PKCE | ✅ **唯一推荐** | 所有客户端类型（含 SPA、移动端）都用它 |
+| 授权码 + PKCE | ✅ **交互式授权推荐** | 适用于 SPA、移动端和其他交互式客户端；服务间调用另选对应授权类型 |
 | 隐式（Implicit） | ❌ 已废弃 | token 出现在 URL fragment，易泄露 |
 | 密码式（Password） | ❌ 已废弃 | 第三方应用拿到用户口令 |
 | 客户端凭证 | ✅ 保留 | 无用户参与的服务间调用（M2M） |
@@ -1383,7 +1376,7 @@ OAuth 2.0 解决的是「第三方应用在用户授权下访问用户在资源�
 **授权码 + PKCE 完整流程**：
 
 ${F}text
-1) 客户端生成 code_verifier（随机串）+ code_challenge = SHA256(code_verifier)
+1) 客户端生成 code_verifier（随机串）+ code_challenge = BASE64URL(SHA256(code_verifier))（不带填充）
 2) 浏览器跳转：
    /authorize?response_type=code&client_id=...&redirect_uri=...&scope=...&state=随机
              &code_challenge=...&code_challenge_method=S256
@@ -1407,7 +1400,7 @@ scope 过大 | 一个泄漏 token 全量权限 | 最小权限，按需增量授�
 
 ## 四、OIDC：身份层要校验什么
 
-${C}id_token${C} 是一个 JWT，**服务端必须校验**：签名（取 JWKS，注意 ${C}kid${C} 轮换）、${C}iss${C}、${C}aud${C}（必须等于自己的 client_id）、${C}exp${C}、${C}nonce${C}，以及不要用它当 access_token 用（用途不同）。
+${C}id_token${C} 是一个 JWT，**服务端必须校验**：签名（取 JWKS，注意 ${C}kid${C} 轮换）、${C}iss${C}、${C}aud${C}（必须包含自己的 client_id；可能是数组，多受众时还应检查适用的 azp 规则）、${C}exp${C}、${C}nonce${C}，以及不要用它当 access_token 用（用途不同）。
 
 **JWKS 缓存与轮换**：不要每次请求都拉 ${C}/.well-known/jwks.json${C}（会拖慢 + 被限流）；按 ${C}kid${C} 缓存，并设置合理的刷新周期（如 1 小时）与「未知 kid 立即刷新一次」的兜底。
 
@@ -1438,7 +1431,7 @@ ${C}id_token${C} 是一个 JWT，**服务端必须校验**：签名（取 JWKS�
 - [ ] 认证（401）与授权（403/404）职责清晰分分离，接口都有授权校验
 - [ ] 所有涉及资源的查询，权限条件在 SQL/查询层生效（不靠内存过滤）
 - [ ] 每个接口都用「无权限账号」跑过自动化用例并断言拒绝
-- [ ] OAuth 使用授权码 + PKCE；状态参数与 nonce 已校验；redirect_uri 精确匹配
+- [ ] 交互式用户授权采用授权码 + PKCE；非交互服务间授权采用适当的独立流程；状态参数与 nonce 已校验；redirect_uri 精确匹配
 - [ ] token 只走 Authorization 头；access_token 短效 + refresh_token 可撤销
 - [ ] OIDC id_token 校验签名/iss/aud/exp/nonce，JWKS 有缓存与轮换兜底
 - [ ] 敏感操作有 step-up 二次认证与完整审计
@@ -1461,14 +1454,14 @@ ${C}id_token${C} 是一个 JWT，**服务端必须校验**：签名（取 JWKS�
 ### 二、授权码 + PKCE 的完整时序
 
 ${F}
-① 前端生成 code_verifier（随机串），计算 code_challenge = SHA256(code_verifier)
+① 前端生成 code_verifier（随机串），计算 code_challenge = BASE64URL(SHA256(code_verifier))（不带填充）
 ② 浏览器跳转：/authorize?response_type=code&client_id=..&redirect_uri=..
               &scope=..&state=<随机>&code_challenge=<..>&code_challenge_method=S256
 ③ 用户在授权服务器登录并同意
 ④ 回调到 redirect_uri?code=<授权码>&state=<原样返回>
    ★ 校验 state 是否与第 ② 步一致，否则是 CSRF
 ⑤ 后端用 code + code_verifier 换 token（/token）
-   ★ 授权服务器校验 SHA256(code_verifier) == code_challenge
+   ★ 授权服务器校验 BASE64URL(SHA256(code_verifier)) == code_challenge
 ⑥ 拿到 access_token / refresh_token / id_token（OIDC）
 ${F}
 
@@ -1544,7 +1537,7 @@ ${F}
 
 - RFC 6749 / 7636 / 6750：[datatracker.ietf.org/doc/html/rfc6749](https://datatracker.ietf.org/doc/html/rfc6749)
 - OpenID Connect Core：[openid.net/specs/openid-connect-core-1_0.html](https://openid.net/specs/openid-connect-core-1_0.html)
-- OAuth 2.0 Security BCP：[datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics)
+- OAuth 2.0 Security BCP：[datatracker.ietf.org/doc/html/rfc9700](https://datatracker.ietf.org/doc/html/rfc9700)
 `
           },
           {
@@ -1588,9 +1581,9 @@ byte[] ct = c.doFinal(plaintext);
 ${F}
 
 **⚠ nonce 复用是 GCM 的致命错误**：同一密钥下 nonce 重复，攻击者可以**恢复出明文异或值甚至伪造认证标签**。这不是「降低安全性」，是**彻底击穿**。所以：
-- 不要用计数器做 nonce（分布式下极易重复）
+- 计数器可用于满足每密钥唯一性约束的确定性设计，但不得在重启或分布式节点间重复；初学者使用成熟库并遵守其次数限制。参见 [NIST SP 800-38D](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-38d.pdf)。
 - 不要用固定 nonce
-- 密钥 + 随机 96bit nonce 的组合在 2^32 次加密内碰撞概率可忽略，**但要在同一密钥加密次数接近上限时轮换密钥**
+- 随机 96bit nonce 仍存在碰撞风险，应遵循库和规范规定的每密钥调用次数限制，**但要在同一密钥加密次数接近上限时轮换密钥**
 
 **密钥长度**：AES-128 已足够（NIST 认为 AES-128 在可预见未来安全），AES-256 用于合规要求或需要更强后量子余量时。
 
@@ -1681,7 +1674,7 @@ ${F}
 ## ✅ 自检清单
 
 - [ ] 无自研密码学；所有加密使用标准库/KMS
-- [ ] 对称加密统一为 AES-GCM 或 ChaCha20-Poly1305，**nonce 每次随机且不复用**
+- [ ] 对称加密统一为 AES-GCM 或 ChaCha20-Poly1305，**nonce 按规范生成且同一密钥下不复用**
 - [ ] 口令用 Argon2id/bcrypt；其他哈希用 SHA-256/BLAKE3；完整性用 HMAC
 - [ ] 签名使用 Ed25519/ECDSA/RSASSA-PSS；JWT 用非对称算法
 - [ ] TLS 仅 1.2/1.3，套件已收敛，证书链完整，HSTS 已开
@@ -1818,7 +1811,8 @@ ${F}
 
 **日志的完整性**：应用进程**不应有删除/修改审计日志的权限**——日志应写入独立目录（只追加）、实时外送到集中平台（ELK/Loki/Splunk），并把本地日志设为 ${C}append-only${C}：
 ${F}bash
-chattr +a /var/log/audit/audit.log      # 只允许追加
+lsattr /var/log/audit/audit.log        # 文件系统支持时只读查看属性；权限不足须由负责人核实
+# 不直接设置生产日志属性，避免干扰日志轮转、保留和恢复流程。
 # 更稳的做法：syslog/fluent-bit 实时转发到中心，本地只留少量缓冲
 ${F}
 
@@ -2126,7 +2120,7 @@ SBOM 的价值在**漏洞爆发的那一刻**体现：某个组件爆出 CVE，�
 
 | SLSA 等级 | 关键要求 |
 |---|---|
-| L1 | 构建过程有文档、可脚本化 |
+| L1 | 生成构建来源证明（provenance） |
 | L2 | 使用托管 CI，构建服务签名生成来源信息 |
 | L3 | 构建环境加固、来源信息不可伪造 |
 
@@ -2242,14 +2236,15 @@ ${F}yaml
   # 只对 CRITICAL 且有修复版本的中断流水线；其余输出报告到工单系统
 ${F}
 
-### 四、SLSA 四级：构建可证明性的阶梯
+### 四、SLSA Build Track（v1.1）：构建可证明性的阶梯
 
 | 等级 | 要求 | 防住什么 |
 |---|---|---|
-| L1 | 构建过程有文档化的**自动**流程，产出可溯源 | 手工构建的不可追溯 |
+| L1 | 生成构建来源证明（provenance） | 手工构建的不可追溯 |
 | L2 | 使用**托管构建服务**并签名产出（provenance） | 本地环境被污染 |
 | L3 | 构建环境**隔离且不可持久化**，签名由平台持有（开发者无法单方面篡改） | 开发者/CI 凭据被盗后篡改构建 |
-| L4 | 双人审核 + 可复现构建 | 内部人员单点作恶 |
+
+旧版曾有 L4 概念；[SLSA v1.1](https://slsa.dev/spec/v1.1/about) 的 Build Track 为 L1–L3，另按具体版本和 Track 的要求验证。
 
 配套的 **in-toto / Sigstore**：${C}cosign${C} 签名镜像 + ${C}cosign attest${C} 附加 provenance + Keyless 签名（基于 OIDC 身份，无需自管密钥）。部署侧用准入控制器（如 Kyverno / OPA Gatekeeper）**强制校验签名**——没有签名的镜像不允许进集群，这才能把「可证明」变成「必须证明」。
 
@@ -2295,7 +2290,7 @@ ${F}
             tags: ["SDL", "威胁建模", "STRIDE"],
             terms: ["SDL", "威胁建模", "STRIDE", "SAMM"],
             body: `
-> **官方文档基线**：[Microsoft SDL](https://www.microsoft.com/en-us/securityengineering/sdl)(已开源为社区实践) · [OWASP SAMM](https://owasp.org/www-project-samm/) · OWASP ASVS 4.0 · [OWASP Threat Dragon](https://owasp.org/www-project-threat-dragon/) · NIST SSDF（SP 800-218）
+> **官方文档基线**：[Microsoft SDL](https://www.microsoft.com/en-us/securityengineering/sdl)(已开源为社区实践) · [OWASP SAMM](https://owasp.org/www-project-samm/) · OWASP ASVS 4.0（历史基线；新项目对照 [ASVS 5.0](https://asvs.owasp.org/)） · [OWASP Threat Dragon](https://owasp.org/www-project-threat-dragon/) · NIST SSDF（SP 800-218）
 
 ## 一、SDL 的本质：把「安全的时点」前移
 
@@ -2706,7 +2701,7 @@ ${C}${C}${C}
             tags: ["应急", "取证", "事件响应"],
             terms: ["应急响应", "遏制", "取证", "证据链"],
             body: `
-> **官方文档基线**：NIST SP 800-61r2（计算机安全事件处理指南）· [NIST SP 800-86](https://csrc.nist.gov/pubs/sp/800/86/final)（取证技术指南）· MITRE ATT&CK · FIRST 事件响应框架 · 等保 2.0「安全运维管理—应急预案与处置」
+> **官方文档基线**：[NIST SP 800-61r3（现行建议）](https://csrc.nist.gov/pubs/sp/800/61/r3/final)；r2 为历史教学框架· [NIST SP 800-86](https://csrc.nist.gov/pubs/sp/800/86/final)（取证技术指南）· MITRE ATT&CK · FIRST 事件响应框架 · 等保 2.0「安全运维管理—应急预案与处置」
 
 ## 一、生命周期：四阶段，但「准备」决定一切
 
@@ -2745,21 +2740,11 @@ ${F}text
 CPU 寄存器 / 缓存  >  内存  >  网络连接与路由表  >  运行中进程与打开文件  >  磁盘  >  备份/归档介质  >  打印件
 ${F}
 
-所以**第一动作永远不是关机，而是内存与网络状态保全**：
+首要动作由获授权的应急负责人评估人身安全、业务和数据风险后确定。下面只练习模拟证据记录，不读真实进程参数或制作真实磁盘镜像：
 
-${F}bash
-# 内存镜像（Linux，需预装 LiME 或使用 /proc/kcore 的替代方案）
-# 实践中更实用的是「先保全关键运行时状态」：
-date -u > evidence_time.txt                 # 先固定时间基准（时间同步很重要）
-ps -efww > ev_ps.txt
-ss -antp > ev_netstat.txt
-lsof -nP > ev_lsof.txt
-netstat -rn > ev_route.txt
-cat /proc/*/cmdline 2>/dev/null | tr '\\0' ' ' > ev_cmdline.txt
-last -a > ev_last.txt; lastb -a > ev_lastb.txt
-# 然后做磁盘镜像（用 dd 或 ddrescue，并计算哈希）
-dd if=/dev/sda of=/evidence/disk.img bs=4M conv=noerror,sync
-sha256sum /evidence/disk.img > /evidence/disk.img.sha256
+${F}text
+模拟工单记录：UTC 时间、事件编号、告警来源、已隔离范围、证据编号、采集人与审批人。
+对脱敏的教学日志副本计算 SHA-256，记录值和流转人员；正式取证由专业人员使用写保护设备及受控流程。
 ${F}
 
 **证据链（Chain of Custody）**：每一次证据的转移都要记录「谁、什么时候、为什么、做了什么」，并计算哈希防篡改。**没有证据链的电子证据在法律上可能不被采信。**
@@ -2808,7 +2793,7 @@ ${F}
 1. **先关机再取证**——内存证据（无文件后门、活跃会话）永久丢失。
 2. **在受害机器上分析、在同一台机器上保存证据**——证据被污染，且攻击者可能清理。
 3. **急着恢复业务，跳过根因修复**——三天后二次入侵。
-4. **不通知法务/合规**——涉及个人信息泄露有报告时限要求（如 PIPL、GDPR 72 小时）。
+4. **不通知法务/合规**——涉及个人信息泄露有报告时限要求（例如 GDPR 第33条在符合条件时原则上 72 小时内向监管机构报告；PIPL 的义务按适用规定判断）。
 5. **复盘只发邮件了事**——改进项无人跟踪，等于没做。
 
 ## ✅ 自检清单
@@ -2825,7 +2810,9 @@ ${F}
 
 ## 🔬 深挖：应急响应的四阶段与取证纪律
 
-### 一、NIST SP 800-61 的四阶段与真实动作
+### 一、历史 r2 的四阶段与真实动作
+
+现行 [NIST SP 800-61r3](https://csrc.nist.gov/pubs/sp/800/61/r3/final) 将事件响应纳入 CSF 2.0 风险管理，以 Detect、Respond、Recover 为核心，并由 Govern、Identify、Protect 支撑；以下四阶段保留作教学记忆框架。
 
 ${C}${C}${C}
 ① 准备（Preparation）
@@ -2868,22 +2855,13 @@ ${C}${C}${C}
   ③ 临时文件系统 / swap
   ④ 磁盘（文件系统、日志）
   ⑤ 远程日志与监控数据（最不易失，但要防篡改）
-  → 所以「先内存后磁盘」，且重启会丢掉前四项
+  → 所以「先内存后磁盘」，且重启可能丢失或改变易失证据
 ${C}${C}${C}
 
-${F}bash
-# 现场固定（在受控环境下）
-# ① 先记录时间与系统状态（取证的时间基准）
-date -u; uptime; hostname; who
-# ② 网络连接与进程（动态信息，重启即失）
-ss -antp > /evidence/ss.txt
-ps auxwwf > /evidence/ps.txt
-lsof -p <pid> > /evidence/lsof.txt
-# ③ 内存镜像（需要 LiME/AVML 等工具，或云平台的内存快照）
-# ④ 磁盘：写保护 + 校验
-dc3dd if=/dev/sda of=/evidence/disk.img hash=sha256 log=/evidence/dc3dd.log
-sha256sum /evidence/disk.img > /evidence/disk.sha256
-# ⑤ 分析时对镜像副本操作，原始镜像保持只读（哈希一致才可作证据）
+${F}text
+在隔离学习环境用虚构日志演练：
+原始证据编号 -> 只读保存 -> 创建工作副本 -> 校验摘要 -> 记录证据交接。
+实际内存/磁盘取证必须由获授权的专业人员判断，可能会消耗资源、读取敏感内容或改变现场。
 ${F}
 
 **数字取证的四个原则**：
@@ -2892,7 +2870,7 @@ ${F}
 3. **证据链（chain of custody）**：谁在什么时候接触了证据、做了什么操作，全程签字记录；
 4. **可复现**：他人用同样的镜像与工具能得出相同结论。
 
-**日志的取证价值高于文件**：文件时间戳在 Linux（relatime、攻击者 touch）下不可靠，而**外发的日志**（中央平台、WAF、云审计）攻击者改不了，是定性与定责的主证据。
+**日志的取证价值高于文件**：文件时间戳在 Linux（relatime、攻击者 touch）下不可靠，而**外发的日志**（中央平台、WAF、云审计）应通过隔离访问权、不可变存储等措施防篡改，是定性与定责的主证据。
 
 ### 四、勒索软件处置的专项要点
 
@@ -3166,7 +3144,7 @@ ${F}
 |---|---|---|
 | **privileged** | 几乎不限制 | 给系统组件用（合法但危险） |
 | **baseline** | 阻止已知提权 | 禁 hostNetwork/hostPID/hostPath 敏感路径、禁 privileged、限制 capabilities |
-| **restricted** | 最严，安全默认 | 还要求：非 root 运行、禁特权提升、只读根文件系统、seccomp RuntimeDefault、丢弃全部 capabilities |
+| **restricted** | 最严，安全默认 | 还要求：非 root 运行、禁特权提升、seccomp RuntimeDefault 或 Localhost、丢弃 ALL capabilities（仅允许按规范增加 NET_BIND_SERVICE）；只读根文件系统是额外加固建议，不是 [PSS Restricted](https://kubernetes.io/docs/concepts/security/pod-security-standards/) 的强制项 |
 
 ${F}yaml
 # 命名空间级别启用 restricted（推荐对业务命名空间默认启用）
@@ -3189,7 +3167,7 @@ securityContext:
   seccompProfile: { type: RuntimeDefault }
 ${F}
 
-**为什么 seccomp 与只读根文件系统很重要**：它们直接压缩了「拿到 RCE 之后的利用空间」——即使应用被攻破，攻击者也无法写文件、无法调用危险系统调用（如 mount、ptrace），逃逸难度大幅提升。这就是「**纵深防御**」在容器层的具体实现。
+**为什么 seccomp 与只读根文件系统很重要**：它们直接压缩了「拿到 RCE 之后的利用空间」——即使应用被攻破，攻击者也受限于根文件系统写权限与所配置的系统调用策略（如 mount、ptrace），逃逸难度大幅提升。这就是「**纵深防御**」在容器层的具体实现。
 
 ### 四、运行时检测与网络策略
 
@@ -3261,7 +3239,7 @@ ${C}${C}${C}
             tags: ["合规", "数据治理", "等保"],
             terms: ["等保2.0", "数据分类分级", "个人信息保护", "数据出境"],
             body: `
-> **官方文档基线**：GB/T 22239-2019（网络安全等级保护基本要求，即「等保 2.0」）· GB/T 35273（个人信息安全规范）· 《中华人民共和国网络安全法》《数据安全法》《个人信息保护法》 · [GDPR 官方文本](https://gdpr-info.eu/)（做跨境业务时对照） · ISO/IEC 27001 / 27701
+> **官方文档基线**：GB/T 22239-2019（网络安全等级保护基本要求，即「等保 2.0」）· GB/T 35273（个人信息安全规范）· 《中华人民共和国网络安全法》《数据安全法》《个人信息保护法》 · [GDPR 官方文本](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng)（做跨境业务时对照） · ISO/IEC 27001 / 27701
 
 ## 一、三套体系各自管什么
 
@@ -3275,7 +3253,7 @@ ${C}${C}${C}
 
 ## 二、等保 2.0：五个动作与「一个中心、三重防护」
 
-**流程五步**：定级 → 备案 → 建设整改 → 等级测评 → 监督检查。二级两年一测、三级一年一测（实践中更严）。
+**流程五步**：定级 → 备案 → 建设整改 → 等级测评 → 监督检查。具体测评周期须按级别、行业和主管部门现行要求确定，不将统一年限套用所有系统。
 
 **技术架构的核心思想是「一个中心，三重防护」**：
 
@@ -3320,13 +3298,13 @@ ${F}
 
 - **告知同意**：隐私政策必须「显著、易懂、可撤回」；敏感个人信息（生物识别、医疗、金融账户、行踪轨迹、14 岁以下儿童信息）需**单独同意**
 - **最小必要**：只收集实现功能所必需的信息；拒绝非必要权限不得影响基本功能
-- **个人权利响应（DSAR）**：提供查阅、复制、更正、删除、撤回同意的路径，并**在法定时限内响应**（一般为 15 个工作日）
+- **个人权利响应（DSAR）**：提供查阅、复制、更正、删除、撤回同意的路径，并**在法定时限内响应**（按适用法律、行业和处理情形核定，不设通用 15 个工作日规则）
 - **个人信息保护影响评估（PIA）**：处理敏感信息、自动化决策、委托处理、向第三方提供、出境等场景**必须事前评估并留存记录 3 年**
 - **泄露通知**：发生泄露须立即采取措施并**按规定通知监管部门与个人**
 
 **第 4 步：数据出境**
 
-三条合法路径任选其一：① 通过国家网信部门组织的**安全评估**；② 经专业机构**个人信息保护认证**；③ 签订标准合同并向省级网信部门**备案**。触发阈值与是否属「重要数据」需按现行规定逐项判断，**不确认就不要传**。
+可能适用的出境机制包括：① 通过国家网信部门组织的**安全评估**；② 经专业机构**个人信息保护认证**；③ 签订标准合同并向省级网信部门**备案**。并非任意选择，亦存在法定豁免。应按 [促进和规范数据跨境流动规定](https://www.cac.gov.cn/2024-03/22/c_1712776611775634.htm) 和[个人信息出境认证办法](https://www.cac.gov.cn/2025-10/31/c_1763633376984070.htm) 判断适用机制，由合规人员确认后再传。
 
 ## 四、把合规做成「可运转的机制」而不是一次冲刺
 
@@ -3427,8 +3405,8 @@ ${C}${C}${C}
 | **告知同意** | 收集前明确告知目的、方式、范围并取得同意 | 隐私政策（可读、不含格式化条款）+ 同意记录可举证 |
 | **最小必要** | 只收集实现功能所必需的信息 | 逐个字段问「不收集它功能是否真的不可用」 |
 | **单独同意** | 敏感信息处理、对外提供、公开、跨境须单独同意 | 独立勾选框（不能打包在总同意里） |
-| **个人权利响应** | 查阅、复制、更正、删除、可携带、撤回同意 | 提供自助入口 + 响应时限（一般为 15 个工作日） |
-| **跨境合规** | 出境需安全评估/认证/标准合同之一 | 先画数据流向图，确认是否真有出境 |
+| **个人权利响应** | 查阅、复制、更正、删除、可携带、撤回同意 | 提供自助入口 + 响应时限（按适用法律、行业和处理情形核定，不设通用 15 个工作日规则） |
+| **跨境合规** | 依适用规定判断评估、认证、标准合同或法定豁免 | 先画数据流向图，确认是否真有出境 |
 | **安全事件通知** | 发生泄露须通知个人并报告主管部门 | 应急流程里含「通知模板 + 上报路径」 |
 
 **「删除权」的工程难点**：用户要求删除时，数据往往散落在日志、备份、数仓、缓存、第三方。可落地的做法是建**「个人数据地图」**（哪个系统哪个字段存了该用户的数据），删除时按图执行并**留删除记录**；备份中的历史数据可用「不恢复」的方式声明（或按期自然淘汰后在策略中说明）。
