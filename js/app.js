@@ -201,6 +201,7 @@
 
   let stopSessionTimer = null;
   async function route() {
+    window.__itiInterviewPreviewActive=false;
     // Recovery or delayed startup must not remount the existing local file input.
     if (videoActive() && main?.querySelector("#vr-canvas")) return;
     if (!videoActive()) {
@@ -7662,6 +7663,8 @@
     function set(pct, status) {
       target = Math.max(target, pct);
       const s = el("boot-status"); if (s && status) s.textContent = status;
+      const stage=document.querySelector("#fast-bank-status [data-bank-stage]");
+      if(stage&&window.__ITI_FAST_HUB__?.page==="interview"&&status)stage.textContent=status;
     }
     function loop() {
       const fill = el("boot-bar-fill"); const pctEl = el("boot-pct");
@@ -7919,8 +7922,16 @@
       try {
         await Services.reload();
         App.dailyList = await buildDailyList();
-        if (!videoActive()) { renderTopbar(); renderSidebar(parseHash()); route(); }
-      } catch (e) { console.warn("refresh after sync recovery failed", e); if (!videoActive()) location.reload(); }
+        if(window.__itiInterviewPreviewActive)window.__itiPreviewBankAvailable?.(Services.questions.length,false);
+        // Recovery can finish while the visitor is editing, recording or
+        // answering. Only redraw the quiet interview overview. Any other route
+        // receives the now-ready bank on its next ordinary navigation.
+        const hero=document.querySelector("#hero-search"),focused=document.activeElement;
+        const quiet=hero&&!hero.value&&!focused?.matches("input,textarea,select,[contenteditable=true]")&&!document.querySelector(".modal,dialog[open]");
+        if (!videoActive()&&quiet&&parseHash().parts[0]==="home"&&!isStudyView(parseHash())) {
+          renderTopbar();renderSidebar(parseHash());route();
+        }
+      } catch (e) { console.warn("refresh after sync recovery failed", e);U.toast("题库已补全，下次打开面试页面时显示新数据。","info"); }
     };
     const attempt = async (fromUser) => {
       if (busy || done) return;
@@ -7932,7 +7943,7 @@
         if (r && r.applied) await finish(r.count);
         else if (fromUser) {
           if (r && r.failed) U.toast("仍无法连接云端题库，请检查网络后重试", "error", 5000);
-          else U.toast("本机题库已完整，无需补全", "info", 4000);
+          else U.toast("已保留现有本机数据；此题库不适合自动补全。如需核对请使用系统设置。", "info", 5000);
         }
       } catch (e) {
         if (fromUser) U.toast("重试失败：" + ((e && e.message) || e), "error", 5000);
@@ -7951,7 +7962,7 @@
       let n = (Services.questions || []).length;
       try { if (DB.db && DB.db.questions) n = await DB.db.questions.count(); } catch (_) {}
       if (done) return;
-      U.toast("题库未完整下载（当前只有本机示例 " + n + " 题），多半是网络较慢。请检查网络后重试", "warn", 0,
+      U.toast("题库未完整下载（本机当前可用 " + n + " 题），请检查网络后重试。其它页面仍可使用。", "warn", 0,
         { action: { label: "立即重试", onClick: () => attempt(true) } });
     })();
   }
@@ -8058,7 +8069,7 @@
       } else await route();
       if (!window.indexedDB) return;
     }
-    let cloudPending = null;
+    let cloudPending = null,needsSyncRecovery=false;
     try {
       /* 启动阶段打点（2026-10-06）：首屏「一直转圈」必须能定位到具体阶段。
          实测不限速下脚本 1.1s 就绪、CPU 仅占 0.8s，却有 6 秒空白 —— 靠猜改不对地方。
@@ -8089,9 +8100,12 @@
            · 云端不可达/无数据 → 老老实实 seed，保证离线首访也有内容（原有兜底不变）。
          `justSeeded = true` 在这里表示「本机没有需要保护的数据，可直接采用云端」，
          正是 syncIfNeeded 判定「全新访客」所用的语义，因此下游逻辑无需改动。 */
-      let cloudProbe = null;
+      let cloudProbe = null,coldOrSeedOnly=false;
+      if(!localFast&&!Cloud.isEditor()){
+        try{coldOrSeedOnly=localCount===0||await Cloud.looksUnseeded();}catch(_){}
+      }
       if (!localFast) Boot.set(15, "检查云端题库…");
-      if (!localFast) {
+      if (!localFast && !coldOrSeedOnly) {
         try {
           if (!Cloud.isEditor()) cloudProbe = await Cloud.fetchMeta({ timeout: 2500 });
         } catch (_) { /* 探测失败按「云端不可用」处理，走 seed */ }
@@ -8103,16 +8117,18 @@
       const loadSeedJs = () => new Promise((resolve) => {
         if (window.SEED) return resolve(true);
         const el = document.createElement("script");
+        let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);el.onload=el.onerror=null;if(!ok)el.remove();resolve(ok);};
+        const timer=setTimeout(()=>finish(false),10000);
         el.src = window.itiAsset?window.itiAsset("/data/seed.js"):"/data/seed.js?v=" + (window.PAGE_VER || "");
-        el.onload = () => resolve(true);
-        el.onerror = () => resolve(false);
+        el.onload = () => finish(!!window.SEED);
+        el.onerror = () => finish(false);
         document.head.appendChild(el);
       });
       if (localFast) {
         Boot.set(35, "从本机载入题库…");
         _pm("boot:seed-local");
-      } else if (cloudProbe && cloudProbe.count > 0) {
-        justSeeded = true;
+      } else if (coldOrSeedOnly||(cloudProbe && cloudProbe.count > 0)) {
+        justSeeded = coldOrSeedOnly; // Never treat an unverified local custom bank as a disposable seed.
         Boot.set(35, "从云端载入题库…");
         _pm("boot:seed-skipped");
       } else {
@@ -8135,7 +8151,7 @@
         if (r && r.applied && !justSeeded) U.toast(r.recovered ? "题库补全完成：共 " + r.count + " 题" : "已同步云端题库最新版（共 " + r.count + " 题）", "success");
         if (r && r.pending) cloudPending = r;
         /* 网络失败（而非「云端没有快照」）：访客可能只有 seed 的 99 题，安排提示与重试 */
-        if (r && r.failed) { console.warn("cloud sync fetch failed:", r.detail, "attempts=", r.attempts); armSyncRecovery(); }
+        if (r && r.failed) { console.warn("cloud sync fetch failed:", r.detail, "attempts=", r.attempts); if(localFast)armSyncRecovery();else needsSyncRecovery=true; }
         /* 编辑端（配置过 Token）：不做全量同步，但增量吸收云端自动扩充的新题，
            避免本地题库落后于线上而不自知。失败不影响启动。 */
         if (r && r.skipped && r.reason === "editor") {
@@ -8170,7 +8186,7 @@
         }
         return r && r.applied;
       }
-      if (!localFast) await syncLibrary().catch(e => console.warn("cloud sync error", e));
+      if (!localFast) await syncLibrary().catch(e => {console.warn("cloud sync error", e);if(justSeeded)needsSyncRecovery=true;});
       /* 兜底（配合上面的「跳过 seed」）：探测云端成功但真正拉取时失败
          （弱网中途断、远端 5xx 等），本机就会是一张空库 —— 那比「慢」更糟。
          这里检查题库是否真的落到了本机，为空就补跑 seed，保证任何情况下
@@ -8186,6 +8202,7 @@
           }
         } catch (_) {}
       }
+      if(needsSyncRecovery&&!localFast)armSyncRecovery();
       Boot.set(60, "迁移与预置数据…");
       try { const n = await Services.repairHistoryIds(); if (n > 0) console.log("已修复", n, "条字符串 id 的浏览历史记录"); } catch (_) {}
       _pm("boot:repair-done");
@@ -8211,7 +8228,11 @@
       _pm("boot:route-start");
       Stats.recordVisit();
       const latestRoute=parseHash(),fast=window.__ITI_FAST_HUB__;
-      if(isHubPage(latestRoute)&&fast?.url===location.pathname+location.search+location.hash&&document.querySelector("#hub-content")) {
+      if(window.__itiInterviewPreviewActive&&document.getElementById("fast-example")?.isConnected&&
+         latestRoute.parts[0]==="home"&&location.pathname==="/interview"){
+        renderTopbar();renderSidebar(latestRoute);bindSwipeNav();
+        window.__itiPreviewBankAvailable?.(Services.questions.length,needsSyncRecovery||!!cloudPending);
+      }else if(isHubPage(latestRoute)&&fast?.url===location.pathname+location.search+location.hash&&document.querySelector("#hub-content")) {
         renderTopbar();renderSidebar(latestRoute);bindSwipeNav();
         if(!await window.__ITI_LIGHT_READY__)await route();else Hub.refresh(homeRoles);
       } else await route();
@@ -8225,7 +8246,7 @@
               await Services.reload();
               App.dailyList = await buildDailyList();
               Hub.refresh(homeRoles);
-              if (document.querySelector("#hero-search, #interview-retry") && !document.querySelector(".modal")) route();
+              if ((document.querySelector("#hero-search:not(:focus)")?.value===""||document.querySelector("#interview-retry"))&&!document.querySelector(".modal,dialog[open]")) route();
             }
           } catch (e) { console.warn("background sync error", e); }
         };
@@ -8254,7 +8275,21 @@
     } catch (e) {
       console.error("init error", e);
       window.itiLoad?.log("boot:init", 0, "初始化失败");
-      if (document.querySelector("#hub-content")) return;
+      if (document.querySelector("#hub-content")) {
+        // Keep real navigation if the light interview entrance survived a boot
+        // failure, but explicitly expose the error and a safe retry.
+        const notice=document.getElementById("fast-bank-status");
+        if(window.__ITI_FAST_HUB__?.page==="interview"&&notice){
+          const label=notice.querySelector("[data-bank-stage]")||notice;
+          label.textContent="完整题库加载未完成，请检查连接或浏览器存储后重新加载。下方网站入口仍可使用。";
+          notice.hidden=false;
+          notice.querySelector("[data-bank-watchdog]")?.remove();
+          if(!notice.querySelector("#interview-init-retry")){
+            const button=document.createElement("button");button.className="btn btn-sm";button.type="button";button.id="interview-init-retry";button.textContent="重新加载";button.onclick=()=>location.reload();notice.append(button);
+          }
+        }
+        return;
+      }
       setMain(`<div class="empty" role="alert"><p>题库加载失败，请检查网络或浏览器存储设置。</p>
         <button class="btn btn-primary" id="init-retry">重新加载</button>${loadReport()}</div>`);
       bindLoadReport();

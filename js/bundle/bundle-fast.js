@@ -1416,18 +1416,73 @@ window.Hub = (() => {
     }
     const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=location.origin+(r.page==="portal"?"/":r.page==="tools"?"/tools"+(r.tool?"/"+r.tool:""):r.page==="docs"?"/docs"+(r.dir?"/"+r.dir:"")+(r.chapter?"/"+r.level+"/"+r.chapter:""):"/"+r.page);
   }
-  function notice(){if(!main.querySelector("#fast-bank-status")){const n=document.createElement("div");n.id="fast-bank-status";n.className="fast-bank-status";n.setAttribute("role","status");n.hidden=true;n.textContent="核心页面已可使用，题库和扩展功能连接较慢。";main.firstElementChild?.prepend(n);}}
+  function notice(){if(!main.querySelector("#fast-bank-status")){const n=document.createElement("div");n.id="fast-bank-status";n.className="fast-bank-status";n.setAttribute("role","status");n.hidden=window.__ITI_FAST_HUB__?.page!=="interview";const label=document.createElement("span");label.dataset.bankStage="1";label.textContent=window.__ITI_FAST_HUB__?.page==="interview"?"面试入口已就绪，正在加载完整题库所需组件。":"核心页面已可使用，题库和扩展功能连接较慢。";n.append(label);main.firstElementChild?.prepend(n);if(!n.hidden)setTimeout(()=>{if(!n.isConnected||window.__ITI_FAST_HUB__?.page!=="interview"||n.querySelector("button")||document.querySelector("#fast-example [data-example-enter]:not([hidden])"))return;const a=document.createElement("button");a.type="button";a.dataset.bankWatchdog="1";a.className="btn btn-sm";a.textContent="等太久？重新加载";a.onclick=()=>location.reload();n.append(a);},16000);}}
+  // A tiny exact-hash sample file is generated from three original seed
+  // questions at build time. No full seed or DB transaction just to preview.
+  let sampleRequest;
+  function readSeedPreview(){
+    if(window.ITIInterviewPreview)return Promise.resolve(window.ITIInterviewPreview);
+    if(sampleRequest)return sampleRequest;
+    const promise=new Promise(resolve=>{
+      let done=false;const script=document.createElement("script");
+      const finish=data=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(!data)script.remove();resolve(data);};
+      const timer=setTimeout(()=>finish(null),12000);
+      const uri="/js/docs/lazy-interview-preview.js";
+      script.src=window.itiAsset?window.itiAsset(uri):uri;
+      script.fetchPriority="high";script.onload=()=>finish(window.ITIInterviewPreview||null);script.onerror=()=>finish(null);
+      document.head.append(script);
+    });
+    sampleRequest=promise;promise.then(data=>{if(!data&&sampleRequest===promise)sampleRequest=null;});
+    return promise;
+  }
+  function bindInterviewPreview(){
+    const area=document.getElementById("fast-example"),open=document.getElementById("fast-example-open");
+    if(!area||!open)return;
+    const content=area.querySelector("[data-example-list]"),result=area.querySelector("[data-example-ready]"),enter=area.querySelector("[data-example-enter]");
+    let busy=false;
+    const hide=(node,hidden)=>{node.hidden=hidden;node.style.display=hidden?"none":"";};
+    window.__itiInterviewPreviewActive=false;
+    window.__itiPreviewBankAvailable=(count,incomplete)=>{
+      if(!area.isConnected||!window.__itiInterviewPreviewActive)return;
+      const status=document.querySelector("#fast-bank-status [data-bank-stage]");if(status)status.textContent=incomplete?"本机题库可用，未补齐的部分可联网重试。":"题库已准备好；示例阅读保持不变，主动点击可进入。";
+      document.querySelector("#fast-bank-status [data-bank-watchdog]")?.remove();
+      const subtitle=area.closest("#hub-content")?.querySelector(".hub-head>span");if(subtitle)subtitle.textContent=incomplete?"当前是本机可用题库，尚未全量补齐":"正式题库已准备好，示例可继续阅读";
+      result.textContent=incomplete?"当前本机可用 "+count+" 道题，完整题库尚未补齐。":"正式题库当前可用 "+count+" 道题；你可以继续看示例或主动进入。";
+      enter.textContent=incomplete?"进入当前可用题库":"进入正式题库";hide(enter,false);
+    };
+    open.onclick=async()=>{
+      hide(area,false);window.__itiInterviewPreviewActive=true;hide(open,true);
+      if(busy||content.querySelector("details"))return;
+      busy=true;content.textContent="正在读取已有内置示例…";
+      const seed=await readSeedPreview();
+      busy=false;
+      if(!area.isConnected||!window.__itiInterviewPreviewActive)return;
+      const sample=(Array.isArray(seed?.examples)?seed.examples:[]).filter(q=>q&&typeof q.title==="string"&&typeof q.answer==="string"&&q.answer.trim()).slice(0,3);
+      if(!sample.length){content.textContent="本次示例暂未加载成功。可返回入口等待完整题库，或再试一次。";hide(open,false);return;}
+      content.innerHTML=sample.map((q,i)=>'<details class="card" style="margin:8px 0"><summary><b>'+String(i+1)+'. '+U.esc(q.title)+'</b></summary>'+(q.body&&q.body!==q.title?'<p style="white-space:pre-wrap">'+U.esc(q.body)+'</p>':"")+'<h4>参考答案（内置示例）</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+U.esc(q.answer)+'</p></details>').join("");
+    };
+    area.querySelector("[data-example-close]").onclick=()=>{
+      window.__itiInterviewPreviewActive=false;hide(area,true);hide(open,false);
+      if(!enter.hidden&&window.__ITI_APP_NAV_READY__&&window.App)window.App.go("/interview");
+    };
+    enter.onclick=()=>{if(window.__ITI_APP_NAV_READY__&&window.App){window.__itiInterviewPreviewActive=false;window.App.go("/interview");}};
+  }
   function interview(){
     document.title="IT面试题库 · IT智汇";
     // Genuine direct entries, no fake question counts or disabled links. The full
     // question list takes over only after the metadata and local progress are ready.
-    window.setMain(`<div id="hub-content"><div class="hub-head"><h1>IT 面试题库</h1><span>正在准备题库数据，其他页面现在可用</span></div>
+    window.setMain(`<div id="hub-content"><div class="hub-head"><h1>IT 面试题库</h1><span>先使用下方入口，完整题库数据正在准备</span></div>
       <form class="hub-search" role="search" action="/questions"><label>搜索面试题 <input type="search" name="q" placeholder="搜索技术、岗位或题目" required maxlength="100"></label><button class="btn btn-primary" type="submit">搜索</button></form>
       <div class="hub-entries hub-three"><a class="hub-entry hub-interview" href="/questions"><h2>浏览题库</h2><p>按技术搜索、练习面试题</p><span>打开题库</span></a><a class="hub-entry hub-learn" href="/position"><h2>岗位题单</h2><p>按招聘岗位练习</p><span>选择岗位</span></a><a class="hub-entry hub-tools-entry" href="/mock"><h2>模拟面试</h2><p>独立作答与追问复盘</p><span>进入模拟面试</span></a></div>
+      <section class="card" style="margin:12px 0"><p>网络较慢时可先查看少量只读示例，不用等待完整题库。</p><button type="button" class="btn btn-primary" id="fast-example-open">先看3道内置示例</button>
+        <div id="fast-example" style="display:none" hidden><p><b>内置示例 · 非完整题库</b>（仅预览参考答案，不计入正式学习记录。）</p><div data-example-list></div><p role="status" data-example-ready>正在准备正式题库，你可继续阅读示例。</p><div class="pill-row"><button type="button" class="btn btn-primary" data-example-enter style="display:none" hidden>进入正式题库</button><button type="button" class="btn" data-example-close>收起示例</button></div></div>
+      </section>
       <section class="card" aria-live="polite"><h2>今日题单</h2><p>真实题目及个人进度在加载完成后显示。</p><a class="btn" href="/practice">自由练习</a> <a class="btn" href="/practice/interviews">面试实录</a> <a class="btn" href="/quiz">限时小测</a></section></div>`);
+    bindInterviewPreview();
   }
   async function mount(r){
     const g=++generation; const url=current(); mounted=null;
+    if(r.page!=="interview"){window.__itiColdManifest?.abort?.();window.__itiInterviewPreviewActive=false;}
     window.__ITI_FAST_HUB__={url,page:r.page,tool:r.tool||"",moduleReady:false};
     window.__itiVideoToolOnly=r.page==="tools"&&r.tool==="video-ratio";chrome(r);
     if(r.page!="portal"){document.documentElement.classList.remove("iti-shell-home","hc");}

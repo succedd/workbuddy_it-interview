@@ -58,6 +58,35 @@
         window.itiLoad.log(file, start, controller.signal.aborted ? "超时" : result, attempt);
       }
     }
+    // Cold interview only. Keep advancing transfers (idle timeout) rather than
+    // discarding a large metadata response after a fixed twenty seconds.
+    // A hard deadline still bounds a stalled or exceptionally slow transfer.
+    function readColdManifest(noCache=false){
+      const ctrl=new AbortController(), abort=()=>ctrl.abort(), started=performance.now();
+      let idle,limit=setTimeout(abort,60000),result="网络中断";
+      const arm=()=>{clearTimeout(idle);idle=setTimeout(abort,12000);};
+      arm();
+      const promise=(async()=>{
+        try{
+          const res=await fetch("/data/manifest.json"+(noCache?"?v="+Date.now():""),{signal:ctrl.signal,credentials:"same-origin",priority:"low",cache:noCache?"no-store":"default"});
+          if(!res.ok){result="HTTP "+res.status;return null;}
+          let data;
+          if(res.body?.getReader&&window.TextDecoder){
+            const reader=res.body.getReader(),decoder=new TextDecoder();let text="";
+            while(true){
+              arm();const c=await reader.read();if(c.done)break;
+              text+=decoder.decode(c.value,{stream:true});
+              if(text.length>8*1024*1024){result="元数据过大";abort();return null;}
+            }
+            text+=decoder.decode();data=JSON.parse(text);
+          }else data=await res.json();
+          result="成功";return ctrl.signal.aborted?null:data;
+        }catch(e){if(e?.name==="SyntaxError")result="数据格式错误";return null;}
+        finally {clearTimeout(idle);clearTimeout(limit);window.itiLoad?.log("manifest",started,ctrl.signal.aborted?"超时":result);}
+      })();
+      return {promise,abort};
+    }
+    window.itiReadColdManifest=readColdManifest;
     function preload(file, timeout) {
       if (!pending.has(file)) pending.set(file, download(file, 0, timeout || 15000));
     }
@@ -117,6 +146,8 @@
     var labels = ["基础组件", "题库服务", "应用功能"];
     function describe(text) {
       status.textContent = text;
+      const currentBank=document.querySelector("#fast-bank-status [data-bank-stage]");
+      if(currentBank&&window.__ITI_FAST_HUB__?.page==="interview")currentBank.textContent=text+"（面试入口可直接使用）";
       // 应用接手时从 8% 继续，避免进度倒退。
       var pct = Math.round((stage + offset / files[order[stage]].length) * 8 / order.length);
       document.getElementById("boot-pct").textContent = "组件 " + Math.min(stage + 1, order.length) + "/" + order.length;
@@ -128,8 +159,8 @@
       var notice = document.getElementById("fast-bank-status");
       if (window.__ITI_FAST_HUB__ && notice) {
         document.documentElement.classList.add("boot-skip");
-        notice.hidden = !visible;
-        if (visible && retry.parentNode !== notice) notice.appendChild(retry);
+        notice.hidden = !visible && window.__ITI_FAST_HUB__?.page !== "interview";
+        if (visible){notice.querySelector("[data-bank-watchdog]")?.remove();if(retry.parentNode!==notice)notice.appendChild(retry);}
       } else if (visible) document.documentElement.classList.remove("boot-skip");
       retry.hidden = !visible;
       retry.style.display = visible ? "" : "none";
@@ -177,6 +208,20 @@
             await new Promise(function(resolve){var timer=setTimeout(resolve,150);requestAnimationFrame(function(){clearTimeout(timer);setTimeout(resolve,0);});});
           }
           order.forEach(function(name){preload(bundle(name));});
+          // A known empty-origin bank can download its metadata concurrently with
+          // full application scripts, but never on ordinary home/tools/learn pages.
+          // Existing DBs and editors retain their original local-first sync path.
+          if(window.__ITI_FAST_HUB__?.page==="interview"&&navigator.onLine!==false&&
+             !navigator.connection?.saveData&&!/^(?:slow-2g|2g)$/.test(navigator.connection?.effectiveType||"")&&
+             typeof window.indexedDB?.databases==="function"){
+            try{
+              window.indexedDB.databases().then(dbs=>{
+                if(window.__ITI_FAST_HUB__?.page!=="interview"||window.App||
+                   dbs.some(d=>d.name==="it_interview_hub"))return;
+                if(!window.__itiColdManifest)window.__itiColdManifest=window.itiReadColdManifest();
+              }).catch(()=>{});
+            }catch(_){}
+          }
         }
         while (stage < order.length) {
           var name = order[stage], list = files[name];
@@ -211,7 +256,11 @@
         }
         window.removeEventListener("online", start);
         retry.remove();
-        document.getElementById("fast-bank-status")?.remove();
+        const bankNotice=document.getElementById("fast-bank-status");
+        if(window.__ITI_FAST_HUB__?.page==="interview"){
+          const label=bankNotice?.querySelector("[data-bank-stage]");
+          if(label)label.textContent="应用组件已加载，正在读取题库与本机进度…";
+        }else bankNotice?.remove();
         skip.hidden = false;
         startExtra();
         window.dispatchEvent(new Event("iti:boot-loaded"));
@@ -245,7 +294,14 @@
       window.__itiLoadExtra = loadDeferred;
       if (window.__itiVideoToolOnly||window.__ITI_TOOL_ONLY_BOOT__) return;
       window.addEventListener("online", function () { if (!window.__extraReady) loadDeferred(); });
-      if ("requestIdleCallback" in window) requestIdleCallback(loadDeferred, { timeout: 2200 });
-      else setTimeout(loadDeferred, 1800);
+      function scheduleExtra(){
+        if ("requestIdleCallback" in window) requestIdleCallback(loadDeferred,{timeout:2200});
+        else setTimeout(loadDeferred,1800);
+      }
+      let anonymousInterview=false;
+      try{anonymousInterview=window.__ITI_FAST_HUB__?.page==="interview"&&!localStorage.getItem("acc_token")&&!localStorage.getItem("gh_publish_token");}catch(_){}
+      // Extra is not required to render the public bank; keep explicit deferred
+      // module entry available, but don't compete for the cold visitor's bandwidth.
+      if(anonymousInterview)window.addEventListener("iti:app-ready",scheduleExtra,{once:true});else scheduleExtra();
     }
   })();

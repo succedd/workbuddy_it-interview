@@ -21,3 +21,6 @@ python tools/recorder-return-browser.py
 
 # Optional modules use the real tool directory and must never load on the homepage.
 python tools/local-toolbox-browser.py
+
+# Interview cold-start, degraded recovery, and read-only preview.
+python tools/interview-startup-browser.py

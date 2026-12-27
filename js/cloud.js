@@ -274,7 +274,11 @@
     const url = MANIFEST_PATH + (noCache ? "?v=" + Date.now() : "");
     let m;
     try {
-      m = (await fetchJson(url, noCache ? { cache: "no-store" } : undefined, mb)).data;
+      if(o.coldStartup&&typeof window.itiReadColdManifest==="function"){
+        const req=(!noCache&&window.__itiColdManifest)||window.itiReadColdManifest(noCache);
+        if(!noCache)window.__itiColdManifest=null;
+        m=await req.promise;
+      }else m = (await fetchJson(url, noCache ? { cache: "no-store" } : undefined, mb)).data;
     } catch (e) { return null; }
     if (!m || m.schema !== "manifest-v1" || !Array.isArray(m.questions)) return null;
     /* ⚠️ 这里曾经用 version.json 的 count 做硬校验（题数必须严格相等），
@@ -407,6 +411,10 @@
       }
       /* manifest 不可用 → 落到整包，绝不因此让访客停在种子库 */
       C._manifestMiss = (C._manifestMiss || 0) + 1;
+      if(opts?.deferFullFallback){
+        C._lastFetch={ok:false,reason:"manifestUnavailable",attempts:1,at:Date.now()};
+        return null; // Present the local fallback now; recover full data after rendering.
+      }
     }
     return C.fetchRemote(noCache, opts);
   };
@@ -648,7 +656,7 @@
     } catch (e) { /* 指纹判定失败不阻断，走原全量流程 */ }
     /* 首访（justSeeded）走 metaOnly：只拿题目元数据，答案交给懒加载 + 后台补齐。
        非首访（指纹变了的老访客）仍取完整数据——他们本机已有答案，缺一块反而不好。 */
-    const data = await C.fetchSnapshot(false, justSeeded ? { metaOnly: true } : undefined);
+    const data = await C.fetchSnapshot(false, justSeeded ? { metaOnly: true, coldStartup: true, deferFullFallback: true } : undefined);
     if (!data) {
       const st = C._lastFetch || {};
       /* 区分「云端没有快照」与「网络失败」：后者意味着访客可能只拿到本机种子库，
@@ -692,7 +700,7 @@
     try {
       if ((await DB.getSetting("cloudSyncedAt")) != null) return false;
       const n = await DB.db.questions.count();
-      if (!(n > 0 && n <= SEED_ONLY_MAX)) return false;
+      if (!(n >= 0 && n <= SEED_ONLY_MAX)) return false;
       const foreign = await DB.db.questions.filter(q => (q.source || "") !== "seed").count();
       return foreign === 0;
     } catch (e) { return false; }
@@ -700,7 +708,7 @@
 
   C.recoverIncompleteSync = async function () {
     if (!(await C.looksUnseeded())) return { skipped: true, reason: "notSeedOnly" };
-    const data = await C.fetchSnapshot(true);
+    const data = await C.fetchSnapshot(true,{metaOnly:true,coldStartup:true});
     if (!data) return { failed: true, detail: (C._lastFetch || {}).reason || "" };
     await C.applyRemote(data);
     return { applied: true, count: (data.questions || []).length };

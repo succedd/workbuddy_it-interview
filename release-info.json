@@ -1,8 +1,22 @@
 {
-  "version": "20261227c",
-  "previous": "20261227b",
+  "version": "20261227d",
+  "previous": "20261227c",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "interview-cold-start-recovery",
+      "date": "2026-12-27",
+      "version": "20261227d",
+      "category": "interview",
+      "type": "fix",
+      "featured": true,
+      "title": "面试入口弱网加载优化",
+      "summary": "面试入口先显示，题库慢时可看示例或重试。",
+      "changes": [
+        "元数据并行下载，慢传输不反复重下",
+        "只读示例、失败重试，保留学习记录"
+      ]
+    },
     {
       "id": "network-diagnostic-workflow",
       "date": "2026-12-27",

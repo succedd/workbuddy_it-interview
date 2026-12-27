@@ -41,6 +41,7 @@ check(brand>0&&hero>brand&&raw.indexOf('window.ITI_RELEASE=')>hero&&gzipSync(Buf
 check(raw.includes('data-iti-first="1"')&&raw.includes(info.records[0].title)&&raw.includes('integrity="sha256-'),'native current page and deferred integrity markup');
 for(const [p,e] of Object.entries(m.assets))if(/^\/js\/docs\/lazy-(home|catalog|roles|practice|suggest)\.js$/.test(p))check(e.bytes<=(p.endsWith('/lazy-suggest.js')?760:512)*1024,'public lazy index ceiling '+p);
 for(const p of m.essentials)check(allowed(p)&&m.assets[p]&&m.assets[p].bytes<2*1024*1024&&!p.startsWith('/vendor/video-ai/'),'mandatory cache stays on checked public static allowlist '+p);
+check(m.assets["/js/docs/lazy-interview-preview.js"]?.bytes<=12*1024,"optional preview <= 12 KiB");
 console.log('RELEASE_INTEGRITY_BUDGET_PASS',pass);
 // Source/test regressions operate only on the formal local dist, not production.
 if(dist!==path.join(root,'dist'))throw Error('static regression command expects formal dist at repository root');
