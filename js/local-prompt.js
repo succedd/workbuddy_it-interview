@@ -18,7 +18,7 @@ const sources=[
 ];
 const make=(id,category,title,summary,role,background,task,data,rules,format)=>({id,category,title,summary,values:{role,background,task,data,rules,format}});
 const templates=[
- make("linux-performance","运维排障","服务器性能故障分析","原图六字段示例；依据监控信号排查，不把猜测当根因。",
+ make("linux-performance","运维排障","服务器性能故障分析","依据监控信号排查，不把猜测当根因。",
  "资深 Linux 运维工程师","某企业生产环境出现服务器性能异常","分析故障原因并提供排查方案",
  "CPU 使用率95%，内存60%，磁盘45%","不得编造数据，不确定的原因必须说明，不得直接执行危险命令","故障现象、可能原因、排查命令、处理建议、风险说明"),
  make("log-diagnosis","运维排障","应用日志故障定位","从时间、关联请求和可复现证据缩小故障范围。",
@@ -165,7 +165,7 @@ function mount(work){
    <section class="pt-panel pt-form" aria-labelledby="pt-fields-title">
     <div class="pt-section-head"><h3 id="pt-fields-title">1. 编辑六项信息</h3><span id="pt-filled" class="muted">0 / 6</span></div>
     <form id="pt-form" autocomplete="off" novalidate></form>
-    <div class="pt-actions"><button type="button" class="btn" id="pt-clear">清空</button><button type="button" class="btn" id="pt-example">恢复图中示例</button></div>
+    <div class="pt-actions"><button type="button" class="btn" id="pt-clear">清空</button><button type="button" class="btn" id="pt-example">恢复运维示例</button></div>
    </section>
    <section class="pt-panel pt-result" aria-labelledby="pt-result-title">
     <div class="pt-section-head"><h3 id="pt-result-title">2. 生成结果 · 实时预览</h3><span id="pt-chars" class="muted">0 字符</span></div>
@@ -212,7 +212,11 @@ function mount(work){
   apply.disabled=!t;
  }
  function filter(preferred){
-  const list=searchTemplates(cat.value,search.value),prev=preferred||sel.value;sel.replaceChildren(...list.map(t=>option(t.id,t.title)));
+  let list=searchTemplates(cat.value,search.value);
+  if(!list.length&&clean(search.value)&&cat.value){list=searchTemplates("",search.value);if(list.length)cat.value="";}
+  const term=clean(search.value).toLowerCase();
+  if(term)list.sort((a,b)=>Number(b.title.toLowerCase().includes(term))-Number(a.title.toLowerCase().includes(term)));
+  const prev=preferred||(!term&&sel.value);sel.replaceChildren(...list.map(t=>option(t.id,t.title)));
   if(list.some(t=>t.id===prev))sel.value=prev;sel.disabled=list.length===0;
   showSelected(list.length);
  }
@@ -225,7 +229,7 @@ function mount(work){
  cat.addEventListener("change",()=>filter());search.addEventListener("input",()=>filter());sel.addEventListener("change",()=>showSelected(sel.options.length));
  apply.addEventListener("click",()=>{const t=templateMap.get(sel.value);if(t&&replace(t.values,"套用模板"))message("已套用「"+t.title+"」，可按实际情况修改。");});
  $("#pt-clear").addEventListener("click",()=>{if(replace({},"清空")){message("已清空，可以开始填写。");inputs.role.focus();}});
- $("#pt-example").addEventListener("click",()=>{const t=templates[0];if(replace(t.values,"恢复示例")){cat.value=t.category;search.value="";filter(t.id);message("已恢复图中示例（非实际监控数据）。");}});
+ $("#pt-example").addEventListener("click",()=>{const t=templates[0];if(replace(t.values,"恢复示例")){cat.value="";search.value="";filter(t.id);message("已恢复图中示例（非实际监控数据）。");}});
  function selectOutput(){out.focus();out.select();try{out.setSelectionRange(0,out.value.length);}catch(_){}}
  select.addEventListener("click",()=>{selectOutput();message("已全选，可按 Ctrl / Command + C，手机可长按复制。");});
  copy.addEventListener("click",async()=>{
@@ -238,7 +242,8 @@ function mount(work){
   selectOutput();let copied=false;try{copied=typeof document.execCommand==="function"&&document.execCommand("copy")===true;}catch(_){}
   message(copied?"已复制提示词。":"自动复制不可用，结果已全选。请按 Ctrl / Command + C 或长按复制。",!copied);
  });
- cat.value=templates[0].category;filter(templates[0].id);replace(templates[0].values,"",true);message("已填入图中合成示例，点击任一字段即可修改。");
+ const init=typeof location!=="undefined"&&new URLSearchParams(location.search).get("open")==="mock-interview"?templateMap.get("mock-interview"):templates[0];
+ cat.value="";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");
 }
 const service=Object.freeze({fields,categories,templates,sources,buildPrompt,searchTemplates,mount});
 if(typeof module!=="undefined"&&module.exports)module.exports=service;else root.ITLocalPrompt=service;

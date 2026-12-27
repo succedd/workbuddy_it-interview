@@ -115,7 +115,31 @@ window.Hub = (() => {
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
-  const matches = (t, term) => [t.id, t.title, t.description, t.keys, t.group].some(s => s.toLowerCase().includes(term));
+  // Names and task synonyms are small, public metadata. No tool module or bank is loaded here.
+  const synonyms={
+    "network-toolbox":"网站打不开 网页打不开 网站打开慢 上不了网 断网 连不上 网络卡顿 网络不通 网页很慢 访问慢 子网掩码 网段计算 IP地址 子网规划 端口查询 查端口 端口连通性 443 日志解读 丢包 HAR 网络诊断 三网测速",
+    "prompt-generator":"面试 模拟面试 面试练习 技术面试 学习计划 故障分析 排障提示词 写提示词",
+    "screen-recorder":"区域录制 屏幕录像 录制视频 录制屏幕 电脑录屏 录声音",
+    "video-ratio":"改成竖屏 横屏转竖屏 横转竖 视频裁剪 视频改比例 16:10",
+    "text":"文字 字数 统计字数 多少字 计算字数 字节数",
+    "timestamp":"时间转换 时间戳转日期 日期转时间戳", "json":"json格式化 json校验 json压缩",
+    "config-diff":"配置对比 对比文件 对比文本 比较文件 差异对比", "qingjian":"电脑慢 清理C盘 C盘满 清理磁盘"
+  };
+  const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+  const matches=(t,term)=>[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
+  const toolURL=(t,q)=>{
+    const term=norm(q);
+    let pane="";
+    if(t.id==="network-toolbox"){
+      if(/掩码|网段计算|^cidr$/.test(term))pane="addr";
+      else if(/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
+      else if(/端口|^443$/.test(term))pane="ports";
+      else if(term==="har")pane="proHar";
+      else if(term==="vlsm")pane="proPlan";
+    }
+    if(t.id==="prompt-generator"&&term.includes("面试"))pane="mock-interview";
+    return "/tools/"+t.id+(pane?"?open="+pane:"");
+  };
 
   function chromeMarkup(){return '<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button" aria-label="外观主题"></button></div>';}
   function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
@@ -257,8 +281,8 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = catalog.filter(t => matches(t, term)).slice(0, 3)
-        .map(t => row("工具", "/tools/" + t.id, t.title));
+      const list = catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+        .map(t => row("工具", toolURL(t,term), t.title));
       if (["学习","学习路线","教程","实战练习","岗位路线"].some(s=>s.includes(term) || term.includes(s))) list.push(row("学习", "/learn", "IT学习 · 岗位成长路线"));
       if (window.Services?.fuse) {
         const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
@@ -304,11 +328,17 @@ window.Hub = (() => {
       const results = $$("a", box);
       if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { if(window.App?.go) App.go("/learn");else location.assign("/learn"); return; }
       const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
-      const first = input.value.trim().length > 1 && tool.length === 1 ? results[0] : results[results.length - 1];
+      const term=norm(input.value);
+      const exact=tool.find(t=>norm(t.title)===term||t.id===term);
+      if ((tool.length>1||["面试","模拟面试","网络","ai","运维","开发","时间","工具"].includes(term))&&tool.length) {
+        box.hidden=false;results[0].focus();return;
+      }
+      const first = term.length>1 && (tool.length===1 || exact) ? results[0] : results[results.length-1];
       first.click();
     };
   }
 
+  let lastDirectory=null;
   function directory() {
     setMain(`<div id="hub-content">
       <div class="hub-head"><h1>IT 工具</h1>
@@ -318,23 +348,39 @@ window.Hub = (() => {
         ${["全部", ...new Set(catalog.map(t => t.group))].map(name =>
           `<button type="button" aria-pressed="${name === "全部"}">${name}</button>`).join("")}
       </div>
-      <div class="hub-tools" aria-live="polite"></div>
+      <p class="tool-feedback" role="status" hidden></p><div class="hub-tools" aria-live="polite"></div>
     </div>`);
     const input = $(".hub-find input"), list = $(".hub-tools"), filters = $$(".hub-filters button");
+    const status=$(".tool-feedback");
     function draw() {
-      const active = filters.find(b => b.getAttribute("aria-pressed") === "true");
-      const visible = catalog.filter(t => (active === filters[0] || active.textContent === t.group) &&
-        matches(t, input.value.trim().toLowerCase()));
-      list.innerHTML = toolLinks(visible) || `<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>`;
+      const active=filters.find(b=>b.getAttribute("aria-pressed")==="true"), term=input.value.trim();
+      const found=catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===norm(term))-Number(a.id===norm(term)));
+      const subset=found.filter(t=>active===filters[0]||t.group===active.textContent);
+      const visible=subset.length?subset:found;
+      status.textContent=term&&found.length&&!subset.length?"本分类没有匹配，已显示其他分类的结果。":"";
+      status.hidden=!status.textContent;
+      list.innerHTML=visible.map(t=>toolLinks([t]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"')).join("")||'<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>';
+      if(!visible.length)$("button",list).onclick=()=>{input.value="";filters[0].click();input.focus();};
       window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
-      if (!visible.length) $("button", list).onclick = () => { input.value = ""; filters[0].click(); input.focus(); };
     }
-    input.oninput = draw;
-    filters.forEach(b => b.onclick = () => {
-      filters.forEach(item => item.setAttribute("aria-pressed", String(item === b)));
-      draw();
-    });
-    draw();
+    function choose(b){filters.forEach(item=>item.setAttribute("aria-pressed",String(item===b)));draw();}
+    input.oninput=draw;
+    filters.forEach(b=>b.onclick=()=>choose(b));
+    // Use only this tab's history entry for a search, never log data or tool content.
+    list.addEventListener("click",e=>{
+      const link=e.target.closest('a[href]');if(!link||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+      lastDirectory={group:filters.findIndex(b=>b.getAttribute("aria-pressed")==="true"),term:input.value,top:scrollY,path:link.pathname};
+      try{history.replaceState({...history.state,itiToolList:lastDirectory},"");}catch{}
+    },true);
+    const saved=history.state?.itiToolList||lastDirectory;
+    lastDirectory=null;
+    if(saved&&typeof saved.term==="string"&&filters[saved.group]){
+      input.value=saved.term.slice(0,100);choose(filters[saved.group]);
+      requestAnimationFrame(()=>{if(list.isConnected){
+        $$("a",list).find(a=>a.pathname===saved.path)?.focus({preventScroll:true});
+        window.scrollTo(0,Math.max(0,Number(saved.top)||0));
+      }});
+    }else draw();
   }
 
   // Only the selected tool requests its own first-party resources. Never prefetch

@@ -159,7 +159,7 @@
   // Four diagnostic modes; all evaluation stays in this page. No network probes,
   // OS access, arbitrary command target, persistence, or user-supplied output HTML.
   const addCategories=[
-    ['guide','故障排查向导','打不开 · 打开很慢','网站 网页 网络 无法访问 无法上网 卡顿 转圈 掉线 故障 排查'],
+    ['guide','故障排查向导','打不开 · 打开很慢','网站打不开 网页打不开 网站打开慢 断网 连不上 网络不通 网站 网页 网络 无法访问 无法上网 卡顿 转圈 掉线 故障 排查'],
     ['timing','本次网页耗时','本站实际访问 · 不发请求','页面 耗时 加载速度 打开慢 响应 下载 首字节 浏览器 TTFB'],
     ['commands','网络命令助手','Windows · Linux · macOS','网络 命令 系统 终端 DNS IP 查询 ping ipconfig nslookup route'],
     ['logs','网络日志解读','本地规则 · 默认脱敏','网络 日志 命令输出 结果 解析 ipconfig nslookup ping DNS']
@@ -556,7 +556,7 @@
       const ids=mode==='basic'?[...hits.basic,...(proVisible?hits.pro:[])]:[...(proVisible?hits.pro:[]),...hits.basic];
       const ext=find('.ln-external'),extMatch=!!ext&&words.every(x=>'全国三网拨测 外部服务 itdog 多节点 线路测速 网站访问性能 电信 移动 联通'.includes(x));if(ext)ext.hidden=!extMatch;
       find('.ln-nohits').hidden=!!ids.length||extMatch;find('.ln-panels').hidden=!ids.length;
-      if(ids.length&&!ids.includes(active))show(ids[0]);
+      if(q==='端口'||q==='端口查询')show('ports');else if(ids.length&&!ids.includes(active))show(ids[0]);
       find('[data-favorite-toggle]').disabled=!ids.includes(active);
     }
     function stale(f){
@@ -604,7 +604,9 @@
         speed:{rate:'1',ru:'Gbit/s',size:'10',su:'GB'}}[b.dataset.ex];
         if(ex){Object.entries(ex).forEach(([k,v])=>f.elements[k].value=v);render(f.dataset.tool);}}
     });
-    setMode('pro');
+    const target=new URLSearchParams(root.location?.search||'').get('open');
+    if(Object.hasOwn(toolById,target))setMode(proModules[target]?'pro':'basic',target);
+    else setMode('pro');
     function dispose(){disposed=true;proDisposers.forEach(fn=>{try{fn();}catch{}});proDisposers.clear();listeners.forEach(([n,f])=>box.removeEventListener(n,f));box.replaceChildren();if(box.parentNode===el)box.remove();if(el.__lnDispose===dispose)delete el.__lnDispose;}
     el.__lnDispose=dispose;return dispose;
   }

@@ -1,8 +1,22 @@
 {
-  "version": "20261227m",
-  "previous": "20261227l",
-  "date": "2026-12-27",
+  "version": "20261228a",
+  "previous": "20261227m",
+  "date": "2026-12-28",
   "records": [
+    {
+      "id": "tool-navigation-28",
+      "date": "2026-12-28",
+      "version": "20261228a",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "工具搜索与返回优化",
+      "summary": "按问题找工具，返回时保留筛选。",
+      "changes": [
+        "支持跨分类查找，直达网段计算、故障向导和面试模板。"
+      ],
+      "href": "/tools/network-toolbox"
+    },
     {
       "id": "local-prompt-generator",
       "date": "2026-12-27",
