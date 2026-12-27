@@ -394,7 +394,7 @@ async function network(path,e,documentPath=false,automatic=false){
    return good;
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -3209,6 +3209,7 @@ window.Hub = (() => {
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
     { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
     { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
+    { id: "prompt-generator", title: "AI 提示词生成器", description: "企业级六项 Prompt、场景模板与本地复制", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
     { id: "config-diff", title: "配置文件对比", description: "两份配置逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
     { id: "network-toolbox", title: "网络工具箱", description: "专业排障、VLSM 网段规划、协议端口与工程计算", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
@@ -3305,7 +3306,7 @@ window.Hub = (() => {
   }
 
   const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
-  const ownLabel = t => (t.id==="config-diff"||t.id==="network-toolbox") ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
+  const ownLabel = t => (t.id==="config-diff"||t.id==="network-toolbox"||t.id==="prompt-generator") ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
   const newLabel = t => {
     const d=window.ITI_RELEASE?.homeToolDebuts?.[t.id];
     return /^\d{4}-\d{2}-\d{2}$/.test(d||"") ? `<small class="tool-new" data-tool-debut="${d}" aria-label="最近七天新增" hidden>NEW</small>` : "";
@@ -3555,10 +3556,12 @@ window.Hub = (() => {
     return detailStyles.get(url);
   }
   async function localDetail(work,id) {
-    const [file,globalName]=id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
+    const [file,globalName]=id==="prompt-generator"?["local-prompt","ITLocalPrompt"]:id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
     const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开本地工具…";work.replaceChildren(status);
     try{
-      await Promise.all([toolStyle("/css/"+file+".css"),U.loadScript(globalName,"/js/"+file+".js")]);
+      const uri="/js/"+file+".js";
+      const load=id==="prompt-generator"&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
+      await Promise.all([toolStyle("/css/"+file+".css"),load]);
       if(!work.isConnected)return false;
       const cleanup=window[globalName].mount(work);
       if(typeof cleanup==="function"){
@@ -3592,7 +3595,7 @@ window.Hub = (() => {
       <div id="hub-work"></div>
     </div>`);
     const work = $("#hub-work");
-    if (id==="config-diff"||id==="network-toolbox") return localDetail(work,id);
+    if (id==="config-diff"||id==="network-toolbox"||id==="prompt-generator") return localDetail(work,id);
     if (id === "qingjian") window.QingJianGuide(work);
     else if (id === "html-runner") window.HtmlRunner.mount(work);
     else if (id === "video-ratio") window.VideoRatio.mount(work);
@@ -8085,7 +8088,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261227l","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"0a4258e29cd406491fb86cea1c0b785aa7d0c2e2122099416833d898aeaddd63","manifestSha":"15a3c274e8dd696eb4ab865905dbd823732b036f01f646b13812a44596c1e837","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261227m","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"18a569bf574955c37117b719dd6607f403a9e437e36eb1e3bd98ba025d671e27","manifestSha":"f7e8c8d100074e1f3ed6a7c036a82846c91f940bfea8bda5bd6e1b82496f6817","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 
@@ -8220,7 +8223,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
   const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
-  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox))?\/?(?:[?#]|$)/.test(path);
+  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator))?\/?(?:[?#]|$)/.test(path);
   const videoActive = () => isVideoTool(parseHash());
   function mayLeaveVideo() {
     const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");

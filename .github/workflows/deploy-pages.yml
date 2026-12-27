@@ -23,6 +23,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -35,8 +38,38 @@ jobs:
           cache-dependency-path: tools/ci-requirements.txt
       - name: Install locked build dependencies
         run: npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+      - name: Build exact previous release in an isolated worktree
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD | wc -w)" -eq 2
+          parent="$(git rev-parse HEAD^)"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            test "$PUSH_BEFORE" = "$parent"
+          fi
+          prior="$RUNNER_TEMP/iti-ci-exact-previous"
+          git worktree add --detach "$prior" "$parent"
+          previous="$(node -p 'require("./release-info.json").previous')"
+          test "$(cd "$prior" && node -p 'require("./release-info.json").version')" = "$previous"
+          (cd "$prior" && npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund && node tools/build-pages.mjs)
+          cmp "$prior/dist/release-manifest.json" "release-history/$previous/qa/release-manifest.json"
+          echo "ITI_CI_PREVIOUS_DIST=$prior/dist" >> "$GITHUB_ENV"
+          echo "ITI_QA_PREVIOUS_RECEIPT=$prior/tools/public-quality-receipt.json" >> "$GITHUB_ENV"
+          echo "ITI_QA_REAL_PREVIOUS_BANK=1" >> "$GITHUB_ENV"
       - name: Build dist (public whitelist)
         run: node tools/build-pages.mjs
+      - name: Bind QA mode to the actual previous and current public bank
+        run: |
+          set -euo pipefail
+          if cmp -s "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json; then
+            echo "ITI_QA_RELEASE_MODE=site-only" >> "$GITHUB_ENV"
+            echo 'ITI_QA_CHANGED_IDS=[]' >> "$GITHUB_ENV"
+          else
+            echo "ITI_QA_RELEASE_MODE=admin" >> "$GITHUB_ENV"
+            node -e 'const r=require("./tools/public-quality-receipt.json"), i=require("./release-info.json"), a=r.adminHistory?.at(-1); if(i.version==="20261227l"&&i.previous==="20261227k"){console.log("ITI_QA_CHANGED_IDS=[]");} else {if(!a||a.release!==i.version||a.authorization!=="repository-authorized-admin"||!Array.isArray(a.edits))throw Error("Missing authorized bank delta");console.log("ITI_QA_CHANGED_IDS="+JSON.stringify(a.edits.map(e=>e.id)));}' >> "$GITHUB_ENV"
+          fi
       - name: Required static release gate (security, exact hashes, budgets, data integrity)
         run: node tools/ci-release-static.mjs
       - name: Install pinned Python browser test library

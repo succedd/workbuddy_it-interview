@@ -63,7 +63,7 @@
     const docsPending=new Map(),docsExecuted=new Set();
     window.itiPublicDocScript=function(path,ready){
       if(ready())return Promise.resolve(true);
-      if(!/^\/(?:js\/(?:docs-loader|docs|docs\/lazy-(?:catalog|body-[a-z0-9-]+))\.js|vendor\/(?:marked|purify)\.min\.js)$/.test(path)||!window.ITI_RELEASE?.assets[path])return Promise.resolve(false);
+      if(!/^\/(?:js\/(?:local-prompt|docs-loader|docs|docs\/lazy-(?:catalog|body-[a-z0-9-]+))\.js|vendor\/(?:marked|purify)\.min\.js)$/.test(path)||!window.ITI_RELEASE?.assets[path])return Promise.resolve(false);
       if(docsExecuted.has(path))return Promise.resolve(ready());
       if(docsPending.has(path))return docsPending.get(path);
       const job=(async()=>{

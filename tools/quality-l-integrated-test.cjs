@@ -112,7 +112,7 @@ function context({rows=[],epoch,editor=false,initialSettings={},state,fail,fetch
  const next=clone(bank);next.version=Q.version+1;next.publishedAt+=100;const nq=next.questions.find(x=>x.id===id);nq.answer+='\n隔离审核测试示例。';nq.updatedAt+=100;
  const approval={baseVersion:Q.version,baseBankSha256:sha(bank),baseReceiptSha256:sha(receipt),targetBankSha256:sha(next),releaseVersion:Q.nextRelease,edits:[{id,keys:['answer','updatedAt'],sha256:sha({answer:nq.answer,updatedAt:nq.updatedAt})}]};
  ok(rebase(bank,receipt,next,approval).minPublicVersion===Q.version+1,'Explicit same-ID administrator review creates next receipt');
- assert.throws(()=>rebase(bank,receipt,next,{...approval,baseVersion:Q.oldVersion}));checks.push('Stale administrator approval refused');
+ if(Q.mode==='site-only-prior-proof'){assert.equal(Q.oldVersion,Q.version);assert.ok(Q.previousReceiptSha&&Q.previousReceiptSha!==approval.baseReceiptSha256);assert.throws(()=>rebase(bank,receipt,next,{...approval,baseReceiptSha256:Q.previousReceiptSha}),/approval must bind both snapshots and current receipt/);}else{assert.throws(()=>rebase(bank,receipt,next,{...approval,baseVersion:Q.oldVersion}));}checks.push('Stale administrator approval refused');
  const result={passed:checks.length,checks,scope:'actual integrated source; public fixtures/synthetic state; mock transactional DB, no real browser, no network, no publishing'};
  result.priorFixture=Q.oldFixture;result.release=Q.release;result.version=Q.version;result.targetId=id;result.answerChanged=Q.answerChanged;console.log(JSON.stringify(result,null,2));console.log('QUALITY_L_INTEGRATED_SOURCE_PASS',checks.length);
 })().catch(e=>{console.error(e);process.exit(1)});

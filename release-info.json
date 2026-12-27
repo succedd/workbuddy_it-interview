@@ -1,8 +1,22 @@
 {
-  "version": "20261227l",
-  "previous": "20261227k",
+  "version": "20261227m",
+  "previous": "20261227l",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "local-prompt-generator",
+      "date": "2026-12-27",
+      "version": "20261227m",
+      "category": "tools",
+      "type": "feature",
+      "featured": true,
+      "title": "AI 提示词生成器",
+      "summary": "8类24个模板，六字段本地生成提示词。",
+      "changes": [
+        "分类搜索、一键套用；编辑和复制不上传。"
+      ],
+      "href": "/tools/prompt-generator"
+    },
     {
       "id": "question-quality-audit-complete",
       "date": "2026-12-27",

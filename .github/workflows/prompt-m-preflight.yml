@@ -1,0 +1,169 @@
+# One-time isolated QA proposal only; not installed or deployed.
+name: ITI M Prompt readonly preflight
+on:
+  push:
+    branches: ['qa/iti-m-prompt-preflight-20261227']
+permissions:
+  contents: read
+concurrency:
+  group: iti-m-prompt-readonly-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'succedd/workbuddy_it-interview' && github.ref == 'refs/heads/qa/iti-m-prompt-preflight-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/deploy-pages.yml
+            /.github/workflows/prompt-m-preflight.yml
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify reviewed current source and exact prior parent
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD | wc -w)" -eq 2
+          test "$(git rev-parse HEAD^)" = cd6f1fb296bf050ec7f598b4bf4b08f410cef842
+          test ! -e data/local-backup.json
+          node tools/prompt-m-preflight-verify.cjs
+      - uses: actions/checkout@v4
+        with:
+          ref: cd6f1fb296bf050ec7f598b4bf4b08f410cef842
+          path: qa-previous-l
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - name: Build exact publicly deployed L in isolation
+        working-directory: qa-previous-l
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = cd6f1fb296bf050ec7f598b4bf4b08f410cef842
+          test ! -e data/local-backup.json
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          node tools/build-pages.mjs
+          printf '%s  %s\n' 1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441 dist/data/published.json | sha256sum -c -
+          printf '%s  %s\n' 040bdbc89082c032fc5aa7b574c54f11582c2766ff78691d0a4e3a68d752b72c dist/release-manifest.json | sha256sum -c -
+          cmp dist/release-manifest.json ../release-history/20261227l/qa/release-manifest.json
+          echo "ITI_CI_PREVIOUS_DIST=$PWD/dist" >> "$GITHUB_ENV"
+          echo "ITI_QA_PREVIOUS_RECEIPT=$PWD/tools/public-quality-receipt.json" >> "$GITHUB_ENV"
+          echo "ITI_QA_REAL_PREVIOUS_BANK=1" >> "$GITHUB_ENV"
+          echo "ITI_QA_RELEASE_MODE=site-only" >> "$GITHUB_ENV"
+          echo 'ITI_QA_CHANGED_IDS=[]' >> "$GITHUB_ENV"
+      - name: Install locked build and browser test dependencies
+        run: |
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          pip install -r tools/ci-requirements.txt
+          python -m playwright install chromium
+      - name: Build public candidate and assert unchanged question data
+        run: |
+          set -euo pipefail
+          node tools/build-pages.mjs
+          cmp "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json
+          cmp "$ITI_CI_PREVIOUS_DIST/data/version.json" dist/data/version.json
+          node tools/release-qa-context.cjs
+          node tools/ci-release-static.mjs
+          node tools/admin-publish-test.cjs
+      - name: Resolve pinned browser
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(headless=True,args=['--no-sandbox']);b.close()
+              print('CHROMIUM_BIN='+p.chromium.executable_path)
+              print('CHROMIUM='+p.chromium.executable_path)
+          PY
+      - name: Required real Chromium gates including Prompt tool and exact previous L upgrade
+        run: python tools/ci-release-browser.py
+      - name: Required synthetic account sync regressions
+        env:
+          ITI_QA_DIST: '1'
+          CASES: numeric,mixed-marked,invalid-keyid,local-preserved,local-tombstone,local-only-unknown
+        run: |
+          python tools/weak-sync-browser.py
+          python tools/account-body-sync-browser.py
+      - name: Report isolated QA success only
+        run: echo 'PROMPT_M_PREFLIGHT_GATES_PASSED_NO_DEPLOYMENT'

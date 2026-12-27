@@ -822,6 +822,7 @@ window.Hub = (() => {
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
     { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
     { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
+    { id: "prompt-generator", title: "AI 提示词生成器", description: "企业级六项 Prompt、场景模板与本地复制", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
     { id: "config-diff", title: "配置文件对比", description: "两份配置逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
     { id: "network-toolbox", title: "网络工具箱", description: "专业排障、VLSM 网段规划、协议端口与工程计算", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
@@ -918,7 +919,7 @@ window.Hub = (() => {
   }
 
   const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
-  const ownLabel = t => (t.id==="config-diff"||t.id==="network-toolbox") ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
+  const ownLabel = t => (t.id==="config-diff"||t.id==="network-toolbox"||t.id==="prompt-generator") ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
   const newLabel = t => {
     const d=window.ITI_RELEASE?.homeToolDebuts?.[t.id];
     return /^\d{4}-\d{2}-\d{2}$/.test(d||"") ? `<small class="tool-new" data-tool-debut="${d}" aria-label="最近七天新增" hidden>NEW</small>` : "";
@@ -1168,10 +1169,12 @@ window.Hub = (() => {
     return detailStyles.get(url);
   }
   async function localDetail(work,id) {
-    const [file,globalName]=id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
+    const [file,globalName]=id==="prompt-generator"?["local-prompt","ITLocalPrompt"]:id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
     const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开本地工具…";work.replaceChildren(status);
     try{
-      await Promise.all([toolStyle("/css/"+file+".css"),U.loadScript(globalName,"/js/"+file+".js")]);
+      const uri="/js/"+file+".js";
+      const load=id==="prompt-generator"&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
+      await Promise.all([toolStyle("/css/"+file+".css"),load]);
       if(!work.isConnected)return false;
       const cleanup=window[globalName].mount(work);
       if(typeof cleanup==="function"){
@@ -1205,7 +1208,7 @@ window.Hub = (() => {
       <div id="hub-work"></div>
     </div>`);
     const work = $("#hub-work");
-    if (id==="config-diff"||id==="network-toolbox") return localDetail(work,id);
+    if (id==="config-diff"||id==="network-toolbox"||id==="prompt-generator") return localDetail(work,id);
     if (id === "qingjian") window.QingJianGuide(work);
     else if (id === "html-runner") window.HtmlRunner.mount(work);
     else if (id === "video-ratio") window.VideoRatio.mount(work);
@@ -1431,7 +1434,7 @@ window.Hub = (() => {
   if (!["portal","learn","ai","interview","tools","updates","docs"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main||!topbar||!footer) return;
-  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox))?\/?$/;
+  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator))?\/?$/;
   const modules={qingjian:["QingJianGuide","/js/qingjian.js"],"html-runner":["HtmlRunner","/js/html-runner.js"],"video-ratio":["VideoRatio","/js/video-ratio.js"]};
   const labels={qingjian:"清鉴", "html-runner":"HTML 在线运行", "video-ratio":"视频比例转换"};
   const standalone=page!=="interview";
@@ -1611,6 +1614,7 @@ window.Hub = (() => {
       }
       if(g!==generation||url!==current())return false;
       if (!await Hub.tools(r.tool||undefined)) return false;
+      if(r.tool==="prompt-generator"&&document.getElementById("pt-output")){remember("/js/local-prompt.js");remember("/css/local-prompt.css");}
     }
     if(g!==generation||url!==current())return false;
     if(!main.querySelector("#hub-content"))return false;
