@@ -1339,7 +1339,7 @@ window.createLearningSync = function (account) {
       const local = await data.snapshot();
       const destination = await store.get(next) || initial(next);
       const source = await store.get(owner) || initial(owner);
-      const keys = new Set([...privateKeys, ...Object.keys(localStorage).filter(k => /^daily_done_\d{4}-\d{2}-\d{2}$/.test(k)),
+      const keys = new Set([...privateKeys, ...Object.keys(localStorage).filter(k => /^(?:daily_done_\d{4}-\d{2}-\d{2}|iti_ai_receipt_v2:[a-f0-9]{64}|iti_grade_history_v2:\d+:\d+)$/.test(k)),
         ...Object.keys(destination.privateData || {})]);
       const privateData = Object.fromEntries([...keys].map(k => [k, localStorage.getItem(k)]));
       let result = next === owner ? local : destination.archive || data.empty();
@@ -2048,6 +2048,39 @@ window.createLearningSync = function (account) {
     if (!r.ok) { const e = new Error((j && j.error) || ("HTTP " + r.status)); e.status = r.status; throw e; }
     return j;
   }
+
+  /* Only the two existing official HTTPS routes. A verified capability selects
+     ONE route before submission: POST is never replayed across a lost response. */
+  A.openVerifiedAI = async function(acceptCapability) {
+    const token=A.getToken(),owner=A.getUser()?.id;
+    if(!token||owner==null){const e=new Error("请先登录");e.status=401;throw e;}
+    const guard=()=>{if(token!==A.getToken()||owner!==A.getUser()?.id||(A.learningActive&&!A.learningActive()))throw new Error("账号已切换，未应用 AI 结果");};
+    const h={"Content-Type":"application/json","Authorization":"Bearer "+token};
+    const picked=localStorage.getItem("stats_api_pick");
+    const eps=dedup([picked].concat(LEARNING_DEFAULTS)).filter(x=>LEARNING_DEFAULTS.includes(x));
+    let selected=null,cap=null;
+    for(const base of eps){
+      guard();
+      try{
+        const {response,value}=await boundedJson(base+"/ai/revision",{method:"GET",headers:h,cache:"no-store",redirect:"error"},12000);
+        guard();
+        if(response.status===401){const e=new Error("请先登录");e.status=401;throw e;}
+        if(response.ok&&(cap=await acceptCapability(value?.revisionProof))){selected=base;break;}
+      }catch(e){guard();if(e.status===401)throw e;}
+    }
+    guard();
+    if(!selected||!cap){const e=new Error("当前正式 AI 版本尚无法核验，请更新页面或稍后重试");e.status=409;throw e;}
+    return {cap,submit:async(kind,body)=>{
+      guard();if(!["variant","grade"].includes(kind))throw new Error("参数错误");
+      let r;
+      try{r=await boundedJson(selected+"/ai/"+kind,{method:"POST",headers:h,body:JSON.stringify(body),cache:"no-store",redirect:"error"},85000);}
+      catch(_){guard();throw new Error("AI 提交回执未确认，未自动重发；稍后手动重试将优先核对同版本缓存");}
+      guard();
+      if(!r.response.ok){const e=new Error(r.value?.error||("AI 请求失败 HTTP "+r.response.status));e.status=r.response.status;throw e;}
+      if(!r.value||typeof r.value!=="object")throw new Error("AI 提交回执未确认，未自动重发");
+      return r.value;
+    }};
+  };
 
   /* ---------------- 注册 / 登录 / 退出 ---------------- */
   /* turnstileToken：人机验证令牌（可空）。后端未配 TURNSTILE_SECRET 时这个字段
@@ -6299,7 +6332,10 @@ async function pageHelp() {
         if (opts.dup === "overwrite") { await db.questions.update(dup.id, r.data); success++; continue; }
         // new
       }
-      await db.questions.add(Object.assign({ createdAt: Date.now(), updatedAt: Date.now(), views: 0, favorites: 0, aiScore: 0, positionIds: [], relatedIds: [] }, r.data));
+      const row=Object.assign({createdAt:Date.now(),updatedAt:Date.now(),views:0,favorites:0,aiScore:0,positionIds:[],relatedIds:[]},r.data);
+      // This is the explicit import-confirmation path, not private backup restore.
+      if(window.Auth?.isAdmin?.()&&row.status==="published"){row._adminIntent={kind:"add",release:Services.qualityFence.anchor.release,at:Services.qualityFence.anchor.at,before:{},keys:[]};}
+      await db.questions.add(row);
       success++;
     }
     await Services.reload();

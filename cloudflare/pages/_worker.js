@@ -689,6 +689,27 @@ export default {
     const hub = HUB_RE.test(path), recorder = RECORDER_RE.test(path);
     if (path.startsWith("/__iti_release/") || (!hub && !recorder && INTERNAL_RE.test(path))) return harden(notFound(), path);
 
+    // Exact public AI verification metadata only. This is an intentional
+    // server-to-server public digest endpoint, not a bypass of the /data gate.
+    // No authored question/answer, private records, secret, or caller URL is accepted.
+    let aiMeta=null;
+    if(path==="/ai-revision/publication")aiMeta="/data/ai-revision-publication.json";
+    else if(path==="/ai-revision/version")aiMeta="/data/version.json";
+    else {
+      const m=/^\/ai-revision\/index\/([1-9][0-9]{2,8})-([1-9][0-9]{12})\/([0-8])$/.exec(path);
+      if(m)aiMeta="/data/ai-revision-index/"+m[1]+"-"+m[2]+"/"+m[3]+".json";
+    }
+    if(aiMeta||path==="/release-info.json"||path==="/release-manifest.json"){
+      if(url.search||!["GET","HEAD"].includes(request.method))return harden(notFound(),path);
+      const target=new URL(aiMeta||path,url.origin);
+      const r=await env.ASSETS.fetch(new Request(target,{method:request.method,headers:{"accept":"application/json"}}));
+      if(r.status!==200||!/^application\/json\b/i.test(r.headers.get("content-type")||""))return harden(notFound(),path);
+      const h=new Headers(r.headers);
+      h.set("cache-control","no-store, no-transform");h.set("cdn-cache-control","no-store");
+      h.set("x-robots-tag","noindex, nofollow");h.set("x-content-type-options","nosniff");
+      return harden(new Response(r.body,{status:200,headers:h}),path);
+    }
+
     const isData = path === "/data" || path.indexOf("/data/") === 0;
     /* 静态图片（含逐题 OG 封面）不参与 UA 过滤：微信/QQ 的图片抓取代理
        有时不带 UA 或带自定义 UA，此前会被 "empty-ua" 403 掉，表现为

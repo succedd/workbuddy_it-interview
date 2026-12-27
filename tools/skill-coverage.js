@@ -1,16 +1,20 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
+const { TextEncoder } = require("node:util");
 
 // Use the browser's actual matching rules, not a second approximation in the build.
 function skillCoverage(data) {
-  const box = { DB: { db: {} } };
+  const box = { DB: { db: {} }, crypto: webcrypto, TextEncoder, PAGE_VER: JSON.parse(fs.readFileSync(path.join(__dirname, "../release-info.json"), "utf8")).version };
   box.window = box;
+  // Same order as the actual browser core. No second implementation of skill matching.
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../js/quality-fence-v2.js"), "utf8"), box);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../js/services.js"), "utf8"), box);
   const s = box.Services;
   s.categories = data.categories || [];
   const categories = new Map(s.categories.map(c => [c.id, c.name]));
-  s.questions = data.questions.map(q => ({ ...q, catName: categories.get(q.categoryId) || "" }));
+  s.questions = data.questions.filter(q=>!Object.hasOwn(data.withdrawnQuestions||{},String(q.id))).map(q => ({ ...q, catName: categories.get(q.categoryId) || "" }));
   const positions = new Map((data.positions || []).map(p => [p.id, p]));
   const pools = new Map();
   const seen = new Set(), ids = new Set(), requiredRoles = new Set();

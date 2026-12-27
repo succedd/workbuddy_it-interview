@@ -38,6 +38,10 @@
   const SEED_ONLY_MAX = 400;     // 本机题数 ≤ 此值且从未同步过 => 视为「只有种子库」
 
   const C = {};
+  // A caller cannot substitute unverified top-level metadata while retaining a known rows array.
+  const verifiedSnapshots=new WeakSet();
+  const freezeTree=obj=>{if(obj&&typeof obj==="object"&&!Object.isFrozen(obj)){Object.values(obj).forEach(freezeTree);Object.freeze(obj);}return obj;};
+  const acceptSnapshot=data=>{freezeTree(data);verifiedSnapshots.add(data);return data;};
 
   /* ---------- 配置 ---------- */
   C.token = () => (typeof localStorage !== "undefined" ? (localStorage.getItem(LS_TOKEN) || "") : "");
@@ -52,16 +56,10 @@
   /* 编辑端：本机配置了发布 Token，本地数据为主 */
   C.isEditor = () => !!C.token();
 
-  C.autoEnabled = function () {
-    if (typeof localStorage === "undefined") return false;
-    return localStorage.getItem(LS_AUTO) !== "0";   // 默认开启
-  };
-  C.setAutoEnabled = function (on) {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(LS_AUTO, on ? "1" : "0");
-    if (!on) { C._dirty = false; unbindUnload(); clearTimeout(C._timer); C._emit(); }
-    else if (C._dirty) C._schedule();
-  };
+  // The historical two-file uploader cannot create a bound, reviewed release.
+  const ADMIN_AUTO="iti_admin_publish_auto_v1";
+  C.autoEnabled=()=>typeof localStorage!=="undefined"&&localStorage.getItem(ADMIN_AUTO)==="1";
+  C.setAutoEnabled=on=>{localStorage.setItem(ADMIN_AUTO,on?"1":"0");if(on){C.installHooks();if(C._dirty)C._schedule();}else{clearTimeout(C._timer);unbindUnload();}C._emit();};
 
   /* 自动恢复降质答案：默认开启 */
   C.autoRestoreEnabled = function () {
@@ -111,49 +109,36 @@
 
   function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
 
-  /* ---------- 通用文件上传（GitHub Contents API，乐观锁重试） ---------- */
-  C.putFile = async function (path, content, message, branch) {
-    const tok = C.token();
-    if (!tok) throw new Error("尚未配置发布 Token");
-    const br = branch || C.branch();
-    const b64 = btoa(unescape(encodeURIComponent(content)));
-    const api = "https://api.github.com/repos/" + C.repo() + "/contents/" + path;
-    let lastErr = null;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      /* 每次尝试都重新取最新 sha，避免多标签页 / 并发提交造成的 stale sha */
-      let sha = null;
-      try {
-        const r = await fetchT(api + "?ref=" + encodeURIComponent(br), {
-          headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json" }
-        }, 10000);
-        if (r.ok) { const j = await r.json(); sha = j.sha || null; }
-      } catch (e) { /* 网络抖动：sha 为 null，下面走创建路径 */ }
-      const body = { message: message, content: b64, branch: br };
-      if (sha) body.sha = sha;   // 文件存在才带 sha，否则创建
-      try {
-        const r = await fetchT(api, {
-          method: "PUT",
-          headers: {
-            "Authorization": "Bearer " + tok,
-            "Accept": "application/vnd.github+json",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(body)
-        }, 30000);
-        if (r.ok) return await r.json().catch(() => ({}));
-        const j = await r.json().catch(() => ({}));
-        const msg = (j && j.message) ? String(j.message) : ("HTTP " + r.status);
-        lastErr = new Error("GitHub：" + msg);
-        /* 仅冲突类错误重试：sha 不匹配 / 缺 sha（文件已存在但 GET 失败） / 分支问题 */
-        const retryable = /does not match|sha.*(wasn't|was not) supplied|branch.*(not found|did not match)/i.test(msg);
-        if (!retryable || attempt === 4) throw lastErr;
-      } catch (e) {
-        lastErr = e;
-        if (attempt === 4) throw e;
-      }
-      await new Promise(res => setTimeout(res, 700 * (attempt + 1)));  // 退避后重取最新 sha
+  /* This legacy contents helper is retained only for encrypted backups on
+     main. The public release branch can be advanced solely by trusted CI. */
+  C.putFile=async function(path,content,message,branch){
+    const tok=C.token(),br=branch||C.branch();
+    if(!tok)throw Error("尚未配置发布 Token");
+    if(path!=="data/local-backup.json"||br!=="main")throw Error("不允许旧单文件接口写入正式题库或公开图片");
+    const incoming=JSON.parse(content);
+    if(incoming.v!==1||!incoming.ciphertext||!Number.isSafeInteger(incoming.savedAt))throw Error("仅接受加密备份");
+    const api="https://api.github.com/repos/"+C.repo()+"/contents/"+path,headers={Authorization:"Bearer "+tok,Accept:"application/vnd.github+json"};
+    const b64=btoa(unescape(encodeURIComponent(content)));
+    for(let i=0;i<3;i++){
+      const get=await fetchT(api+"?ref=main",{headers,cache:"no-store",redirect:"error"},15000,async r=>({status:r.status,ok:r.ok,j:r.ok?await r.json():null}));
+      let sha=null;
+      if(get.ok){sha=get.j.sha;if(!/^[a-f0-9]{40}$/.test(sha||""))throw Error("无法验证现有加密备份，未覆盖");
+        let encoded=get.j.content;
+        if(typeof encoded!=="string"||!encoded){const blob=await fetchT("https://api.github.com/repos/"+C.repo()+"/git/blobs/"+sha,{headers,cache:"no-store",redirect:"error"},15000,async r=>({ok:r.ok,j:r.ok?await r.json():null}));if(!blob.ok||blob.j.sha!==sha||typeof blob.j.content!=="string")throw Error("无法认证现有加密备份，未覆盖");encoded=blob.j.content;}
+        const old=JSON.parse(decodeURIComponent(escape(atob(encoded.replace(/\s/g,"")))));
+        if(old.v!==1||!old.ciphertext||!Number.isSafeInteger(old.savedAt))throw Error("加密备份格式异常，未覆盖");
+        if(old.ciphertext===incoming.ciphertext&&old.salt===incoming.salt&&old.iv===incoming.iv)return {content:{sha}};
+        if(old.savedAt>=incoming.savedAt)throw Error("云端已有时间更新或相同的加密备份，未覆盖");
+      }else if(get.status!==404)throw Error("无法核实现有加密备份（HTTP "+get.status+"），未覆盖");
+      const body={message,content:b64,branch:"main",...(sha?{sha}:{})};
+      try{
+        const put=await fetchT(api,{method:"PUT",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error"},30000,async r=>({status:r.status,ok:r.ok,j:r.ok?await r.json():null}));
+        if(put.ok&&put.j?.content?.sha)return put.j;
+        if(![409,422].includes(put.status))throw Object.assign(Error("加密备份请求失败（HTTP "+put.status+"）"),{terminal:true});
+      }catch(e){if(e.terminal||i===2)throw e;}
+      await sleep(300*(i+1));
     }
-    throw lastErr;
+    throw Error("加密备份并发冲突；旧备份未被盲目覆盖");
   };
 
   /* ---------- 拉取云端快照 ----------
@@ -179,9 +164,9 @@
           /* version 兼容：历史快照恒为 1；2026-08-27 起扩充流水线每次合并会递增，
              因此只要求是正整数，不再限定 ===1 */
           if (j && Number.isInteger(j.version) && j.version >= 1 && Array.isArray(j.questions) &&
-              await verifyQualityRows(j.questions,j.publishedAt,true)) {
+              await Services.qualityFence.verifyFull(j)) {
             C._lastFetch = { ok: true, reason: "", attempts: i + 1, at: Date.now(), count: j.questions.length };
-            return j;
+            return acceptSnapshot(j);
           }
           reason = "badPayload";
         } else {
@@ -221,122 +206,67 @@
   async function getLocalIndex() {
     const at = await DB.getSetting("cloudSyncedAt");
     if (!localIndex || localIndex.at !== at) {
-      localIndex = { at, map: (await DB.getSetting("shardMap")) || {} };
+      localIndex = { at, version: Services.qualityPolicy.version, map: (await DB.getSetting("shardMap")) || {} };
     }
     return localIndex;
   }
 
-  // 仅复用同一版、同一片的成功结果。失败后立即释放请求，手动重试无需刷新页面。
-  C.fetchShard = async function (name, index) {
-    if (!/^s\d+$/.test(name)) return null;
-    const { at, map } = index || await getLocalIndex();
-    if (!at) return null;
-    const key = at + ":" + name;
-    const hit = shardCache.get(name);
-    if (hit && hit.at === at) return hit.questions;
-    if (shardInflight.has(key)) return shardInflight.get(key);
-    const request = (async () => {
-      try {
-        const { data } = await fetchJson(SHARD_PATH + name + ".json", { cache: "no-cache" }, SHARD_TIMEOUT);
-        if (!data || data.name !== name || data.publishedAt !== at || !Array.isArray(data.questions)) return null;
-        const ids = new Set(Object.keys(map).filter(id => map[id] === name).map(Number));
-        if (!ids.size || data.questions.length !== ids.size || data.questions.some(q =>
-          !q || !ids.delete(q.id) || typeof q.answer !== "string" || !q.answer.trim())) return null;
-        // Verify approved fields before ANY successful cache or persistent fill.
-        // A same-version corrupted response is not a legitimate current shard.
-        if(!await verifyQualityRows(data.questions,at,false))return null;
-        shardCache.set(name, { at, questions: data.questions });
-        return data.questions;
-      } catch (_) { return null; }
+  // Only the current release may memoize a successful authenticated shard.
+  C.fetchShard = async function(name,index){
+    const ix=index||await getLocalIndex(),p=Services.qualityPolicy;
+    if(!/^s\d+$/.test(name)||ix.at!==p.at||ix.version!==p.version)return null;
+    const key=p.at+":"+name;
+    const hit=shardCache.get(name);
+    if(hit&&hit.at===ix.at)return hit.questions;
+    if(navigator.onLine===false)return null;
+    if(shardInflight.has(key))return shardInflight.get(key);
+    const request=(async()=>{
+      try{
+        const {data}=await fetchJson(SHARD_PATH+name+".json",{cache:"no-cache"},SHARD_TIMEOUT);
+        const rows=await Services.qualityFence.verifyShard(data,ix);
+        if(!rows)return null;
+        shardCache.set(name,{at:ix.at,questions:rows});return rows;
+      }catch(_){return null;}
     })();
-    shardInflight.set(key, request);
-    try { return await request; } finally { shardInflight.delete(key); }
+    shardInflight.set(key,request);
+    try{return await request;}finally{shardInflight.delete(key);}
   };
 
-
-  // Corrected question bodies must never be served from a superseded cache.
-  // This targeted online path does not overwrite the bank or personal history.
+  // Targeted online path never mutates a local older bank or its personal records.
   let reviewedManifest,reviewedManifestRequest;
-  const reviewedRequests=new Map();
-  const reviewedMemory=new Map();
   async function currentReviewedManifest(){
     if(reviewedManifest)return reviewedManifest;
     if(reviewedManifestRequest)return reviewedManifestRequest;
-    const p=(async()=>{
-      const data=await C.fetchManifestSnapshot(true,{metaOnly:true,manifestBytes:10000});
-      const policy=Services.qualityPolicy;
-      if(!data||data.version<policy.version||data.publishedAt<policy.at)return null;
-      reviewedManifest=data;return data;
-    })();
+    const p=C.fetchManifestSnapshot(true,{metaOnly:true,manifestBytes:10000});
     reviewedManifestRequest=p;
-    try{return await p;}finally{if(reviewedManifestRequest===p)reviewedManifestRequest=null;}
-  }
-  function canonicalQuality(v){
-    if(v===null||typeof v!=="object")return JSON.stringify(v);
-    if(Array.isArray(v))return "["+v.map(canonicalQuality).join(",")+"]";
-    return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonicalQuality(v[k])).join(",")+"}";
-  }
-  async function verifyQualityRows(rows,at,complete){
-    const policy=Services.qualityPolicy;
-    if(Number(at||0)<policy.at)return true;
-    if(!globalThis.crypto?.subtle||!Array.isArray(rows))return false;
-    const filtered=rows.filter(q=>q&&policy.questions[q.id]);
-    if(complete&&new Set(filtered.map(q=>q.id)).size!==Object.keys(policy.questions).length)return false;
-    const encoder=new TextEncoder();
-    // Limit concurrent WebCrypto requests; keep lightweight routes and old
-    // unchanged rows out of this path. Bounded per-shard validation only.
-    for(let i=0;i<filtered.length;i+=32){
-      const check=await Promise.all(filtered.slice(i,i+32).map(async q=>{
-        const e=policy.questions[q.id];
-        if(q.createdAt!==e.c||e.keys.some(k=>typeof q[k]==="undefined"))return false;
-        const fields=Object.fromEntries(e.keys.map(k=>[k,q[k]]));
-        const bytes=await crypto.subtle.digest("SHA-256",encoder.encode(canonicalQuality(fields)));
-        return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("")===e.sha256;
-      }));
-      if(check.some(x=>!x))return false;
-    }
-    return true;
+    try{const data=await p;if(data)reviewedManifest=data;return data;}
+    finally{if(reviewedManifestRequest===p)reviewedManifestRequest=null;}
   }
   async function verifiedReviewedQuestion(id){
-    const e=Services.qualityPolicy.questions[id];
-    if(!e)return null;
-    if(reviewedMemory.has(id))return reviewedMemory.get(id);
-    if(navigator.onLine===false||!globalThis.crypto?.subtle)return null;
-    if(reviewedRequests.has(id))return reviewedRequests.get(id);
-    const p=(async()=>{
-      const snapshot=await currentReviewedManifest();
-      if(!snapshot)return null;
-      const meta=snapshot.questions.find(row=>row.id===id&&row.status==="published");
-      const index={at:snapshot.publishedAt,map:snapshot._shardMap};
-      if(!meta||!index.map[id])return null;
-      const shard=await C.fetchShard(index.map[id],index);
-      const body=shard?.find(row=>row.id===id);
-      if(!body)return null;
-      const full={...meta,...body};
-      if(!await verifyQualityRows([full],snapshot.publishedAt,false)){
-        shardCache.delete(index.map[id]);reviewedManifest=null;return null;
-      }
-      reviewedMemory.set(id,full);return full;
-    })().catch(()=>null);
-    reviewedRequests.set(id,p);
-    try{return await p;}finally{reviewedRequests.delete(id);}
+    if(navigator.onLine===false)return null;
+    const snap=await currentReviewedManifest();
+    if(!snap)return null;
+    const ix={at:snap.publishedAt,version:snap.version,map:snap._shardMap};
+    const arr=await C.fetchShard(ix.map[id],ix);
+    const row=arr?.find(q=>q.id===id)||null;
+    return Services.isOfficialWithdrawn(row)?null:row;
   }
-  /* 只使用本机已应用的索引，避免分享、复核或后台检查新版本时串用其他版本的分片。 */
-  C.ensureQuestionBody = async function (qid) {
-    const id = Number(qid);
-    if (!id) return null;
-    const index = await getLocalIndex();
-    if(Services.requiresCurrentQuestion(id,index.at))return verifiedReviewedQuestion(id);
-    const name = index.map[id];
-    const arr = await C.fetchShard(name, index);
-    if (!arr || await DB.getSetting("cloudSyncedAt") !== index.at) return null;
-    // 手动重试成功的整片也要落盘，避免用户在下一次后台重试前关页而丢失进度。
-    if (!C.isEditor()) {
-      try {
-        if (await saveAnswers(index.at, name, arr)) await Services.reload();
-      } catch (e) { console.warn("[cloud] 答案暂未写入本机", e); }
-    }
-    return arr.find(q => q.id === id) || null;
+  C.ensureQuestionBody=async function(qid){
+    const id=Number(qid),p=Services.qualityPolicy;
+    if(!id)return null;
+    const raw=await DB.db.questions.get(id),index=await getLocalIndex();
+    if(!raw||index.at>p.at||raw._qualityImported||raw._qualityLocal||raw._qualityAdminDraft||raw._adminIntent||raw._adminWithdrawal||Services.isOfficialWithdrawn(raw))return null;
+    const view=await Services.publicQuestionView(raw,index.at);
+    if(view?._qualityLocal||view?._qualitySeed||view?._qualityWithdrawn)return null;
+    if(view?.answer&&!view._qualityPending)return view;
+    if(navigator.onLine===false)return null;
+    if(p.questions[id]&&(index.at!==p.at||!index.map[id]))return verifiedReviewedQuestion(id);
+    const name=index.map[id],arr=await C.fetchShard(name,index);
+    if(!arr||await DB.getSetting("cloudSyncedAt")!==index.at)return null;
+    const full=arr.find(q=>q.id===id&&q.createdAt===raw.createdAt);
+    if(!full)return null;
+    if(!C.isEditor())try{if(await saveAnswers(index.at,name,arr))await Services.reload();}catch(e){console.warn("[cloud] 答案暂未写入本机",e);}
+    return full;
   };
 
   /* 用 manifest + 分片组装出一个「与 fetchRemote 同构」的快照对象。
@@ -353,140 +283,22 @@
         m=await req.promise;
       }else m = (await fetchJson(url, noCache ? { cache: "no-store" } : undefined, mb)).data;
     } catch (e) { return null; }
-    if (!m || m.schema !== "manifest-v1" || !Array.isArray(m.questions)) return null;
-    /* ⚠️ 这里曾经用 version.json 的 count 做硬校验（题数必须严格相等），
-       结果是**分片功能线上从未生效过**：线上 version.json 报 1519 题、
-       而题库实际 1540 题（两个发布流程各写各的，天然会漂移），
-       校验永远失败 → 每次都静默回退整包 published.json（2.9MB）。
-       教训：不要用「另一个可独立变化的文件」去校验本文件的正确性。
-
-       现在改为校验 manifest 与分片的**自洽性**（见下面拉完分片后的题数比对）——
-       manifest 与 shards 由 tools/split-published.py 一次产出，它们之间必须一致，
-       这个约束才是真正有意义的。外部指纹只用于「要不要重新下载」的判断，
-       不该拿来决定「这份数据能不能用」。 */
-    if (!Number.isInteger(m.publishedAt) || !m.publishedAt || !m.questions.length ||
-        !Array.isArray(m.shards) || !m.shards.length || m.shards.some(n => !/^s\d+$/.test(n))) return null;
-    const names = m.shards, map = {};
-    if (new Set(names).size !== names.length) return null;
-    for (const q of m.questions) {
-      if (!q || !Number.isInteger(q.id) || q.id <= 0 || map[q.id] || !names.includes(q._sh)) return null;
-      const e=Services.qualityPolicy.questions[q.id];
-      if(m.publishedAt>=Services.qualityPolicy.at&&e&&(q.createdAt!==e.c||(Object.hasOwn(e,"title")&&q.title!==e.title)||(Object.hasOwn(e,"type")&&q.type!==e.type)))return null;
-      map[q.id] = q._sh;
-    }
-    if(m.publishedAt>=Services.qualityPolicy.at){
-      const policy=Services.qualityPolicy,byId=new Map(m.questions.map(q=>[q.id,q]));
-      if(!globalThis.crypto?.subtle||Object.keys(policy.questions).some(id=>!map[id]))return null;
-      const meta=[];
-      for(const id of Object.keys(policy.questions).map(Number).sort((a,b)=>a-b)){
-        const keys=policy.questions[id].keys.filter(k=>["title","type","source","aiScore"].includes(k));
-        if(!keys.length)continue;
-        const q=byId.get(id);if(!q||keys.some(k=>typeof q[k]==="undefined"))return null;
-        meta.push({id,fields:Object.fromEntries(keys.map(k=>[k,q[k]]))});
-      }
-      const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonicalQuality(meta)));
-      const hash=[...new Uint8Array(raw)].map(x=>x.toString(16).padStart(2,"0")).join("");
-      if(meta.length!==policy.metaCount||hash!==policy.metaSha256)return null;
-    }
-    if (new Set(Object.values(map)).size !== names.length) return null;
-
-    /* ---- metaOnly：首访专用，只拿元数据不拿答案 ----
-       为什么首访要这样：实测首访若把 manifest + 全部 6 片都拉下来要 3.4MB 原文，
-       比整包 published.json(1.64MB) **还多**（分片的价值在回访者的「指纹没变就跳过」，
-       对首访反而是负优化）。而首屏真正需要的只是「有哪些题、标题/分类/难度」——
-       列表、筛选、统计全靠元数据就能渲染。
-       所以首访只拉 manifest（br 约 123KB），答案改成：
-         · 打开某道题时按片懒加载（C.ensureQuestionBody，已有）
-         · 首屏渲染完成后在后台静默补齐（C.hydrateAnswers）
-       这样首访传输量从 3.4MB 降到约 0.9MB 原文（br 约 123KB）。 */
-    if (o.metaOnly) {
-      const metaQuestions = m.questions.map(meta => {
-        const c = Object.assign({}, meta);
-        delete c._sh;
-        /* answer 留空：由懒加载 / 后台补齐填上。绝不能留 undefined，
-           否则下游 `(q.answer || "")` 之外的原地拼接会产出 "undefined"。 */
-        if (c.answer == null) c.answer = "";
-        if (c.body == null) c.body = "";
-        return c;
-      });
-      return {
-        version: m.version,
-        publishedAt: m.publishedAt,
-        categories: m.categories || [],
-        positions: m.positions || [],
-        positionSkills: m.positionSkills || [],
-        questions: metaQuestions,
-        removedQuestions: m.removedQuestions || {},
-        _fromManifest: true,
-        _shardMap: map,
-        _reviewFields: m.reviewFields === true,
-        _metaOnly: true
-      };
-    }
-
-    const index = { at: m.publishedAt, map };
-    const got = await Promise.all(names.map(n => C.fetchShard(n, index)));
-    const missing = names.map((_, i) => i).filter(i => !got[i]);
-    if (missing.length && navigator.onLine !== false) {
-      await sleep(900);
-      await Promise.all(missing.map(async i => { got[i] = await C.fetchShard(names[i], index); }));
-    }
-
-    /* ⚠️ 严格的一票否决：只要有**任何一片**没拉下来，整个 manifest 快照直接作废，
-       回退整包 published.json。
-       为什么不能「部分接受」——applyRemote 是整包替换本机题库，编辑端还会把它
-       推回云端。若带着「部分题目 answer 为空」的快照做替换，等于用空答案覆盖了
-       云端的好答案，而且题数没减少，guardAgainstShrink 拦不住。
-       宁可多下一次 780KB，也不能出现这种静默降质。 */
-    const missShards = names.filter((n, i) => !got[i]);
-    if (names.length && missShards.length) return null;
-
-    /* 自洽校验：所有分片的题目数之和必须等于 manifest 声明的题数。
-       两者由同一次 split-published.py 产出，对不上就说明 manifest 与 shards
-       不是同一批（例如只重发了其中一个），此时拼出来的快照会缺题 —— 弃用。 */
-    let shardTotal = 0;
-    for (const g of got) shardTotal += g ? g.length : 0;
-    if (shardTotal !== m.questions.length) {
-      console.warn("[cloud] manifest 与分片题数不一致，回退整包：manifest=" +
-        m.questions.length + " shards=" + shardTotal);
-      return null;
-    }
-
-    /* 以 manifest 元数据为骨架，叠加分片里的 answer/body 字段。
-       合并策略：manifest 打底（保证 id/title/categoryId 等一定在），
-       分片里同id 的对象用它的 answer/body/firstPrinciples 覆盖。 */
-    const byId = {};
-    names.forEach((n, i) => {
-      const arr = got[i];
-      if (!arr) return;
-      for (const q of arr) byId[Number(q.id)] = q;
-    });
-    const questions = m.questions.map(meta => {
-      const body = byId[Number(meta.id)];
-      if (!body) return null;               /* 理论到不了这里（一票否决已拦），留作兜底 */
-      const merged = Object.assign({}, meta, body);
-      delete merged._sh;
-      /* 分片里的 remark 是本机批注，不该从云端来（历史行为就是不带 remark 的） */
-      if (merged.remark == null) delete merged.remark;
-      return merged;
-    }).filter(Boolean);
-    if (questions.length !== m.questions.length) return null;
-
-    C._manifestById = {};
-    for (const q of m.questions) C._manifestById[Number(q.id)] = q;
-
-    return {
-      version: m.version,
-      publishedAt: m.publishedAt,
-      categories: m.categories || [],
-      positions: m.positions || [],
-      positionSkills: m.positionSkills || [],
-      questions: questions,
-      removedQuestions: m.removedQuestions || {},
-      _fromManifest: true,
-      _shardMap: map,
-      _missShards: missShards
-    };
+    const index=await Services.qualityFence.verifyManifest(m);
+    if(!index)return null;
+    const names=m.shards,map=index.map;
+    C._manifestById=Object.fromEntries(m.questions.map(q=>[q.id,q]));
+    const base={version:m.version,publishedAt:m.publishedAt,categories:m.categories,positions:m.positions,positionSkills:m.positionSkills,
+      ...(Object.hasOwn(m,"removedQuestions")?{removedQuestions:m.removedQuestions}:{})};
+    if(o.metaOnly)return acceptSnapshot({...base,questions:index.metaRows,_fromManifest:true,_shardMap:map,_reviewFields:m.reviewFields===true,_metaOnly:true});
+    const got=await Promise.all(names.map(n=>C.fetchShard(n,index)));
+    const missing=names.map((_,i)=>i).filter(i=>!got[i]);
+    if(missing.length&&navigator.onLine!==false){await sleep(900);await Promise.all(missing.map(async i=>{got[i]=await C.fetchShard(names[i],index);}));}
+    if(got.some(x=>!x))return null;
+    const byId=new Map(got.flat().map(q=>[q.id,q]));
+    if(byId.size!==m.questions.length)return null;
+    const full={...base,questions:m.questions.map(q=>byId.get(q.id))};
+    if(!await Services.qualityFence.verifyFull(full))return null;
+    return acceptSnapshot({...full,_fromManifest:true,_shardMap:map,_missShards:[]});
   };
 
   /* fetchRemote 的分片版：优先走 manifest，失败自动回退整包。
@@ -512,7 +324,7 @@
   async function answerProgress(index) {
     const db = DB.db;
     return db.transaction("rw", db.settings, db.questions, async () => {
-      if (C.isEditor() || await DB.getSetting("cloudSyncedAt") !== index.at) return [];
+      if (C.isEditor() || index.at!==Services.qualityPolicy.at || await DB.getSetting("cloudSyncedAt") !== index.at) return [];
       const state = await DB.getSetting("answerSync");
       if (state) return state.at === index.at ? state.pending : [];
       const missing = new Set();
@@ -532,19 +344,13 @@
       const state = await DB.getSetting("answerSync");
       if (!state || state.at !== at || !state.pending.includes(name) ||
           await DB.getSetting("cloudSyncedAt") !== at || C.isEditor()) return 0;
-      const rows = await db.questions.bulkGet(arr.map(q => q.id));
-      const changes = [];
-      arr.forEach((q, i) => {
-        const row = rows[i];
-        if (!row || row.answer || row.title !== q.title) return;
-        row.answer = q.answer;
-        if (!row.body && q.body) row.body = q.body;
-        if (!row.firstPrinciples && q.firstPrinciples) row.firstPrinciples = q.firstPrinciples;
-        changes.push(row);
-      });
+      const rows = (await db.questions.bulkGet(arr.map(q => q.id))).filter(Boolean);
+      // planHydrate uses only already verified immutable network rows; no crypto or network here.
+      const changes=await Services.qualityFence.planHydrate({localEpoch:at,name,rows,verifiedShard:arr,editor:false});
       if (changes.length) await db.questions.bulkPut(changes);
-      state.pending = state.pending.filter(n => n !== name);
-      await DB.setSetting("answerSync", state);
+      const filled=new Set(changes.map(q=>q.id));
+      if(!rows.some(q=>!q.answer&&!q._qualityImported&&!q._qualityLocal&&!q._qualityAdminDraft&&!filled.has(q.id)))state.pending=state.pending.filter(n=>n!==name);
+      await DB.setSetting("answerSync",state);
       return changes.length;
     });
   }
@@ -552,7 +358,7 @@
   async function hydrate(shouldContinue) {
     if (C.isEditor()) return { hydrated: 0, failed: 0 };
     const index = await getLocalIndex();
-    if (!index.at || !Object.keys(index.map).length) return { hydrated: 0, failed: 0 };
+    if (index.at!==Services.qualityPolicy.at || !Object.keys(index.map).length || navigator.onLine===false) return { hydrated: 0, failed: 0 };
     const names = await answerProgress(index);
     let updated = 0, failed = 0;
     for (const name of names) {
@@ -600,17 +406,10 @@
   };
   /* 只拉 manifest 元数据（不拉分片/答案），用于分享前查「这个 id 在线上是否存在 / 同名题对应哪个 id」。
      体积约 1MB 原文 / 123KB br，按需调用并缓存；失败返回 null，调用方走本地兜底。 */
-  C.fetchManifestIndex = async function (opt) {
-    if (C._manifestById && Object.keys(C._manifestById).length) return C._manifestById;
-    const o = opt || {};
-    try {
-      const { data: m } = await fetchJson(MANIFEST_PATH + "?v=" + Date.now(), { cache: "no-store" }, o.timeout || 6000);
-      if (!m || !Array.isArray(m.questions)) return null;
-      const idx = {};
-      for (const q of m.questions) idx[Number(q.id)] = q;
-      C._manifestById = idx;
-      return idx;
-    } catch (e) { return null; }
+  C.fetchManifestIndex=async function(opt){
+    if(C._manifestById&&Object.keys(C._manifestById).length)return C._manifestById;
+    const snap=await C.fetchManifestSnapshot(true,{metaOnly:true,manifestBytes:opt?.timeout||6000});
+    return snap?C._manifestById:null;
   };
 
   /* 由快照对象构造指纹文本（发布侧复用，保证两端字段一致） */
@@ -637,27 +436,30 @@
       .map(k => [parseInt(k, 10), parseInt(map[k], 10)])
       .filter(p => p[0] && p[1] && p[0] !== p[1]);
     if (!pairs.length) return out;
-    try { await DB.setSetting("removedMap", map); } catch (_) {}   /* 缓存映射，供账号云同步合并后再次清理 */
+    const isPersonal=q=>q&&(q._qualityImported||q._qualityLocal||q._qualityAdminDraft||q._adminIntent||q._adminWithdrawal||q.status!=="published"||["manual","ai","import","submission","seed"].includes(q.source));
+    const safeMap={};
     try {
-      await db.transaction("rw", [db.questions, db.questionVersions, db.favorites, db.histories, db.weakBank], async () => {
-        for (const pair of pairs) {
-          const from = pair[0], to = pair[1];
-          if (await db.questions.get(from)) { await db.questions.delete(from); out.removed++; }
-          const vers = await db.questionVersions.where("questionId").equals(from).toArray();
-          for (const v of vers) await db.questionVersions.delete(v.id);
-          for (const store of [db.favorites, db.histories, db.weakBank]) {
-            const olds = await store.where("questionId").equals(from).toArray();
-            if (!olds.length) continue;
-            let keepExists = !!(await store.where("questionId").equals(to).first());
-            for (const rec of olds) {
-              if (keepExists) await store.delete(rec.id);          /* 保留题已有同类记录，旧的直接去重 */
-              else { await store.update(rec.id, { questionId: to }); keepExists = true; }
+      await db.transaction("rw", [db.questions, db.questionVersions, db.favorites, db.histories, db.weakBank, db.settings], async () => {
+        for (const [from,to] of pairs) {
+          const q=await db.questions.get(from),target=await db.questions.get(to);
+          if(isPersonal(q)||isPersonal(target))continue;
+          safeMap[from]=to;
+          if(q){await db.questions.delete(from);out.removed++;}
+          const vers=await db.questionVersions.where("questionId").equals(from).toArray();
+          for(const v of vers)await db.questionVersions.delete(v.id);
+          for(const store of [db.favorites,db.histories,db.weakBank]){
+            const olds=await store.where("questionId").equals(from).toArray();
+            if(!olds.length)continue;
+            let keepExists=!!(await store.where("questionId").equals(to).first());
+            for(const rec of olds){
+              if(keepExists)await store.delete(rec.id);else{await store.update(rec.id,{questionId:to});keepExists=true;}
               out.remapped++;
             }
           }
         }
+        await DB.setSetting("removedMap",safeMap);
       });
-    } catch (e) { /* 清理失败只影响去重，不阻断同步 */ }
+    }catch(e){/* rollback of the one transaction; preserve existing personal records */}
     C._lastRemoved = out;
     return out;
   };
@@ -673,30 +475,89 @@
 
   /* ---------- 应用云端快照到本地（全量替换，保留收藏/历史/设置） ---------- */
   C._suppress = 0;   // >0 期间不触发脏标记（如手动从云端覆盖同步）
-  C.applyRemote = async function (data) {
-    const db = DB.db;
+  C.applyRemote=async function(data,options={}){
+    const db=DB.db,p=Services.qualityPolicy;
+    if(!verifiedSnapshots.has(data)||data?.publishedAt!==p.at||data.version!==p.version)throw Error("题库版本与当前网页不匹配，请安全更新后重试。");
+    const capture=()=>db.transaction("r",[db.questions,db.categories,db.positions,db.positionSkills,db.settings],async()=>({
+      at:await DB.getSetting("cloudSyncedAt"),rows:await db.questions.toArray(),categories:await db.categories.toArray(),
+      positions:await db.positions.toArray(),positionSkills:await db.positionSkills.toArray()
+    }));
+    const local=await capture(),editor=C.isEditor(),manual=!!options.manual;
+    // After a verified formal version arrives, acknowledge only the exact
+    // locally saved public intent now present in that authenticated snapshot.
+    // New subsequent edits and private drafts are never cleared or overwritten.
+    const remoteBy=new Map(data.questions.map(q=>[q.id,q])),equal=(a,b)=>QualityFenceV2.canonical(a??null)===QualityFenceV2.canonical(b??null);
+    const eligible=[];
+    for(const q of local.rows){
+      const row=remoteBy.get(q.id),w=Services.qualityFence.anchor.withdrawnQuestions?.[q.id];
+      let done=false;
+      if(editor&&manual&&row&&row.createdAt===q.createdAt&&!q._qualityImported&&!q._qualityLocal&&!data._metaOnly){
+        if(q._adminWithdrawal&&w&&w.createdAt===q.createdAt&&(w.replacementId??null)===(q._adminWithdrawal.replacementId??null))done=true;
+        else if(q._adminIntent&&q.status==="published"&&!w){
+          const keys=q._adminIntent.kind==="add"?["title","type","body","answer","source","categoryId","difficulty","positionIds","positionNames","removedPositionIds","years","tags","relatedIds"].filter(k=>q[k]!==undefined):q._adminIntent.keys||[];
+          done=keys.length>0;
+          for(const k of keys){
+            if(equal(q[k],row[k]))continue;
+            if(typeof q[k]==="string"&&q[k].includes("data:image/")){
+              try{if(!window.AdminPublish&&window.ITI_RELEASE?.assets?.["/js/admin-publish.js"])await U.loadScript("AdminPublish",itiAsset("/js/admin-publish.js"));
+                if(window.AdminPublish&&equal(await AdminPublish.normalizedImages(q[k]),row[k]))continue;
+              }catch(_){}
+            }
+            done=false;break;
+          }
+        }
+      }
+      if(done){
+        const {_adminIntent,_adminWithdrawal,_qualityAdminDraft,...clean}=q;
+        eligible.push({...clean,status:row.status,updatedAt:Math.min(Number(q.updatedAt||0),Number(row.updatedAt||0))});
+      }else eligible.push(q);
+    }
+    const dirtyIds=eligible.filter(q=>q._qualityAdminDraft||q._adminIntent||q._adminWithdrawal).map(q=>q.id);
+    const seedOnly=!local.at&&local.rows.length<=400&&local.rows.every(q=>(q.source||"seed")==="seed"&&!q._qualityImported&&!q._qualityAdminDraft&&!q._adminIntent&&!q._adminWithdrawal);
+    const plan=await Services.qualityFence.planApply({localEpoch:local.at,localRows:eligible,remoteRows:data.questions,editor:editor&&!manual,dirtyIds,seedOnly});
+    if(!plan.ok){const err=Error("本机有独立题目、较新或未发布的编辑，未覆盖。本机资料保留，请在题目管理中核对。");err.qualityConflict=true;throw err;}
+    const at=data.publishedAt,map=data._shardMap||{};
+    const pending=data._metaOnly?Array.from(new Set(Object.values(map))):[];
+    const merge=(remote,existing,protectedIds)=>{
+      const by=new Map((remote||[]).map(q=>[q.id,q]));
+      if(!seedOnly)for(const row of existing){
+        if(!by.has(row.id))by.set(row.id,row);
+        else if(row._adminMetaIntent){
+          const {_adminMetaIntent,...clean}=row,current=by.get(row.id);
+          const keys=_adminMetaIntent.kind==="add"?Object.keys(clean).filter(k=>k!=="id"):_adminMetaIntent.keys||[];
+          if(!keys.every(k=>equal(clean[k],current[k]))){const err=Error("本机还有未提交的分类或岗位修改，未同步覆盖。");err.qualityConflict=true;throw err;}
+        }
+        else if(protectedIds.has(row.id)&&QualityFenceV2.canonical(by.get(row.id))!==QualityFenceV2.canonical(row)){
+          const err=Error("本机独立题目的分类或岗位存在同编号冲突，未自动覆盖。");err.qualityConflict=true;throw err;
+        }
+      }
+      return [...by.values()];
+    };
+    const officialIds=new Set(data.questions.map(q=>q.id)),personal=plan.rows.filter(q=>!officialIds.has(q.id));
+    const cats=merge(data.categories,local.categories,new Set(personal.map(q=>q.categoryId)));
+    const pos=merge(data.positions,local.positions,new Set(personal.flatMap(q=>q.positionIds||[])));
+    const skills=merge(data.positionSkills,local.positionSkills,new Set());
     C._suppress++;
-    try {
-      const at = data.publishedAt || 0, map = data._shardMap || {};
-      const pending = data._metaOnly ? Array.from(new Set(Object.values(map))) : [];
-      await db.transaction("rw", [db.categories, db.positions, db.positionSkills, db.questions, db.settings], async () => {
-        await db.categories.clear();
-        await db.positions.clear();
-        await db.positionSkills.clear();
-        await db.questions.clear();
-        if (data.categories && data.categories.length) await db.categories.bulkAdd(data.categories);
-        if (data.positions && data.positions.length) await db.positions.bulkAdd(data.positions);
-        if (data.positionSkills && data.positionSkills.length) await db.positionSkills.bulkAdd(data.positionSkills);
-        if (data.questions && data.questions.length) await db.questions.bulkAdd(data.questions);
-        await DB.setSetting("cloudSyncedAt", at);
-        await DB.setSetting("shardMap", map);
-        await DB.setSetting("answerSync", { at, pending });
-        if (!data._metaOnly || data._reviewFields) await DB.setSetting("reviewsSyncedAt", at);
+    try{
+      await db.transaction("rw",[db.categories,db.positions,db.positionSkills,db.questions,db.settings],async()=>{
+        if((C.isEditor()&&!manual)||await DB.getSetting("cloudSyncedAt")!==local.at)throw Error("本机版本已变化，未覆盖题库。");
+        const compare=async(table,rows)=>QualityFenceV2.canonical(await table.toArray())===QualityFenceV2.canonical(rows);
+        if(!await compare(db.questions,local.rows)||!await compare(db.categories,local.categories)||!await compare(db.positions,local.positions)||!await compare(db.positionSkills,local.positionSkills))throw Error("本机记录已变化，未覆盖题库。");
+        await db.categories.clear();await db.positions.clear();await db.positionSkills.clear();await db.questions.clear();
+        if(cats.length)await db.categories.bulkAdd(cats);
+        if(pos.length)await db.positions.bulkAdd(pos);
+        if(skills.length)await db.positionSkills.bulkAdd(skills);
+        if(plan.rows.length)await db.questions.bulkAdd(plan.rows);
+        await DB.setSetting("cloudSyncedAt",at);
+        await DB.setSetting("qualityAppliedRelease",Services.qualityFence.anchor.release);
+        await DB.setSetting("shardMap",map);
+        await DB.setSetting("answerSync",{at,pending});
+        if(!data._metaOnly||data._reviewFields)await DB.setSetting("reviewsSyncedAt",at);
       });
-      localIndex = { at, map };
-      /* 题目已整包替换，被合并的重复题自然消失；这里只需把用户本地数据重定向到保留题 */
+      localIndex={at,version:p.version,map};
       await C.applyRemovedQuestions(data.removedQuestions);
-    } finally { C._suppress--; }
+      return true;
+    }finally{C._suppress--;}
   };
 
   // 旧索引漏掉了复核字段，发布指纹未变时只补齐同版本的缺失值。
@@ -713,7 +574,7 @@
       const changes = [];
       reviewed.forEach((q, i) => {
         const row = rows[i];
-        if (row && !row.reviewedAt && !row.reviewedBy && row.title === q.title &&
+        if (row && !row._qualityImported&&!row._qualityLocal&&!row._qualityAdminDraft&&row.createdAt===q.createdAt&& !row.reviewedAt && !row.reviewedBy && row.title === q.title &&
             row.updatedAt === q.updatedAt && row.status === q.status) {
           changes.push({ ...row, reviewedAt: q.reviewedAt, reviewedBy: q.reviewedBy });
         }
@@ -736,16 +597,21 @@
        仅在「曾同步过」时可用此捷径；首次访客仍走全量流程 */
     try {
       const local0 = await DB.getSetting("cloudSyncedAt");
-      if (local0 != null) {
+      if (Number(local0||0)>Services.qualityPolicy.at)return {pending:true,reason:"newerLocal",count:await DB.db.questions.count()};
+      if (local0===Services.qualityPolicy.at&&await DB.getSetting("qualityAppliedRelease")===Services.qualityFence.anchor.release) {
         const meta0 = await C.fetchMeta();
-        if (meta0 && (meta0.publishedAt || 0) === (local0 || 0)) {
+        if (meta0 && meta0.version===Services.qualityPolicy.version && (meta0.publishedAt || 0) === (local0 || 0)) {
           return { skipped: true, reason: "upToDate", light: true };
         }
       }
     } catch (e) { /* 指纹判定失败不阻断，走原全量流程 */ }
     /* 首访（justSeeded）走 metaOnly：只拿题目元数据，答案交给懒加载 + 后台补齐。
        非首访（指纹变了的老访客）仍取完整数据——他们本机已有答案，缺一块反而不好。 */
-    const data = await C.fetchSnapshot(false, justSeeded ? { metaOnly: true, coldStartup: true, deferFullFallback: true } : undefined);
+    // Preserve K's returning-user transaction semantics: never replace a prior
+    // complete local bank or advance its epoch until every current answer is verified.
+    // Cold/seed-only visitors still get metadata first and existing shard lazy fill.
+    const prior=await DB.getSetting("cloudSyncedAt");
+    const data=await C.fetchSnapshot(false,prior==null?{metaOnly:true,coldStartup:!!justSeeded,deferFullFallback:true}:undefined);
     if (!data) {
       const st = C._lastFetch || {};
       /* 区分「云端没有快照」与「网络失败」：后者意味着访客可能只拿到本机种子库，
@@ -757,16 +623,17 @@
     }
     const local = await DB.getSetting("cloudSyncedAt");
     const hasSynced = local != null;
-    if ((data.publishedAt || 0) <= (local || 0)) return { skipped: true, reason: "upToDate" };
+    if((data.publishedAt||0)<(local||0))return {pending:true,reason:"newerLocal",count:await DB.db.questions.count()};
+    if(data.publishedAt===local&&await DB.getSetting("qualityAppliedRelease")===Services.qualityFence.anchor.release)return {skipped:true,reason:"upToDate"};
     if (!hasSynced && !justSeeded) {
       /* 上次全量拉取失败过的话，本机就是「清一色种子题」——没有需要保护的用户数据，
          直接采用云端版本（否则访客刷新多少次都停在 99 题，还得自己找到设置页）；
          确实存在用户自己的数据时才走 pending，让用户手动确认 */
       if (!(await C.looksUnseeded())) return { pending: true, count: (data.questions || []).length };
-      await C.applyRemote(data);
+      try{await C.applyRemote(data);}catch(e){if(e.qualityConflict)return {pending:true,count:data.questions.length,reason:"qualityConflict"};throw e;}
       return { applied: true, count: (data.questions || []).length, recovered: true, metaOnly: !!data._metaOnly };
     }
-    await C.applyRemote(data);
+    try{await C.applyRemote(data);}catch(e){if(e.qualityConflict)return {pending:true,count:data.questions.length,reason:"qualityConflict"};throw e;}
     return { applied: true, count: (data.questions || []).length, metaOnly: !!data._metaOnly };
   };
 
@@ -774,7 +641,7 @@
   C.syncNow = async function () {
     const data = await C.fetchSnapshot(true);
     if (!data) throw new Error("云端题库不存在或无法访问（" + ((C._lastFetch || {}).reason || "未知原因") + "）");
-    await C.applyRemote(data);
+    await C.applyRemote(data,{manual:true});
     return data;
   };
 
@@ -865,7 +732,7 @@
           const localById = new Map(locals.map(q => [q.id, q]));
           for (const rq of remote.questions) {
             const lq = localById.get(rq.id);
-            if (!lq) continue;
+            if (!lq||lq.createdAt!==rq.createdAt||lq._qualityImported||lq._qualityLocal||lq._qualityAdminDraft||Services.qualityPolicy.questions[lq.id])continue;
             const la = String(lq.answer || "").length;
             const ra = String(rq.answer || "").length;
             // 上次同步后没有改过的旧题也要吸收正文、标签等修订；不覆盖本机后续编辑。
@@ -874,6 +741,7 @@
             const truncated = ra > Math.max(la * 1.3, la + 120);
             if ((newer && unchanged) || (truncated && !(lq.updatedAt > rq.updatedAt) && (!last || unchanged))) {
               const merged = { ...rq };
+              if(Object.hasOwn(lq,"remark"))merged.remark=lq.remark;
               merged.views = Math.max(Number(rq.views) || 0, Number(lq.views) || 0);
               merged.favorites = Math.max(Number(rq.favorites) || 0, Number(lq.favorites) || 0);
               restoredById.set(rq.id, merged);
@@ -898,7 +766,7 @@
           const posFixes = [];
           for (const rq of remote.questions) {
             const lq = localById2.get(rq.id);
-            if (!lq) continue;
+            if (!lq||lq.createdAt!==rq.createdAt||lq._qualityImported||lq._qualityLocal||lq._qualityAdminDraft)continue;
             if (!rq.positionIds?.length && !rq.removedPositionIds?.length) continue;
             const base = restoredById.get(lq.id) || lq;
             const links = Services.mergeQuestionPositions(lq, rq, rposName);
@@ -1086,55 +954,60 @@
     const out = {
       version: nextVersion,
       publishedAt: Date.now(),
-      categories: categories,
-      positions: positions,
-      positionSkills: positionSkills,
-      questions: questions.map(({_qualityImported,_qualityLocal,_qualityPending,_qualitySeed,_device,...q})=>q)
+      categories: categories.map(({_adminMetaIntent,...r})=>r),
+      positions: positions.map(({_adminMetaIntent,...r})=>r),
+      positionSkills: positionSkills.map(({_adminMetaIntent,...r})=>r),
+      questions: questions.map(({_qualityImported,_qualityLocal,_qualityPending,_qualitySeed,_qualityAdminDraft,_adminIntent,_adminWithdrawal,_device,...q})=>q)
     };
     if (haveSource) out.removedQuestions = merged;
     return out;
   };
 
   /* ---------- 发布到 GitHub（编辑端） ---------- */
-  /* 同标签页串行化：手动发布与自动发布可能同时触发，排队避免并发 PUT 同一文件 */
-  C._publishChain = Promise.resolve();
-  C._publishInner = async function () {
-    const remote = await C.fetchRemote(true, { attempts: FETCH_TRIES_QUICK, timeout: FETCH_MS_FULL });
-    const data = await C.exportAll(remote);
-    const guard = C.guardAgainstShrink(data, remote);
-    if (guard) { const ge = new Error(guard); ge.guardBlocked = true; throw ge; }
-    const msg = "发布题库 " + new Date(data.publishedAt).toLocaleString("zh-CN") +
-      "（" + data.questions.length + " 题 / " + data.positions.length + " 岗位）";
-    /* 题库双推 release+main（与扩充流水线一致）：Pages 发布源是 release，
-       此前编辑端默认只推 main，导致管理端的发布/删除从未出现在线上站点 */
-    const branches = [...new Set(["release", "main", C.branch()])];
-    for (const br of branches) {
-      await C.putFile(FILE_PATH, JSON.stringify(data), msg, br);
-      /* 同步发布 ~120B 版本指纹（20261005a 数据瘦身）：访客/编辑端启动据此跳过全量下载。
-         失败不阻断发布主流程——指纹缺失时读取端自动回退全量拉取 */
-      try { await C.putFile(C.META_PATH, C.metaOf(data), msg, br); }
-      catch (e) { console.warn("version.json 发布失败（下次发布会重试）:", e); }
-    }
-    /* ⚠️ 2026-10-06新增：data/manifest.json 与 data/shards/*.json 是首屏优化的运行时依赖，
-       它们由仓库侧 `python tools/split-published.py --write` 从 published.json 生成，
-       **不会**被这里推送（一次 Contents API PUT 只能写一个文件，分片有6 个）。
-       所以本机题库一旦发布，仓库里的分片就落后了。
-       好在读取端有两道兜底：manifest 题数与 version.json 的 count 不一致即弃用 manifest，
-       任一分片缺失也直接回退整包 —— 表现为「功能正常但首屏慢」，不会出错题。
-       要恢复优化效果，在仓库执行：
-         python tools/split-published.py --write && git add -A data/ && git commit -m "同步题库分片"
-       详见 docs/性能诊断-20261006.md。 */
-    await DB.setSetting("cloudSyncedAt", data.publishedAt);
-    /* 不再在此显式调 Backup.publishBackup：cloudSyncedAt 落库会经 settings 表
-       钩子让备份引擎 12 秒后自动接手，显式调用等于同一次改动备份两遍 */
-    return { count: data.questions.length, positions: data.positions.length };
+  /* New direct/auto publication: one explicit public delta -> trusted CI.
+     Neither this tab nor legacy backup helpers are allowed to advance release. */
+  C._publishChain=Promise.resolve();
+  const adminModule=async()=>{
+    if(!window.Auth?.isAdmin?.()||!C.isEditor())throw Error("请先进入管理员，并配置本仓库 Contents 读写 Token");
+    if(!window.ITI_RELEASE?.assets?.["/js/admin-publish.js"]||window.ITI_RELEASE.version!==Services.qualityFence.anchor.release)throw Object.assign(Error("尚未取得可信发布模块的新版本，请安全更新"),{guardBlocked:true});
+    if(!window.AdminPublish)await U.loadScript("AdminPublish",itiAsset("/js/admin-publish.js"));
+    return window.AdminPublish.createClient({token:C.token(),repo:C.repo()});
   };
-  C.publish = async function () {
-    const task = C._publishChain.then(() => C._publishInner());
-    C._publishChain = task.then(() => {}, () => {});   // 单个失败不阻断后续排队
+  C.preparePublish=async(mode="manual")=>{
+    const c=await adminModule(),db=DB.db;
+    const snapshot=await db.transaction("r",[db.questions,db.settings,db.categories,db.positions,db.positionSkills],async()=>({rows:await db.questions.toArray(),withdraw:await DB.getSetting("adminWithdrawPendingV1")||[],metadata:{categories:await db.categories.toArray(),positions:await db.positions.toArray(),positionSkills:await db.positionSkills.toArray()},metadataWithdrawals:await DB.getSetting("adminMetaWithdrawV1")||[]}));
+    return c.prepare(snapshot.rows,Services.qualityFence.anchor,mode,snapshot.withdraw,snapshot.metadata,snapshot.metadataWithdrawals);
+  };
+  C.publish=async({mode="manual",plan}={})=>{
+    const task=C._publishChain.then(async()=>{
+      const client=await adminModule();
+      const before=C._dirtyRev||0,approved=plan||await C.preparePublish(mode);
+      const p=await client.submit(approved);
+      C._adminPublishState=p;C._lastError="";C._state=p.state==="no-change"?"idle":"pending";
+      if(C._dirtyRev===before||C._dirtyRev===undefined){C._dirty=false;unbindUnload();}
+      C._emit();if(p.state!=="no-change")C._startPublishPoll();return p;
+    });
+    C._publishChain=task.then(()=>{},()=>{});
     return task;
   };
-
+  C._startPublishPoll=()=>{
+    if(C._adminPollTimer)return;
+    let busy=false,attempts=0;
+    const poll=async()=>{if(attempts++>=45){clearInterval(C._adminPollTimer);C._adminPollTimer=0;return;}if(busy||!window.Auth?.isAdmin?.()||!C.isEditor())return;
+      busy=true;try{const before=C._adminPublishState?.state,p=await C.refreshPublishStatus();
+        if(p?.state==="published"&&before!=="published"){try{U.toast("正式版本已验证上线："+(p.release||""),"success");}catch(_){}if(C.autoEnabled()&&C._dirty)C._schedule();}
+        if(!p||["published","failed","superseded","no-change"].includes(p.state)){clearInterval(C._adminPollTimer);C._adminPollTimer=0;}
+      }catch(_){}finally{busy=false;}
+    };
+    C._adminPollTimer=setInterval(poll,60000);setTimeout(poll,1000);
+  };
+  C.refreshPublishStatus=async()=>{
+    const client=await adminModule(),p=await client.status();C._adminPublishState=p;
+    if(p){C._state=p.state==="published"?"idle":p.state==="failed"?"error":"pending";C._lastError=p.state==="failed"?"可信CI未通过；本机草稿保留":"";C._emit();}
+    return p;
+  };
+  C.publishState=()=>C._adminPublishState||null;
+  C.retryPublish=async()=>{const c=await adminModule(),p=await c.retry();C._adminPublishState=p;C._state="pending";C._emit();C._startPublishPoll();return p;};
   /* ================= 自动发布引擎（v20260824a） ================= */
 
   C._dirty = false;
@@ -1153,12 +1026,12 @@
 
   /* 脏标记：由 Dexie 表钩子或业务代码调用 */
   C.markDirty = function (reason) {
-    if (!C.isEditor() || !C.autoEnabled()) return;
+    if (!C.isEditor() || !window.Auth?.isAdmin?.()) return;
     if (C._suppress > 0) return;
-    C._dirty = true;
+    C._dirtyRev=(C._dirtyRev||0)+1;C._dirty = true;
     bindUnload();
     if (C._state !== "publishing") C._state = "dirty";
-    C._schedule();
+    if(C.autoEnabled())C._schedule();
     C._emit();
   };
 
@@ -1173,22 +1046,14 @@
     C._state = "publishing";
     C._emit();
     try {
-      const r = await C.publish();
-      C._dirty = false;
-      unbindUnload();
-      C._state = "idle";
-      C._lastAutoAt = Date.now();
-      C._lastError = "";
-      try { U.toast("已自动发布 " + r.count + " 题到云端", "success"); } catch (e) {}
-    } catch (e) {
-      C._state = "error";
-      C._lastError = String((e && e.message) || e);
-      console.warn("自动发布失败", e);
-      try { U.toast("自动发布失败：" + C._lastError + (e && e.guardBlocked ? "（本机落后于云端，请先拉取）" : "，稍后自动重试"), "error"); } catch (_) {}
+      const r=await C.publish({mode:"auto"});
+      C._lastAutoAt=Date.now();
+      try{U.toast(r.state==="no-change"?"没有新的正式公开修改":"已提交公开差分，等待可信CI通过后上线","info");}catch(_){}
+    } catch(e){
+      C._state="error";C._lastError=String(e?.message||e);
+      // Do not repeat an ambiguous dispatch or invalid/conflicting proposal automatically.
+      try{U.toast("自动发布未提交或待确认："+C._lastError+"。本机编辑保留。","warn");}catch(_){}
       clearTimeout(C._timer);
-      /* 保护性拒绝不重试：本机落后必须人工拉取，自动重试只会反复弹同一条错 */
-      if (e && e.guardBlocked) { C._dirty = false; unbindUnload(); }
-      else C._timer = setTimeout(() => C.autoPublish(), RETRY_DELAY);
     } finally {
       C._publishing = false;
       C._emit();
@@ -1226,13 +1091,19 @@
     chip.style.display = "";
     if (C._state === "publishing") { chip.className = "vis-chip autopub publishing"; chip.innerHTML = "⏳ 正在自动发布…"; }
     else if (C._state === "dirty") { chip.className = "vis-chip autopub dirty"; chip.innerHTML = "● 未发布 · 稍后自动上云"; }
+    else if (C._state === "pending") {chip.className="vis-chip autopub dirty";chip.innerHTML="● 版本已提交 · 待验证上线";}
     else if (C._state === "error") { chip.className = "vis-chip autopub error"; chip.title = C._lastError; chip.innerHTML = "⚠ 自动发布失败"; }
-    else { chip.className = "vis-chip autopub ok"; chip.innerHTML = "✓ 已同步云端"; }
+    else { chip.className = "vis-chip autopub ok"; chip.innerHTML = C._adminPublishState?.state==="published"?"✓ 已验证正式上线":"● 安全发布"; }
   };
 
   /* 初始化：编辑端启用钩子 + 徽章轮询（关页提醒改为按需绑定，见下） */
   C.initAuto = function () {
-    if (C.isEditor() && C.autoEnabled()) C.installHooks();
+    if (C.isEditor()) C.installHooks();
+    // Passive status only for existing admin proposals; no visitor network or automatic resubmission.
+    if(C.isEditor()&&window.Auth?.isAdmin?.()&&localStorage.getItem("iti_admin_publish_pending_v1")){
+      C._startPublishPoll();
+    }
+    if(C.isEditor()&&window.Auth?.isAdmin?.()&&C.autoEnabled())DB.db.questions.toArray().then(rows=>{if(rows.some(q=>q.status==="published"&&q._adminIntent)){let p=null;try{p=JSON.parse(localStorage.getItem("iti_admin_publish_pending_v1")||"null");}catch(_){}if(!p||["published","superseded","failed"].includes(p.state))C.markDirty("saved");}}).catch(()=>{});
     setInterval(() => C._renderChip(), 3000);   // topbar 重渲染后恢复徽章
     C._renderChip();
   };

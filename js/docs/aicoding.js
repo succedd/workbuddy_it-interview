@@ -122,7 +122,7 @@ Agent 能编辑文件和执行命令。打开会话时先看可写目录、网�
 **GitHub Copilot（VS Code）**
 
 1. 在扩展市场搜索并安装 GitHub Copilot（会同时装上 Copilot Chat）。
-2. 左下角登录 GitHub 账号。个人有免费额度，学生和开源维护者可申请免费 Pro。
+2. 左下角登录 GitHub 账号。个人有免费额度，套餐、适用资格、额度及开源/学生权益以当期 [GitHub Copilot 方案](https://docs.github.com/en/copilot/get-started/plans) 为准；有限免费额度不是不限量。
 3. 状态栏出现 Copilot 图标即启用成功，点击可以按语言关闭补全。
 
 **Cursor**：官网下载安装，首次启动可一键导入 VS Code 的插件、主题和快捷键，用邮箱或 GitHub 登录即可。
@@ -155,7 +155,7 @@ ${F}
 
 ## 四、对话里引用上下文
 
-对话面板默认只看到当前文件。要让 AI 看到更多，需要显式引用：
+对话可按当前模式和权限主动检索工作区，不能假设所有文件都可见。可用 Add Context 或选择器提供相关文件；下列写法按版本确认：
 
 | 写法 | Copilot | Cursor |
 | --- | --- | --- |
@@ -180,7 +180,7 @@ Copilot 还内置斜杠命令：${C}/explain${C} 解释代码，${C}/fix${C} 修
 
 - **补全太频繁影响思路**：可以按语言关闭，或改成手动触发。
 - **对话结果和项目不符**：多半是没引用相关文件，补上 ${C}#file${C} 或 ${C}@${C} 引用再问。
-- **公司代码不能外传**：先确认公司是否允许使用；企业版可以关闭代码片段用于训练，并开启「屏蔽与公开代码相同的建议」。
+- **公司代码不能未经批准发送至第三方**：先确认公司是否允许使用；企业版可以关闭代码片段用于训练，并开启「屏蔽与公开代码相同的建议」。
 - **网络连不上**：国内网络可能需要配置代理，或改用国内产品。
 
 ## ✅ 自检清单
@@ -194,6 +194,8 @@ Copilot 还内置斜杠命令：${C}/explain${C} 解释代码，${C}/fix${C} 修
 
 - VS Code Docs：Copilot 快捷键与 Chat 上下文
 - GitHub Docs：Copilot Chat cheat sheet
+
+> **2026-12-27 核对**：[VS Code 添加上下文](https://code.visualstudio.com/docs/chat/copilot-chat-context)、[GitHub AI Credits 用量](https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing)。按本机 Command Palette 动作名与 #/@ 菜单确认版本，先使用纯模拟文件、合成账号及明确费用上限；登录、真实模型输出与第三方隐私选项需在授权环境实测。
 `
           },
           {
@@ -481,7 +483,7 @@ IDE 里的 Chat 主要围着「当前文件」转。命令行 Agent 直接工作
 ## 二、安装与启动
 
 ${F}bash
-# Claude Code（需要 Node.js 18+）
+# Claude Code npm 安装途径（npm 包需要 Node.js 18+；也有官方原生安装）
 npm install -g @anthropic-ai/claude-code
 cd my-project && claude
 
@@ -490,7 +492,7 @@ npm install -g @openai/codex
 cd my-project && codex
 ${F}
 
-首次运行按提示登录账号。进入后直接用自然语言描述任务即可。
+先按官方说明确认版本、使用资格和费用，使用无密钥临时项目；登录或 API 使用可能收费。按官方流程授权账号后再输入任务。
 
 ## 三、Agent 一轮任务的执行过程
 
@@ -507,7 +509,7 @@ ${F}
 | Claude Code | 默认 | 依照已配置的允许、拒绝及询问规则处理工具调用 |
 | Claude Code | 自动接受编辑 | 自动批准范围内的编辑，其他操作按对应工具规则处理 |
 | Claude Code | 计划模式 | 只读分析和出方案，不做任何修改 |
-| Codex CLI | 只读 / 自动 / 完全访问 | 配合沙箱限制可写目录和网络访问 |
+| Codex CLI | 沙箱 + 审批策略 | read-only/workspace-write 等限制访问范围；on-request 等审批策略决定何时确认，不建议解除隔离 |
 
 建议：**新项目用默认模式，熟悉后再放开编辑权限**；涉及删除、部署、数据库的命令永远手动确认。Claude Code 可以在 ${C}.claude/settings.json${C} 里配置允许和禁止的命令清单。
 
@@ -528,7 +530,7 @@ ${F}
 | --- | --- | --- |
 | 初始化规则文件 | ${C}/init${C} 生成 CLAUDE.md | ${C}/init${C} 生成 AGENTS.md |
 | 清空上下文 | ${C}/clear${C} | ${C}/new${C} |
-| 压缩长对话 | ${C}/compact${C} | 自动压缩 |
+| 压缩长对话 | ${C}/compact${C} | 按当前 CLI 命令菜单确认 ${C}/compact${C} 或自动处理 |
 | 切换模型 | ${C}/model${C} | ${C}/model${C} |
 | 查看改动 | ${C}git diff${C} 或 ${C}/review${C} | ${C}/diff${C}、${C}/review${C} |
 | 非交互执行 | ${C}claude -p "任务"${C} | ${C}codex exec "任务"${C} |
@@ -556,6 +558,8 @@ ${F}
 
 - Claude Code Docs：Common workflows、Settings
 - openai/codex 仓库 README 与 docs 目录
+
+> **官方更新核对**：[Claude Code 高级安装](https://code.claude.com/docs/en/setup)、[Codex CLI 命令参考](https://developers.openai.com/codex/cli/slash-commands)、[审批与安全](https://developers.openai.com/codex/agent-approvals-security)。先记录 --version、查 help/命令菜单，确认临时项目路径和沙箱；不得盲目开启登录、收费、外部网络或生产变更。
 `
           },
           {
@@ -783,7 +787,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npm ci
 ${F}
 
@@ -807,7 +811,7 @@ AI 的 PR 要比人的 PR 审得更仔细，重点看：
 - 新增依赖是否必要、来源是否可信。
 - CI 是否全部通过。
 
-云端 Agent 的 PR 默认不能自己合并，也不会触发需要密钥的工作流，必须由有权限的人批准。这是一道重要的安全闸门，不要关掉。
+云端 Agent 的合并、工作流触发和权限受平台、仓库策略及审查机制约束；不能把“没有普通 Actions 密钥”当成绝对安全。GitHub 可配置 Agents secrets/variables，按授权暴露给任务或工具。使用最小权限、隔离测试凭据、保留审批与审查，并检查计费。
 
 ## ⚠ 常见坑
 
@@ -826,6 +830,10 @@ AI 的 PR 要比人的 PR 审得更仔细，重点看：
 
 - GitHub Docs：Best practices for using Copilot to work on tasks
 - GitHub Docs：Customizing the development environment for Copilot coding agent
+
+> **2026-12-27 核对**：[GitHub 云端Agent secrets](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/configure-secrets-and-variables)、[从GitHub启动云端任务](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-on-github)、[用量费用](https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing)。先在本地写模拟 Issue/PR 及 YAML，检查 job id 和权限；仅有授权练习仓库且已核实可用额度与费用后才真实提交任务。
+
+> Node.js 版本：[官方发布生命周期](https://nodejs.org/en/about/previous-releases)。2026-12-27 核对 Node 20 已 EOL、22 仍在 LTS；练习仍需核对项目支持版本并固定实际依赖。
 `
           },
           // </aic-mid>

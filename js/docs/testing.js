@@ -410,7 +410,7 @@ ${F}
             tags: ["单元测试", "pytest", "JUnit"],
             terms: ["AAA 模式", "fixture", "参数化测试", "Mock", "Stub", "测试替身", "代码覆盖率"],
             body: `
-> **官方文档基线**：[pytest 文档](https://docs.pytest.org/en/stable/) · [JUnit 5 User Guide](https://junit.org/junit5/docs/current/user-guide/) · [Mockito](https://site.mockito.org/) · [coverage.py](https://coverage.readthedocs.io/)
+> **官方文档基线**：[pytest 文档](https://docs.pytest.org/en/stable/) · [JUnit 5 User Guide](https://docs.junit.org/5.14.5/overview.html) · [Mockito](https://site.mockito.org/) · [coverage.py](https://coverage.readthedocs.io/)
 
 ## 一、好的单元测试长什么样
 
@@ -429,7 +429,7 @@ ${F}python
 def final_price(amount: float, is_vip: bool) -> float:
     if amount < 0:
         raise ValueError("amount must be >= 0")
-    return round(amount * 0.9, 2) if is_vip and amount >= 100 else amount
+    return round(amount * 0.9, 2) if is_vip and amount >= 100 else amount  # 分支测试演示，不作为真实支付金额实现
 
 # test_price.py
 import pytest
@@ -448,7 +448,7 @@ def test_negative_amount_raises():
         final_price(-1, True)
 ${F}
 
-运行 ${C}pytest -q${C}。共享的准备工作写成 **fixture**，放在 ${C}conftest.py${C} 里自动被发现：
+分别保存 price.py、test_price.py，在隔离环境安装已固定版本的 pytest 后运行 pytest -q；预期三组参数和一条异常测试通过。练习演示 float 分支，真实货币应明确最小单位/Decimal、舍入策略及输入边界。共享的准备工作写成 **fixture**，放在 ${C}conftest.py${C} 里自动被发现：
 
 ${F}python
 @pytest.fixture
@@ -498,7 +498,7 @@ Google 的经验是**优先用真实对象，其次用 Fake，最后才用 Mock*
 
 ## 五、覆盖率
 
-Python 用 ${C}pytest --cov=src --cov-report=term-missing${C}（需安装 pytest-cov），Java 用 JaCoCo。覆盖率说明哪些代码**没被执行过**，但执行过不等于验证过。一般团队要求新增代码行覆盖率达到 70% 到 80%，核心逻辑再看分支覆盖。
+Python 用 ${C}pytest --cov=src --cov-report=term-missing${C}（需安装 pytest-cov），Java 用 JaCoCo。覆盖率说明哪些代码**没被执行过**，但执行过不等于验证过。阈值按项目风险和测试策略设定，不存在适用所有团队的70%–80%标准；核心逻辑还看分支覆盖与断言质量。
 
 ## ⚠ 常见坑
 
@@ -520,6 +520,8 @@ Python 用 ${C}pytest --cov=src --cov-report=term-missing${C}（需安装 pytest
 - pytest：How to use fixtures / How to parametrize
 - Software Engineering at Google 第 12、13 章（Unit Testing、Test Doubles）
 - 本站「Python」「Java 后端」方向的测试章节
+
+> **练习边界**：Java 示例还依赖实际 InventoryClient、OrderService、Mockito/JUnit5（含参数化测试）与 JDK/构建文件；先按项目版本配置再运行测试。省略业务实现的片段不能作为独立可编译项目。
 `
           },
           {
@@ -618,7 +620,7 @@ ${F}
 
 ## 六、让 UI 测试稳定
 
-- **用 API 准备数据和登录态**：Playwright 的 ${C}storageState${C} 可以复用登录状态，不要每个用例都走一遍登录页。
+- **用 API 准备数据和登录态**：Playwright 的 storageState 可复用测试账号登录态；保存文件可能含可冒用的 Cookie/请求头，放在被 git 忽略的目录，不能提交或共享；修改服务端数据的并行用例使用独立账户。
 - **每个用例独立**：不依赖上一个用例留下的数据。
 - **失败时保留证据**：配置 ${C}trace: "on-first-retry"${C}，用 ${C}npx playwright show-trace${C} 回放每一步的截图和网络请求。
 - **只测关键路径**：UI 测试慢且脆弱，数量应远少于单元和接口测试。
@@ -642,6 +644,8 @@ ${F}
 
 - Playwright：Best Practices、Authentication、Trace viewer
 - Selenium：Test practices · Page object models
+
+> **2026-12-27 验收边界**：[Playwright authentication](https://playwright.dev/docs/auth)、[Locators](https://playwright.dev/docs/locators)。仅用授权隔离测试站点，先设置 use.baseURL 和测试账号/密码环境变量；不读取生产账户。Selenium 驱动、版本兼容和特定浏览器需在目标环境验收。
 `
           },
           {

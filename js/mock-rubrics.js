@@ -1399,6 +1399,72 @@ window.InterviewRubrics = {
       ]
     }
   },
+  "448": {
+    "criteria": [
+      {
+        "label": "稳定支付动作键",
+        "any": [
+          "动作",
+          "payment_operation_id",
+          "业务唯一"
+        ]
+      },
+      {
+        "label": "事务内原子去重与扣减",
+        "any": [
+          "同一事务",
+          "唯一索引",
+          "账本"
+        ]
+      },
+      {
+        "label": "处理重复与未知响应",
+        "any": [
+          "未决",
+          "查询",
+          "参数"
+        ]
+      },
+      {
+        "label": "提交后确认",
+        "any": [
+          "提交",
+          "ACK",
+          "确认"
+        ]
+      },
+      {
+        "label": "重试以及对账补偿",
+        "any": [
+          "对账",
+          "死信",
+          "补偿"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "扣款服务提交成功但回执在返回前丢失，消息重投怎么办？",
+      "reference": "同一支付动作ID重投，通过业务数据库唯一约束和同事务已提交状态认领；若外部服务结果不明，使用原幂等号查询状态并对账，不能重新生成新号盲扣，确认真实完成后 ACK。",
+      "criteria": [
+        {
+          "label": "复用原动作ID",
+          "any": [
+            "动作ID",
+            "幂等号",
+            "唯一"
+          ]
+        },
+        {
+          "label": "查确定状态再确认",
+          "any": [
+            "查询状态",
+            "已提交",
+            "对账"
+          ]
+        }
+      ]
+    }
+  },
   "623": {
     "criteria": [
       {
@@ -1533,6 +1599,72 @@ window.InterviewRubrics = {
       ]
     }
   },
+  "819": {
+    "criteria": [
+      {
+        "label": "来源和真实故障层证据",
+        "any": [
+          "同一源",
+          "超时",
+          "拒绝"
+        ]
+      },
+      {
+        "label": "Service selector/port与EndpointSlice",
+        "any": [
+          "selector",
+          "EndpointSlice",
+          "ready"
+        ]
+      },
+      {
+        "label": "真实集群域与DNS",
+        "any": [
+          "DNS",
+          "集群域",
+          "namespace"
+        ]
+      },
+      {
+        "label": "Service数据面及策略两端方向",
+        "any": [
+          "kube-proxy",
+          "数据面",
+          "NetworkPolicy"
+        ]
+      },
+      {
+        "label": "安全修复与业务回验",
+        "any": [
+          "权限",
+          "复测",
+          "请求"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "Pod IP直连成功，Service DNS能解析但VIP连接失败，如何继续？",
+      "reference": "从相同源核对Service port/targetPort/protocol及ready端点，确认实际代理模式或其它数据面、源egress和目标ingress策略、节点差异；获准只读查规则，不直接清空或重启。",
+      "criteria": [
+        {
+          "label": "准确缩小至Service路径",
+          "any": [
+            "端口",
+            "数据面",
+            "EndpointSlice"
+          ]
+        },
+        {
+          "label": "不破坏策略与同源验证",
+          "any": [
+            "NetworkPolicy",
+            "同源",
+            "只读"
+          ]
+        }
+      ]
+    }
+  },
   "822": {
     "criteria": [
       {
@@ -1591,6 +1723,138 @@ window.InterviewRubrics = {
             "人工回退",
             "rollout undo",
             "修复"
+          ]
+        }
+      ]
+    }
+  },
+  "828": {
+    "criteria": [
+      {
+        "label": "明确处理中及权威库存",
+        "any": [
+          "待确认",
+          "PENDING",
+          "库存"
+        ]
+      },
+      {
+        "label": "原子条件扣减",
+        "any": [
+          "UPDATE",
+          "条件更新",
+          "原子"
+        ]
+      },
+      {
+        "label": "订单事件可靠发布与幂等",
+        "any": [
+          "Outbox",
+          "事件ID",
+          "幂等"
+        ]
+      },
+      {
+        "label": "预留状态机和取消竞态",
+        "any": [
+          "预占",
+          "取消",
+          "支付"
+        ]
+      },
+      {
+        "label": "故障恢复验证",
+        "any": [
+          "并发",
+          "重复",
+          "对账"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "订单状态pending收到库存成功，但支付超时任务同时取消。能直接无条件释放库存吗？",
+      "reference": "不能。根据订单/预占唯一ID、可验证支付状态和状态机原子转换，仅释放仍未确认且可取消预留；处理消息重复乱序和未知支付结果，恢复对账。",
+      "criteria": [
+        {
+          "label": "状态机防重复与错误释放",
+          "any": [
+            "状态",
+            "预占",
+            "取消"
+          ]
+        },
+        {
+          "label": "查实支付与对账",
+          "any": [
+            "未知",
+            "确认",
+            "对账"
+          ]
+        }
+      ]
+    }
+  },
+  "829": {
+    "criteria": [
+      {
+        "label": "Outbox同库本地事务",
+        "any": [
+          "同一事务",
+          "Outbox",
+          "消息表"
+        ]
+      },
+      {
+        "label": "half message和回查状态",
+        "any": [
+          "半消息",
+          "回查",
+          "Unknown"
+        ]
+      },
+      {
+        "label": "未知结果与持久证据",
+        "any": [
+          "事务结果",
+          "稳定ID",
+          "超时"
+        ]
+      },
+      {
+        "label": "消费原子幂等",
+        "any": [
+          "幂等",
+          "去重",
+          "本地事务"
+        ]
+      },
+      {
+        "label": "积压补偿及故障回验",
+        "any": [
+          "对账",
+          "重试",
+          "告警"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "本地业务已提交，RocketMQ回查连接一直失败或Outbox relay在收到确认后退出，是否能宣称最终保证成功？",
+      "reference": "不可无条件保证；需按具体事务消息回查限制恢复并核对持久事务结果，Outbox保留待发状态并可能重复投递；下游按稳定事件ID幂等，监控积压和对账。",
+      "criteria": [
+        {
+          "label": "结果未知及恢复",
+          "any": [
+            "回查",
+            "待发",
+            "持久"
+          ]
+        },
+        {
+          "label": "幂等和对账",
+          "any": [
+            "事件ID",
+            "幂等",
+            "对账"
           ]
         }
       ]
@@ -1793,6 +2057,73 @@ window.InterviewRubrics = {
       ]
     }
   },
+  "885": {
+    "criteria": [
+      {
+        "label": "区分unauthorized其他错误",
+        "any": [
+          "unauthorized",
+          "凭证",
+          "镜像"
+        ]
+      },
+      {
+        "label": "核对同namespace和ServiceAccount",
+        "any": [
+          "命名空间",
+          "ServiceAccount",
+          "namespace"
+        ]
+      },
+      {
+        "label": "凭证安全最小权限",
+        "any": [
+          "短期",
+          "最小权限",
+          "dockerconfigjson"
+        ]
+      },
+      {
+        "label": "模板spec实际引用",
+        "any": [
+          "imagePullSecrets",
+          "template"
+        ]
+      },
+      {
+        "label": "运行证据与轮换",
+        "any": [
+          "Events",
+          "Ready",
+          "轮换"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "能否把仓库用户名和密码写在部署YAML或命令历史中来快速修复？",
+      "reference": "不应。使用审批秘密管理流程、受保护文件创建同命名空间Secret，只给目标仓库拉取权限，模板引用；检查类型/事件而非打印data，并轮换泄露凭证。",
+      "criteria": [
+        {
+          "label": "秘密不进明文仓库或日志",
+          "any": [
+            "最小权限",
+            "明文",
+            "Secret"
+          ]
+        },
+        {
+          "label": "正确模板与验证",
+          "any": [
+            "imagePullSecrets",
+            "Events",
+            "Ready",
+            "模板引用",
+            "检查类型/事件"
+          ]
+        }
+      ]
+    }
+  },
   "888": {
     "criteria": [
       {
@@ -1856,6 +2187,72 @@ window.InterviewRubrics = {
             "数据卷",
             "存储卷",
             "隔离"
+          ]
+        }
+      ]
+    }
+  },
+  "890": {
+    "criteria": [
+      {
+        "label": "唯一所有者与代次",
+        "any": [
+          "唯一",
+          "owner",
+          "令牌"
+        ]
+      },
+      {
+        "label": "原子获取与同主范围",
+        "any": [
+          "Lua",
+          "原子",
+          "HSET"
+        ]
+      },
+      {
+        "label": "重入次数与安全释放",
+        "any": [
+          "重入",
+          "计数",
+          "HINCRBY"
+        ]
+      },
+      {
+        "label": "租约与丢锁风险",
+        "any": [
+          "TTL",
+          "租期",
+          "故障转移"
+        ]
+      },
+      {
+        "label": "业务正确性保障",
+        "any": [
+          "fencing",
+          "条件更新",
+          "约束"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "A 线程暂停至租期结束，B 已获锁时 A 恢复。为什么不能靠解锁返回值保证库存正确？",
+      "reference": "先说明所有者校验防误删；但 TTL 过期后旧持有者可能仍执行，必须让权威资源以条件更新、事务约束或校验 fencing token 拒绝重复/陈旧写入。",
+      "criteria": [
+        {
+          "label": "识别旧执行者",
+          "any": [
+            "TTL",
+            "过期",
+            "陈旧"
+          ]
+        },
+        {
+          "label": "资源端保护",
+          "any": [
+            "fencing",
+            "条件更新",
+            "事务"
           ]
         }
       ]
@@ -1971,6 +2368,72 @@ window.InterviewRubrics = {
       ]
     }
   },
+  "1130": {
+    "criteria": [
+      {
+        "label": "冷暖条件与实际入口",
+        "any": [
+          "缓存",
+          "无痕",
+          "入口"
+        ]
+      },
+      {
+        "label": "网络/重定向/验证证据",
+        "any": [
+          "TTFB",
+          "304",
+          "Waterfall"
+        ]
+      },
+      {
+        "label": "实际SW与HTTP区分",
+        "any": [
+          "Service Worker",
+          "ETag",
+          "memory cache"
+        ]
+      },
+      {
+        "label": "Main线程与首屏指标",
+        "any": [
+          "FCP",
+          "LCP",
+          "Long Task"
+        ]
+      },
+      {
+        "label": "对比验证及隐私",
+        "any": [
+          "复测",
+          "弱网",
+          "脱敏"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "资源全部显示200但用户等8秒才出现首页，能直接说后端慢吗？",
+      "reference": "不能。区分缓存来源、document下载、关键资源、真实主线程执行/布局绘制及数据等待，并用FCP/LCP可交互时点交叉验证。",
+      "criteria": [
+        {
+          "label": "分段证据",
+          "any": [
+            "Timing",
+            "Main",
+            "FCP"
+          ]
+        },
+        {
+          "label": "相关性不等于根因",
+          "any": [
+            "验证",
+            "缓存",
+            "首屏"
+          ]
+        }
+      ]
+    }
+  },
   "1132": {
     "criteria": [
       {
@@ -2032,6 +2495,75 @@ window.InterviewRubrics = {
             "Trace",
             "upstream",
             "SQL指标"
+          ]
+        }
+      ]
+    }
+  },
+  "1133": {
+    "criteria": [
+      {
+        "label": "生命周期与首次未受控",
+        "any": [
+          "install",
+          "waiting",
+          "activate"
+        ]
+      },
+      {
+        "label": "HTTP与CacheStorage边界",
+        "any": [
+          "Cache API",
+          "HTTP",
+          "freshness"
+        ]
+      },
+      {
+        "label": "有界导航回退及完整版本",
+        "any": [
+          "网络优先",
+          "完整",
+          "版本"
+        ]
+      },
+      {
+        "label": "保护私有数据及活动编辑",
+        "any": [
+          "私有",
+          "草稿",
+          "skipWaiting"
+        ]
+      },
+      {
+        "label": "真实跨代/弱网络测试",
+        "any": [
+          "弱网",
+          "离线",
+          "多tab"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "新SW准备好时另一个Tab正在录屏，可以立即skipWaiting并清空老缓存再强刷吗？",
+      "reference": "不能。先检查活跃任务，确保新旧完整资源可共存，待安全时点启用；只清无引用旧版本，不能清用户学习/草稿。测试多tab及旧代离线重连。",
+      "criteria": [
+        {
+          "label": "安全启用不强刷",
+          "any": [
+            "录屏",
+            "等待",
+            "完整版本",
+            "检查活跃任务",
+            "安全时点启用",
+            "新旧完整资源可共存"
+          ]
+        },
+        {
+          "label": "验证数据保留",
+          "any": [
+            "多tab",
+            "离线",
+            "草稿"
           ]
         }
       ]
@@ -2415,6 +2947,139 @@ window.InterviewRubrics = {
       ]
     }
   },
+  "1250": {
+    "criteria": [
+      {
+        "label": "Broker与框架重试边界",
+        "any": [
+          "Spring",
+          "默认",
+          "初次"
+        ]
+      },
+      {
+        "label": "区分永久与暂态错误",
+        "any": [
+          "非可重试",
+          "退避",
+          "反序列化"
+        ]
+      },
+      {
+        "label": "恢复器及DLT成功才推进",
+        "any": [
+          "DeadLetter",
+          "DLT",
+          "确认"
+        ]
+      },
+      {
+        "label": "顺序与poll约束",
+        "any": [
+          "顺序",
+          "max.poll.interval",
+          "分区"
+        ]
+      },
+      {
+        "label": "幂等告警及对账",
+        "any": [
+          "幂等",
+          "补偿",
+          "告警"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "DefaultErrorHandler恢复器把死信发出但Broker未确认或回调失败，能直接提交当前offset吗？",
+      "reference": "不能默认为已可靠移交，要让恢复失败可见并保留待处理状态，按实际AckMode确认，在授权环境测试DLT不可用时不跳过，业务幂等并补偿。",
+      "criteria": [
+        {
+          "label": "死信未确认不可推进",
+          "any": [
+            "确认",
+            "恢复失败",
+            "offset"
+          ]
+        },
+        {
+          "label": "验证与补偿",
+          "any": [
+            "幂等",
+            "对账",
+            "告警"
+          ]
+        }
+      ]
+    }
+  },
+  "1252": {
+    "criteria": [
+      {
+        "label": "send语义和异步结果",
+        "any": [
+          "Future",
+          "回调",
+          "异步"
+        ]
+      },
+      {
+        "label": "新旧SpringAPI版本",
+        "any": [
+          "CompletableFuture",
+          "whenComplete",
+          "addCallback"
+        ]
+      },
+      {
+        "label": "重试/总时限与max.block边界",
+        "any": [
+          "delivery.timeout.ms",
+          "retry",
+          "max.block.ms"
+        ]
+      },
+      {
+        "label": "acks/minISR与幂等限制",
+        "any": [
+          "min.insync.replicas",
+          "acks",
+          "幂等"
+        ]
+      },
+      {
+        "label": "未知结果处理和验证",
+        "any": [
+          "超时",
+          "未知",
+          "Outbox",
+          "对账"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "Producer因delivery.timeout.ms超时，是否能判定Broker肯定没有写并直接生成新业务ID重发？",
+      "reference": "不能，原写入可能成功但确认丢失。记录原稳定事件ID与待确认状态，按业务幂等和可恢复Outbox/对账处理重投；同时检查实际错误和配置。",
+      "criteria": [
+        {
+          "label": "未知结果不可断言未写",
+          "any": [
+            "超时",
+            "未知",
+            "确认"
+          ]
+        },
+        {
+          "label": "使用稳定ID防副作用",
+          "any": [
+            "幂等",
+            "事件ID",
+            "对账"
+          ]
+        }
+      ]
+    }
+  },
   "1253": {
     "criteria": [
       {
@@ -2548,6 +3213,68 @@ window.InterviewRubrics = {
       ]
     }
   },
+  "1406": {
+    "criteria": [
+      {
+        "label": "召回覆盖",
+        "any": [
+          "召回",
+          "候选覆盖"
+        ]
+      },
+      {
+        "label": "粗排和精排目标",
+        "any": [
+          "粗排",
+          "精排"
+        ]
+      },
+      {
+        "label": "列表重排",
+        "any": [
+          "重排",
+          "多样性"
+        ]
+      },
+      {
+        "label": "串行耗时正确",
+        "any": [
+          "1600ms",
+          "2400ms",
+          "800ms"
+        ]
+      },
+      {
+        "label": "批量实测非理论",
+        "any": [
+          "批大小",
+          "P99",
+          "资源竞争"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "粗排2000条、单条0.15毫秒，若都串行，能在50毫秒内完成吗？",
+      "reference": "不能，仅粗排串行2000×0.15=300毫秒，超过50毫秒。可以测试批处理与并行、缩小候选或模型开销，但仍需用P99等真实延迟与质量确认。",
+      "criteria": [
+        {
+          "label": "单位算术",
+          "any": [
+            "300毫秒",
+            "300ms"
+          ]
+        },
+        {
+          "label": "批量与真实延迟",
+          "any": [
+            "批处理",
+            "P99",
+            "并行"
+          ]
+        }
+      ]
+    }
+  },
   "1434": {
     "criteria": [
       {
@@ -2674,6 +3401,65 @@ window.InterviewRubrics = {
             "脱敏",
             "个人信息",
             "最小化"
+          ]
+        }
+      ]
+    }
+  },
+  "1604": {
+    "criteria": [
+      {
+        "label": "共同可见评分",
+        "any": [
+          "共同评分",
+          "pairs"
+        ]
+      },
+      {
+        "label": "相似度归一",
+        "any": [
+          "余弦",
+          "cosine"
+        ]
+      },
+      {
+        "label": "正确加权平均",
+        "any": [
+          "权重和",
+          "/den"
+        ]
+      },
+      {
+        "label": "避免已评分",
+        "any": [
+          "未观察",
+          "R[uid][i]!=0"
+        ]
+      },
+      {
+        "label": "边界与评估",
+        "any": [
+          "冷启动",
+          "时间划分"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "同一候选两个近邻评分5、3，相似度0.8和0.2。加权均值是多少？只有相似度0.2的一个邻居给4分呢？",
+      "reference": "前者(0.8×5+0.2×3)/(0.8+0.2)=4.6，后者(0.2×4)/0.2=4。权重和为0或无邻居时应明确回退。",
+      "criteria": [
+        {
+          "label": "归一结果",
+          "any": [
+            "4.6"
+          ]
+        },
+        {
+          "label": "单邻居和零权重",
+          "any": [
+            "0.2×4",
+            "权重和为0",
+            "无邻居"
           ]
         }
       ]
@@ -2943,6 +3729,72 @@ window.InterviewRubrics = {
       ]
     }
   },
+  "1693": {
+    "criteria": [
+      {
+        "label": "分级授权与及时遏制",
+        "any": [
+          "授权",
+          "分级",
+          "隔离"
+        ]
+      },
+      {
+        "label": "可信证据、哈希和保管",
+        "any": [
+          "证据",
+          "哈希",
+          "保管"
+        ]
+      },
+      {
+        "label": "识别受影响范围与假设",
+        "any": [
+          "范围",
+          "身份",
+          "假设"
+        ]
+      },
+      {
+        "label": "可信重建与凭据治理",
+        "any": [
+          "重建",
+          "凭据",
+          "入口"
+        ]
+      },
+      {
+        "label": "恢复验证与复盘",
+        "any": [
+          "恢复",
+          "验证",
+          "复盘"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "疑似横向扩散正在持续，但还未拿到完整内存镜像。应该先做什么？",
+      "reference": "优先按授权预案及时隔离、保护业务及数据，同时尽可能保存已有只读证据；由可信管理路径收集最小必要材料，记录未取到的证据及原因，不无限延误遏制。",
+      "criteria": [
+        {
+          "label": "持续危害时优先遏制",
+          "any": [
+            "隔离",
+            "遏制",
+            "预案"
+          ]
+        },
+        {
+          "label": "同步保全及记记录",
+          "any": [
+            "证据",
+            "保全",
+            "记录"
+          ]
+        }
+      ]
+    }
+  },
   "2031": {
     "criteria": [
       {
@@ -3006,6 +3858,123 @@ window.InterviewRubrics = {
             "快照",
             "有效副本",
             "恢复原节点"
+          ]
+        }
+      ]
+    }
+  },
+  "2135": {
+    "criteria": [
+      {
+        "label": "正确loss logits",
+        "any": [
+          "from_logits=True"
+        ]
+      },
+      {
+        "label": "梯度记录范围",
+        "any": [
+          "GradientTape",
+          "梯度"
+        ]
+      },
+      {
+        "label": "预热真实更新",
+        "any": [
+          "LearningRateSchedule",
+          "optimizer.iterations"
+        ]
+      },
+      {
+        "label": "裁剪在更新前",
+        "any": [
+          "clip_by_global_norm"
+        ]
+      },
+      {
+        "label": "梯度边界",
+        "any": [
+          "None",
+          "nonfinite"
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "base_lr=0.002，预热20个step，采用示例(step+1)/20的schedule，step 0、19、20的学习率？",
+      "reference": "step 0是0.0001，step 19达到0.002，之后保持0.002；schedule读optimizer迭代步数。若混合精度先按API恢复梯度尺度再裁剪。",
+      "criteria": [
+        {
+          "label": "线性预热数值",
+          "any": [
+            "0.0001",
+            "0.002"
+          ]
+        },
+        {
+          "label": "优化器步数或scale",
+          "any": [
+            "迭代步数",
+            "梯度尺度"
+          ]
+        }
+      ]
+    }
+  },
+  "2211": {
+    "criteria": [
+      {
+        "label": "序列维倒数第二",
+        "any": [
+          "shape[-2]",
+          "倒数第二维"
+        ]
+      },
+      {
+        "label": "因果下三角",
+        "any": [
+          "tril",
+          "下三角"
+        ]
+      },
+      {
+        "label": "softmax前屏蔽",
+        "any": [
+          "masked_fill",
+          "负无穷"
+        ]
+      },
+      {
+        "label": "缓存偏移",
+        "any": [
+          "缓存",
+          "位置偏移"
+        ]
+      },
+      {
+        "label": "数值例",
+        "any": [
+          "[1,2,4]",
+          "1.,2.,4."
+        ]
+      }
+    ],
+    "followup": {
+      "prompt": "V每个位置分别为2、4、9，Q/K全0，无padding，因果注意力输出三位置是什么？",
+      "reference": "第一位置2，第二位置平均(2+4)/2=3，第三位置(2+4+9)/3=5。原因是下三角保留可见位置并在每行softmax归一。",
+      "criteria": [
+        {
+          "label": "正确输出",
+          "any": [
+            "2，第二位置",
+            "第三位置",
+            "=5"
+          ]
+        },
+        {
+          "label": "可见及归一化",
+          "any": [
+            "下三角",
+            "softmax"
           ]
         }
       ]

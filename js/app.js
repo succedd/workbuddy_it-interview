@@ -864,6 +864,7 @@
     return `<span class="tag ${cls}" data-study="${state}">${label}</span>`;
   }
   function qCard(q, matches, state) {
+    if(q._qualityWithdrawn)return `<a class="card card-hover q-card" href="/question/${q.id}"><div class="q-title">${U.esc(q.title)}</div><p class="muted">原有学习记录保留，已暂停练习</p><span class="tag tag-warning">已下线</span></a>`;
     const hl = (t, k) => matches ? Search.highlight(t, matches, k) : U.esc(t);
     const diffCls = "diff-" + q.difficulty;
     const ansHit = (matches || []).some(m => m.key === "answer") && (q.answer || "").trim();
@@ -1177,7 +1178,7 @@
       Services.weakCount = await db.weakBank.count();
       throw e;
     }
-    App.reviewDue = await db.weakBank.filter(w => w.dueAt <= Date.now()).count();
+    App.reviewDue = Object.keys(Services.qualityFence?.anchor?.withdrawnQuestions||{}).length?(await Services.weakList()).due.length:await db.weakBank.filter(w => w.dueAt <= Date.now()).count();
     renderSidebar(parseHash());
     return duplicate;
   }
@@ -1973,7 +1974,7 @@
     const childrenOfId = id => Services.childrenOf(id);
     const listHtml = async (id) => {
       const ids = [id].concat(Services.descendantIds(id));
-      let qs = Services.questions.filter(x => ids.indexOf(x.categoryId) >= 0);
+      let qs = Services.browsableQuestions().filter(x => ids.indexOf(x.categoryId) >= 0);
       qs = Search.sort(qs, "updated");
       return qs;
     };
@@ -2029,7 +2030,7 @@
     }).join("");
 
     let selected = catId != null ? Services.getCategory(catId) : null;
-    let qs = catId != null ? await listHtml(catId) : Services.questions.slice();
+    let qs = catId != null ? await listHtml(catId) : Services.browsableQuestions();
     if (!catId) qs = Search.sort(qs, "updated");
 
     const renderList = (arr) => {
@@ -2733,7 +2734,7 @@
       seed: "题库内置", principles: "第一性原理", url: "外部链接", other: "其他来源" };
     const source = q.source || "";
     if (source && !Object.hasOwn(sourceOptions, source)) sourceOptions[source] = source === "web" ? "网络整理" : source;
-    let base = Services.questions.slice();
+    let base = Services.browsableQuestions();
     if (q.quality==="curated") base=base.filter(x=>x.status==="published"&&MockDepth.rubric(x));
     if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
     const role = Services.getPosition(Number(q.posid || q.role));
@@ -2886,10 +2887,10 @@
           if (name.toLowerCase().indexOf(lower) < 0 && (p.name || "").toLowerCase().indexOf(lower) < 0) return false;
           seenPos.add(name); return true;
         }).slice(0, 4) : [];
-        const tags = term ? [...new Set(Services.questions.flatMap(x => x.tags || []).filter(t => String(t).toLowerCase().indexOf(lower) >= 0))].slice(0, 5) : [];
+        const tags = term ? [...new Set(Services.browsableQuestions().flatMap(x => x.tags || []).filter(t => String(t).toLowerCase().indexOf(lower) >= 0))].slice(0, 5) : [];
         const topCats = Services.categories.map(c => {
           const ids = [c.id].concat(Services.descendantIds(c.id));
-          return { id: c.id, name: c.name, count: Services.questions.filter(x => ids.indexOf(x.categoryId) >= 0).length };
+          return { id: c.id, name: c.name, count: Services.browsableQuestions().filter(x => ids.indexOf(x.categoryId) >= 0).length };
         }).filter(c => c.count > 0).sort((a, b) => b.count - a.count).slice(0, 4);
         const topPos = Services.positions.filter(p => !Services.isHiddenPosition(p))
           .map(p => ({ p: p, n: Services.questionCountForPosition(p) }))
@@ -3484,6 +3485,16 @@
     }
     if (location.href !== originalUrl) return;
     if (!q) { setMain(`<div class="empty">未找到该题目</div>`); return; }
+    if(q._qualityWithdrawn){
+      const replacement=q.withdrawnReplacementId; // trusted canonical release ID; avoid local same-ID collision
+      if(location.href!==originalUrl)return;
+      document.title=q.title+" · IT面试题库";setCanonical("/q/"+q.id);
+      setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><a href="/questions">面试题库</a><span class="sep">/</span><span>历史题目</span></div>
+      <section class="card" data-question-withdrawn><h1>${U.esc(q.title)}</h1><span class="tag tag-warning">已下线 · 暂停练习</span><p>本题不再提供原题内容及参考答案。原题号、已有收藏和学习记录仍然保留。</p>
+      <div class="pill-row">${replacement?`<a class="btn btn-primary" href="/q/${replacement}">查看替代题 →</a>`:""}
+      <a class="btn" href="/questions">浏览当前题库</a><a class="btn" href="/favorites">我的收藏</a>${Auth.isAdmin()?`<a class="btn" href="/admin/question/${q.id}">后台题目管理</a>`:""}</div></section>`);
+      return;
+    }
     const daily = params.daily === dateKey() && App.dailyDay === params.daily && App.dailyList.includes(q.id);
     const sourcePos = Services.getPosition(Number(daily ? getProfile().posid : params.roadmap));
     const routeId = sourcePos && Services.matchPosition(q, sourcePos) ? sourcePos.id : undefined;
@@ -3504,8 +3515,8 @@
     const fav = await Services.isFavorite(q.id);
     const weakInfo = await Services.weakInfo(q.id);
     await Roadmap.load();
-    const related = (q.relatedIds || []).map(rid => Services.questions.find(x => x.id === rid)).filter(Boolean);
-    if (!related.length) related.push(...Services.questions.filter(x => x.id !== q.id && x.categoryId === q.categoryId).slice(0, 4));
+    const related = (q.relatedIds || []).map(rid => Services.questions.find(x => x.id === rid&&!x._qualityWithdrawn)).filter(Boolean);
+    if (!related.length) related.push(...Services.browsableQuestions().filter(x => x.id !== q.id && x.categoryId === q.categoryId).slice(0, 4));
     const posByName = new Map(Services.positions.map(p => [Services.posFullName(p), p]));
     const posTags = (q.positionNames || []).map((n, i) => {
       const pos = Services.getPosition(q.positionIds?.[i]) || posByName.get(n);
@@ -3625,6 +3636,7 @@
         }
         const fields={answer:full.answer,body:full.body||"",title:full.title||q.title,source:full.source||"",type:full.type||q.type,firstPrinciples:full.firstPrinciples||null,aiScore:full.aiScore||0,reviewedAt:full.reviewedAt||0};
         Object.assign(q,fields,{_qualityPending:false});
+        const head=main.querySelector("h1");if(head)head.textContent=q.title;
         bodyContent.innerHTML=U.md(q.body);U.highlightAll(bodyContent);
         const status=main.querySelector("[data-reviewed-status]");if(status)status.textContent="已读取当前发布版";
         const slot=main.querySelector("[data-reviewed-source]");
@@ -3940,9 +3952,11 @@
        正确性/完整性/表达打分 → 分数+总评+缺失点+改进版。
        作答与评分只存本机 localStorage，不入题库。 */
     const gBox = $("#grade-box");
-    const G_HIST_KEY = "grade_hist_v1";
-    const gHistGet = (id) => { try { return JSON.parse(localStorage.getItem(G_HIST_KEY) || "{}")[id] || null; } catch (e) { return null; } };
-    const gHistSet = (id, rec) => { try { const all = JSON.parse(localStorage.getItem(G_HIST_KEY) || "{}"); all[id] = rec; localStorage.setItem(G_HIST_KEY, JSON.stringify(all)); } catch (e) {} };
+    const G_HIST_KEY = "grade_hist_v1"; // retained unchanged; old records have no verified owner/version.
+    const gHistKey=id=>{const owner=window.Account?.getUser()?.id;return owner==null?null:"iti_grade_history_v2:"+encodeURIComponent(String(owner))+":"+id;};
+    const gHistGet=id=>{try{const k=gHistKey(id);return k?JSON.parse(localStorage.getItem(k)||"null"):null;}catch(_){return null;}};
+    const gHistSet=(id,rec)=>{try{const k=gHistKey(id);if(k)localStorage.setItem(k,JSON.stringify(rec));}catch(_){}};
+    const gLegacyGet=id=>{try{return window.Account?.isLoggedIn()&&Account.learningActive()?JSON.parse(localStorage.getItem(G_HIST_KEY)||"{}")[id]||null:null;}catch(_){return null;}};
     const gVerdictTag = v => v === "优秀" ? '<span class="tag tag-success">优秀</span>'
       : v === "合格" ? '<span class="tag tag-warning">合格</span>'
       : '<span class="tag" style="color:#dc2626;border-color:#dc2626">不合格</span>';
@@ -3954,19 +3968,16 @@
     function openGradePanel() {
       gBox.dataset.loaded = "1";
       const hist = gHistGet(q.id);
-      if(q._qualitySeed||Services.qualityPolicy?.questions[q.id]){
-        const past=hist?'<p class="muted">历史评分（基于此前版本）：'+U.esc(String(hist.score))+' 分。个人记录原样保留。</p>':"";
-        gBox.innerHTML='<div class="card"><p class="muted">本题已校订。AI 改卷等待版本适配，暂不提供 AI 评分；请使用新版参考答案与自评。</p>'+past+'</div>';
-        return;
-      }
-      const histLine = hist ? `<span class="muted" style="font-size:12px">上次：${hist.score} 分 · ${gVerdictTag(hist.verdict)} · ${new Date(hist.at).toLocaleDateString()}</span>` : "";
+      if(aiLocalOnly(q)){gBox.innerHTML='<p class="muted">本机独立题或已下线题不发送正式公开题 AI。旧学习记录保留。</p>';return;}
+      const oldHist=gLegacyGet(q.id);
+      const histLine = hist ? `<span class="muted" style="font-size:12px">历史评分（生成时版本 ${U.esc(hist.release||"未知")}）：${U.esc(String(hist.score))} 分 · ${gVerdictTag(hist.verdict)} · ${new Date(hist.at).toLocaleDateString()}</span>` : (oldHist?`<span class="muted">旧版历史评分（非新版评分）：${U.esc(String(oldHist.score))} 分</span>`:"");
       gBox.innerHTML = `<div class="card" style="margin-top:12px">
         <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:15px">✍️ AI 改卷</h2>${histLine}</div>
         <div class="muted" style="font-size:12px;margin-bottom:8px">不看标准答案，用自己的话写下回答（面试口述就写提纲+关键词），AI 面试官从<b>正确性 / 完整性 / 表达</b>三维度打分，指出缺失点并给改进版。每天 20 次。</div>
-        <textarea id="grade-input" rows="6" placeholder="在这里作答…（10 字以上）" style="width:100%;box-sizing:border-box;border:1px solid var(--c-border,#e2e8f0);border-radius:8px;padding:10px;font:inherit;resize:vertical">${hist && hist.my ? U.esc(hist.my) : ""}</textarea>
+        <textarea id="grade-input" rows="6" placeholder="在这里作答…（10 字以上）" style="width:100%;box-sizing:border-box;border:1px solid var(--c-border,#e2e8f0);border-radius:8px;padding:10px;font:inherit;resize:vertical">${(hist?.my||oldHist?.my)?U.esc(hist?.my||oldHist?.my):""}</textarea>
         <div class="pill-row" style="margin-top:8px">
           <button class="btn btn-primary btn-sm" id="grade-go">交卷评分</button>
-          <span class="muted" style="font-size:12px">评分只存本机 · 需登录</span>
+          <span class="muted" style="font-size:12px">需登录 · 主动提交至现有 AI 服务；同版本评分按账号隔离缓存，请勿填写敏感资料</span>
         </div>
         <div id="grade-res"></div>
       </div>`;
@@ -3977,14 +3988,14 @@
         btn.disabled = true; btn.textContent = "AI 评卷中…（约 10~30 秒）";
         res.innerHTML = "";
         try {
-          if(!q.answer){const f=await Cloud.ensureQuestionBody(q.id);if(!f?.answer){res.textContent="参考答案尚未加载，请联网重试。";btn.disabled=false;btn.textContent="交卷评分";return;}Object.assign(q,{answer:f.answer,body:f.body||q.body});}
-          const j = await Account.call("POST", "/ai/grade", { id: q.id, title: q.title, answer: q.answer, catName: q.catName, my });
+          const j = await versionedAI("grade",q,my);
+          if(!res.isConnected)return;
           if (!j || typeof j.score !== "number") {
             res.innerHTML = `<div class="muted" style="padding:8px 0">${U.esc((j && j.error) || "评分结果异常，请重试")}</div>`;
             btn.disabled = false; btn.textContent = "交卷评分"; return;
           }
           renderGradeResult(res, j);
-          gHistSet(q.id, { at: Date.now(), my, score: j.score, verdict: j.verdict });
+          gHistSet(q.id,{at:Date.now(),my,score:j.score,verdict:j.verdict,release:j.revisionProof.payload.meta.profile.release});
           await recordCompletions([q.id]);
           btn.disabled = false; btn.textContent = "改一改，重新交卷";
         } catch (e) {
@@ -4001,7 +4012,7 @@
         <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
           <b style="font-size:30px">${j.score}<span class="muted" style="font-size:14px"> / 100</span></b>
           ${gVerdictTag(j.verdict)}
-          ${j.cached ? '<span class="muted" style="font-size:12px">（同一回答已评过，直接复用结果）</span>' : ""}
+          <span class="muted" style="font-size:12px">${j.offline?"离线 · 本机同版本已核验评分":j.cached?"同版本、同账号、同回答已核验复用":"当前正式题库 · AI 已核验回执"}</span>
         </div>
         <div style="margin-top:8px">${dim("正确性", d.correct || 0)}${dim("完整性", d.complete || 0)}${dim("表达", d.clarity || 0)}</div>
         ${j.comment ? `<div style="margin-top:10px;line-height:1.8">${U.esc(j.comment)}</div>` : ""}
@@ -4180,7 +4191,7 @@
     if (Auth.isAdmin()) {
       $("#del-btn").onclick = async () => {
         if (await U.confirm("确定删除该题？此操作不可逆。", { danger: true, okText: "删除" })) {
-          await Services.deleteQuestion(q.id); U.toast("已删除", "success"); App.go("/questions");
+          const removed=await Services.deleteQuestion(q.id); U.toast(removed?.soft?"本机已标记待手动确认下线":"已删除本机草稿", "success"); App.go("/questions");
         }
       };
       $("#opt-btn").onclick = () => openOptimizeModal(q);
@@ -4188,7 +4199,7 @@
     const publishedIds = interview && new Set(Services.published().map(item => item.id));
     const siblings = daily ? App.dailyList : routeId ? Roadmap.build(sourcePos).weeks.flatMap(w => w.ids) :
       interview ? interviewIds.filter(id => publishedIds.has(id)) :
-      Services.questions.filter(x => x.categoryId === q.categoryId).map(x => x.id).sort((a, b) => a - b);
+      Services.browsableQuestions().filter(x => x.categoryId === q.categoryId).map(x => x.id).sort((a, b) => a - b);
     const sibIdx = siblings.indexOf(q.id);
     if (sibIdx >= 0 && (daily || interview || siblings.length > 1)) {
       /* 消费方是**两组**翻页（答案区下方 + 页面最底），所以按类遍历绑定，
@@ -4247,8 +4258,17 @@
 
   /* ==================== AI 变式共享层（详情页训练 + 复习闯关共用，20260927f） ====================
      本机缓存/统计与 /ai/variant 请求收敛到这里，两个入口复用同一份代码与同一份缓存。 */
-  const V_CACHE_KEY = "variant_cache_v1", V_STAT_KEY = "variant_stats_v1";
-  const V_CACHE_TTL = 7 * 86400e3;   // 本机缓存 7 天，过期重新请求（服务端 KV 仍是同一份，秒回）
+  const V_STAT_KEY = "variant_stats_v1"; // historical self-assessment counters remain intact.
+  let revisionAIClient=null;
+  function versionedAI(kind,q,my){
+    if(!revisionAIClient)revisionAIClient=AIRevisionClient.createClient({account:()=>window.Account,trust:window.IAITrust,
+      storage:localStorage,question:async id=>{
+        const current=await Services.getQuestion(id);
+        return current?.answer&&!current._qualityPending?current:await Cloud.ensureQuestionBody(id);
+      }});
+    return revisionAIClient.run(kind,q,my);
+  }
+  const aiLocalOnly=q=>!!(q?._qualityWithdrawn||q?.status==="offline"||q?._qualityLocal||q?._qualityImported||q?._qualityAdminDraft||q?._qualitySeed);
   function vStatsGet(id) {
     try { const s = JSON.parse(localStorage.getItem(V_STAT_KEY) || "{}")[id]; return s || { ok: 0, bad: 0 }; }
     catch (e) { return { ok: 0, bad: 0 }; }
@@ -4262,28 +4282,12 @@
       localStorage.setItem(V_STAT_KEY, JSON.stringify(all));
     } catch (e) {}
   }
-  function vCacheGet(id) {
-    try {
-      const c = JSON.parse(localStorage.getItem(V_CACHE_KEY) || "{}")[id];
-      return (c && Array.isArray(c.variants) && c.variants.length && Date.now() - c.at < V_CACHE_TTL) ? c : null;
-    } catch (e) { return null; }
-  }
-  function vCacheSet(id, variants) {
-    try {
-      const all = JSON.parse(localStorage.getItem(V_CACHE_KEY) || "{}");
-      all[id] = { at: Date.now(), variants };
-      localStorage.setItem(V_CACHE_KEY, JSON.stringify(all));
-    } catch (e) {}
-  }
   /* 打开变式面板：登录检查 → 取本机缓存 → 调 /ai/variant → 渲染。
      opts.onAssess(good) 逐题自评回调；opts.tagFor(good) 自定义结果标签；
      opts.footer 自定义底部说明；opts.onReady(total) 渲染完成（闯关计总数）；
      opts.loginAlt 未登录/失败时的兜底提示。 */
   function openVariantChallenge(vBody, q, opts = {}) {
-    if(q._qualitySeed||Services.qualityPolicy?.questions[q.id]){
-      vBody.innerHTML='<div class="muted">本题已校订。AI 变式缓存等待版本适配，暂不提供 AI 变式；请使用新版参考答案和自评。原学习记录保留。</div>';
-      return;
-    }
+    if(aiLocalOnly(q)){vBody.textContent="本机独立题或已下线题不发送正式公开题 AI；原学习记录保留。";return;}
     const loginHint = () => {
       vBody.innerHTML = `<div style="padding:14px 0;line-height:2">AI 变式为<b>登录用户免费功能</b>（防滥用限额，每天可生成 20 题）。<br>
         <a class="btn btn-primary" href="/account" style="margin-top:6px">登录 / 注册后使用 →</a>${opts.loginAlt || ""}</div>`;
@@ -4295,18 +4299,16 @@
     };
     const start = () => {
       if (!(window.Account && Account.isLoggedIn())) { loginHint(); return; }
-      const cached = vCacheGet(q.id);
-      if (cached) { renderVariantItems(vBody, q, cached.variants, opts); return; }
       vBody.innerHTML = `<div class="muted" style="padding:16px 0;text-align:center">${opts.loadingMsg || "正在加载变式题…（首次生成约 10~30 秒，结果全站共享，生成过的题秒开）"}</div>`;
       (async () => {
         try {
-          if(!q.answer){const f=await Cloud.ensureQuestionBody(q.id);if(!f?.answer){retryHint("参考答案尚未加载，请联网重试");return;}q={...q,...f};}
-          const j = await Account.call("POST", "/ai/variant", {
-            id: q.id, title: q.title, answer: q.answer, catName: q.catName, tags: q.tags || [],
-          });
+          const j = await versionedAI("variant",q);
+          if(!vBody.isConnected)return;
           if (!j || !Array.isArray(j.variants) || !j.variants.length) { retryHint((j && j.error) || "未生成出有效变式"); return; }
-          vCacheSet(q.id, j.variants);
           renderVariantItems(vBody, q, j.variants, opts);
+          const notice=document.createElement("p");notice.className="muted";
+          notice.textContent=j.offline?"离线 · 本机同版本已核验变式":(j.cached?"已核验 · 同版本AI变式复用":"已核验 · 当前正式题库AI变式");
+          vBody.prepend(notice);
         } catch (e) {
           if (e && e.status === 401) loginHint();
           else retryHint(e && e.message);
@@ -4584,7 +4586,7 @@
   }
   function exportFavMarkdown(favs) {
     let md = "# 我的收藏题目\n\n";
-    favs.forEach(q => { md += `## ${q.title}\n\n**难度**：${q.difficulty} **题型**：${q.type}\n\n${q.body}\n\n**答案**\n\n${q.answer}\n\n---\n\n`; });
+    favs.forEach(q => { if(q._qualityWithdrawn){md+=`## ${q.title}\n\n原题已下线；历史收藏记录保留。\n\n---\n\n`;return;} md += `## ${q.title}\n\n**难度**：${q.difficulty} **题型**：${q.type}\n\n${q.body}\n\n**答案**\n\n${q.answer}\n\n---\n\n`; });
     U.download("我的收藏题目.md", md, "text/markdown");
   }
 
@@ -5415,15 +5417,15 @@
       <p class="muted">只检查关键词有没有出现，不能判断答案正确性、逻辑或能力；按参考答案人工核对。</p>
       <ul>${result.rows.map(x => `<li><span class="tag ${x.matched ? "tag-success" : "tag-outline"}">${x.matched ? "检测到提及" : "未检测到"}</span> ${U.esc(x.label)}${x.hits.length ? `<small> · ${U.esc(x.hits.join("、"))}</small>` : ""}</li>`).join("")}</ul></div>`;
   }
-  function mockAIHtml(data) {
+  function mockAIHtml(data,historical=false) {
     const j=MockDepth.sanitizeGrade(data);
     if(!j)return "";
     return `<div class="mock-ai-result">
-      <b>AI 参考评分：${j.score}/100</b> ${U.esc(j.verdict)}${j.cached?" · 复用此前评价":""}
+      <b>${historical?"历史AI参考评分（生成时版本，非当前重新评分）":"AI 参考评分"}：${j.score}/100</b> ${U.esc(j.verdict)}${j.cached?" · 复用此前评价":""}
       <div class="pill-row">${[["正确性","correct"],["完整性","complete"],["表达","clarity"]].filter(([,k])=>j.dims[k]!=null).map(([name,k])=>`<span class="tag">${name} ${j.dims[k]}</span>`).join("")}</div>
       ${j.comment?`<p>${U.esc(j.comment)}</p>`:""}
       ${j.missing.length?`<b>建议补足</b><ul>${j.missing.map(x=>`<li>${U.esc(x)}</li>`).join("")}</ul>`:""}
-      ${j.improved?`<details><summary>参考改进版</summary><div class="mock-user-answer">${U.esc(j.improved)}</div></details>`:""}
+      ${j.improved?`<details><summary>${historical?"历史改进建议（生成时版本）":"参考改进版"}</summary><div class="mock-user-answer">${U.esc(j.improved)}</div></details>`:""}
       <small class="muted">仅 AI 对主问题的建议；不是录用判断，也不会修改你的自评与错题记录。</small></div>`;
   }
   function mockDepthReport(pool, record) {
@@ -5434,7 +5436,7 @@
         <div><b>${stats.answers}/${pool.length}</b><span>已提交主回答</span></div>
         <div><b>${stats.followups}/${pool.length}</b><span>已完成追问</span></div>
         <div><b>${stats.total ? stats.matched+"/"+stats.total : "—"}</b><span>精选题关键词覆盖</span></div>
-        <div><b>${stats.ai}</b><span>主动 AI 评卷题</span></div>
+        <div><b>${stats.ai}</b><span>AI 评卷记录（含历史）</span></div>
       </div>
       <p class="secondary">本次总用时 ${duration}（含作答、阅读与复盘）。关键词覆盖按当前考点复核，仅统计有专用考点且已作答的题目，不是原次考试得分；未检测到不等于不会。</p>
       ${stats.rows.map(({q,r,mark})=>`<details class="mock-review-row"><summary><span>${U.esc(q.title)}</span><span class="tag tag-outline">${mockTime(r.ms)} · ${r.locked&&!r.skipped?"有作答":"未作答"}</span></summary>
@@ -5444,11 +5446,11 @@
         <b>追问：${U.esc(MockDepth.followup(q,r.draft).prompt)}</b>${MockDepth.followup(q,r.draft).probe?`<p class="muted">${U.esc(MockDepth.followup(q,r.draft).probe)}</p>`:""}<div class="mock-user-answer">${U.esc(r.follow||"（未填写）")}</div>
         ${mockCoverageHtml(q,r,true)}
         <details><summary>追问参考 / ${MockDepth.followup(q).curated?"专用参考":"通用反思"}</summary><div class="mock-user-answer">${U.esc(MockDepth.followup(q).reference)}</div></details>
-        ${mockAIHtml(r.grade)}
+        ${mockAIHtml(r.grade,true)}
       </details>`).join("")}
     </div>`;
     const indent=s=>String(s||"（未填写）").split(/\r?\n/).map(x=>"    "+x).join("\n");
-    const md=`\n## 实战作答复盘（包含本机原回答，请勿随意转发）\n\n主回答 ${stats.answers}/${pool.length}，追问 ${stats.followups}/${pool.length}，精选题关键词覆盖 ${stats.total?stats.matched+"/"+stats.total:"无专用考点"}（并非评分），主动 AI 评卷 ${stats.ai} 题。\n\n${stats.rows.map(({q,r,main,extra})=>`### ${q.title}\n\n- 用时：${mockTime(r.ms)}\n- 主回答：\n\n${indent(r.draft)}\n\n- 追问：${MockDepth.followup(q,r.draft).prompt}\n${MockDepth.followup(q,r.draft).probe||""}\n\n${indent(r.follow)}\n\n- 追问参考：${MockDepth.followup(q).reference}\n${main?("- 主问题未检测到："+main.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${extra?("- 追问未检测到："+extra.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${r.grade?("- AI参考评分："+r.grade.score+"/100；"+r.grade.comment+"\n"):""}- 题目参考：${location.origin}/question/${q.id}\n`).join("\n")}`;
+    const md=`\n## 实战作答复盘（包含本机原回答，请勿随意转发）\n\n主回答 ${stats.answers}/${pool.length}，追问 ${stats.followups}/${pool.length}，精选题关键词覆盖 ${stats.total?stats.matched+"/"+stats.total:"无专用考点"}（并非评分），AI 评卷记录（含历史） ${stats.ai} 题。\n\n${stats.rows.map(({q,r,main,extra})=>`### ${q.title}\n\n- 用时：${mockTime(r.ms)}\n- 主回答：\n\n${indent(r.draft)}\n\n- 追问：${MockDepth.followup(q,r.draft).prompt}\n${MockDepth.followup(q,r.draft).probe||""}\n\n${indent(r.follow)}\n\n- 追问参考：${MockDepth.followup(q).reference}\n${main?("- 主问题未检测到："+main.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${extra?("- 追问未检测到："+extra.rows.filter(x=>!x.matched).map(x=>x.label).join("；")+"\n"):""}${r.grade?("- "+"历史AI参考评分（生成时版本，非当前重新评分）"+"："+r.grade.score+"/100；"+r.grade.comment+"\n"):""}- 题目参考：${location.origin}/question/${q.id}\n`).join("\n")}`;
     return {html:statsHtml,md};
   }
   function renderMockReview(record) {
@@ -5489,8 +5491,7 @@
       <div class="mock-reference"><b>追问：${U.esc(follow.prompt)}</b><div class="mock-user-answer">${U.esc(r.follow||"（未填写）")}</div>
         ${mockCoverageHtml(q,r,true)}
         <b>${follow.curated?"追问参考答案":"通用反思提示"}</b><p>${U.esc(follow.reference)}</p></div>
-      ${!r.skipped&&r.draft.trim().length>=10?`<div class="mock-privacy"><p>可选 AI 评卷：点击才会将主问题及你的回答发送至现有 AI 服务，评卷结果可能缓存。不要输入敏感资料。</p>
-        <button class="btn btn-sm" id="mock-deep-ai" disabled>AI 参考评卷（需登录）</button><div id="mock-deep-ai-result">${mockAIHtml(r.grade)}</div></div>`:""}
+      ${!r.skipped&&r.draft.trim().length>=10?`<div class="mock-privacy">${aiLocalOnly(q)?'<p>本机独立题或已下线题不发送至正式公开题 AI；此前评分仍保留。</p>':'<p>可选 AI 评卷：点击才会将主问题及你的回答发送至现有 AI 服务，评卷结果可能缓存。不要输入敏感资料。</p><button class="btn btn-sm" id="mock-deep-ai" disabled>AI 参考评卷（需登录）</button>'}<div id="mock-deep-ai-result">${mockAIHtml(r.grade,true)}</div></div>`:""}
     </div>`;
   }
 
@@ -5840,7 +5841,7 @@
             const submit=$("#mock-submit-main");if(submit)submit.disabled=false;
             const reference=$("#mock-reference-body");
             if(reference){reference.innerHTML=U.md(full.answer);U.highlightAll(reference);$("#mark").style.display="flex";}
-            const ai=$("#mock-deep-ai");if(ai)ai.disabled=false;
+            const ai=$("#mock-deep-ai");if(ai)ai.disabled=aiLocalOnly(q);
           }catch(_){
             if(!body.isConnected)return;
             body.innerHTML='<p class="muted">题干或答案暂未加载。<button class="btn btn-sm" id="mock-load-retry">重试加载</button></p>';
@@ -5881,18 +5882,18 @@
         };
         const ai=$("#mock-deep-ai");
         if(ai)ai.onclick=async()=>{
-          if(!card.isConnected||!full)return;
+          if(!card.isConnected||!full||aiLocalOnly(q))return;
           const res=$("#mock-deep-ai-result");
           if(!window.Account||!Account.isLoggedIn()){
             res.innerHTML='<p class="muted">AI 评卷需要登录。游客原回答不会自动迁移到其他账号；建议先完成并导出这次复盘，再登录。也可直接使用本机考点核对和自评。</p>';return;
           }
           ai.disabled=true;ai.textContent="AI 评卷中…";
           try{
-            const data=await Account.call("POST","/ai/grade",{id:q.id,title:q.title,answer:full.answer,catName:q.catName,my:row.draft});
+            const data=await versionedAI("grade",q,row.draft);
             if(!card.isConnected||stopped)return;
             const grade=MockDepth.sanitizeGrade(data);
             if(!grade)throw new Error(data?.error||"评卷结果异常");
-            row.grade=grade;saveDepth();res.innerHTML=mockAIHtml(grade);
+            row.grade=grade;saveDepth();res.innerHTML=mockAIHtml(grade)+(data.offline?'<p class="muted">离线 · 同版本已核验结果</p>':'<p class="muted">当前正式题库 · AI 已核验回执</p>');
           }catch(e){if(card.isConnected)res.innerHTML=`<p class="muted">${U.esc(e?.message||"AI 暂不可用，请使用参考答案自评。")}</p>`;}
           finally{if(ai.isConnected){ai.disabled=false;ai.textContent="AI 参考评卷（主动提交）";}}
         };
@@ -6453,7 +6454,7 @@
     const q = isNew ? { title: "", body: "", answer: "", difficulty: "中级", type: "简答题", status: "draft", tags: [], positionNames: [], years: "", remark: "", categoryId: null } : await Services.getEditingQuestion(parseInt(id));
     if (!q) { setMain(`<div class="empty">未找到题目</div>`); return; }
     const view=isNew?q:await Services.getQuestion(parseInt(id));
-    if(view?._qualityPending){setMain('<div class="card"><p>公开题已经校订。请先从正式题库同步新版，再打开编辑，避免把占位内容误保存。</p><a class="btn" href="/question/'+q.id+'">读取正式题目</a></div>');return;}
+    if(view?._qualityPending&&!Services.isPrivateReviewedDraft(q)){setMain('<div class="card"><p>公开题已经校订。请先从正式题库同步新版，再打开编辑，避免把占位内容误保存。</p><a class="btn" href="/question/'+q.id+'">读取正式题目</a></div>');return;}
     const catOpts = (sel) => { const build = (pid, depth) => Services.childrenOf(pid).map(c => `<option value="${c.id}" ${sel === c.id ? "selected" : ""}>${"　".repeat(depth)}${U.esc(c.name)}</option>` + build(c.id, depth + 1)).join(""); return `<option value="">未分类</option>` + build(0, 0); };
     const flatCats = []; (function walk(nodes, prefix) { nodes.forEach(n => { const path = prefix ? prefix + " / " + n.name : n.name; flatCats.push({ id: n.id, name: n.name, path: path }); if (n.children && n.children.length) walk(n.children, path); }); })(Services.categoryTree(), "");
     const diffs = ["初级", "中级", "高级", "专家"];
@@ -6496,6 +6497,7 @@
         <label class="field"><span>工作年限</span><input id="f-years" value="${U.esc(q.years || "")}" placeholder="如 1-3年" /></label>
         <label class="field"><span>状态</span><select id="f-status" class="full"><option value="draft" ${q.status === "draft" ? "selected" : ""}>草稿</option><option value="published" ${q.status === "published" ? "selected" : ""}>已发布</option><option value="offline" ${q.status === "offline" ? "selected" : ""}>下线</option></select></label>
         <label class="field"><span>技术标签</span>${tagInput(q.tags || [])}</label>
+      <label class="field"><span>仅下线时：同分类替代题 ID（可选；无替代仍保留原题号与历史）</span><input id="f-withdraw-replacement" type="number" min="1" value="${U.esc(q._adminWithdrawal?.replacementId||"")}" /></label>
       </div>
       <label class="field"><span>适用岗位</span>${posInput()}</label>
       <div class="grid grid-cols-2" style="gap:16px">
@@ -6551,12 +6553,12 @@
         body: $("#f-body").value, answer: $("#f-answer").value,
         categoryId: $("#f-cat").value ? parseInt($("#f-cat").value) : null,
         difficulty: $("#f-diff").value, type: $("#f-type").value, years: $("#f-years").value.trim(),
-        status: status, tags: tags, positionIds: posIds, positionNames: posNames, remark: $("#f-remark").value.trim()
+        status: status,_withdrawalReplacementId:status==="offline"&&$("#f-withdraw-replacement").value?Number($("#f-withdraw-replacement").value):null, tags: tags, positionIds: posIds, positionNames: posNames, remark: $("#f-remark").value.trim()
       };
       const dup = findTitleDups([data.title], isNew ? null : q.id);
       if (dup.length && !(await confirmTitleDups(dup))) { U.toast("已取消保存，请检查重复题目", "warn"); return; }
       if (isNew) { const nid = await Services.addQuestion(Object.assign(data, { source: "manual" })); await Services.reload(); U.toast("已保存", "success"); App.go("/admin/question/" + nid); }
-      else { await Services.updateQuestion(q.id, data); await Services.reload(); U.toast("已保存并生成版本", "success"); }
+      else { await Services.updateQuestion(q.id, data); await Services.reload(); U.toast("本机已保存并生成版本，线上变更需审核发布", "success"); }
     }
     $("#save-draft").onclick = () => save("draft");
     $("#save-pub").onclick = () => save($("#f-status").value || "published");
@@ -6598,14 +6600,17 @@
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
   }
-  const IMG_EXT = { "jpeg": "jpg", "jpg": "jpg", "png": "png", "webp": "webp", "gif": "gif", "svg+xml": "svg" };
-  async function uploadImageAsset(dataUrl, qId) {
-    const m = /^data:image\/([a-z+.-]+);/i.exec(dataUrl);
-    const ext = IMG_EXT[(m && m[1] || "jpeg").toLowerCase()] || "jpg";
-    const name = (qId ? "q" + qId + "-" : "") + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6) + "." + ext;
-    const path = "assets/q/" + name;
-    await Cloud.putFile(path, dataUrlToBytes(dataUrl), "外置题目图片 " + name);
-    return path;   // 站内相对路径；本站部署在根路径（Cloudflare Pages），相对路径即线上 URL
+  /* Public image migration is now part of the same trusted proposal.
+     Draft images remain entirely in this browser. */
+  async function sanitizedImageData(dataUrl){
+    const m=/^data:image\/(jpeg|jpg|png|webp);base64,/i.exec(dataUrl);
+    if(!m)throw Error("仅支持静态JPEG/PNG/WebP；动画或SVG保留原内容，需单独处理");
+    const bytes=dataUrlToBytes(dataUrl);
+    const file=new Blob([bytes],{type:"image/"+m[1]});
+    let r=await pasteCompress(file,1400,.85);
+    if(r.dataUrl.length>500*1024)r=await pasteCompress(file,1000,.7);
+    if(r.dataUrl.length>500*1024)throw Error("图片压缩后仍超过500KB");
+    return r.dataUrl;
   }
   function wireImagePaste(sel) {
     const ta = $(sel); if (!ta) return;
@@ -6626,20 +6631,7 @@
         })
         .then(async r => {
           if (!r) return;
-          /* 编辑端（已配置发布 Token）：图片外置为仓库文件，Markdown 引用 URL，
-             避免快照膨胀且可被浏览器缓存；上传失败或非编辑端回退内嵌 data URL（与旧版一致） */
-          if (Cloud.isEditor()) {
-            try {
-              U.toast("正在上传图片到仓库 assets/q/…", "info");
-              const url = await uploadImageAsset(r.dataUrl);
-              pasteInsert(ta, "\n![粘贴图片](" + url + ")\n");
-              U.toast("已外置插入 " + r.w + "×" + r.h + "（" + U.fmtSize(r.dataUrl.length) + " → " + url + "）", "success");
-              return;
-            } catch (err) {
-              console.warn("图片外置失败，回退内嵌 data URL", err);
-              U.toast("图片上传失败，已回退内嵌模式：" + (err.message || err), "warn");
-            }
-          }
+          // Do not upload on paste. Explicit public save + verified CI externalizes the image.
           pasteInsert(ta, "\n![粘贴图片](" + r.dataUrl + ")\n");
           U.toast("已插入图片 " + r.w + "×" + r.h + "（" + U.fmtSize(r.dataUrl.length) + "）", "success");
         })
@@ -7405,31 +7397,31 @@
         <div id="ai-test-out" class="muted" style="margin-top:8px"></div></div>
 
       <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("upload")} 云端共享题库（发布）</h2>
-        <p class="secondary">所有访客共享同一份题库：配置发布 Token 后，点「发布题库」将当前本机题库推送到 GitHub，约 1-2 分钟后所有访客自动看到最新版。仅持有仓库写权限的 Token 才能发布，访客为只读。</p>
+        <p class="secondary">所有访客共享同一份题库：配置本正式仓库的 Contents 读写 Token 后，预览并提交已确认的公开题目差分。可信CI校验并原子发布；未通过时保留本机编辑和原线上版本。</p>
         <div class="note ai">Token 请使用 GitHub Fine-grained Token，仅授权本仓库的 Contents 读写权限，保存在当前浏览器本地，请勿在公共设备使用。创建步骤见仓库 README 或询问管理员。</div>
         <label class="field"><span>发布 Token（GitHub Fine-grained PAT）</span>
           <div class="input-with-action"><input type="password" id="pub-token" value="${Cloud.token() ? "************" : ""}" placeholder="github_pat_ 开头，仅授权本仓库 Contents 读写" />
           <button class="icon-btn trail" id="pub-show">${U.icon("eye")}</button></div></label>
         <div class="grid grid-cols-2">
           <label class="field"><span>仓库（owner/repo）</span><input id="pub-repo" value="${U.esc(Cloud.repo())}" /></label>
-          <label class="field"><span>分支</span><input id="pub-branch" value="${U.esc(Cloud.branch())}" /></label>
+          <label class="field"><span>备份/旧分支配置（正式发布固定 release）</span><input id="pub-branch" value="${U.esc(Cloud.branch())}" /></label>
         </div>
         <div class="pill-row">
           <button class="btn btn-primary" id="pub-save">${U.icon("check")} 保存配置</button>
-          <button class="btn" id="pub-publish">${U.icon("upload")} 发布题库到线上</button>
+          <button class="btn" id="pub-publish">${U.icon("upload")} 发布题库到线上</button><button class="btn" id="pub-status">查看发布状态</button><button class="btn" id="pub-retry">重试待确认提案</button>
           <button class="btn" id="pub-sync">${U.icon("refresh")} 从云端拉取到本机</button>
         </div>
         <div id="pub-out" class="muted" style="margin-top:8px"></div></div>
 
       <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("refresh")} 自动发布</h2>
-        <p class="secondary">开启后，题目/分类/岗位的任何增删改（含 AI 出题、批量导入）在停止操作 10 秒后自动推送到 GitHub，无需手动点「发布」。关闭或刷新页面前请留意顶栏状态徽章，确保显示「已同步云端」再离开。</p>
+        <p class="secondary">需主动开启。只提交已经保存且标记为公开的管理员修改；10 秒防抖后进入可信CI，不会自动把草稿、备注或本机记录上传。</p>
         <div class="pill-row">
           <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer">
-            <input type="checkbox" id="auto-pub-toggle" ${Cloud.autoEnabled() ? "checked" : ""} style="width:16px;height:16px" />
-            <span>改动后自动发布到云端</span>
+            <input type="checkbox" id="auto-pub-toggle" ${Cloud.autoEnabled()?"checked":""} style="width:16px;height:16px" />
+            <span>改动保存后自动提交公开差分</span>
           </label>
         </div>
-        <div id="auto-pub-out" class="muted" style="margin-top:8px">${Cloud.isEditor() ? "" : "提示：需先在上方配置发布 Token 后生效。"}</div></div>
+        <div id="auto-pub-out" class="muted" style="margin-top:8px">${Cloud.isEditor() ? "" : "提示：本机编辑可保留，正式发布须走版本审核流程。"}</div></div>
 
       <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("refresh")} 自动同步</h2>
         <p class="secondary">开启后，每次启动会自动与云端快照比对：<strong>云端新增的题目自动补入本机</strong>（本机已有内容一律保留）；本机某题答案明显短于云端时，判定为历史降质/截断并<strong>自动恢复完整版</strong>（浏览计数保留）。想手动精简某题答案时，建议先关闭此项。</p>
@@ -7442,9 +7434,9 @@
         <div id="auto-restore-out" class="muted" style="margin-top:8px"></div></div>
 
       <div class="card" style="margin-bottom:16px"><h2 style="font-size:16px">${U.icon("fileText")} 题目图片外置</h2>
-        <p class="secondary">把题目里内嵌的 base64 图片（data URL）迁移为仓库独立文件 <code>assets/q/</code>，Markdown 改为 URL 引用：显著减小 data/published.json 体积，图片可被浏览器缓存。新粘贴的图片在配置发布 Token 后会自动外置，此工具用于迁移<strong>历史存量</strong>图片。迁移可重复执行，已迁移的自动跳过。</p>
+        <p class="secondary">公开题的内嵌静态图片先在本机重新压缩去除元数据，然后随同一正式发布提案在可信CI外置；私人草稿图不上传。旧公开图片链接保留。</p>
         <div class="pill-row">
-          <button class="btn" id="img-scan">${U.icon("search")} 扫描内嵌图片</button>
+          <button class="btn" id="img-scan">${U.icon("search")} 扫描公开内嵌图片</button>
           <button class="btn btn-primary" id="img-migrate" style="display:none">${U.icon("upload")} 一键迁移</button>
         </div>
         <div id="img-out" class="muted" style="margin-top:8px">${Cloud.isEditor() ? "" : "提示：迁移需先在上方配置发布 Token。"}</div></div>
@@ -7506,22 +7498,20 @@
       Cloud.saveConfig(tok, $("#pub-repo").value.trim(), $("#pub-branch").value.trim());
       U.toast("发布配置已保存", "success");
     };
-    $("#pub-publish").onclick = async () => {
-      const out = $("#pub-out");
-      if (!Cloud.token()) { out.innerHTML = '<span class="tag tag-warning">请先填写并保存发布 Token</span>'; return; }
-      if (!(await U.confirm("将当前本机题库发布到线上？发布后约 1-2 分钟所有访客可见（以本机数据为准覆盖云端）。", { okText: "发布" }))) return;
-      out.textContent = "正在导出并提交到 GitHub…";
-      try {
-        const r = await Cloud.publish();
-        out.innerHTML = `<span class="tag tag-success">发布成功</span> ${r.count} 题 / ${r.positions} 岗位已上线，约 1-2 分钟后对所有访客生效`;
-        U.toast("题库已发布", "success");
-      } catch (e) {
-        const blocked = e && e.guardBlocked;
-        out.innerHTML = `<span class="tag tag-danger">${blocked ? "已阻止发布" : "发布失败"}</span> ` + U.esc(String(e && e.message || e)) +
-          (blocked
-            ? `<div class="note">正确做法：先点右侧「从云端拉取到本机」，确认题量正常后再删题/发布。</div>`
-            : `<div class="note">请确认 Token 有效（Fine-grained，勾选本仓库 Contents: Read and write）、仓库名与分支正确。</div>`);
-      }
+    const publishStateText=p=>!p?"尚无本机提案":({proposal:"已准备提案",queued:"已提交，等待CI验证",unknown:"提交请求结果待确认；请检查状态，不重复推送",running:"CI正在验证",failed:"CI/提交失败；本机编辑保留", "ci-passed":"CI通过，正在核对线上版本",published:"已验证线上生效 "+(p.release||""),"no-change":"没有新的公开变更",superseded:"提案已被更新版本替代"}[p.state]||"状态待核对")+(p.runId?" · GitHub Actions #"+p.runId:"");
+    $("#pub-status").onclick=async()=>{const out=$("#pub-out");out.textContent="正在查询发布状态…";try{out.textContent=publishStateText(await Cloud.refreshPublishStatus());}catch(e){out.textContent="状态暂不可达："+String(e.message||e)+"；本机修改保留。";}};
+    $("#pub-retry").onclick=async()=>{const out=$("#pub-out");if(!await U.confirm("仅重试原有准确提案，可信CI会先核对正式父版本；不会覆盖新版本。",{okText:"重试原提案"}))return;try{out.textContent=publishStateText(await Cloud.retryPublish());}catch(e){out.textContent="未重试："+String(e.message||e);}};
+    $("#pub-publish").onclick=async()=>{
+      const out=$("#pub-out"),btn=$("#pub-publish");btn.disabled=true;out.textContent="正在核对正式版本与本机公开差分…";
+      try{
+        const plan=await Cloud.preparePublish("manual");
+        if(!plan.count){out.textContent="没有新的经过确认的公开修改。"+(plan.unboundCount?" 有 "+plan.unboundCount+" 道未绑定正式版本的本机题，请重新确认保存。":"")+(plan.unboundMetaCount?" 有 "+plan.unboundMetaCount+" 项未绑定分类/岗位修改未纳入，请重新确认保存。":"")+(plan.withdrawPendingCount?" 有 "+plan.withdrawPendingCount+" 道待手动确认下线。":"")+" 未发布私人草稿或旧缓存。";return;}
+        const list=plan.body.ops.map(x=>"#"+x.id+" "+(x.kind==="add"?"新增":x.kind==="withdraw"?"下线（保留原题号及记录，"+(x.replacementId?"替代链接 #"+x.replacementId:"无替代")+ "）":"编辑")+" · "+Object.keys(x.fields||{}).join("、")).concat((plan.body.metaOps||[]).map(x=>x.table+" #"+x.id+" "+(x.kind==="add"?"新增":"编辑")+" · "+Object.keys(x.fields).join("、"))).join("\n");
+        const impact=plan.body.impact?.questionIds?.length||0;
+        if(plan.body.ops.some(x=>x.kind==="withdraw")&&!await U.confirm("下线会停止旧答案和练习展示，原题号、收藏历史和历史作答仍保留；Git历史不能当作被擦除。仅对预览中标记下线的题目执行。确定？",{danger:true,okText:"确认下线公开题"})){out.textContent="已取消下线提交，本机标记保留。";return;}
+        if(!await U.confirm("将以下 "+plan.count+" 项已经保存的公开修改提交到 GitHub 正式审核流程？\n"+list+(plan.unboundCount?"\n另有 "+plan.unboundCount+" 道未绑定正式版本的本机题不在此提案内。":"")+(plan.unboundMetaCount?"\n另有 "+plan.unboundMetaCount+" 项未绑定的分类/岗位本机配置不纳入此次提案。":"")+(impact?"\n明确同步更新 "+impact+" 道已关联题的岗位显示名，不更改题干和答案。":"")+"\nCI通过后才会上线；保留本机草稿，不提交私人记录。",{okText:"确认提交公开修改"})){out.textContent="已取消提交，编辑保留。";return;}
+        const p=await Cloud.publish({mode:"manual",plan});out.textContent=publishStateText(p);
+      }catch(e){out.textContent="未确认正式发布："+String(e.message||e)+"；本机修改保留。";}finally{btn.disabled=false;}
     };
     $("#pub-sync").onclick = async () => {
       const out = $("#pub-out");
@@ -7539,11 +7529,10 @@
     };
     $("#stats-save").onclick = () => { if (typeof localStorage !== "undefined") { localStorage.setItem("stats_api", $("#stats-api").value.trim()); localStorage.setItem("stats_key", $("#stats-key").value.trim()); } U.toast("Worker 接口已保存", "success"); renderTopbar(); };
     /* 自动发布开关 */
-    $("#auto-pub-toggle").onchange = function () {
-      Cloud.setAutoEnabled(this.checked);
-      $("#auto-pub-out").textContent = this.checked ? "已开启：改动停止 10 秒后自动发布。" : "已关闭：请手动点「发布题库到线上」。";
-      U.toast(this.checked ? "自动发布已开启" : "自动发布已关闭", "success");
-      Cloud._renderChip();
+    $("#auto-pub-toggle").onchange=async function(){
+      const on=this.checked;
+      if(on&&!await U.confirm("开启后，管理员保存的公开修改会自动提交可信CI；不含草稿、私人备注或学习记录，未通过不会替换正式站。确认开启？",{okText:"开启自动提交"})){this.checked=false;return;}
+      Cloud.setAutoEnabled(on);$("#auto-pub-out").textContent=on?"已开启：保存公开修改10秒后自动提交，CI通过才上线。":"已关闭自动提交；仍可手动预览及发布。";
     };
     $("#auto-restore-toggle").onchange = function () {
       Cloud.setAutoRestore(this.checked);
@@ -7556,7 +7545,7 @@
     const IMG_INLINE_RE = /!\[[^\]]*\]\(data:image\/([a-zA-Z+.-]+);base64,([A-Za-z0-9+/=]+)\)/g;
     const scanInlineImages = () => {
       const found = [];
-      Services.questions.forEach(q => {
+      Services.questions.filter(q=>q.status==="published"&&!q._qualityPending&&!q._qualityLocal&&!q._qualityImported).forEach(q => {
         ["body", "answer"].forEach(k => {
           const text = q[k] || "";
           IMG_INLINE_RE.lastIndex = 0;
@@ -7577,37 +7566,33 @@
         btn.style.display = "none"; return;
       }
       const total = list.reduce((s, x) => s + x.size, 0);
-      out.innerHTML = "发现 <b>" + list.length + "</b> 张内嵌图片（约 " + U.fmtSize(total) + "），将逐张上传到 <code>assets/q/</code> 并替换为 URL 引用。";
+      out.innerHTML = "发现 <b>" + list.length + "</b> 张内嵌图片（约 " + U.fmtSize(total) + "），将在本机压缩后随正式发布统一外置。";
       btn.style.display = "";
     };
     $("#img-migrate").onclick = async () => {
       const out = $("#img-out"), btn = $("#img-migrate");
       if (!Cloud.isEditor()) { U.toast("请先配置发布 Token", "warn"); return; }
-      if (!(await U.confirm("确认迁移内嵌图片？将逐张上传到仓库 assets/q/ 并更新对应题目，完成后自动发布。", { okText: "开始迁移" }))) return;
+      if (!(await U.confirm("确认仅迁移已经公开的静态图片？先在本机去除元数据，再随可信发布。动画和SVG原样保留并提示。", { okText: "开始迁移" }))) return;
       const list = scanInlineImages();
       if (!list.length) { out.textContent = "没有需要迁移的图片。"; btn.style.display = "none"; return; }
       btn.disabled = true;
       let done = 0;
-      for (const item of list) {
-        out.textContent = "迁移中… " + (done + 1) + "/" + list.length;
-        try {
-          const url = await uploadImageAsset("data:image/" + item.mime + ";base64," + item.b64, item.q.id);
-          const patch = {};
-          patch[item.field] = (item.q[item.field] || "").split(item.full).join("![图片](" + url + ")");
-          await Services.updateQuestion(item.q.id, patch);
-          done++;
-        } catch (e) {
-          console.warn("图片迁移失败", e);
-          out.innerHTML = "<span class='tag tag-danger'>迁移中断</span> 第 " + (done + 1) + " 张失败：" + U.esc(String(e && e.message || e)) +
-            "。已完成 " + done + " 张；稍后可重试，已迁移的会自动跳过。";
-          btn.disabled = false;
-          return;
-        }
+      const updates=new Map(),skipped=[];
+      for(const item of list){
+        out.textContent="本机准备公开图 "+(done+skipped.length+1)+"/"+list.length;
+        try{
+          const dataUri="data:image/"+item.mime+";base64,"+item.b64;
+          const url=await sanitizedImageData(dataUri);
+          const patch=updates.get(item.q.id)||{};
+          const current=Object.hasOwn(patch,item.field)?patch[item.field]:item.q[item.field]||"";
+          patch[item.field]=current.split(dataUri).join(url);
+          updates.set(item.q.id,patch);done++;
+        }catch(e){skipped.push("#"+item.q.id+"："+String(e.message||e));}
       }
-      btn.disabled = false;
-      const pubTip = Cloud.autoEnabled() ? "稍后自动发布生效" : "请手动点「发布题库到线上」生效";
-      out.innerHTML = "<span class='tag tag-success'>迁移完成</span> 共 " + done + " 张图片外置到 assets/q/，" + pubTip + "。";
-      U.toast("图片外置迁移完成：" + done + " 张", "success");
+      for(const [id,patch] of updates)await Services.updateQuestion(id,patch);
+      btn.disabled=false;
+      out.textContent="本机已准备 "+done+" 张公开图片（尚未上传）；将随可信发布统一外置。"+(skipped.length?" "+skipped.length+" 张保留原内容，不能自动处理："+skipped.slice(0,5).join("；"):"");
+      U.toast("本机图片准备完成："+done+" 张；尚未发布","info");
     };
     /* 本地数据加密备份 */
     const bkPassInput = $("#bk-pass"); let bkPassTouched = false;
@@ -8352,7 +8337,7 @@
         const schedule=()=>{clearTimeout(retry);if(!canHydrate())return;retry=setTimeout(()=>{if("requestIdleCallback" in window)requestIdleCallback(resume,{timeout:5000});else resume();},15000);};
         window.addEventListener("online",schedule);window.addEventListener("popstate",schedule);window.addEventListener("iti:route-change",schedule);document.addEventListener("visibilitychange",schedule);schedule();
       }
-      if (cloudPending) U.toast("检测到云端共享题库（" + cloudPending.count + " 题）。本机已有数据未自动覆盖，如需使用共享题库请到「系统设置 → 云端共享题库」手动同步", "info");
+      if(cloudPending)U.toast(cloudPending.reason==="newerLocal"?"当前网页版本较旧，本机较新数据保留，请先更新网页。":cloudPending.reason==="qualityConflict"?"本机存在独立题目或较新编辑，未自动覆盖；请先核对本机资料。":"检测到云端共享题库（"+cloudPending.count+" 题）。本机已有数据未自动覆盖，如需使用共享题库请到「系统设置 → 云端共享题库」手动同步","info");
       refreshVisitorStats();
       setInterval(refreshVisitorStats, 60000);
       try { Cloud.initAuto(); } catch (e) { console.warn("autopub init error", e); }

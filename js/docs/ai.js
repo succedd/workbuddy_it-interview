@@ -652,7 +652,7 @@ ${F}
 | 流式输出（Streaming） | 边生成边返回，打字机效果 |
 | 多轮对话 | 每次请求都把历史消息带上，模型本身不记得上一次 |
 
-**生成参数**：${C}temperature${C} 控制随机性，越低越稳定；${C}top_p${C} 限制候选词范围；${C}max_tokens${C} 限制输出长度；${C}stop${C} 遇到指定字符就停。
+**生成参数**：temperature 通常调节采样分布，低值可能更稳定但不保证相同结果；top_p 从累计概率达阈值的候选 Token 集采样；输出 Token 预算和停止序列的参数名、支持情况与实际口径因模型/API而异，以接口文档和返回的用量为准。
 
 ## 二、给模型补知识：RAG
 
@@ -728,6 +728,8 @@ ${F}
 - Anthropic：Building effective agents
 - Lilian Weng：LLM Powered Autonomous Agents
 - MCP 官方文档 Introduction 与 Architecture
+
+> 参数版本核对：[OpenAI Chat API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) 与 [Transformers Generation](https://huggingface.co/docs/transformers/main_classes/text_generation)。其他模型和接口以各自官方文档为准，不要假设 temperature/top_p 或停止序列全都可用。
 `
           },
           {
@@ -1871,7 +1873,7 @@ ${F}
 `
   }, {
     id: "ai-gpu-lab", title: "GPU / MLOps 实战：从 Pending 到逐节点资源核算", minutes: 20,
-    updated: "2026-11-30", applies: "Python 3；集群核对需只读权限", tags: ["GPU", "Kubernetes", "MLOps"],
+    updated: "2026-11-30", applies: "Python 3；集群巡检需只读授权；真实Job须创建权限、配额与批准", tags: ["GPU", "Kubernetes", "MLOps"],
     terms: ["GPU 调度", "Pending", "资源请求"],
     body: `
 > **官方文档基线**：[Kubernetes GPU 调度](https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/) · [调试 Pending Pod](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/)
@@ -1907,7 +1909,7 @@ ${F}
 
 ## 交付与面试
 
-**提交真实的单步训练。** 在有配额的练习命名空间中使用[单卡训练 Job](/assets/labs/gpu-step.yaml)。环境需要已配置 NVIDIA 设备插件、与 CUDA 12.4 兼容的驱动，以及镜像拉取权限。将下列 lab 替换为练习命名空间。任务上限为五分钟，结束十分钟后自动清理，请及时保存日志。
+**提交真实的单步训练。** 只在已有配额并具有 Job 创建权限、明确批准资源使用与费用的隔离练习命名空间中使用[单卡训练 Job](/assets/labs/gpu-step.yaml)。环境需要已配置 NVIDIA 设备插件、与 CUDA 12.4 兼容的驱动，以及镜像拉取权限。单卡调度可能产生GPU计算费用；没有授权或资源时只完成前面的离线账本。先下载链接文件到练习目录，把 lab 替换为实际练习命名空间；不要用只读巡检权限创建 Job。任务上限为五分钟，结束十分钟后自动清理，请及时保存日志。
 
 ${F}sh
 job=$(kubectl -n lab create -f gpu-step.yaml -o name)

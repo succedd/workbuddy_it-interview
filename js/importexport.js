@@ -145,7 +145,10 @@
         if (opts.dup === "overwrite") { await db.questions.update(dup.id, r.data); success++; continue; }
         // new
       }
-      await db.questions.add(Object.assign({ createdAt: Date.now(), updatedAt: Date.now(), views: 0, favorites: 0, aiScore: 0, positionIds: [], relatedIds: [] }, r.data));
+      const row=Object.assign({createdAt:Date.now(),updatedAt:Date.now(),views:0,favorites:0,aiScore:0,positionIds:[],relatedIds:[]},r.data);
+      // This is the explicit import-confirmation path, not private backup restore.
+      if(window.Auth?.isAdmin?.()&&row.status==="published"){row._adminIntent={kind:"add",release:Services.qualityFence.anchor.release,at:Services.qualityFence.anchor.at,before:{},keys:[]};}
+      await db.questions.add(row);
       success++;
     }
     await Services.reload();

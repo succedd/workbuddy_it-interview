@@ -23,7 +23,8 @@ export function emitPublicRouteData(root=ROOT,out=path.join(root,"dist")){
  if(!Array.isArray(source?.dirs)||!source.dirs.length)throw Error("Missing public tutorial data");
  const guides=tutorialFlow(root,source);
  const bank=JSON.parse(input(root,"data/published.json"));
- const questions=bank.questions.filter(q=>q.status==="published").sort((a,b)=>a.id-b.id);
+ const withdrawn=bank.withdrawnQuestions||{};
+ const questions=bank.questions.filter(q=>q.status==="published"&&!Object.hasOwn(withdrawn,String(q.id))).sort((a,b)=>a.id-b.id);
  const categories=new Map(bank.categories.map(c=>[c.id,c]));
  // Keep the same hidden/full-name/exact ID matching semantics as Services.
  const categoryNames=new Set(bank.categories.map(c=>c.name));
@@ -34,7 +35,8 @@ export function emitPublicRouteData(root=ROOT,out=path.join(root,"dist")){
    const count=questions.filter(q=>q.positionIds?.length?q.positionIds.includes(p.id):(q.positionNames||[]).includes(posName(p))).length;
    return count>=5?[{icon,label,pos:{id:p.id},count}]:[];
  });
- const curated=questions.filter(q=>{let r=c.window.InterviewRubrics[String(q.id)];return r&&Array.isArray(r.criteria)&&r.followup&&typeof r.followup.prompt==="string"}).map(({id,title,type,difficulty})=>({id,title,type,difficulty}));
+ const staleRubricIds=new Set(JSON.parse(input(root,"tools/public-quality-receipt.json")).adminRubricStaleIds||[]);
+ const curated=questions.filter(q=>{if(staleRubricIds.has(q.id))return false;let r=c.window.InterviewRubrics[String(q.id)];return r&&Array.isArray(r.criteria)&&r.followup&&typeof r.followup.prompt==="string"}).map(({id,title,type,difficulty})=>({id,title,type,difficulty}));
  const write=(name,js)=>{const target=path.join(out,"js/docs",name);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,js+"\n");};
  write("lazy-home.js","window.ITIHomeData="+JSON.stringify({roles,curated,publishedIds:questions.map(q=>q.id)})+";");
  // Three read-only preview examples from current approved publication.

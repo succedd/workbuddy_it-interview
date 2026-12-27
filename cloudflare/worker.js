@@ -1,3 +1,4 @@
+import {createRevisionAI} from "./ai-revision-worker-v2.mjs";
 // IT面试题库 — 后端（Cloudflare Worker + KV 统计 + D1 用户系统）
 // 功能 A（KV）：全局访问计数（总/当日）、访客国家地理、题目浏览计数。
 // 功能 B（D1）：用户注册/登录、个人数据云同步（收藏/历史/错题本）、管理员帐号管理。
@@ -1422,7 +1423,6 @@ async function judgeByAI(env, sub, cats) {
  * ========================================================================== */
 const VARIANT_PER_DAY   = 20;
 const VARIANT_IP_HOUR   = 30;
-const VARIANT_KV_PREFIX = "var:v1:";
 const VARIANT_KV_MAX_AGE = 180 * 24 * 3600;   // 缓存 180 天后过期（题目可能已被编辑），下次重生成
 
 /* ---- AI 改卷（20260927g）----
@@ -1431,7 +1431,6 @@ const VARIANT_KV_MAX_AGE = 180 * 24 * 3600;   // 缓存 180 天后过期（题�
  * 同一题 + 同一回答（规范化哈希）GRADE_KV_MAX_AGE 内直接复用缓存，不耗限额。 */
 const GRADE_PER_DAY    = 20;
 const GRADE_IP_HOUR    = 30;
-const GRADE_KV_PREFIX  = "grade:v1:";
 const GRADE_KV_MAX_AGE = 7 * 86400;   // 秒；同一回答 7 天内重评免费
 
 function kvDayKey(t)  { return new Date(t).toISOString().slice(0, 10); }
@@ -1445,113 +1444,11 @@ async function kvInc(env, key, ttlS) {
   return n;
 }
 
-async function handleAiVariant(env, request, origin) {
-  const db = env.USERS;
-  const u = await sessionUser(db, request);
-  if (!u) return jsonResp({ error: "请先登录后再使用 AI 变式训练", needLogin: true }, origin, 401);
-  if (!env.STATS) return jsonResp({ error: "AI 暂不可用（服务端存储未配置）" }, origin, 503);
-
-  let body;
-  try { body = await request.json(); } catch (_) { return jsonResp({ error: "参数错误" }, origin, 400); }
-  const clip = (v, n) => String(v == null ? "" : v).slice(0, n);
-  const qid = parseInt(body.id) || 0;
-  const title = clip(body.title, 200).trim();
-  const answer = clip(body.answer, 8000);
-  const catName = clip(body.catName, 60);
-  const tags = Array.isArray(body.tags) ? body.tags.slice(0, 6).map(t => clip(t, 30)).filter(Boolean) : [];
-  if (title.length < 6) return jsonResp({ error: "题目内容异常，无法生成变式" }, origin, 400);
-
-  /* 1) KV 全局缓存：同一道题全站共享一份生成结果（命中即返回，不消耗限额） */
-  const ck = VARIANT_KV_PREFIX + qid;
-  if (qid > 0) {
-    try {
-      const raw = await env.STATS.get(ck);
-      if (raw) {
-        const hit = JSON.parse(raw);
-        const age = (Date.now() - ((hit && hit.at) || 0)) / 1000;
-        if (hit && Array.isArray(hit.variants) && hit.variants.length && age < VARIANT_KV_MAX_AGE)
-          return jsonResp({ variants: hit.variants, cached: true }, origin);
-      }
-    } catch (_) { /* 缓存坏了当未命中 */ }
-  }
-
-  /* 2) 预检限额（先读后计：生成成功才 +1，AI 失败不消耗用户次数） */
-  const uCnt = await kvGetN(env, "var:rl:u:" + u.id + ":" + kvDayKey(Date.now()));
-  if (uCnt >= VARIANT_PER_DAY)
-    return jsonResp({ error: "今日 AI 生成次数已达上限（每天 " + VARIANT_PER_DAY + " 次），明天再来；已生成过的题可无限复练" }, origin, 429);
-  const ipCnt = await kvGetN(env, "var:rl:ip:" + clientIp(request) + ":" + kvHourKey(Date.now()));
-  if (ipCnt >= VARIANT_IP_HOUR)
-    return jsonResp({ error: "当前网络请求过于频繁，请稍后再试" }, origin, 429);
-
-  /* 3) 生成 */
-  const gen = await genVariants(env, { title, answer, catName, tags });
-  if (gen.error) return jsonResp({ error: "AI 生成失败：" + gen.error }, origin, 502);
-
-  /* 4) 成功才计数 + 写缓存（写失败不影响本次返回） */
-  await kvInc(env, "var:rl:u:" + u.id + ":" + kvDayKey(Date.now()), 2 * 86400);
-  await kvInc(env, "var:rl:ip:" + clientIp(request) + ":" + kvHourKey(Date.now()), 2 * 3600);
-  if (qid > 0) {
-    try { await env.STATS.put(ck, JSON.stringify({ at: Date.now(), variants: gen.variants })); } catch (_) {}
-  }
-  return jsonResp({ variants: gen.variants, cached: false }, origin);
-}
-
-/* ==================== AI 改卷（20260927g） ====================
- * 用户写下自己对某题的回答 → DeepSeek 以面试官视角按
- * 正确性/完整性/表达三维度打分，给总评、缺失点、改进版。
- * 与 genVariants 共用 DeepSeek 配置（resolveAiModel / AI_URL / AI_TIMEOUT_MS）。 */
-function djb2Hex(s) {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
-async function handleAiGrade(env, request, origin) {
-  const u = await sessionUser(env.USERS, request);
-  if (!u) return jsonResp({ error: "请先登录后再使用 AI 改卷", needLogin: true }, origin, 401);
-  if (!env.STATS) return jsonResp({ error: "AI 暂不可用（服务端存储未配置）" }, origin, 503);
-
-  let body;
-  try { body = await request.json(); } catch (_) { return jsonResp({ error: "参数错误" }, origin, 400); }
-  const clip = (v, n) => String(v == null ? "" : v).slice(0, n);
-  const qid = parseInt(body.id) || 0;
-  const title = clip(body.title, 200).trim();
-  const answer = clip(body.answer, 8000);
-  const catName = clip(body.catName, 60);
-  const my = clip(body.my, 4000).trim();
-  if (title.length < 6) return jsonResp({ error: "题目内容异常，无法评卷" }, origin, 400);
-  if (my.length < 10) return jsonResp({ error: "回答太短（至少 10 个字），无法评卷" }, origin, 400);
-
-  /* 1) 缓存：同一题 + 同一回答（去空白后哈希）7 天内直接复用，不耗限额 */
-  const ck = GRADE_KV_PREFIX + qid + ":" + djb2Hex(my.replace(/\s+/g, ""));
-  try {
-    const raw = await env.STATS.get(ck);
-    if (raw) {
-      const hit = JSON.parse(raw);
-      const age = (Date.now() - ((hit && hit.at) || 0)) / 1000;
-      if (hit && hit.grade && typeof hit.grade.score === "number" && age < GRADE_KV_MAX_AGE)
-        return jsonResp({ ...hit.grade, cached: true }, origin);
-    }
-  } catch (_) { /* 缓存坏了当未命中 */ }
-
-  /* 2) 预检限额（先读后计：评分成功才 +1，AI 失败不消耗用户次数） */
-  const uCnt = await kvGetN(env, "grade:rl:u:" + u.id + ":" + kvDayKey(Date.now()));
-  if (uCnt >= GRADE_PER_DAY)
-    return jsonResp({ error: "今日 AI 改卷次数已达上限（每天 " + GRADE_PER_DAY + " 次），明天再来" }, origin, 429);
-  const ipCnt = await kvGetN(env, "grade:rl:ip:" + clientIp(request) + ":" + kvHourKey(Date.now()));
-  if (ipCnt >= GRADE_IP_HOUR)
-    return jsonResp({ error: "当前网络请求过于频繁，请稍后再试" }, origin, 429);
-
-  /* 3) 评分 */
-  const g = await genGrade(env, { title, answer, catName, my });
-  if (g.error) return jsonResp({ error: "AI 评分失败：" + g.error }, origin, 502);
-
-  /* 4) 成功才计数 + 写缓存（写失败不影响本次返回） */
-  await kvInc(env, "grade:rl:u:" + u.id + ":" + kvDayKey(Date.now()), 2 * 86400);
-  await kvInc(env, "grade:rl:ip:" + clientIp(request) + ":" + kvHourKey(Date.now()), 2 * 3600);
-  try { await env.STATS.put(ck, JSON.stringify({ at: Date.now(), grade: g.grade })); } catch (_) {}
-  return jsonResp({ ...g.grade, cached: false }, origin);
-}
+// AI revision v2: preserve existing user authentication, generation and quotas.
+const revisionAI=createRevisionAI({sessionUser,jsonResp,resolveAiModel,clientIp,kvGetN,kvInc,kvDayKey,kvHourKey,genGrade,genVariants});
+async function handleAiVariant(env,request,origin){return revisionAI.handle("variant",env,request,origin);}
+async function handleAiGrade(env,request,origin){return revisionAI.handle("grade",env,request,origin);}
+async function handleAiRevision(env,request,origin){return revisionAI.cap(env,origin,request);}
 
 async function genGrade(env, q) {
   const key = env.DEEPSEEK_API_KEY;
@@ -1604,19 +1501,12 @@ async function genGrade(env, q) {
     if (timer) clearTimeout(timer);
     return { error: "fetch_failed:" + (e && e.name) };
   }
-  if (timer) clearTimeout(timer);
-
-  if (!resp.ok) {
-    let detail = "";
-    try { detail = (await resp.text()).slice(0, 200); } catch (_) {}
-    const hint = resp.status === 401 ? "（API Key 无效）"
-               : resp.status === 402 ? "（DeepSeek 余额不足）"
-               : resp.status === 429 ? "（触发了 DeepSeek 侧限流，稍后自动重试即可）"
-               : "";
-    return { error: "http_" + resp.status + hint + ":" + detail };
-  }
   let data;
-  try { data = await resp.json(); } catch (_) { return { error: "bad_json_envelope" }; }
+  try {
+    if(!resp.ok){try{resp.body?.cancel().catch(()=>{});}catch(_){}return {error:"http_"+resp.status};}
+    data=await resp.json();
+  }catch(_){return {error:"bad_json_envelope"};}
+  finally{if(timer)clearTimeout(timer);}
   const ch = (data.choices && data.choices[0]) || null;
   if (!ch) return { error: "no_choice" };
   if (ch.finish_reason === "length") return { error: "truncated（评语被 max_tokens 截断）" };
@@ -1624,6 +1514,12 @@ async function genGrade(env, q) {
   try { obj = JSON.parse((ch.message && ch.message.content) || ""); }
   catch (_) { return { error: "unparsable_content" }; }
 
+  // A valid JSON object with missing score/dimensions is NOT an AI score of zero.
+  const isScore=v=>typeof v==="number"&&Number.isInteger(v)&&v>=0&&v<=100;
+  if(!obj||!isScore(obj.score)||!["优秀","合格","不合格"].includes(obj.verdict)||!obj.dims||
+     !["correct","complete","clarity"].every(k=>isScore(obj.dims[k]))||typeof obj.comment!=="string"||
+     !Array.isArray(obj.missing)||obj.missing.some(x=>typeof x!=="string")||typeof obj.improved!=="string")
+    return {error:"invalid_grade_schema"};
   /* 字段校验收敛：数值夹逼、枚举归位、数组限长 */
   const num = (v, lo, hi) => { v = parseInt(v); return isNaN(v) ? lo : Math.max(lo, Math.min(hi, v)); };
   const score = num(obj.score, 0, 100);
@@ -1694,20 +1590,12 @@ async function genVariants(env, q) {
     if (timer) clearTimeout(timer);
     return { error: "fetch_failed:" + (e && e.name) };
   }
-  if (timer) clearTimeout(timer);
-
-  if (!resp.ok) {
-    let detail = "";
-    try { detail = (await resp.text()).slice(0, 200); } catch (_) {}
-    const hint = resp.status === 401 ? "（API Key 无效）"
-               : resp.status === 402 ? "（DeepSeek 余额不足）"
-               : resp.status === 429 ? "（触发了 DeepSeek 侧限流，稍后自动重试即可）"
-               : (resp.status === 400 && /model/i.test(detail)) ? "（模型 ID 不被接受：" + model + "）"
-               : "";
-    return { error: "http_" + resp.status + hint + ":" + detail };
-  }
   let data;
-  try { data = await resp.json(); } catch (_) { return { error: "bad_json_envelope" }; }
+  try {
+    if(!resp.ok){try{resp.body?.cancel().catch(()=>{});}catch(_){}return {error:"http_"+resp.status};}
+    data=await resp.json();
+  }catch(_){return {error:"bad_json_envelope"};}
+  finally{if(timer)clearTimeout(timer);}
   const ch = (data.choices && data.choices[0]) || null;
   if (!ch) return { error: "no_choice" };
   if (ch.finish_reason === "length") return { error: "truncated（回答被 max_tokens 截断）" };
@@ -2271,6 +2159,7 @@ export default {
           return await handleAdminUserRole(env, request, parseInt(m[1]), corsOrigin);
 
         /* ---- AI 变式题生成（20260927e）：登录用户免费可用，KV 全局缓存同题复用 ---- */
+        if (p === "/ai/revision" && request.method === "GET") return await handleAiRevision(env, request, corsOrigin);
         if (p === "/ai/variant" && request.method === "POST") return await handleAiVariant(env, request, corsOrigin);
 
         /* ---- AI 改卷（20260927g）：写下回答，AI 面试官评分点评 ---- */

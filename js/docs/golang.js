@@ -723,7 +723,7 @@ go mod init github.com/acme/order   # 生成 go.mod
 go get github.com/gin-gonic/gin@v1.10.0
 go mod tidy                          # 补齐缺失、删除未用依赖
 go mod download                      # CI 中预拉依赖
-export GOPROXY=https://goproxy.cn,direct   # 国内加速
+go env GOPROXY GOSUMDB            # 先检查代理与校验配置，遵从组织网络策略
 ${F}
 
 | 文件 | 作用 |
@@ -731,14 +731,14 @@ ${F}
 | go.mod | 模块路径、Go 版本、直接依赖及版本 |
 | go.sum | 依赖内容的校验和，防止被篡改，要提交到仓库 |
 
-Go 采用**最小版本选择（MVS）**：在所有依赖声明的版本里选能满足要求的最低版本，构建结果可复现。
+Go 采用**最小版本选择（MVS）**：针对每个模块路径，选择依赖图中明确要求的最高最低版本（不是所有可发布版本中最高，也不是最低声明项）；提交 go.mod/go.sum、固定工具链及输入以提高可复现性。
 
 ## 二、常见项目结构
 
 ${F}text
 order/
 ├── cmd/order-api/main.go   # 程序入口，只做组装
-├── internal/               # 私有代码，外部模块无法导入
+├── internal/               # 私有代码，父目录树之外的包不可导入；限制基于目录树而不是简单模块边界
 │   ├── handler/
 │   ├── service/
 │   └── repo/
@@ -747,11 +747,15 @@ order/
 └── go.mod
 ${F}
 
-${C}internal${C} 目录由编译器强制限制访问范围，是 Go 唯一的「包级私有」机制。
+${C}internal${C} 目录由编译器强制限制访问范围，是目录级导入限制；包级访问还由标识符是否导出（首字母大写）控制。
 
 ## 三、表驱动测试
 
 ${F}go
+// 保存为 add_test.go；同目录 add.go 第一行 package order，下一行 func Add(a, b int) int { return a + b }
+package order
+import "testing"
+
 func TestAdd(t *testing.T) {
     cases := []struct {
         name string
@@ -780,7 +784,7 @@ ${F}
 
 ${F}bash
 go test ./... -cover            # 全部测试 + 覆盖率
-go test -race ./...             # 数据竞争检测，CI 必开
+go test -race ./...             # 数据竞争检测；在支持平台及可用工具链中开启
 go test -bench=. -benchmem      # 基准测试，显示每次分配
 ${F}
 
@@ -806,6 +810,8 @@ ${F}
 
 - go.dev：Tutorial: Add a test
 - golangci-lint 官方文档
+
+> **核对与实训入口**：[Go Modules MVS](https://go.dev/ref/mod)、[Go module 布局](https://go.dev/doc/modules/layout)。先确认 go version 是真实编译器；新建临时模块和标准库（首次练习不需下载 Gin）。保存 add.go、add_test.go 后运行 go test -v ./...，期望正数、负数、零三组 PASS；在支持平台运行 go test -race ./...。可故意把 Add 改为减法观察失败再恢复。
 `
           },
         ]

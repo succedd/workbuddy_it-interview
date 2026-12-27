@@ -7,6 +7,8 @@ const sha=b=>createHash('sha256').update(b).digest('hex'),read=(d,p)=>fs.readFil
 const put=(d,p,b)=>{let f=path.join(d,p.replace(/^\//,''));fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,b)};
 const valid=(b,e)=>e&&b.length===e.bytes&&sha(b)===e.sha256;
 const current=json(dist,'release-manifest.json');let tmp=null;
+const originalReviewedTarget=Number(process.env.ITI_QA_ORIGINAL_TARGET_ID||49),additionalReviewedTarget=Number(process.env.ITI_QA_REVIEWED_TARGET_ID||101);
+if(!Number.isSafeInteger(originalReviewedTarget)||originalReviewedTarget<=0||!Number.isSafeInteger(additionalReviewedTarget)||additionalReviewedTarget<=0)throw Error('invalid QA reviewed target');
 function predecessor(){
  if(process.env.ITI_CI_PREVIOUS_DIST){const d=path.resolve(process.env.ITI_CI_PREVIOUS_DIST);if(json(d,'release-manifest.json').version!==current.previous)throw Error('wrong previous fixture');return d;}
  const archive=path.join(repo,'release-history',current.previous),m=json(archive,'metadata.json');
@@ -53,7 +55,20 @@ const server=http.createServer(async(req,res)=>{try{
  if(k!=='j'&&mode.includes('delay-light')&&['/css/bundle.css','/js/bundle/bundle-fast.js'].includes(p))await sleep(15000);
  if(k!=='j'&&mode.includes('delay-optional')&&['/js/update-manager.js','/js/docs/lazy-home.js'].includes(p))await sleep(15000);
  if(k!=='j'&&mode.includes('delay-bank')&&/^\/data\/(?:manifest\.json|shards\/)/.test(p))await sleep(10000);
- if(k==='current'&&mode.includes('bad-reviewed-bank')&&p==='/data/published.json')out=new Response('synthetic fallback unavailable',{status:503,headers:{'cache-control':'no-store'}});
+ if(k==='previous'&&mode.includes('synthetic-previous-bank')&&(['/data/published.json','/data/version.json','/data/manifest.json'].includes(p)||/^\/data\/shards\/s\d+\.json$/.test(p))){
+  // Portable previous-K fixtures: real legacy manifest-v1/9 shard schema built
+  // from approved current public data, previous exact K epoch, and invented
+  // answer/body for one newly revised ID. No historical answer or user data.
+  // K cold startup uses its manifest rather than a blocked whole-bank fallback.
+  if(current.version!=='20261227l'||old.version!=='20261227k')throw Error('synthetic previous bank is restricted to initial K-to-L regression');
+  const payload=json(dist,p);payload.version=131;payload.publishedAt=1798357328194;
+  delete payload.qualityRelease;delete payload.qualityReceipt;
+  if(p==='/data/published.json'||p.startsWith('/data/shards/')){
+   const q=payload.questions.find(x=>x.id===101);if(q){q.body='synthetic prior K body for QA';q.answer='synthetic prior K answer for QA';}
+  }
+  out=new Response(JSON.stringify(payload),{headers:{'content-type':'application/json','cache-control':'no-store'}});
+ }
+ else if(k==='current'&&(mode.includes('bad-reviewed-bank')||mode.includes('bad-reviewed-new-bank'))&&p==='/data/published.json')out=new Response('synthetic fallback unavailable',{status:503,headers:{'cache-control':'no-store'}});
  else if(mode.includes('bad-net-pro-plan')&&p==='/js/docs/local-net-pro-plan.js')out=new Response('synthetic module failure',{status:503,headers:{'cache-control':'no-store','content-type':'text/plain'}});
  else if(mode.includes('no-worker')&&p==='/sw.js')out=new Response('temporary synthetic worker failure',{status:503,headers:{'cache-control':'no-store','content-type':'text/plain'}});
  else if(k!=='j'&&mode.includes('bad-doc-body')&&p==='/js/docs/lazy-body-ops.js')out=new Response('temporary public tutorial failure',{status:503,headers:{'cache-control':'no-store'}});
@@ -63,11 +78,11 @@ const server=http.createServer(async(req,res)=>{try{
  const h=Object.fromEntries(out.headers.entries());let bytes=Buffer.from(await out.arrayBuffer());
  if(k==='current'&&/^\/data\/shards\/s\d+\.json$/.test(p)&&out.status===200){
   if(mode.includes('slow-reviewed-shard'))await sleep(1800);
-  if(mode.includes('bad-reviewed-bank')){
+  if(mode.includes('bad-reviewed-bank')||mode.includes('bad-reviewed-new-bank')){
    const payload=JSON.parse(bytes.toString('utf8'));
    // Synthetically corrupt a real approved question's text, while keeping
    // schema/version/count/IDs intact. Test the content guard, not just shape.
-   const q=payload.questions.find(x=>x.id===49);
+   const q=payload.questions.find(x=>x.id===(mode.includes('bad-reviewed-new-bank')?additionalReviewedTarget:originalReviewedTarget));
    if(q){q.answer='synthetic corrupted answer for QA';bytes=Buffer.from(JSON.stringify(payload));delete h['content-length'];delete h['etag'];}
   }
  }

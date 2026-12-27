@@ -63,6 +63,15 @@ export function emitRelease(dist,root){
  const {publicMeta:meta,records}=releaseNotes(JSON.parse(read(root,"/release-info.json")));
  // Full history is available only on the updates route; the boot manifest carries three summaries.
  write(dist,"/js/docs/update-history-data.js","window.ITIUpdateHistory="+JSON.stringify({version:meta.version,records})+";\n");
+ // Trusted admin CI has rebuilt exact predecessor into RUNNER_TEMP. Pack
+ // the ordinary privacy-safe predecessor archive before the normal gate,
+ // not by disabling release validation or reading proposal/private code.
+ const priorDist=process.env.ITI_ADMIN_PREVIOUS_DIST;
+ if(priorDist){
+  const oldManifest=JSON.parse(read(priorDist,"/release-manifest.json"));
+  if(process.env.GITHUB_EVENT_NAME!=="repository_dispatch"||process.env.ITI_ADMIN_CI!=="1"||oldManifest.version!==meta.previous)throw Error("admin predecessor archive not trusted");
+  packPrevious(priorDist,dist,path.join(root,"release-history"));
+ }
  const assets=collect(dist),prepare=process.env.ITI_PREPARE_HISTORY==="1"&&!process.env.CI;
  // Explicit withdrawal applies even to older archive directories left in repository history.
  for(const [v,paths] of Object.entries(retiredPublicAssets)){
@@ -99,7 +108,14 @@ export function emitRelease(dist,root){
  write(dist,"/screen-recorder.html",recorder);
  const documents={};
  for(const p of docs){const b=read(dist,p);documents[p]={sha256:sha(b),bytes:b.length};write(dist,physical(p,sha(b)),b);}
- const current={...boot,documents};
+ // Bind ONLY the current official AI metadata to this formal release carrier.
+ // Do not add it to HTML boot, immutable asset history or raw question shards.
+ const aiBytes=read(dist,"/data/ai-revision-publication.json"),ai=JSON.parse(aiBytes);
+ if(ai.schema!=="iti-ai-v2"||ai.profile?.release!==meta.version||!/^[a-f0-9]{64}$/.test(ai.profile?.contentProof||""))throw Error("AI version publication missing or invalid");
+ const bind=p=>{const b=read(dist,p);return {sha256:sha(b),bytes:b.length};};
+ const aiRevision={publication:{sha256:sha(aiBytes),bytes:aiBytes.length},
+  releaseInfo:bind("/release-info.json"),dataVersion:bind("/data/version.json"),contentProof:ai.profile.contentProof};
+ const current={...boot,documents,aiRevision};
  const historyRoot=path.join(root,"release-history",meta.previous);
  const historyFile=path.join(historyRoot,"metadata.json");
  let previous=null;

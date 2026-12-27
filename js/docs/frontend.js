@@ -39,21 +39,22 @@
 MDN 的 HTML elements reference 给每个元素都标注了内容类别与语义角色。语义化的价值不在「道德正确」，而在三个实际收益：
 
 1. **可访问性（a11y）**：读屏器靠地标元素（${C}nav${C} / ${C}main${C} / ${C}aside${C}）导航，MDN「Accessibility」章有专门论述；
-2. **SEO**：搜索引擎对标题层级与语义结构加权；
+2. **SEO**：清晰结构有助机器理解与检索；语义标签本身不保证搜索排名提升；
 3. **可维护性**：${C}<article>${C} 比 ${C}<div class="article">${C} 的信息密度高一个量级。
 
 ${F}html
 <!-- 页面骨架：地标元素的正确用法 -->
 <header>  站点头部（logo / 全局导航）</header>
 <nav>     导航链接集合（可有多个，aria-label 区分）</nav>
-<main>    页面唯一主体（每页只应有一个）</main>
-  <article> 独立可分发的内容单元</article>
-  <section> 按主题分组的内容块（通常带标题）</section>
+<main>    页面主体（同一文档至多一个未设 hidden 的 main）
+  <article><h1>独立可分发的内容单元</h1></article>
+  <section><h2>按主题分组的内容块</h2></section>
+</main>
 <aside>   与主内容弱相关（侧栏、广告、延伸阅读）</aside>
 <footer>  页脚</footer>
 ${F}
 
-两个易混点（MDN 各有专页）：${C}section${C} 需要标题、是主题分组；${C}div${C} 无语义、纯样式容器。**找不到更贴切的语义标签时才用 div**。
+两个易混点（MDN 各有专页）：${C}section${C} 是主题分组，通常应有标题（非强制）；${C}div${C} 无语义、纯样式容器。**找不到更贴切的语义标签时才用 div**。
 
 ## 二、CSS 盒模型与布局体系
 
@@ -101,26 +102,26 @@ ${F}css
 .center { display: grid; place-items: center; }
 /* Flex 版本 */
 .center { display: flex; justify-content: center; align-items: center; }
-/* 绝对定位版本（父元素需 position 非 static） */
-.center-abs { position: absolute; inset: 0; margin: auto; }
+/* 绝对定位版本（定位祖先提供包含块；子项需确定尺寸） */
+.center-abs { position: absolute; inset: 0; margin: auto; width: 80px; height: 40px; }
 ${F}
 
 ## 四、层叠上下文与 z-index 的真相
 
-MDN「Stacking context」章是面试高频出处：${C}z-index${C} 只在**同一层叠上下文**内比较。形成新层叠上下文的常见条件：根元素、${C}position${C} 非 static 且 ${C}z-index${C} 非 auto、${C}opacity < 1${C}、${C}transform${C}、${C}filter${C}、${C}isolation: isolate${C}。
+MDN「Stacking context」章是面试高频出处：${C}z-index${C} 只在**同一层叠上下文**内比较。形成新层叠上下文的常见条件：根元素、relative/absolute 且 z-index 非 auto，fixed/sticky（即使 z-index 为 auto）、${C}opacity < 1${C}、${C}transform${C}、${C}filter${C}、${C}isolation: isolate${C}。
 
 这就是「z-index 设了 9999 却被盖住」的根因——父级形成了上下文，子元素的 z-index 被关在父级作用域里比较。治理办法：**z-index 收敛为设计 token（如 10/20/30），禁止组件里随意放大数值**。
 
 ## ⚠ 常见误区
 
 1. **用 float 做布局**：float 的设计意图是文字环绕（MDN 已归为遗留布局手段）；排进清单只为维护老代码。
-2. **rem/em 混用无章法**：${C}rem${C} 相对根字号（适合间距、字号），${C}em${C} 相对当前元素字号（适合组件内部比例）。混用会导致「改一处字号全站位移」。
+2. **rem/em 混用无章法**：${C}rem${C} 相对根字号（适合间距、字号），${C}em${C} 在 font-size 上相对于父元素字号；其他属性通常相对于本元素计算字号。混用会导致「改一处字号全站位移」。
 3. **移动端写死 px 再用 JS 缩放**：正确路径是 viewport meta + 相对单位 + 媒体查询（见「响应式与移动端适配」篇）。
 4. **${C}min-height: 100vh${C} 的 sticky footer 在 iOS 上想当然**：Safari 对 ${C}vh${C} 的计算包含地址栏区域，需要 ${C}dvh${C}（动态视口高度）兜底。
 
 ## ✅ 自检清单
 
-- [ ] 新页面用语义地标元素搭骨架，main 唯一
+- [ ] 新页面用语义地标元素搭骨架，未设置 hidden 的 main 至多一个
 - [ ] box-sizing: border-box 全局生效
 - [ ] 布局选型有 Flex/Grid 决策依据
 - [ ] z-index 有 token 化管理，无 9999
@@ -132,16 +133,16 @@ MDN「Stacking context」章是面试高频出处：${C}z-index${C} 只在**同�
 百分比宽度相对**包含块**计算，而包含块不等于「父元素」：静态/相对定位元素的包含块是最近的**块级祖先的内容盒**；绝对定位元素找最近的**已定位祖先的内边距盒**；固定定位的包含块是视口（除非祖先有 ${C}transform/filter/perspective${C}——此时退化为该祖先）。记住这条，「absolute 为什么跑到别处去了」就有答案。
 
 ### margin 折叠（collapsing margins）
-相邻**垂直**外边距会合并为较大者，且**父子的上/下外边距也可能穿透折叠**（父元素没有 padding/border/overflow 隔离时）。这就是「给子元素加 margin-top，却把父元素整体推下去」的根因。破除手段：给父元素加 padding/border/overflow，或用 ${C}display: flow-root${C}；**Flex/Grid 子项之间不发生外边距折叠**。
+正常流中符合条件的垂直外边距会折叠；均为正值时取较大值，正负并存时计算最大正值与最小负值之和，且**父子的上/下外边距也可能穿透折叠**（父元素没有 padding/border/BFC 等隔离条件时）。这就是「给子元素加 margin-top，却把父元素整体推下去」的根因。破除手段：给父元素加 padding/border/overflow，或用 ${C}display: flow-root${C}；**Flex/Grid 子项之间不发生外边距折叠**。
 
 ### 块级格式化上下文（BFC）
-BFC 是「独立布局环境」，内部布局不影响外部。形成条件（MDN 列全）：float 非 none、position 为 absolute/fixed、overflow 非 visible、display 为 flow-root/inline-block/table-cell/flex/grid。BFC 解决三件事：外边距穿透、清除浮动、阻止被浮动元素环绕。**现代首选 ${C}display: flow-root${C}**——语义最纯、无 overflow 副作用。
+BFC 是「独立布局环境」，内部布局不影响外部。形成条件（MDN 列全）：float 非 none、position 为 absolute/fixed、overflow 为 hidden/auto/scroll（单独 clip 不建立 BFC）、display 为 flow-root/inline-block/table-cell 等；flex/grid 建立各自格式化上下文，不等同于 BFC，但也抑制子项外边距折叠。BFC 解决三件事：外边距穿透、清除浮动、阻止被浮动元素环绕。**现代首选 ${C}display: flow-root${C}**——语义最纯、无 overflow 副作用。
 
 ### Grid 的 minmax / auto-fit / auto-fill：无媒体查询的响应式卡片墙
 ${F}css
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 16px;
 }
 /* auto-fit：空轨道被折叠，卡片拉伸铺满（常用）
@@ -174,6 +175,8 @@ ${F}
 - MDN → CSS Layout（Flexbox / Grid 模块全读）
 - MDN → Stacking context（层叠上下文形成条件的权威列表）
 - web.dev → Learn CSS（Google 的交互式 CSS 教程，与 MDN 互补）
+
+> **2026-12-27 核对**：[main](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/main)、[块格式化上下文](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Display/Block_formatting_context)。对照 280/390/1280px 宽度与键盘导航，检查没有水平溢出；用含浮动子项的容器比较 clip 与 flow-root。真实浏览器/读屏器需在目标设备实测。
 `
           },
           {
@@ -961,7 +964,7 @@ ${F}
 | 单位 | 组件函数（重新执行） | 组件级 + effect 粒度依赖追踪 |
 | 优化核心 | reconciliation（可中断渲染 Fiber）+ memo | 编译时优化（PatchFlags 静态提升）+ 细粒度更新 |
 
-react.dev「Render and Commit」章描述的三阶段：**Trigger（触发）→ Render（渲染，纯计算）→ Commit（提交 DOM）**。React 18 的 Fiber 把 Render 阶段做成可中断、可恢复的链表遍历——这就是「并发渲染」的原理层。
+react.dev「Render and Commit」章描述的三阶段：**Trigger（触发）→ Render（渲染，纯计算）→ Commit（提交 DOM）**。React 16 引入 Fiber 架构，React 18 的并发渲染特性利用其可调度、可暂停或重新开始的渲染工作——这就是「并发渲染」的原理层。
 
 ## 二、React：单向数据流与 re-render 规则
 
@@ -1026,7 +1029,7 @@ ${F}
 ## 🔬 深挖：调度、编译时优化与并发渲染
 
 ### React 的调度器：让渲染「可中断」
-React 18 的并发特性建立在**时间切片**之上：渲染工作被拆成小单元，每 5ms 左右检查是否该让出主线程（${C}scheduler${C} 用 ${C}MessageChannel${C} 而非 setTimeout，避免 4ms 嵌套延迟）。这带来两个面向业务的 API：
+React 18 的并发特性建立在**时间切片**之上：渲染工作可被拆成调度单元并按优先级让出主线程；时间片与底层机制属于版本和运行环境的实现细节，不是保证每5ms运行一次的公开API。这带来两个面向业务的 API：
 
 ${F}jsx
 // startTransition：把「非紧急更新」标低优先级 —— 输入框保持跟手，列表渲染可被打断
@@ -1070,6 +1073,8 @@ ${F}
 - react.dev → Learn React（新官方文档，替代旧 docs 的事实标准）
 - Vue 3 → Reactivity in Depth / Rendering Mechanism（官方原理双章）
 - React 官方博客 → React Labs 系列（Fiber/并发特性的演进说明）
+
+> 版本复核：[React v16](https://legacy.reactjs.org/blog/2017/09/26/react-v16.0.html)、[React v18 concurrent renderer](https://react.dev/blog/2022/03/29/react-v18)。架构与对外API并非同一层，调度实现不能用作业务时限承诺。
 `
           },
           {
@@ -1257,7 +1262,7 @@ ${F}
             title: "构建工具与工程化",
             minutes: 26,
             updated: "2026-09-17",
-            applies: "Vite 5+ / Rollup / esbuild",
+            applies: "Vite 5–7（Rollup/esbuild）及 Vite 8（Rolldown/Oxc）；按锁文件确认",
             tags: ["Vite", "构建", "工程化"],
             terms: ["Vite", "构建", "Tree-shaking", "工程化"],
             body: `
@@ -1268,38 +1273,35 @@ ${F}
 Vite 官方「Why Vite」章说清了演进：webpack 时代「先打包整包再启动」→ 开发态改为 **原生 ESM 按需编译**——浏览器请求哪个模块，dev server 就即时编译哪个。启动时间从「全量构建 O(项目)」变成「按需 O(当前页面)」。
 
 ${F}text
-Vite 开发态：浏览器 --按需请求--> dev server（esbuild 预构建依赖 + 源码原生 ESM）
-Vite 生产态：Rollup 打包（与开发态行为对齐，产物可深度摇树）
+Vite 5–7：开发态常用 esbuild 预构建依赖 + ESM；生产态 Rollup
+Vite 8：Rolldown/Oxc 工具链替代旧 esbuild/Rollup；按需开发与生产构建仍是两阶段
 ${F}
 
-**依赖预构建**（Dep Pre-Bundling）：node_modules 里的 CommonJS 依赖（如 lodash-es 之外的旧包）用 esbuild 预转换成 ESM 并合并请求。缓存于 ${C}node_modules/.vite${C}；依赖变化时自动失效，必要时 ${C}vite --force${C}。
+**依赖预构建**（Dep Pre-Bundling）：node_modules 里的 CommonJS 依赖（如 lodash-es 之外的旧包）由对应版本的依赖优化器转换成 ESM 并合并请求（5–7 常用 esbuild，8 系使用 Rolldown）。缓存于 ${C}node_modules/.vite${C}；依赖变化时自动失效，必要时 ${C}vite --force${C}。
 
 ## 二、Tree-shaking：摇掉死代码的条件
 
 Rollup/ESM 的摇树基于**静态分析 import/export**。能摇干净的前提：
 
 1. 用 ESM（${C}import/export${C}），别混 CommonJS；
-2. 库本身是 ESM 且标注 ${C}"sideEffects": false${C}（package.json 字段，告诉打包器哪些文件有副作用可安全删除）；
-3. 避免整体导入：${C}import _ from "lodash"${C} 拉全量，${C}import { debounce } from "lodash-es"${C} 按需。
+2. ESM 有利静态分析。只有确实无副作用的文件才可用 package.json sideEffects 声明；不用该字段也可以移除可证明未使用的导出；
+3. 优先选支持 ESM 的库与按需导出；实际删除效果取决于模块副作用、库实现和打包器配置。
 
 ${F}js
-// 有副作用的模块陷阱：sideEffects 无法声明时，import 即保留
+// 导入全局副作用模块必须准确声明，避免误删
 import "./polyfills";        // 有副作用（改原型）→ 不可摇
 ${F}
 
 ## 三、代码分割与产物优化
 
 ${F}js
-// 路由级动态 import —— 分包的最重要手段
-const Admin = lazy(() => import("./pages/Admin.vue"));
-// vite.config 里手动分包：把稳定的第三方库拆成长缓存 chunk
-build: {
-  rollupOptions: {
-    output: {
-      manualChunks: { vendor: ["vue", "vue-router"], charts: ["echarts"] },
-    },
-  },
-}
+// Vue Router：route.component 接受返回 Promise 的函数
+const routes = [
+  { path: '/admin', component: () => import('./pages/Admin.vue') },
+];
+// 非路由组件可 import { defineAsyncComponent } from 'vue'。
+// Vite 5–7 可在 build.rollupOptions.output.manualChunks 定制分块。
+// Vite 8 请查 build.rolldownOptions 与当前 codeSplitting 配置。
 ${F}
 
 分包的收益逻辑：业务代码天天变 → 每次发版用户重新下载业务 chunk；vendor 稳定 → 命中强缓存不重下。**vendor chunk 的内容指纹不变，用户只拉业务部分**。
@@ -1338,12 +1340,12 @@ pnpm workspace 是当前主流：硬链接省磁盘、严格依赖（防幽灵�
 
 | 工具 | 定位 | 启动方式 | 生产构建 |
 |---|---|---|---|
-| Vite（dev） | 原生 ESM + 依赖预构建 | 按需编译，秒级启动 | 交给 Rollup |
-| Vite（build） | Rollup 打包 | —— | 静态分析 + 摇树 |
+| Vite（dev） | ESM + 依赖预构建 | 按需变换，测速而非保证秒开 | 对应版本的构建器 |
+| Vite（build） | 5–7 Rollup；8 Rolldown | —— | 静态分析 + 摇树 |
 | webpack | 全量打包（含 dev） | 先打 bundle 再起服务 | 自身完成 |
-| esbuild / SWC / Rspack | 编译器/打包器（Rust/Go） | 快 10~100 倍 | 可作底座 |
+| esbuild / SWC / Rspack | 编译器/打包器（Rust/Go） | 性能视构建任务与环境而定 | 可作底座 |
 
-**为什么 Vite 开发快**：不打包，把源码当作原生 ESM 直接交给浏览器；但裸模块名（${C}import react from "react"${C}）浏览器不认，于是先用 esbuild 把依赖**预构建**进 ${C}node_modules/.vite${C}——这才是「首次启动慢、之后快」的原因。依赖改了才重新预构建（${C}optimizeDeps.include/exclude${C} 可手动干预）。
+**为什么 Vite 开发快**：不打包，把源码当作原生 ESM 直接交给浏览器；但裸模块名（${C}import react from "react"${C}）浏览器不认，于是由对应版本的依赖优化器将依赖**预构建**到 ${C}node_modules/.vite${C}——这才是「首次启动慢、之后快」的原因。依赖改了才重新预构建（${C}optimizeDeps.include/exclude${C} 可手动干预）。
 
 ### 二、HMR 的真相：它不是整页刷新
 
@@ -1358,23 +1360,22 @@ ${F}
 
 这解释了三个常见现象：① 只改了 utility 函数却整页刷新（没人 accept，冒泡到入口）；② CSS 改动几乎总是精确替换（CSS HMR 由样式注入实现，不走 JS 图）；③ 组件文件加了非组件导出后热更新行为变化（Fast Refresh 只对「纯组件模块」生效）。
 
-### 三、tree-shaking 的三个前提（缺一不可）
+### 三、tree-shaking 的条件与优化提示
 
 1. **ESM 静态结构**：${C}import/export${C} 才能在编译期确定引用关系；${C}require${C} 动态、无法摇。
-2. **无副作用声明**：包要在 ${C}package.json${C} 里写 ${C}"sideEffects": false${C}（或列出有副作用的文件），否则打包器不敢删。
+2. **副作用准确建模**：只在确实安全时设 sideEffects: false 或逐项列出有副作用模块；摇树不要求所有包声明该字段，结果还取决于实现及打包器。
 3. **顶层调用可分析**：${C}const x = doSomething(); export default x;${C} 这类顶层副作用会阻止删除。
 
 ${F}json
-// 正确的 sideEffects 声明：CSS 导入有副作用，必须保留
-{ "sideEffects": ["*.css", "*.scss"] }
+{ "sideEffects": ["**/*.css", "**/*.scss", "./src/polyfills.js"] }
 ${F}
 
 排查「包体积没降」的顺序：先看是否 CJS 依赖（最常见）→ 再看是否整包引入（${C}import _ from "lodash"${C} vs ${C}import debounce from "lodash/debounce"${C}）→ 最后看是否有副作用标注缺失。
 
-### 四、分包策略：让缓存命中率最大化
+### 四、分包策略：让缓存命中率最大化（以下 manualChunks 为 Vite 5–7 / Rollup 示例）
 
 ${F}js
-// Vite / Rollup 手动分包：把「很少变的第三方」单独切出来
+// Vite 5–7 / Rollup 示例：按测量结果拆分稳定第三方
 build: {
   rollupOptions: {
     output: {
@@ -1405,7 +1406,9 @@ ${F}
 - Vite → Why Vite / Dep Pre-Bundling / Building for Production
 - web.dev → Reduce JavaScript Payloads with Tree Shaking
 - pnpm 官方 → Motivation（幽灵依赖与严格性的原理）
-          `
+
+> **2026-12-27 版本核对**：[Vite 8 迁移指南](https://vite.dev/guide/migration.html)、[Vite 构建配置](https://v8.vite.dev/config/build-options)、[Vue Router 异步路由](https://router.vuejs.org/guide/advanced/lazy-loading.html)、[webpack Tree Shaking](https://webpack.js.org/guides/tree-shaking/)。先看项目锁文件和 vite --version，再比较产物、浏览器 Network 请求与 CSS 是否保留；不同主版本配置不能直接照搬。
+`
           },
           {
             id: "typescript",

@@ -171,3 +171,5 @@ subprocess.run([sys.executable,"tools/ai-center-browser.py"],cwd=ROOT,check=True
 
 # Reviewed public question cache safety, using synthetic old data only.
 subprocess.run([sys.executable,"tools/question-quality-fence-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4586"})
+# All reviewed questions / new proof laziness and exact K predecessor, with portable invented prior answer.
+subprocess.run([sys.executable,"tools/question-quality-l-upgrade-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4596"})

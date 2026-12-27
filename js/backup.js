@@ -98,17 +98,14 @@
     return JSON.parse(dec.decode(plain));
   };
 
-  /* 恢复直接读取 release 上的密文，备份提交无需重建站点。 */
+  /* Future encrypted backup writes stay on previously-used main only. The historical release ciphertext is read-only compatibility. */
   B.publishBackup = async function () {
     if (!Cloud || !Cloud.token()) throw new Error("尚未配置发布 Token");
     const pass = B.getPassphrase();
     if (!pass) throw new Error("尚未设置备份密码");
     const payload = await B.encrypt(await B.collect(), pass);
-    const branches = [...new Set(["release", "main", Cloud.branch()])];
-    for (const br of branches) {
-      await Cloud.putFile(FILE_PATH, JSON.stringify(payload),
-        "[skip ci] 备份本地数据（加密） " + new Date(payload.savedAt).toLocaleString("zh-CN"), br);
-    }
+    await Cloud.putFile(FILE_PATH,JSON.stringify(payload),
+      "[skip ci] 备份本地数据（加密） "+new Date(payload.savedAt).toLocaleString("zh-CN"),"main");
     /* 写「备份时间」本身也是一次 settings 写入：不压制会被本模块自己的
        settings 表钩子当作数据变化再次拉起备份，形成自触发死循环 */
     B._suppress++;
@@ -117,33 +114,36 @@
   };
 
   /* ---------- 从云端恢复 ---------- */
-  B.fetchBackup = async function () {
-    const url = "https://api.github.com/repos/" + Cloud.repo() + "/contents/" + FILE_PATH + "?ref=release";
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-    try {
-      const headers = { Accept: "application/vnd.github.raw+json" };
-      if (Cloud.token()) headers.Authorization = "Bearer " + Cloud.token();
-      const r = await fetch(url, { headers, cache: "no-store", signal: controller.signal });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      const payload = await r.json();
-      if (payload?.v !== 1 || !payload.ciphertext) throw new Error("备份格式异常");
-      return payload;
-    } catch (error) {
-      const fallback = await fetch(FILE_URL + "?v=" + Date.now(), { cache: "no-store" });
-      if (!fallback.ok) throw new Error("无法读取最新备份，请稍后重试");
-      const payload = await fallback.json();
-      const at = payload.savedAt ? new Date(payload.savedAt).toLocaleString("zh-CN") : "时间未知";
-      if (!confirm("暂时无法读取最新备份。站点副本（" + at + "）可能较旧，确定使用它恢复吗？")) {
-        throw new Error("已取消恢复");
-      }
-      return payload;
-    } finally { clearTimeout(timeout); }
+  // Fetch only requested encrypted existing copies. Authenticate each with
+  // the user's passphrase BEFORE comparing their timestamps; never silently
+  // restore when the other source failed or when the local backup is newer.
+  B.fetchBackup = async function(pass) {
+    const readBranch=async branch=>{
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+      try{
+        const headers={Accept:"application/vnd.github.raw+json"};
+        if(Cloud.token())headers.Authorization="Bearer "+Cloud.token();
+        const r=await fetch("https://api.github.com/repos/"+Cloud.repo()+"/contents/"+FILE_PATH+"?ref="+branch,{headers,cache:"no-store",redirect:"error",signal:controller.signal});
+        if(r.status===404)return {branch,absent:true};
+        if(!r.ok)throw Error("HTTP "+r.status);
+        const payload=await r.json(),data=await B.decrypt(payload,pass);
+        if(!Number.isSafeInteger(data.savedAt)||data.savedAt<=0||data.savedAt!==payload.savedAt)throw Error("加密备份时间校验失败");
+        return {branch,payload,data};
+      }catch(e){return {branch,error:String(e.message||e)};}finally{clearTimeout(timeout);}
+    };
+    const copies=await Promise.all(["main","release"].map(readBranch));
+    const good=copies.filter(x=>x.data).sort((a,b)=>b.data.savedAt-a.data.savedAt||(a.branch==="main"?-1:1));
+    if(!good.length)throw Error("未找到可解密的备份；未覆盖本机数据，请检查密码和网络");
+    const chosen=good[0],at=new Date(chosen.data.savedAt).toLocaleString("zh-CN");
+    if(good.length>1&&good[0].data.savedAt===good[1].data.savedAt&&JSON.stringify(good[0].data)!==JSON.stringify(good[1].data)&&!confirm("存在同一时间但内容不同的两个已认证备份。确认使用 main 优先副本（本机内容将按原恢复流程处理）？"))throw Error("已取消恢复");
+    if(copies.some(x=>x.error)&&!confirm("无法同时认证两个历史备份来源。当前可验证副本（"+at+"，"+chosen.branch+"）可能较旧，确认恢复？"))throw Error("已取消恢复");
+    const local=Number(await DB.getSetting("backupAt")||0);
+    if(local>chosen.data.savedAt&&!confirm("本机有更新的备份记录，所选云端副本（"+at+"）较旧，确认恢复？"))throw Error("已取消恢复");
+    return chosen;
   };
 
   B.restore = async function (pass) {
-    const payload = await B.fetchBackup();
-    const data = await B.decrypt(payload, pass);
+    const {payload,data}=await B.fetchBackup(pass);
     /* 1) localStorage */
     if (typeof localStorage !== "undefined" && data.localStorage) {
       Object.keys(data.localStorage).forEach(k => localStorage.setItem(k, data.localStorage[k]));
