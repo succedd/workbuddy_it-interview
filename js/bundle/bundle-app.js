@@ -169,6 +169,7 @@ function deferred(m){try{const v=JSON.parse(localStorage.getItem(laterKey));retu
 function guarded(){
  // Conservative route gate: these screens may contain work only in memory. Do not
  // treat a closed/idle-looking form as equivalent to an explicit saved result.
+ // AI experiments hold unsaved inputs in memory; /ai intentionally remains guarded.
  const p=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
  if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  const query=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.split("?").slice(1).join("?"):location.search;
@@ -390,7 +391,7 @@ async function network(path,e,documentPath=false,automatic=false){
    return good;
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -546,7 +547,7 @@ async function prepare(options={}){
     const old=current.assets[p];
     if(old?.sha256===e.sha256)continue;
     const wasUsed=old&&(await caches.match(url(p,old)));
-    if(wasUsed||(!p.startsWith("/js/docs/")&&e.bytes<=160000))paths.add(p);
+    if(wasUsed||(!p.startsWith("/js/docs/")&&!/^\/css\/ai-(?:center|lab)\.css$/.test(p)&&e.bytes<=160000))paths.add(p);
   }
   total=paths.size+1;progress("检查本机已有资源");
   for(const p of paths){
@@ -3293,6 +3294,7 @@ window.Hub = (() => {
     return `<nav class="hub-nav" aria-label="主导航">
       <a href="/" data-nav="portal">首页</a>
       <a href="/learn" data-nav="learn">IT 学习</a>
+      <a href="/ai" data-nav="ai">AI中心</a>
       <a href="/interview" data-nav="interview">IT 面试</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
     </nav>`;
@@ -3316,7 +3318,7 @@ window.Hub = (() => {
   function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
   function homeMarkup(roles=[],staticMode=false) {
     return `<div id="hub-content"${staticMode?' data-iti-first="1"':''}>
-      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
+      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具 · <a href="/ai" data-ai-home-entry>AI中心：课程与实验 →</a></p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
         <input type="search" name="q" aria-label="搜索面试题、岗位或工具" placeholder="搜索面试题、岗位或工具" autocomplete="off" maxlength="100" required>
@@ -3739,7 +3741,65 @@ window.Hub = (() => {
     display(Math.floor(Date.now() / 1000) * 1000);
   }
 
-  return { nav, chromeMarkup, homeMarkup, home, refresh, tools };
+  // The AI centre is not a home/learning/interview dependency. Load only its
+  // two verified release resources when the user opens /ai; modules and any
+  // heavier experiments are delegated to AICenter after it mounts.
+  const aiJS="/js/docs/ai-center.js",aiCSS="/css/ai-center.css";
+  let aiRequest=null;
+  function aiScript(){
+    if(window.AICenter?.mount)return Promise.resolve(window.AICenter);
+    if(aiRequest)return aiRequest;
+    const sha=window.ITI_RELEASE?.assets?.[aiJS]?.sha256;
+    if(!/^[a-f0-9]{64}$/.test(sha||"")||!window.itiAsset)return Promise.reject(Error("AI中心发布资源未登记"));
+    aiRequest=new Promise((resolve,reject)=>{
+      const script=document.createElement("script");let done=false;
+      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(ok&&window.AICenter?.mount){resolve(window.AICenter);return;}script.remove();reject(Error("AI中心脚本未就绪"));};
+      const timer=setTimeout(()=>finish(false),12000);
+      script.src=window.itiAsset(aiJS);script.integrity="sha256-"+btoa(String.fromCharCode(...sha.match(/../g).map(h=>parseInt(h,16))));
+      script.crossOrigin="anonymous";script.async=true;script.onload=()=>finish(true);script.onerror=()=>finish(false);document.head.append(script);
+    });
+    aiRequest.catch(()=>{aiRequest=null;});
+    return aiRequest;
+  }
+  async function ai(query={}){
+    document.title="AI中心 · IT智汇";
+    setMain('<div id="hub-content"><div id="ai-center-root" aria-busy="true"><div class="hub-head"><h1>AI中心</h1></div><p role="status">正在打开课程与实验…</p><a href="/">返回首页</a> · <a href="/learn">IT 学习</a></div></div>');
+    const work=document.getElementById("ai-center-root");let attempt=0;
+    if(!work)return false;
+    const open=async()=>{
+      if(!work.isConnected)return false;
+      const g=++attempt,active=()=>work.isConnected&&g===attempt;
+      work.setAttribute("aria-busy","true");
+      const h=document.createElement("h1");h.textContent="AI中心";
+      const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开课程与实验…";
+      const home=document.createElement("a");home.href="/";home.textContent="返回首页";
+      work.replaceChildren(h,status,home);
+      try{
+        if(!/^[a-f0-9]{64}$/.test(window.ITI_RELEASE?.assets?.[aiCSS]?.sha256||""))throw Error("AI中心样式未登记");
+        const [module]=await Promise.all([aiScript(),toolStyle(aiCSS)]);
+        if(!active())return false;
+        work.replaceChildren();const cleanup=await module.mount(work,{...query});
+        if(!active()){if(typeof cleanup==="function")cleanup();return false;}
+        if(typeof cleanup==="function"){
+          const observer=new MutationObserver(()=>{if(!work.isConnected){observer.disconnect();cleanup();}});
+          observer.observe(document.getElementById("main"),{childList:true,subtree:true});
+        }
+        work.dataset.aiReady="1";work.removeAttribute("aria-busy");return true;
+      }catch(_){
+        if(!active())return false;
+        work.removeAttribute("aria-busy");status.setAttribute("role","alert");status.dataset.aiLoadError="1";status.textContent="AI中心暂时未能打开，请检查网络后重试。";
+        const retry=document.createElement("button");retry.type="button";retry.className="btn btn-primary";retry.dataset.aiRetry="1";retry.textContent="重试打开";
+        retry.onclick=()=>{open().then(ok=>{if(ok&&work.dataset.aiReady)window.dispatchEvent(new Event("iti:app-ready"));});};
+        work.replaceChildren(h,status,retry,home);
+        // A visible bounded failure is a usable shell, not a trigger for the
+        // heavyweight interview app or a permanent loading spinner.
+        return true;
+      }
+    };
+    return open();
+  }
+
+  return { nav, chromeMarkup, homeMarkup, home, refresh, tools, ai };
 })();
 
 ;/* ===== << js/hub.js ===== */
@@ -5396,7 +5456,7 @@ window.MockDepth = (() => {
     return { path, parts, q };
   }
 
-  const isHubPage = r => ["portal", "tools", "learn", "updates"].includes(r.parts[0]);
+  const isHubPage = r => ["portal", "tools", "learn", "ai", "updates"].includes(r.parts[0]);
   const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
   const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
 
@@ -5635,6 +5695,11 @@ window.MockDepth = (() => {
         if (r.parts.length !== 1) return page404(r.parts.join("/"));
         setCanonical("/learn");
         return LearningHub.mount(r.q);
+      case "ai":
+        if (r.parts.length !== 1) return page404(r.parts.join("/"));
+        document.title = "AI中心 · IT智汇";
+        setCanonical("/ai");
+        return Hub.ai(r.q);
       case "tools":
         if (r.parts[1] === "screen-recorder" && r.parts.length === 2) {
           if (location.hash.startsWith("#/")) { location.replace("/tools/screen-recorder"); return; }
@@ -5830,7 +5895,7 @@ window.MockDepth = (() => {
     document.body.classList.toggle("hub-site", hubNav(r));
     document.body.classList.toggle("public-site", page !== "admin");
     document.body.dataset.page = isStudyView(r) ? "study" : page;
-    const primary = learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    const primary = learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools", "ai"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
     const activeLearning = page === "docs" ? "docs" : page === "learn" ? (r.q.lab || r.q.section === "practice" ? "practice" : "routes") : "study";
     document.querySelectorAll("#learning-subnav [data-learn-nav]").forEach(a => { if (a.dataset.learnNav === activeLearning) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
     document.querySelectorAll("#topbar [data-nav], #interview-subnav [data-nav]").forEach(item => {
@@ -6573,6 +6638,23 @@ window.MockDepth = (() => {
     return { byId, five, doneSet, fiveLeft, completed: five.length - fiveLeft.length };
   }
 
+  // Independent session-only experiment progress. Never joins DB, account sync,
+  // question mastery or tutorial progress, and never requests the AI bundle.
+  const sessionLabIds=Object.freeze(["foundation-rule-learning","foundation-classification","foundation-kmeans","foundation-gradient","foundation-reward","foundation-overfit","neuron-activation","cnn-filter","toy-tokenizer","embedding-cosine","self-attention","llm-pretrain","llm-sft-lora","llm-sampling","llm-context","llm-quant","llm-kv","local-rag","agent-mcp","eval-metrics","prompt-injection","deployment-queue","vision-pixels","audio-samples","vision-denoise","support-diagnosis"]);
+  function aiSessionStudy(){
+    let done=new Set(),readable=true;
+    try{
+      const raw=sessionStorage.getItem("iti-ai-lab-completed-v1")||"[]";
+      // Bound this untrusted client-local metadata before parsing.
+      if(raw.length>8192)throw Error("invalid experiment record");
+      const a=JSON.parse(raw);if(!Array.isArray(a))throw Error("invalid experiment record");
+      done=new Set(a.filter(id=>typeof id==="string"&&sessionLabIds.includes(id)));
+    }catch(_){readable=false;}
+    const next=sessionLabIds.find(id=>!done.has(id));
+    const dest=readable&&next?"/ai?view=lab&amp;experiment="+next:"/ai?view=labs";
+    const count=readable?"本会话已确认 "+done.size+" / "+sessionLabIds.length+" 项":"本会话实验记录暂时无法读取";
+    return '<section class="card" data-ai-progress><h2>AI 仿真实验进度</h2><p>'+count+'</p><p class="muted">仅当前浏览器会话；不上传、不关联帐号，不计入原有学习进度。</p><div class="pill-row"><a class="btn btn-primary" data-ai-continue href="'+dest+'">'+(readable&&next?"继续未完成实验 →":"查看全部实验 →")+'</a><a class="btn" href="/ai?view=labs">实验中心 →</a></div></section>';
+  }
   async function pageHome() {
     const study = isStudyView(parseHash());
     const { byId, five, doneSet, fiveLeft, completed } = await dailyProgress();
@@ -6926,6 +7008,7 @@ window.MockDepth = (() => {
         <a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a>
       </nav>
       ${LearningHub.studyPanel()}
+      ${aiSessionStudy()}
       <section class="home-learning">
         ${resumeHtml}
         ${dueBannerHtml}
@@ -8781,6 +8864,13 @@ window.MockDepth = (() => {
       (blocks.length > lead ? details("详细解析", blocks.slice(lead)) : "") + tail;
   }
 
+  // Links are limited to the published, individually verified question IDs.
+  const questionLabRefs=Object.freeze({"85":[["self-attention","Transformer：自注意力的 Q / K / V"]],"86":[["local-rag","RAG：先查资料，再回答"]],"88":[["llm-sft-lora","微调：SFT 与 LoRA 小实验"]],"89":[["embedding-cosine","词向量：余弦相似度"]],"592":[["foundation-overfit","训练集与测试集：过度拟合"]],"594":[["foundation-gradient","梯度下降：模型如何降低误差"]],"785":[["neuron-activation","单神经元：权重如何影响激活"]],"791":[["foundation-classification","分类阈值、漏报与误报"],["eval-metrics","AI 评测：准确率高就一定可靠吗？"]],"792":[["vision-pixels","让机器“看见”：像素、亮度与颜色通道"]],"793":[["foundation-rule-learning","程序规则与学习规则"],["foundation-kmeans","无监督学习：K-means 聚类"],["foundation-reward","强化学习：行动、奖励与Q值"]],"796":[["cnn-filter","CNN：卷积核与池化"]],"973":[["prompt-injection","提示注入与最小权限"]],"1177":[["llm-quant","量化：INT8 / INT4 的真实误差"]],"1180":[["llm-kv","KV Cache：上下文长度与显存"]],"1181":[["support-diagnosis","大模型服务排障：401、429、显存与首Token延迟"]],"1183":[["deployment-queue","部署压测原理：并发、排队与 P95"]],"1265":[["toy-tokenizer","分词：文本怎样成为 Token"],["llm-context","上下文窗口：Token 预算和截断"]],"1266":[["llm-sampling","推理采样：温度 / Top-k / Top-p"]],"1270":[["agent-mcp","Agent 与 MCP：工具怎样被安全调用"]],"2210":[["llm-pretrain","预训练：猜下一个词"]]});
+  function questionLabLinks(q){
+    const refs=q?.status==="published"&&Object.hasOwn(questionLabRefs,q.id)?questionLabRefs[q.id]:null;
+    if(!refs?.length)return "";
+    return '<section class="card" data-ai-related><h3>对应 AI 仿真实验</h3><p class="muted">通过可交互实验理解考点，不必运行真实模型。</p><div class="pill-row">'+refs.slice(0,3).map(([id,title])=>'<a class="btn btn-sm" href="/ai?view=lab&amp;experiment='+id+'">'+U.esc(title)+' →</a>').join("")+(refs.length>3?'<a class="btn btn-sm" href="/ai?view=labs">查看全部实验 →</a>':"")+'</div></section>';
+  }
   async function pageQuestionDetail(id, params = {}) {
     const originalUrl = location.href;
     await Cloud.reviewReady;
@@ -8894,6 +8984,7 @@ window.MockDepth = (() => {
           ${weakInfo ? `<span class="tag tag-warning" id="weak-status" title="该题在错题重练中，按记忆曲线第 ${weakInfo.box + 1}/8 阶段循环">📅 复习中 · ${Services.reviewDelay(weakInfo.dueAt)}</span>` : ""}
         </div>
       </div>
+      ${questionLabLinks(q)}
       <div class="note-card${myNote && myNote.text ? "" : " is-empty"}" id="note-card">
         <div class="note-head"><b>✍️ 我的批注</b><span class="muted" id="note-saved"></span><span class="note-toggle-hint">点击展开</span></div>
         <textarea id="note-input" placeholder="写下你的思路、踩过的坑、面试时打算怎么讲…（登录后随账号同步）"></textarea>
@@ -13355,6 +13446,7 @@ window.MockDepth = (() => {
         <div class="f-bottom">
           <a href="/">IT智汇</a>
           <a href="/learn">IT学习</a>
+          <a href="/ai">AI中心</a>
           <a href="/interview">IT面试</a>
           <a href="/tools">IT工具</a>
           <a href="/about">关于本站</a>

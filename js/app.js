@@ -48,7 +48,7 @@
     return { path, parts, q };
   }
 
-  const isHubPage = r => ["portal", "tools", "learn", "updates"].includes(r.parts[0]);
+  const isHubPage = r => ["portal", "tools", "learn", "ai", "updates"].includes(r.parts[0]);
   const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
   const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
 
@@ -287,6 +287,11 @@
         if (r.parts.length !== 1) return page404(r.parts.join("/"));
         setCanonical("/learn");
         return LearningHub.mount(r.q);
+      case "ai":
+        if (r.parts.length !== 1) return page404(r.parts.join("/"));
+        document.title = "AI中心 · IT智汇";
+        setCanonical("/ai");
+        return Hub.ai(r.q);
       case "tools":
         if (r.parts[1] === "screen-recorder" && r.parts.length === 2) {
           if (location.hash.startsWith("#/")) { location.replace("/tools/screen-recorder"); return; }
@@ -482,7 +487,7 @@
     document.body.classList.toggle("hub-site", hubNav(r));
     document.body.classList.toggle("public-site", page !== "admin");
     document.body.dataset.page = isStudyView(r) ? "study" : page;
-    const primary = learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    const primary = learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools", "ai"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
     const activeLearning = page === "docs" ? "docs" : page === "learn" ? (r.q.lab || r.q.section === "practice" ? "practice" : "routes") : "study";
     document.querySelectorAll("#learning-subnav [data-learn-nav]").forEach(a => { if (a.dataset.learnNav === activeLearning) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
     document.querySelectorAll("#topbar [data-nav], #interview-subnav [data-nav]").forEach(item => {
@@ -1225,6 +1230,23 @@
     return { byId, five, doneSet, fiveLeft, completed: five.length - fiveLeft.length };
   }
 
+  // Independent session-only experiment progress. Never joins DB, account sync,
+  // question mastery or tutorial progress, and never requests the AI bundle.
+  const sessionLabIds=Object.freeze(["foundation-rule-learning","foundation-classification","foundation-kmeans","foundation-gradient","foundation-reward","foundation-overfit","neuron-activation","cnn-filter","toy-tokenizer","embedding-cosine","self-attention","llm-pretrain","llm-sft-lora","llm-sampling","llm-context","llm-quant","llm-kv","local-rag","agent-mcp","eval-metrics","prompt-injection","deployment-queue","vision-pixels","audio-samples","vision-denoise","support-diagnosis"]);
+  function aiSessionStudy(){
+    let done=new Set(),readable=true;
+    try{
+      const raw=sessionStorage.getItem("iti-ai-lab-completed-v1")||"[]";
+      // Bound this untrusted client-local metadata before parsing.
+      if(raw.length>8192)throw Error("invalid experiment record");
+      const a=JSON.parse(raw);if(!Array.isArray(a))throw Error("invalid experiment record");
+      done=new Set(a.filter(id=>typeof id==="string"&&sessionLabIds.includes(id)));
+    }catch(_){readable=false;}
+    const next=sessionLabIds.find(id=>!done.has(id));
+    const dest=readable&&next?"/ai?view=lab&amp;experiment="+next:"/ai?view=labs";
+    const count=readable?"本会话已确认 "+done.size+" / "+sessionLabIds.length+" 项":"本会话实验记录暂时无法读取";
+    return '<section class="card" data-ai-progress><h2>AI 仿真实验进度</h2><p>'+count+'</p><p class="muted">仅当前浏览器会话；不上传、不关联帐号，不计入原有学习进度。</p><div class="pill-row"><a class="btn btn-primary" data-ai-continue href="'+dest+'">'+(readable&&next?"继续未完成实验 →":"查看全部实验 →")+'</a><a class="btn" href="/ai?view=labs">实验中心 →</a></div></section>';
+  }
   async function pageHome() {
     const study = isStudyView(parseHash());
     const { byId, five, doneSet, fiveLeft, completed } = await dailyProgress();
@@ -1578,6 +1600,7 @@
         <a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a>
       </nav>
       ${LearningHub.studyPanel()}
+      ${aiSessionStudy()}
       <section class="home-learning">
         ${resumeHtml}
         ${dueBannerHtml}
@@ -3433,6 +3456,13 @@
       (blocks.length > lead ? details("详细解析", blocks.slice(lead)) : "") + tail;
   }
 
+  // Links are limited to the published, individually verified question IDs.
+  const questionLabRefs=Object.freeze({"85":[["self-attention","Transformer：自注意力的 Q / K / V"]],"86":[["local-rag","RAG：先查资料，再回答"]],"88":[["llm-sft-lora","微调：SFT 与 LoRA 小实验"]],"89":[["embedding-cosine","词向量：余弦相似度"]],"592":[["foundation-overfit","训练集与测试集：过度拟合"]],"594":[["foundation-gradient","梯度下降：模型如何降低误差"]],"785":[["neuron-activation","单神经元：权重如何影响激活"]],"791":[["foundation-classification","分类阈值、漏报与误报"],["eval-metrics","AI 评测：准确率高就一定可靠吗？"]],"792":[["vision-pixels","让机器“看见”：像素、亮度与颜色通道"]],"793":[["foundation-rule-learning","程序规则与学习规则"],["foundation-kmeans","无监督学习：K-means 聚类"],["foundation-reward","强化学习：行动、奖励与Q值"]],"796":[["cnn-filter","CNN：卷积核与池化"]],"973":[["prompt-injection","提示注入与最小权限"]],"1177":[["llm-quant","量化：INT8 / INT4 的真实误差"]],"1180":[["llm-kv","KV Cache：上下文长度与显存"]],"1181":[["support-diagnosis","大模型服务排障：401、429、显存与首Token延迟"]],"1183":[["deployment-queue","部署压测原理：并发、排队与 P95"]],"1265":[["toy-tokenizer","分词：文本怎样成为 Token"],["llm-context","上下文窗口：Token 预算和截断"]],"1266":[["llm-sampling","推理采样：温度 / Top-k / Top-p"]],"1270":[["agent-mcp","Agent 与 MCP：工具怎样被安全调用"]],"2210":[["llm-pretrain","预训练：猜下一个词"]]});
+  function questionLabLinks(q){
+    const refs=q?.status==="published"&&Object.hasOwn(questionLabRefs,q.id)?questionLabRefs[q.id]:null;
+    if(!refs?.length)return "";
+    return '<section class="card" data-ai-related><h3>对应 AI 仿真实验</h3><p class="muted">通过可交互实验理解考点，不必运行真实模型。</p><div class="pill-row">'+refs.slice(0,3).map(([id,title])=>'<a class="btn btn-sm" href="/ai?view=lab&amp;experiment='+id+'">'+U.esc(title)+' →</a>').join("")+(refs.length>3?'<a class="btn btn-sm" href="/ai?view=labs">查看全部实验 →</a>':"")+'</div></section>';
+  }
   async function pageQuestionDetail(id, params = {}) {
     const originalUrl = location.href;
     await Cloud.reviewReady;
@@ -3546,6 +3576,7 @@
           ${weakInfo ? `<span class="tag tag-warning" id="weak-status" title="该题在错题重练中，按记忆曲线第 ${weakInfo.box + 1}/8 阶段循环">📅 复习中 · ${Services.reviewDelay(weakInfo.dueAt)}</span>` : ""}
         </div>
       </div>
+      ${questionLabLinks(q)}
       <div class="note-card${myNote && myNote.text ? "" : " is-empty"}" id="note-card">
         <div class="note-head"><b>✍️ 我的批注</b><span class="muted" id="note-saved"></span><span class="note-toggle-hint">点击展开</span></div>
         <textarea id="note-input" placeholder="写下你的思路、踩过的坑、面试时打算怎么讲…（登录后随账号同步）"></textarea>
@@ -8007,6 +8038,7 @@
         <div class="f-bottom">
           <a href="/">IT智汇</a>
           <a href="/learn">IT学习</a>
+          <a href="/ai">AI中心</a>
           <a href="/interview">IT面试</a>
           <a href="/tools">IT工具</a>
           <a href="/about">关于本站</a>

@@ -1,0 +1,74 @@
+/* Loaded only for detail view. No styles leak outside the experiment wrapper. */
+#ai-center-root .ailab{--lab-fg:var(--text,#0f172a);--lab-muted:var(--text-secondary,#475569);--lab-bg:var(--bg-elevated,#fff);--lab-soft:var(--bg-subtle,#f1f5f9);--lab-border:var(--border,#e2e8f0);--lab-strong:var(--border-strong,#cbd5e1);--lab-brand:var(--c-primary,#2563eb);--lab-accent:var(--c-primary-50,#eff6ff);--lab-link:var(--c-primary,#1d4ed8);--lab-calc:#086958;--lab-calc-bg:#e1f4ec;--lab-sim:#805408;--lab-sim-bg:#fff3dc;color:var(--lab-fg);font-size:15px;line-height:1.65;min-width:0;max-width:100%;overflow-wrap:anywhere}
+html[data-theme="dark"] #ai-center-root .ailab,html[data-palette="contrast"] #ai-center-root .ailab{--lab-link:var(--c-primary,#9cbcff);--lab-calc:#9ee8cb;--lab-calc-bg:#153a31;--lab-sim:#ffe0a6;--lab-sim-bg:#40311f}
+#ai-center-root .ailab *{box-sizing:border-box}
+#ai-center-root .ailab h1,#ai-center-root .ailab h2,#ai-center-root .ailab h3,#ai-center-root .ailab p{color:inherit}
+#ai-center-root .ailab button,#ai-center-root .ailab input,#ai-center-root .ailab select,#ai-center-root .ailab textarea{font:inherit;color:inherit}
+#ai-center-root .ailab button,#ai-center-root .ailab a{touch-action:manipulation}
+#ai-center-root .ailab button:focus-visible,#ai-center-root .ailab a:focus-visible,#ai-center-root .ailab input:focus-visible,#ai-center-root .ailab select:focus-visible,#ai-center-root .ailab textarea:focus-visible{outline:3px solid var(--c-warning,#f59e0b);outline-offset:2px}
+#ai-center-root .ailab .lab-head{background:var(--lab-bg);border:1px solid var(--lab-border);border-radius:16px;padding:20px clamp(14px,2.5vw,25px);margin:0 0 12px}
+#ai-center-root .ailab .lab-head h1{margin:8px 0 7px;line-height:1.25;font-size:clamp(25px,3.2vw,34px);font-weight:750}
+#ai-center-root .ailab .lab-head p{margin:0 0 7px;color:var(--lab-muted);font-size:15px}
+#ai-center-root .ailab .lab-nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;min-width:0}
+#ai-center-root .ailab .lab-bottom{align-items:stretch;margin-top:16px}
+#ai-center-root .ailab .lab-bottom .lab-note{flex:1 0 100%}
+#ai-center-root .ailab .lab-tags{display:flex;gap:7px;flex-wrap:wrap}
+#ai-center-root .ailab .lab-kind{font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--lab-soft);color:var(--lab-muted)}
+#ai-center-root .ailab .lab-kind.calc{background:var(--lab-calc-bg);color:var(--lab-calc)}
+#ai-center-root .ailab .lab-kind.sim{background:var(--lab-sim-bg);color:var(--lab-sim)}
+#ai-center-root .ailab .lab-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+#ai-center-root .ailab .lab-flow>div{background:var(--lab-soft);border:1px solid var(--lab-border);border-radius:8px;padding:10px;font-size:13px}
+#ai-center-root .ailab .lab-flow strong{display:block;color:var(--lab-link);margin:0 0 5px}
+#ai-center-root .ailab .lab-flow span{display:block}
+#ai-center-root .ailab .step-panel{background:var(--lab-bg);border:1px solid var(--lab-border);border-radius:14px;padding:18px;margin:12px 0;min-width:0}
+#ai-center-root .ailab .step-title{display:flex;align-items:center;gap:9px;margin:0 0 11px;font-size:17px;line-height:1.45}
+#ai-center-root .ailab .step-number{display:grid;place-items:center;border-radius:9px;background:var(--lab-accent);color:var(--lab-link);font-size:14px;font-weight:800;width:28px;height:28px;flex:none}
+#ai-center-root .ailab .prediction{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#ai-center-root .ailab .pred-choice{font-size:14px;cursor:pointer;border:1px solid var(--lab-strong);background:var(--lab-soft);border-radius:9px;padding:10px;display:flex;gap:8px;align-items:center;line-height:1.5;min-width:0}
+#ai-center-root .ailab .pred-choice input{flex:none;accent-color:var(--lab-brand)}
+#ai-center-root .ailab .pred-choice:has(input:checked){color:var(--lab-link);border-color:var(--lab-brand);background:var(--lab-accent)}
+#ai-center-root .ailab .prediction-feedback{margin:8px 0;color:var(--lab-muted);font-size:13px;min-height:20px}
+#ai-center-root .ailab .lab-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;min-width:0}
+#ai-center-root .ailab .lab-card{min-width:0;border:1px solid var(--lab-border);background:var(--lab-soft);border-radius:11px;padding:14px}
+#ai-center-root .ailab .lab-card h3,#ai-center-root .ailab .lab-output h3{margin:0 0 10px;line-height:1.4;font-size:16px}
+#ai-center-root .ailab .lab-control{display:block;margin:10px 0;font-size:14px;min-width:0;max-width:100%}
+#ai-center-root .ailab .lab-control label{font-weight:650}
+#ai-center-root .ailab .lab-control small,#ai-center-root .ailab .lab-note{display:block;color:var(--lab-muted);font-size:13px;line-height:1.65}
+#ai-center-root .ailab .lab-output{background:var(--lab-soft);border-radius:11px;padding:14px;min-width:0;max-width:100%;overflow:auto}
+#ai-center-root .ailab .lab-output p,#ai-center-root .ailab .lab-card p{margin:6px 0}
+#ai-center-root .ailab .lab-note{margin:7px 0}
+#ai-center-root .ailab .lab-btn,#ai-center-root .ailab .experiment button{display:inline-block;padding:8px 11px;border:1px solid var(--lab-strong);border-radius:8px;background:var(--lab-bg);color:var(--lab-fg);font-weight:650;font-size:14px;line-height:1.5;text-decoration:none;cursor:pointer;min-width:0;white-space:normal;max-width:100%}
+#ai-center-root .ailab .experiment button{margin:3px}
+#ai-center-root .ailab .lab-btn:hover,#ai-center-root .ailab .experiment button:hover,#ai-center-root .ailab .experiment button[aria-pressed=true]{border-color:var(--lab-brand);background:var(--lab-accent);color:var(--lab-link)}
+#ai-center-root .ailab .lab-primary{background:var(--lab-brand);color:var(--primary-ink,#fff);border-color:var(--lab-brand)}
+#ai-center-root .ailab button:disabled,#ai-center-root .ailab .lab-disabled{cursor:default;opacity:.65}
+#ai-center-root .ailab .lab-link{font-weight:650;color:var(--lab-link);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+#ai-center-root .ailab .step-panel>.lab-link{display:block;margin:8px 0}
+#ai-center-root .ailab .experiment input[type=number],#ai-center-root .ailab .experiment input[type=text],#ai-center-root .ailab .experiment select,#ai-center-root .ailab .experiment textarea{max-width:100%;min-width:0;border:1px solid var(--lab-strong);background:var(--lab-bg);padding:7px 9px;border-radius:7px}
+#ai-center-root .ailab .experiment textarea{width:100%;min-height:88px}
+#ai-center-root .ailab .experiment input[type=range]{width:min(100%,310px);max-width:100%;accent-color:var(--lab-brand);vertical-align:middle}
+#ai-center-root .ailab .experiment label{display:inline-block;max-width:100%;min-width:0;margin:3px 0}
+#ai-center-root .ailab .experiment code{background:var(--lab-soft);color:var(--lab-fg);border-radius:4px;padding:1px 4px;font-family:var(--font-mono,monospace);font-size:.92em}
+#ai-center-root .ailab .experiment pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--lab-soft);color:var(--lab-fg);border-radius:9px;padding:12px;font:13px/1.6 var(--font-mono,monospace)}
+#ai-center-root .ailab .experiment svg{max-width:100%;height:auto;display:block}
+#ai-center-root .ailab .experiment canvas{max-width:100%;height:auto}
+#ai-center-root .ailab .experiment table{border-collapse:collapse;width:100%;font-size:13px}
+#ai-center-root .ailab .experiment td,#ai-center-root .ailab .experiment th{border-bottom:1px solid var(--lab-border);padding:7px 8px;text-align:left;vertical-align:top}
+#ai-center-root .ailab .experiment th{background:var(--lab-soft);color:var(--lab-fg)}
+#ai-center-root .ailab .table-wrap,#ai-center-root .ailab .lab-table-wrap{overflow:auto;max-width:100%}
+#ai-center-root .ailab .bars{display:grid;gap:8px}
+#ai-center-root .ailab .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;width:auto;height:auto;overflow:visible;background:none;border-radius:0}
+#ai-center-root .ailab .bar strong{font-size:13px}
+#ai-center-root .ailab .experiment progress{height:12px;width:min(100%,180px);max-width:100%;accent-color:var(--lab-brand)}
+#ai-center-root .ailab .lab-bar-row{min-width:0}
+#ai-center-root .ailab .experiment label.lab-control{display:block;max-width:100%;min-width:0}
+#ai-center-root .ailab .experiment label.lab-control select{display:block;width:100%;max-width:100%;min-width:0}
+#ai-center-root .ailab .challenge-box{background:var(--lab-calc-bg);border:1px solid var(--lab-border);padding:14px;border-radius:11px;color:var(--lab-calc)}
+#ai-center-root .ailab .finish-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+#ai-center-root .ailab .lab-error{border-left:4px solid var(--c-danger,#ef4444);padding:12px;background:var(--lab-soft);border-radius:7px}
+@media(max-width:760px){#ai-center-root .ailab .lab-grid,#ai-center-root .ailab .prediction,#ai-center-root .ailab .lab-flow{grid-template-columns:minmax(0,1fr)}#ai-center-root .ailab .lab-head{padding:14px}#ai-center-root .ailab .step-panel{padding:12px}#ai-center-root .ailab .lab-card,#ai-center-root .ailab .lab-output{padding:10px}#ai-center-root .ailab .experiment table{min-width:0}#ai-center-root .ailab .step-title{font-size:16px}}
+/* Editable matrices deliberately scroll horizontally rather than squeezing each number/label into a vertical column. */
+#ai-center-root .ailab .experiment table:has(input[type=number]){width:max-content;min-width:100%;overflow-wrap:normal}
+#ai-center-root .ailab .experiment table:has(input[type=number]) :is(td,th){white-space:nowrap}
+#ai-center-root .ailab .experiment table:has(input[type=number]) caption{white-space:normal;text-align:left}
+#ai-center-root .ailab .lab-table-wrap:has(input[type=number]),#ai-center-root .ailab .table-wrap:has(input[type=number]){scrollbar-width:thin}

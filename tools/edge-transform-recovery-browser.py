@@ -152,7 +152,7 @@ async def previous_pointer(b):
  c,p=await fresh(b,"edge-html-transform",active=P,entry=pe)
  try:
   r=await p.goto(O+"/tools/network-toolbox",wait_until="domcontentloaded",timeout=45000)
-  info=await observe(p,r,"H controller with already applied G pointer",200,P,html,P)
+  info=await observe(p,r,V+" controller with already applied "+P+" pointer",200,P,html,P)
   ok(info["path"]=="/tools/network-toolbox","old confirmed pointer recovery preserves actual tool deep-link")
   ok(any("iti_doc="+pe["sha256"] in x["query"] and "iti_format=bytes" in x["query"] and x["bytes"]==len(html) and x["status"]==200 for x in ctrl()["requests"]),"real previous formal archive carrier used")
  finally:await c.close()
@@ -163,14 +163,41 @@ async def migration(b):
  c,p=await fresh(b,"edge-html-transform",active=P,entry=pe,phase="previous")
  try:
   r=await p.goto(O+"/",wait_until="domcontentloaded",timeout=45000)
-  await observe(p,r,"real old G controller / transformed G origin",503,active=P)
+  # Previous capabilities are determined from the exact public QA archive,
+  # with metadata validation, before interpreting the browser result.
+  sw=(archive/"qa"/"sw.js").read_bytes()
+  worker=(archive/"qa"/"_worker.js").read_bytes()
+  for path,content in (("/sw.js",sw),("/_worker.js",worker)):
+   qe=pm["qa"][path]
+   assert len(content)==qe["bytes"] and hashlib.sha256(content).hexdigest()==qe["sha256"],"previous QA source mismatch "+path
+  raw_sw=b'iti_format=bytes' in sw
+  raw_worker=b'iti_format' in worker and b'application/octet-stream' in worker
+  assert raw_sw==raw_worker,"previous transport capability mismatch"
+  label="real old "+P+" controller / transformed "+P+" origin"
+  if raw_sw:
+   # H and later can already recover edge-mutated HTML via an exact carrier.
+   # Do not expect the old G safe-unavailable page from a capable predecessor.
+   await observe(p,r,label,200,P,html,P)
+   ok(any("iti_doc="+pe["sha256"] in x["query"] and "iti_format=bytes" in x["query"] and x["status"]==200 and x["bytes"]==len(html) for x in ctrl()["requests"]),"previous carrier-capable release really uses exact raw bytes")
+  else:
+   # Original G regression proof: no raw carrier means transformed HTML must
+   # fail closed, never execute the edge canary or retain corrupted HTML.
+   await observe(p,r,label,503,active=P)
   # No eviction/reset or hard refresh. The production change is represented
-  # by the same origin switching to H with a standards-respecting edge.
+  # by the same origin switching to the current release with a standards-respecting edge.
   ctrl("phase=current&fault=edge-respect-no-transform&clear=1")
-  async with p.expect_navigation(wait_until="domcontentloaded",timeout=45000) as nav:
-   await p.get_by_role("link",name="重新连接当前页面（保留资料）").click()
-  r=await nav.value;body=await r.body();version=P if body==html else V if body==EXACT else None
-  ok(r.status==200 and version in (P,V) and body==(html if version==P else EXACT),"old G recovery button restores real formal shell after H origin upgrade, without hard refresh")
+  if raw_sw:
+   r=await p.goto(O+"/",wait_until="domcontentloaded",timeout=45000)
+  else:
+   async with p.expect_navigation(wait_until="domcontentloaded",timeout=45000) as nav:
+    await p.get_by_role("link",name="重新连接当前页面（保留资料）").click()
+   r=await nav.value
+  body=await r.body();version=P if body==html else V if body==EXACT else None
+  ok(r.status==200 and version in (P,V) and body==(html if version==P else EXACT),"old "+P+" formal shell remains/reconnects after "+V+" origin upgrade, without hard refresh")
+  if raw_sw:
+   actual=await p.evaluate("async()=>{const r=await(await caches.open('iti-applied-shell-v2')).match('/__iti_applied_release_v2');return (await r?.json())?.version}")
+   ok(actual in (P,V),"carrier-capable predecessor keeps a formal pointer across origin switch")
+   await observe(p,r,"carrier-capable predecessor after current origin switch",200,version,html if version==P else EXACT,actual)
   ok(await p.evaluate("location.pathname")=="/","old user recovery returns true homepage")
   actual=await p.evaluate("async()=>{const r=await(await caches.open('iti-applied-shell-v2')).match('/__iti_applied_release_v2');return (await r?.json())?.version}")
   ok(actual in (P,V),"old user recovery retains legitimate applied pointer")

@@ -96,6 +96,7 @@ window.Hub = (() => {
     return `<nav class="hub-nav" aria-label="主导航">
       <a href="/" data-nav="portal">首页</a>
       <a href="/learn" data-nav="learn">IT 学习</a>
+      <a href="/ai" data-nav="ai">AI中心</a>
       <a href="/interview" data-nav="interview">IT 面试</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
     </nav>`;
@@ -119,7 +120,7 @@ window.Hub = (() => {
   function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
   function homeMarkup(roles=[],staticMode=false) {
     return `<div id="hub-content"${staticMode?' data-iti-first="1"':''}>
-      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
+      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具 · <a href="/ai" data-ai-home-entry>AI中心：课程与实验 →</a></p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
         <input type="search" name="q" aria-label="搜索面试题、岗位或工具" placeholder="搜索面试题、岗位或工具" autocomplete="off" maxlength="100" required>
@@ -542,5 +543,63 @@ window.Hub = (() => {
     display(Math.floor(Date.now() / 1000) * 1000);
   }
 
-  return { nav, chromeMarkup, homeMarkup, home, refresh, tools };
+  // The AI centre is not a home/learning/interview dependency. Load only its
+  // two verified release resources when the user opens /ai; modules and any
+  // heavier experiments are delegated to AICenter after it mounts.
+  const aiJS="/js/docs/ai-center.js",aiCSS="/css/ai-center.css";
+  let aiRequest=null;
+  function aiScript(){
+    if(window.AICenter?.mount)return Promise.resolve(window.AICenter);
+    if(aiRequest)return aiRequest;
+    const sha=window.ITI_RELEASE?.assets?.[aiJS]?.sha256;
+    if(!/^[a-f0-9]{64}$/.test(sha||"")||!window.itiAsset)return Promise.reject(Error("AI中心发布资源未登记"));
+    aiRequest=new Promise((resolve,reject)=>{
+      const script=document.createElement("script");let done=false;
+      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(ok&&window.AICenter?.mount){resolve(window.AICenter);return;}script.remove();reject(Error("AI中心脚本未就绪"));};
+      const timer=setTimeout(()=>finish(false),12000);
+      script.src=window.itiAsset(aiJS);script.integrity="sha256-"+btoa(String.fromCharCode(...sha.match(/../g).map(h=>parseInt(h,16))));
+      script.crossOrigin="anonymous";script.async=true;script.onload=()=>finish(true);script.onerror=()=>finish(false);document.head.append(script);
+    });
+    aiRequest.catch(()=>{aiRequest=null;});
+    return aiRequest;
+  }
+  async function ai(query={}){
+    document.title="AI中心 · IT智汇";
+    setMain('<div id="hub-content"><div id="ai-center-root" aria-busy="true"><div class="hub-head"><h1>AI中心</h1></div><p role="status">正在打开课程与实验…</p><a href="/">返回首页</a> · <a href="/learn">IT 学习</a></div></div>');
+    const work=document.getElementById("ai-center-root");let attempt=0;
+    if(!work)return false;
+    const open=async()=>{
+      if(!work.isConnected)return false;
+      const g=++attempt,active=()=>work.isConnected&&g===attempt;
+      work.setAttribute("aria-busy","true");
+      const h=document.createElement("h1");h.textContent="AI中心";
+      const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开课程与实验…";
+      const home=document.createElement("a");home.href="/";home.textContent="返回首页";
+      work.replaceChildren(h,status,home);
+      try{
+        if(!/^[a-f0-9]{64}$/.test(window.ITI_RELEASE?.assets?.[aiCSS]?.sha256||""))throw Error("AI中心样式未登记");
+        const [module]=await Promise.all([aiScript(),toolStyle(aiCSS)]);
+        if(!active())return false;
+        work.replaceChildren();const cleanup=await module.mount(work,{...query});
+        if(!active()){if(typeof cleanup==="function")cleanup();return false;}
+        if(typeof cleanup==="function"){
+          const observer=new MutationObserver(()=>{if(!work.isConnected){observer.disconnect();cleanup();}});
+          observer.observe(document.getElementById("main"),{childList:true,subtree:true});
+        }
+        work.dataset.aiReady="1";work.removeAttribute("aria-busy");return true;
+      }catch(_){
+        if(!active())return false;
+        work.removeAttribute("aria-busy");status.setAttribute("role","alert");status.dataset.aiLoadError="1";status.textContent="AI中心暂时未能打开，请检查网络后重试。";
+        const retry=document.createElement("button");retry.type="button";retry.className="btn btn-primary";retry.dataset.aiRetry="1";retry.textContent="重试打开";
+        retry.onclick=()=>{open().then(ok=>{if(ok&&work.dataset.aiReady)window.dispatchEvent(new Event("iti:app-ready"));});};
+        work.replaceChildren(h,status,retry,home);
+        // A visible bounded failure is a usable shell, not a trigger for the
+        // heavyweight interview app or a permanent loading spinner.
+        return true;
+      }
+    };
+    return open();
+  }
+
+  return { nav, chromeMarkup, homeMarkup, home, refresh, tools, ai };
 })();

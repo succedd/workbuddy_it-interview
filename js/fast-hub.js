@@ -4,14 +4,14 @@
   const initial = window.__itiFastHubRoute;
   if (!initial || window.__ITI_APP_BOOTED__ || window.__ITI_FAST_HUB__) return;
   const page=initial.page;
-  if (!["portal","learn","interview","tools","updates","docs"].includes(page)) return;
+  if (!["portal","learn","ai","interview","tools","updates","docs"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main||!topbar||!footer) return;
   const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox))?\/?$/;
   const modules={qingjian:["QingJianGuide","/js/qingjian.js"],"html-runner":["HtmlRunner","/js/html-runner.js"],"video-ratio":["VideoRatio","/js/video-ratio.js"]};
   const labels={qingjian:"清鉴", "html-runner":"HTML 在线运行", "video-ratio":"视频比例转换"};
   const standalone=page!=="interview";
-  const isLight=r=>["portal","learn","tools","docs"].includes(r.page);
+  const isLight=r=>["portal","learn","ai","tools","docs"].includes(r.page);
   window.__ITI_LIGHT_OFFLINE_PATHS__=[];
   function remember(path){if(!window.__ITI_LIGHT_OFFLINE_PATHS__.includes(path))window.__ITI_LIGHT_OFFLINE_PATHS__.push(path);}
   function lightVisit(){ // Match local per-document visit only; the Pages Worker already records global visits.
@@ -26,6 +26,7 @@
     if(u.origin!==location.origin)return null;
     if((path==="/"||path==="/index.html")&&query.view!=="study"&&query.to!=="week-report")return {page:"portal",query};
     if(path==="/learn")return {page:"learn",query};
+    if(path==="/ai")return {page:"ai",query};
     const d=/^\/docs(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+)\/([a-z0-9-]+))?)?$/.exec(path);if(d)return {page:"docs",query,dir:d[1],level:d[2],chapter:d[3]};
     if(path==="/interview")return {page:"interview",query};
     if(path==="/updates")return {page:"updates",query};
@@ -132,6 +133,12 @@
       enhanceHome();
     }
     else if(r.page==="learn")LearningHub.mount(r.query);
+    else if(r.page==="ai"){
+      const ready=await Hub.ai(r.query);
+      if(g!==generation||url!==current())return false;
+      if(document.querySelector("#ai-center-root[data-ai-ready]")){remember("/js/docs/ai-center.js");remember("/css/ai-center.css");}
+      if(!ready)return false;
+    }
     else if(r.page==="docs"){
       if(r.dir==="paths"&&!r.chapter){history.replaceState(null,"",window.ITIUpdate?.holdURL?.("/learn")||"/learn");return mount({page:"learn",query:{}});}
       if(r.dir==="glossary"&&!r.chapter){history.replaceState(null,"",window.ITIUpdate?.holdURL?.("/docs")||"/docs");return mount({page:"docs",query:{}});}
@@ -166,7 +173,7 @@
     if(standalone)window.__ITI_LIGHT_READY__.then(ok=>{if(ok&&window.ITIUpdate)window.dispatchEvent(new Event("iti:app-ready"));});
   }
   try{
-    footer.dataset.filled="1";footer.removeAttribute("data-iti-first");footer.innerHTML='<div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/help">使用指南</a><a href="/submit">投稿面试题</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a><a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a><a href="/admin/dashboard">管理后台</a></div>';
+    footer.dataset.filled="1";footer.removeAttribute("data-iti-first");footer.innerHTML='<div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/ai">AI中心</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/help">使用指南</a><a href="/submit">投稿面试题</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a><a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a><a href="/admin/dashboard">管理后台</a></div>';
     window.setMain=(html,after)=>{main.removeAttribute("data-iti-first");main.innerHTML='<div class="container">'+html+'</div>';if(after)after();if(main.querySelector(".doc-body")){U.highlightAll(main);if(main.querySelector(".doc-body pre code")&&!window.hljs){const body=main.querySelector(".doc-body");U.loadScript("hljs","/vendor/highlight.min.js").then(()=>{if(body.isConnected)U.highlightAll(body);}).catch(()=>{});}}};
     window.__ITI_LIGHT_TOOL_SHELL__=page==="tools";
     window.__ITI_PUBLIC_LIGHT_SHELL__=standalone&&page!=="updates";
@@ -176,7 +183,7 @@
     document.documentElement.classList.add("boot-skip");document.getElementById("boot-loader").style.display="none";
     try{performance.mark("boot:fast-hub-visible");}catch(_){}
     if(page==="updates")return; // Keep the independent history document in traditional navigation.
-    function accept(r){return r&&r.page!=="updates"&&(standalone?isLight(r):["portal","learn","interview","tools"].includes(r.page));}
+    function accept(r){return r&&r.page!=="updates"&&(standalone?isLight(r):["portal","learn","ai","interview","tools"].includes(r.page));}
 
     document.addEventListener("click",e=>{
       if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;

@@ -48,6 +48,7 @@ function deferred(m){try{const v=JSON.parse(localStorage.getItem(laterKey));retu
 function guarded(){
  // Conservative route gate: these screens may contain work only in memory. Do not
  // treat a closed/idle-looking form as equivalent to an explicit saved result.
+ // AI experiments hold unsaved inputs in memory; /ai intentionally remains guarded.
  const p=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
  if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  const query=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.split("?").slice(1).join("?"):location.search;
@@ -269,7 +270,7 @@ async function network(path,e,documentPath=false,automatic=false){
    return good;
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -425,7 +426,7 @@ async function prepare(options={}){
     const old=current.assets[p];
     if(old?.sha256===e.sha256)continue;
     const wasUsed=old&&(await caches.match(url(p,old)));
-    if(wasUsed||(!p.startsWith("/js/docs/")&&e.bytes<=160000))paths.add(p);
+    if(wasUsed||(!p.startsWith("/js/docs/")&&!/^\/css\/ai-(?:center|lab)\.css$/.test(p)&&e.bytes<=160000))paths.add(p);
   }
   total=paths.size+1;progress("检查本机已有资源");
   for(const p of paths){

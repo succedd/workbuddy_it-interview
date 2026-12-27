@@ -290,6 +290,13 @@
   }
 
   /* ============================ 页面三：阅读页 ============================ */
+  // Exact verified AI-lab cross-references; no AI resource request until a link is opened.
+  const docLabRefs=Object.freeze({"ai/basic/ai-concepts-map":[["foundation-rule-learning","程序规则与学习规则"],["foundation-classification","分类阈值、漏报与误报"],["foundation-kmeans","无监督学习：K-means 聚类"],["foundation-gradient","梯度下降：模型如何降低误差"],["foundation-reward","强化学习：行动、奖励与Q值"],["foundation-overfit","训练集与测试集：过度拟合"]],"ai/basic/ai-nn-terms":[["neuron-activation","单神经元：权重如何影响激活"],["cnn-filter","CNN：卷积核与池化"]],"ai/basic/ai-llm-basics":[["toy-tokenizer","分词：文本怎样成为 Token"],["self-attention","Transformer：自注意力的 Q / K / V"],["llm-pretrain","预训练：猜下一个词"],["llm-sampling","推理采样：温度 / Top-k / Top-p"],["llm-context","上下文窗口：Token 预算和截断"]],"ai/mid/ai-embedding":[["embedding-cosine","词向量：余弦相似度"]],"ai/adv/ai-finetune":[["llm-sft-lora","微调：SFT 与 LoRA 小实验"]],"ai/adv/ai-serving":[["llm-quant","量化：INT8 / INT4 的真实误差"],["llm-kv","KV Cache：上下文长度与显存"]],"ai/mid/ai-rag":[["local-rag","RAG：先查资料，再回答"]],"ai/mid/ai-mcp":[["agent-mcp","Agent 与 MCP：工具怎样被安全调用"]],"annotation/mid/rubric-review":[["eval-metrics","AI 评测：准确率高就一定可靠吗？"]],"aicoding/adv/aic-security":[["prompt-injection","提示注入与最小权限"]],"ai-support/mid/inference-diagnosis":[["deployment-queue","部署压测原理：并发、排队与 P95"]],"ai/basic/ai-llm-terms":[["vision-pixels","让机器“看见”：像素、亮度与颜色通道"],["audio-samples","让机器“听见”：声音采样与波形"],["vision-denoise","生成图像原理：从噪声到结构（简化去噪）"]],"ai-support/basic/api-ticket":[["support-diagnosis","大模型服务排障：401、429、显存与首Token延迟"]]});
+  function docLabLinks(path){
+    const refs=Object.hasOwn(docLabRefs,path)?docLabRefs[path]:null;
+    if(!refs?.length)return "";
+    return '<section class="card" data-ai-related><h3>对应 AI 仿真实验</h3><p class="muted">先动手理解本章原理，再结合面试题巩固。</p><div class="pill-row">'+refs.slice(0,3).map(([id,title])=>'<a class="btn btn-sm" href="/ai?view=lab&amp;experiment='+id+'">'+U.esc(title)+' →</a>').join("")+(refs.length>3?'<a class="btn btn-sm" href="/ai?view=labs">查看全部实验 →</a>':"")+'</div></section>';
+  }
   async function pageDocsChapter(dirId, lvId, chId) {
     const serial=++renderSerial;ensureCss();
     if (!(window.DOCS && Array.isArray(window.DOCS.dirs) && window.DOCS.dirs.filter(Boolean).length)) setMain(docsLoadingHtml());
@@ -364,6 +371,7 @@
               </dl></details>` : ""}
             <div class="docs-reader-tools"><button class="btn btn-sm" id="doc-bookmark" type="button" aria-pressed="${!!saved[href]}">${saved[href]?"已收藏 · 取消":"收藏教程"}</button><a class="btn btn-sm" href="/?view=study">我的学习</a></div>
             ${bodyHtml}
+            ${ch.body ? docLabLinks(dirId+"/"+lvId+"/"+chId) : ""}
             <section class="docs-notes"><label for="doc-note">我的笔记（仅本机）</label><textarea rows="3" maxlength="8000" id="doc-note" placeholder="记录理解、实验结果或待解决的问题"></textarea><div class="learn-actions"><button class="btn btn-sm" id="doc-note-save" type="button">保存笔记</button><span id="doc-note-status" role="status"></span></div></section>
             <div class="doc-done-bar">
               <button class="btn ${done ? "" : "btn-primary"}" id="doc-done">${done ? "✓ 已学完（点击取消）" : "标记本章已学完"}</button>

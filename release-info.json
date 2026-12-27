@@ -1,8 +1,23 @@
 {
-  "version": "20261227h",
-  "previous": "20261227g",
+  "version": "20261227i",
+  "previous": "20261227h",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "ai-principles-center",
+      "date": "2026-12-27",
+      "version": "20261227i",
+      "category": "learn",
+      "type": "feature",
+      "featured": true,
+      "title": "AI 中心与原理实验室",
+      "summary": "AI课程、面试与26项本地仿真实验集中学习。",
+      "changes": [
+        "先学基础，按知识主线学习AI课程、岗位与面试",
+        "26项本地原理实验，不调用真实模型或付费API"
+      ],
+      "href": "/ai"
+    },
     {
       "id": "edge-document-integrity",
       "date": "2026-12-27",

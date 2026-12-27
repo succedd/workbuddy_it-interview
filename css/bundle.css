@@ -3605,6 +3605,16 @@ html[data-theme=dark] .hub-site .iti-origin-self,html[data-theme=dark] .hub-site
 @media(max-width:350px){.featured-tools{grid-template-columns:minmax(0,1fr)}}
 /* ITI_FEATURED_GRID_END */
 
+/* Five primary destinations: no hidden link or horizontal overflow on phones. */
+@media (max-width:520px) {
+  body.public-site { --topbar-h:84px; }
+  body.public-site #topbar { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:44px 39px; height:84px; gap:0; padding-inline:10px; }
+  .public-site #topbar .brand { grid-area:1/1; justify-self:start; }
+  .public-site #topbar .topbar-actions { grid-area:1/2; justify-self:end; }
+  .public-site #topbar .hub-nav { grid-area:2/1/3/3; width:100%; min-width:0; justify-content:space-between; gap:3px; }
+  .public-site #topbar .hub-nav a { min-width:0; font-size:13px; padding-inline:3px; }
+}
+
 /* ===== html-runner.css ===== */
 /* HTML runner: only loaded UI inside tool route; editor engine is lazy-loaded. */
 .hub-html-runner { color:#075b50; background:#d9f6ef; font:800 17px/1 var(--font-mono, monospace); }

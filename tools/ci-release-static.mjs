@@ -43,6 +43,7 @@ for(const [p,e] of Object.entries(m.assets))if(/^\/js\/docs\/lazy-(home|catalog|
 for(const p of m.essentials)check(allowed(p)&&m.assets[p]&&m.assets[p].bytes<2*1024*1024&&!p.startsWith('/vendor/video-ai/'),'mandatory cache stays on checked public static allowlist '+p);
 check(m.assets["/js/docs/lazy-interview-preview.js"]?.bytes<=12*1024,"optional preview <= 12 KiB");
 for(const sub of ["diag","plan","ref","har"]){const p="/js/docs/local-net-pro-"+sub+".js";check(m.assets[p]?.bytes<=100*1024&&!m.essentials.includes(p),"professional "+sub+" module <=100KiB and optional");}
+for(const [p,max] of Object.entries({"/js/docs/ai-center.js":60*1024,"/css/ai-center.css":24*1024,"/js/docs/ai-lab.js":160*1024,"/css/ai-lab.css":32*1024}))check(m.assets[p]?.bytes<=max&&!m.essentials.includes(p),"AI center optional hashed asset "+p+" (bytes="+m.assets[p]?.bytes+" ≤ "+max+")");
 console.log('RELEASE_INTEGRITY_BUDGET_PASS',pass);
 // Source/test regressions operate only on the formal local dist, not production.
 if(dist!==path.join(root,'dist'))throw Error('static regression command expects formal dist at repository root');
