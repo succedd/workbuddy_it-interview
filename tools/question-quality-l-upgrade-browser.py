@@ -111,7 +111,10 @@ async def previous_upgrade(browser):
   ok(await current_answer(p,targeted=True)==NEW,'reconnect valid delayed proof restores exact current target row and actual UI')
   after=await p.evaluate("""async id=>{const q=await DB.db.questions.get(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt')}}""",id)
   ok(after==raw or after=={'h':NEW,'epoch':LAT},'targeted online read never partially overwrites an older verified bank or falsely advances epoch')
-  sync=await p.evaluate('async()=>Cloud.syncIfNeeded(false)')
+  # Return only scalar test evidence across Playwright's serialization boundary.
+  # A rejected real sync still fails the original assertion; no runtime code is bypassed.
+  sync=json.loads(await p.evaluate("""async()=>{try{const r=await Cloud.syncIfNeeded(false);return JSON.stringify({applied:r?.applied===true,reason:typeof r?.reason==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(r.reason)?r.reason:null,rejected:false});}catch(e){const name=typeof e?.name==='string'&&/^[A-Za-z0-9_.-]{1,60}$/.test(e.name)?e.name:'UnknownError';const known={'本机版本已变化，未覆盖题库。':'concurrentEpoch','本机记录已变化，未覆盖题库。':'concurrentRows','题库版本与当前网页不匹配，请安全更新后重试。':'revisionMismatch'};return JSON.stringify({applied:false,reason:null,rejected:true,errorName:name,errorCode:Object.hasOwn(known,e?.message)?known[e.message]:null});}}"""))
+  if sync.get('rejected') or not (sync.get('applied') or sync.get('reason')=='upToDate'):print('SYNC_SAFE_STATUS',json.dumps(sync,sort_keys=True),flush=True)
   ok(sync.get('applied') or sync.get('reason')=='upToDate','real full sync succeeds after all current proofs become available')
   final=await p.evaluate("""async id=>{const q=await DB.db.questions.get(id),s=await Services.getQuestion(id),d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.answer));return {h:Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join(''),epoch:await DB.getSetting('cloudSyncedAt'),marker:await DB.getSetting('qualityAppliedRelease'),pending:s._qualityPending===true}}""",id)
   ok(final=={'h':NEW,'epoch':LAT,'marker':V,'pending':False},'atomic full sync persists new exact answer and current release marker only after proofs')

@@ -4,7 +4,7 @@
   "release": "20261227l",
   "version": 132,
   "approvedPublicJwkSha256": "87cad0855669432aa04fe9ca8b944c68dc6f5919ff5754105542b69e127a1ff6",
-  "publicSourceManifestSha256": "e8c6f15599f547d1da773271c95a8045e383e6a9f7987252f706fc438df7b11a",
+  "publicSourceManifestSha256": "76c85fa48aded562367a50129da167f61f92fb4009da9fd21b2d901b49ebdf7e",
   "files": [
     {
       "path": "cloudflare/ai-migration-k.mjs",
@@ -770,9 +770,9 @@
     },
     {
       "path": "tools/question-quality-l-upgrade-browser.py",
-      "bytes": 17430,
-      "sha": "480d67b1a549f921b475de3f5b7f90461d3b23fe",
-      "sha256": "2d078a66a09462ca429fd5dfe401820aa2c173030ce1d9c2089c2f993256fcf2"
+      "bytes": 18431,
+      "sha": "75a689ee2776caea42cb59d7a81f3a1a4b046885",
+      "sha256": "7595144386bfb4eabb41a0917af64d10cea2c11c3bcb4adb8ecb035ae1a3de83"
     },
     {
       "path": "tools/release-assets.mjs",
