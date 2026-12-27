@@ -162,3 +162,5 @@ asyncio.run(main())
 # fixture and makes no external probes or account requests.
 import sys
 subprocess.run([sys.executable,"tools/network-pro-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4578"})
+subprocess.run([sys.executable,"tools/navigation-recovery-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4579"})
+subprocess.run([sys.executable,"tools/navigation-recovery-roundtrip.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4580"})

@@ -734,6 +734,38 @@ export default {
     if (path === "/screen-recorder.html" || path === "/screen-recorder") {
       return harden(new Response(null, {status: 308, headers: {Location: new URL("/tools/screen-recorder", url).toString()}}), path);
     }
+    // A fixed, public recovery document endpoint. Never accept a caller's
+    // arbitrary archive path or raw hash without the current/previous manifest.
+    async function exactDocument(candidate,entry,version){
+      try{
+        if(!entry||candidate.status!==200||!/^text\/html\b/i.test(candidate.headers.get("content-type")||""))return false;
+        const bytes=await candidate.clone().arrayBuffer();
+        if(bytes.byteLength!==entry.bytes)return false;
+        const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
+        return h===entry.sha256&&(!version||new TextDecoder().decode(bytes).includes('window.PAGE_VER = "'+version+'"'));
+      }catch(_){return false;}
+    }
+    async function archivedDocument(version,entry){
+      if(!entry||!/^\d{8}[a-z]$/.test(version)||version<"20261226c"||!/^[a-f0-9]{64}$/.test(entry.sha256))return null;
+      const headers=new Headers(request.headers);headers.delete("if-none-match");headers.delete("if-modified-since");
+      try{
+        const target=new URL("/__iti_release/"+entry.sha256+"/",url);
+        const candidate=await env.ASSETS.fetch(new Request(new Request(target,request),{headers}));
+        return await exactDocument(candidate,entry,version)?candidate:null;
+      }catch(_){return null;}
+    }
+    if(url.searchParams.has("iti_doc")){
+      const v=url.searchParams.get("iti_prepare"),h=url.searchParams.get("iti_doc");
+      if(!RELEASE_ASSETS||request.method!=="GET"||!["/","/index.html"].includes(path)||
+        [...url.searchParams.keys()].length!==2||url.searchParams.getAll("iti_doc").length!==1||
+        url.searchParams.getAll("iti_prepare").length!==1||!/^\d{8}[a-z]$/.test(v||"")||
+        v<"20261226c"||!/^([a-f0-9]{64})$/.test(h||""))return harden(notFound(),path);
+      const release=[RELEASE_ASSETS.current,RELEASE_ASSETS.previous].filter(Boolean).find(x=>x.version===v&&x.documents?.["/index.html"]?.sha256===h);
+      if(!release)return harden(notFound(),path);
+      const doc=await archivedDocument(v,release.documents["/index.html"]);
+      if(!doc)return harden(new Response("Verified release temporarily unavailable",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}}),path);
+      const out=harden(doc,path);out.headers.set("cache-control","no-store");return out;
+    }
     let selected = null;
     if (RELEASE_ASSETS && (url.searchParams.has("h") || url.searchParams.has("v"))) {
       const h=url.searchParams.get("h"),v=url.searchParams.get("v");
@@ -787,17 +819,17 @@ export default {
       usesCurrentIndex ? currentIndex() :
       hub ? new Request(new URL("/", url), request) : request);
     if(usesCurrentIndex&&request.method==="GET"){
-      async function exactIndex(candidate){
-        try{if(candidate.status!==200||!/^text\/html\b/i.test(candidate.headers.get("content-type")||""))return false;
-          const b=await candidate.clone().arrayBuffer();
-          if(b.byteLength!==documentEntry.bytes)return false;
-          const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",b))].map(x=>x.toString(16).padStart(2,"0")).join("");
-          return h===documentEntry.sha256;
-        }catch(_){return false;}
+      let valid=await exactDocument(res,documentEntry,RELEASE_ASSETS.current.version);
+      if(!valid)try{res=await env.ASSETS.fetch(alternateIndex());valid=await exactDocument(res,documentEntry,RELEASE_ASSETS.current.version);}catch(_){}
+      // Only a deliberate recovery link may show a formally archived
+      // predecessor after both current sources failed integrity validation.
+      // It is never cached as today's response or advertised as an update.
+      if(!valid&&url.searchParams.get("iti_recover")==="1"&&url.searchParams.getAll("iti_recover").length===1){
+        const previous=RELEASE_ASSETS.previous;
+        const safe=previous&&await archivedDocument(previous.version,previous.documents?.["/index.html"]);
+        if(safe){const out=harden(safe,path);out.headers.set("cache-control","no-store");out.headers.set("x-iti-recovery","previous");return out;}
       }
-      let valid=await exactIndex(res);
-      if(!valid)try{res=await env.ASSETS.fetch(alternateIndex());valid=await exactIndex(res);}catch(_){}
-      if(!valid)return harden(new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><h1>暂时无法加载安全版本</h1><p>请稍后重新打开网站，学习记录与本机设置未被清除。</p><p><a href="/">重新打开首页</a></p></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}}),path);
+      if(!valid)return harden(new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><h1>暂时无法加载安全版本</h1><p>请恢复网络后重试，学习记录与本机设置未被清除。</p><p><a href="/?iti_recover=1">重新连接首页（保留资料）</a></p></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}}),path);
     }
     if(selected && (res.status!==200 && res.status!==304 || (res.status===200 && /\.js$/.test(selected.path) && !/(?:javascript|ecmascript)/i.test(res.headers.get("content-type")||""))))return harden(notFound(),path);
     if(selected && !recorder){

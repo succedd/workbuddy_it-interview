@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261227f";
+const VERSION = "20261227g";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -124,6 +124,24 @@ async function verifiedDocument(doc,v,e){
  return safeRelease(v)&&validDocumentEntry(e)&&await verifiedAsset(doc,e.sha256,"/index.html",e)&&
    (await doc.clone().text()).includes('window.PAGE_VER = "'+v+'"');
 }
+// Bounded fetch including body integrity verification. A stalled response body
+// cannot leave an emergency navigation or alternate source pending indefinitely.
+async function checkedFetch(input,options,check,ms=12000){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+ try{const r=await fetch(input,{...options,signal:c.signal});return await check(r);}
+ catch(_){return null;}finally{clearTimeout(t);}
+}
+async function networkManifest(){
+ return checkedFetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",priority:"low"},async r=>{
+  if(!r.ok)return null;const m=await r.json();
+  return m?.schema===1&&safeRelease(m.version)&&validDocumentEntry(m.documents?.["/index.html"])?m:null;
+ },5000);
+}
+async function exactOriginDocument(v,e){
+ if(!safeRelease(v)||!validDocumentEntry(e))return null;
+ const u="/?iti_prepare="+encodeURIComponent(v)+"&iti_doc="+e.sha256;
+ return checkedFetch(u,{cache:"no-store",credentials:"same-origin"},async r=>await verifiedDocument(r,v,e)?r:null,6500);
+}
 async function verifiedNetworkApp(doc){
  // A successful HTTP status is not proof of which release an edge/cache sent.
  // Prefer the exact installed formal document. A newer origin release is accepted
@@ -134,14 +152,13 @@ async function verifiedNetworkApp(doc){
  const v=html.match(/window\.PAGE_VER\s*=\s*"(\d{8}[a-z])"/)?.[1];
  if(!safeRelease(v)||v<VERSION)return null;
  if(v===VERSION){const e=STATIC_RELEASE.documents["/index.html"];return await verifiedDocument(doc,v,e)?{version:v,entry:e}:null;}
- try{
-  const res=await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",priority:"low"});
-  if(!res.ok)return null;const m=await res.json(),e=m?.documents?.["/index.html"];
-  return m?.schema===1&&m.version===v&&await verifiedDocument(doc,v,e)?{version:v,entry:e}:null;
- }catch(_){return null;}
+ const m=await networkManifest(),e=m?.documents?.["/index.html"];
+ return m?.version===v&&await verifiedDocument(doc,v,e)?{version:v,entry:e}:null;
 }
-function safeUnavailable(){
- return new Response('<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><body><main><h1>暂时无法加载安全版本</h1><p>网络可能暂时不稳定。学习记录与本机设置未被清除，请恢复网络后再打开网站。</p><p><a href="/">重新打开首页</a></p></main></body></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+function safeUnavailable(path="/"){
+ let route="/";try{if(isAppPath(path)){const u=new URL(path,self.location.origin);if(u.origin===self.location.origin)route=u.pathname;}}catch(_){}
+ const href=(route+"?iti_recover=1").replace(/[&"<>]/g,c=>({"&":"&amp;",'"':"&quot;","<":"&lt;",">":"&gt;"})[c]);
+ return new Response('<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><body><main><h1>暂时无法加载安全版本</h1><p>暂未取得可验证的页面。学习记录与本机设置未被清除，请恢复网络后重试。</p><p><a href="'+href+'">重新连接当前页面（保留资料）</a></p><p><a href="/?iti_recover=1">重新连接首页</a></p></main></body></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
 }
 async function checkedOfflinePage(cache){
  const r=cache&&await cache.match("/offline.html"),e=STATIC_RELEASE?.assets?.["/offline.html"];
@@ -165,13 +182,47 @@ async function stageDocument(v){
   return m?.version===v&&await verifiedDocument(doc,v,e)?{doc,entry:e,version:v,protocol:m.activationProtocol||0}:null;
  }catch(_){return null;}
 }
+async function cachedFormalDocument(v,e,{includeConfirmedStage=false,repair=false}={}){
+ if(!safeRelease(v)||!validDocumentEntry(e))return null;
+ try{
+  const c=await caches.open("iti-pwa-v"+v);
+  for(const key of ["/index.html","/"]){
+   const doc=await c.match(key);
+   if(await verifiedDocument(doc,v,e)){
+    if(repair&&key!=="/index.html")try{await putApplicationDocument(v,doc,e);}catch(_){}
+    return doc;
+   }
+  }
+  // Staged bytes are eligible only for this already-confirmed pointer's EXACT
+  // version/digest. Do not read stage metadata as authority or promote any
+  // unrelated staged release, even when its own manifest says it is valid.
+  if(includeConfirmedStage){
+   const doc=await (await caches.open("iti-staged-"+v)).match("/index.html");
+   if(await verifiedDocument(doc,v,e)){
+    if(repair)try{await putApplicationDocument(v,doc,e);}catch(_){}
+    return doc;
+   }
+  }
+ }catch(_){}
+ return null;
+}
 async function readApplied(){
  try{
-  const a=await caches.open(APPLIED_CACHE),r=await a.match(APPLIED_KEY),meta=await r?.json();
-  if(!meta||!safeRelease(meta.version)||!validDocumentEntry(meta.entry))return null;
-  const c=await caches.open("iti-pwa-v"+meta.version),doc=await c.match("/index.html");
-  return {meta,doc:await verifiedDocument(doc,meta.version,meta.entry)?doc:null};
- }catch(_){return null;}
+  const a=await caches.open(APPLIED_CACHE);
+  for(let attempt=0;attempt<2;attempt++){
+   const meta=await (await a.match(APPLIED_KEY))?.json();
+   if(!meta||!safeRelease(meta.version)||!validDocumentEntry(meta.entry))return null;
+   let doc=await cachedFormalDocument(meta.version,meta.entry,{includeConfirmedStage:true,repair:true});
+   // The origin retains only the current and immediate predecessor assets.
+   // A still older applied HTML is useful only while its exact critical light
+   // resources survive locally; otherwise it would strand users on retired
+   // hash URLs. Re-enter recovery without changing the confirmed pointer.
+   if(doc&&STATIC_RELEASE?.previous&&meta.version<STATIC_RELEASE.previous&&!await readyRecoveryShell(doc,meta.version))doc=null;
+   const after=await (await a.match(APPLIED_KEY))?.json();
+   if(after?.version===meta.version&&after?.entry?.sha256===meta.entry.sha256&&after?.entry?.bytes===meta.entry.bytes)return {meta,doc};
+  }
+ }catch(_){}
+ return null;
 }
 async function putApplicationDocument(v,doc,e){
  if(!await verifiedDocument(doc,v,e))throw Error("applied document integrity");
@@ -190,14 +241,37 @@ async function promoteApplied(v,doc,e,{allowRollback=false}={}){
  };
  return self.navigator.locks?.request?self.navigator.locks.request("iti-applied-release-v2",commit):commit();
 }
-async function knownOffline(){
- // Only the same formal version or the immediately previous, non-retired shell
- // may be used before an explicit application. Never select a staged candidate.
+const RECOVERY_LIGHT=["/js/boot-loader.js","/js/boot-tail.js","/css/bundle.css","/js/bundle/bundle-fast.js","/js/update-manager.js"];
+async function readyRecoveryShell(doc,v){
+ // Parse only the inline manifest of a DOCUMENT ALREADY SHA-VERIFIED above,
+ // never parse arbitrary network/cached script text or trust a staged manifest.
+ try{
+  const html=await doc.clone().text(),line=html.match(/window\.ITI_RELEASE=(\{[^\r\n]+\});(?:\r?\n|<\/script>)/)?.[1];
+  const m=JSON.parse(line);
+  if(m?.schema!==1||m.version!==v)return false;
+  const cache=await caches.open(CONTENT_CACHE);
+  for(const p of RECOVERY_LIGHT){
+   const e=m.assets?.[p];if(!validDocumentEntry(e))return false;
+   const key=self.location.origin+p+"?h="+e.sha256;
+   const doc=await cache.match(key)||await caches.match(key);
+   if(!await verifiedAsset(doc,e.sha256,p,e))return false;
+  }
+  return true;
+ }catch(_){return false;}
+}
+async function knownOffline({requireReady=false}={}){
+ // Only formally installed current/immediately previous; never staged.
+ // Emergency fallback from missing applied bytes additionally requires all
+ // critical light-shell resources, and never changes the applied pointer.
  for(const [v,e] of [[VERSION,STATIC_RELEASE?.documents?.["/index.html"]],[STATIC_RELEASE?.previous,STATIC_RELEASE?.previousDocuments?.["/index.html"]]]){
   if(!safeRelease(v))continue;
-  const c=await caches.open("iti-pwa-v"+v),doc=await c.match("/index.html")||await c.match("/");
-  if(e&&await verifiedDocument(doc,v,e))return doc;
-  if(!STATIC_RELEASE&&v===VERSION&&await validShell("/",doc))return doc;
+  if(e){
+   const doc=await cachedFormalDocument(v,e);
+   if(doc&&(!requireReady||await readyRecoveryShell(doc,v)))return doc;
+  }else if(!STATIC_RELEASE&&v===VERSION){
+   const c=await caches.open("iti-pwa-v"+v);
+   for(const k of ["/index.html","/"]){const doc=await c.match(k);if(await validShell("/",doc))return doc;}
+  }
  }
  return null;
 }
@@ -349,7 +423,23 @@ self.addEventListener("fetch", (event) => {
     if(a?.doc&&a.meta.version===v)return a.doc;
     // Invalid/inaccessible requested candidates do not become active or
     // accidentally alias a different version's cached document.
-    return (a?.doc||await knownOffline()||await checkedOfflinePage(await caches.open(CACHE)))||(STATIC_RELEASE?safeUnavailable():Response.error());
+    const local=a?.doc||await knownOffline({requireReady:!!a});
+    if(local)return local;
+    // A retained resume URL may outlive its stage after cache eviction.
+    // Recover an already-confirmed exact document or current formal origin,
+    // never infer activation merely from this obsolete URL.
+    if(STATIC_RELEASE){
+     if(a){
+      const doc=await exactOriginDocument(a.meta.version,a.meta.entry);
+      if(doc){try{await putApplicationDocument(a.meta.version,doc,a.meta.entry);}catch(_){}return doc;}
+     }
+     const m=await networkManifest(),e=m?.documents?.["/index.html"];
+     if(m&&m.version>=VERSION&&(!a||m.version>=a.meta.version)){
+      const doc=await exactOriginDocument(m.version,e);
+      if(doc){if(m.version===VERSION)try{await putApplicationDocument(m.version,doc,e);}catch(_){}return doc;}
+     }
+    }
+    return (await checkedOfflinePage(await caches.open(CACHE)))||(STATIC_RELEASE?safeUnavailable(url.pathname):Response.error());
    })());return;
   }
   // Large local AI models use ordinary HTTP caching; never pre-cache or retain in CacheStorage.
@@ -414,34 +504,63 @@ self.addEventListener("fetch", (event) => {
         const hit=await current.match("/index.html")||await current.match("/");
         if(await verifiedDocument(hit,VERSION,STATIC_RELEASE.documents["/index.html"]))return hit;
       }
-      const offline=(active?Promise.resolve(null):knownOffline()).catch(()=>null);
+      const offline=(app?knownOffline({requireReady:!!active}):knownOffline()).catch(()=>null);
       let timer,write;
       const network=(async()=>{
-        const res=await fetch(req,{cache:"reload"});
         if(app&&STATIC_RELEASE){
-          // Never return an old HTML 200 through a modern controller. Restore an
-          // exact active document when possible; if its local bytes were evicted,
-          // only a formally verified newer document can repair this navigation.
-          if(active&&await verifiedDocument(res,active.meta.version,active.meta.entry)){
-            try{await promoteApplied(active.meta.version,res,active.meta.entry);}catch(_){}
+          // If an applied document was evicted, recover its exact official
+          // bytes from the fixed hash archive before considering current HTML.
+          // Neither cache repair nor fallback to an older formal shell changes
+          // the confirmed browser-wide pointer.
+          const restore=async res=>{
+           if(active&&await verifiedDocument(res,active.meta.version,active.meta.entry)){
+            try{await putApplicationDocument(active.meta.version,res,active.meta.entry);}catch(_){}
             return res;
+           }return null;
+          };
+          if(active){
+           const restored=await exactOriginDocument(active.meta.version,active.meta.entry);
+           if(restored)return await restore(restored);
           }
-          const formal=await verifiedNetworkApp(res);
-          if(!formal||active&&formal.version<active.meta.version)return null;
-          if(formal.version===VERSION&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
-          return res;
+          const certify=async res=>{
+           const exact=await restore(res);if(exact)return exact;
+           // An explicit recovery link can display the formally published
+           // predecessor from the exact archive. It is not an application
+           // commit and cannot replace the current/confirmed pointer.
+           if(url.searchParams.get("iti_recover")==="1"&&
+             await verifiedDocument(res,STATIC_RELEASE.previous,STATIC_RELEASE.previousDocuments?.["/index.html"]))return res;
+           const formal=await verifiedNetworkApp(res);
+           if(!formal||active&&formal.version<active.meta.version)return null;
+           if(formal.version===VERSION&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
+           return res;
+          };
+          const ordinary=await checkedFetch(req,{cache:"reload"},certify,20000);
+          if(ordinary)return ordinary;
+          // An edge can supply HTML and manifest from differing generations.
+          // Make just one bounded exact-document attempt from a verified
+          // same-origin formal manifest; never trust a stale/incorrect 200.
+          const manifest=await networkManifest(),e=manifest?.documents?.["/index.html"];
+          if(!manifest||manifest.version<VERSION||active&&manifest.version<active.meta.version)return null;
+          const exact=await exactOriginDocument(manifest.version,e);
+          if(exact&&manifest.version===VERSION&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,exact.clone()))).catch(()=>{});
+          return exact;
         }
+        const res=await fetch(req,{cache:"reload"});
         if(home&&await validShell(url.pathname,res)&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
         return res;
       })().catch(()=>null);
       event.waitUntil(network.then(()=>write));
       try{
-        const slow=home&&new Promise(resolve=>{timer=setTimeout(()=>resolve(offline),HOME_TIMEOUT);});
-        const response=home?await Promise.race([network,slow]):await network;
+        // A complete, verified cached app shell may be usable on ANY app
+        // deep link after the short time budget, not just the homepage.
+        // With no trustworthy cached bytes still give network a bounded chance.
+        const race=home||app&&!!active;
+        const slow=race&&new Promise(resolve=>{timer=setTimeout(()=>resolve(offline),HOME_TIMEOUT);});
+        const response=race?await Promise.race([network,slow]):await network;
         if(response&&(!home||response.status<500))return response;
         const fallback=(await offline)||(await network);
         if(fallback)return fallback;
-        return (await checkedOfflinePage(current))||(app&&STATIC_RELEASE?safeUnavailable():Response.error());
+        return (await checkedOfflinePage(current))||(app&&STATIC_RELEASE?safeUnavailable(url.pathname):Response.error());
       }finally{clearTimeout(timer);}
     })());
     return;

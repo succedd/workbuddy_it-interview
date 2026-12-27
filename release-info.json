@@ -1,8 +1,22 @@
 {
-  "version": "20261227f",
-  "previous": "20261227e",
+  "version": "20261227g",
+  "previous": "20261227f",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "safe-shell-reconnect",
+      "date": "2026-12-27",
+      "version": "20261227g",
+      "category": "site",
+      "type": "fix",
+      "featured": true,
+      "title": "弱网安全加载恢复",
+      "summary": "修复已应用版本缓存缺失时的白页；安全校验后恢复页面，保留学习记录。",
+      "changes": [
+        "同版本缓存与正式资源校验恢复",
+        "弱网重连保留资料，未确认版本不自动启用"
+      ]
+    },
     {
       "id": "network-engineer-workbench",
       "date": "2026-12-27",

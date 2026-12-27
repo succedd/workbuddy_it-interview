@@ -321,7 +321,7 @@ async function reconcileOpenedVersion(published=null){
  if(reconciling)return reconciling;
  reconciling=(async()=>{
   const previous=await readCommitted();
-  if(!isVersion(previous?.version)||previous.version>=version)return null;
+  if(!isVersion(previous?.version)||previous.version>version||previous.version===version&&await alreadyApplied(version))return null;
   const stage=await caches.open("iti-staged-"+version),stable=await caches.open("iti-pwa-v"+version);
   let m=published;
   if(!m){const r=await stage.match("/release-manifest.json");m=await r?.json().catch(()=>null);}
