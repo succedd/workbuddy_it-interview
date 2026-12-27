@@ -148,7 +148,7 @@ def make_image(q, cat_path):
         host = m.group(1).replace("www.", "")[:34]
     if host:
         f_src = font(18)
-        d.text((W - 66 - text_w(d, "来源 " + host, f_src), 590), "来源 " + host, font=f_src, fill=(100, 116, 139, 255))
+        d.text((W - 66 - text_w(d, "技术参考 " + host, f_src), 590), "技术参考 " + host, font=f_src, fill=(100, 116, 139, 255))
     return img
 
 def main():

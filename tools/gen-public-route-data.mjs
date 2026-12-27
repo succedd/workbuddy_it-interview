@@ -37,23 +37,19 @@ export function emitPublicRouteData(root=ROOT,out=path.join(root,"dist")){
  const curated=questions.filter(q=>{let r=c.window.InterviewRubrics[String(q.id)];return r&&Array.isArray(r.criteria)&&r.followup&&typeof r.followup.prompt==="string"}).map(({id,title,type,difficulty})=>({id,title,type,difficulty}));
  const write=(name,js)=>{const target=path.join(out,"js/docs",name);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,js+"\n");};
  write("lazy-home.js","window.ITIHomeData="+JSON.stringify({roles,curated,publishedIds:questions.map(q=>q.id)})+";");
- // Exact original public seed examples. Short, varied, and explicitly read-only.
- // Separate fingerprinted file so ordinary home traffic pays no sample payload.
- vmRead(c,root,"data/seed.js");
+ // Three read-only preview examples from current approved publication.
  const sample=[],seenSample=new Set();
- for(const q of c.window.SEED.questions){
-  if(!q||typeof q.title!=="string"||typeof q.answer!=="string"||!q.answer.trim()||
-    q.title.length>100||q.answer.length>1200||(q.body||"").length>300)continue;
-  const category=JSON.stringify(q.catPath||"");
-  if(seenSample.has(category))continue;seenSample.add(category);
-  sample.push({title:q.title,body:q.body||"",answer:q.answer});
+ for(const q of questions){
+  if(typeof q.title!=="string"||typeof q.answer!=="string"||!q.answer.trim()||q.title.length>100||q.answer.length>1200||(q.body||"").length>300)continue;
+  if(seenSample.has(q.categoryId))continue;seenSample.add(q.categoryId);
+  sample.push({questionId:q.id,title:q.title,body:q.body||"",answer:q.answer});
   if(sample.length===3)break;
  }
- if(sample.length!==3)throw Error("missing real preview examples");
- const preview="window.ITIInterviewPreview="+JSON.stringify({examples:sample})+";";
+ if(sample.length!==3)throw Error("missing approved preview examples");
+ const preview="window.ITIInterviewPreview="+JSON.stringify({releaseVersion:JSON.parse(input(root,"release-info.json")).version,bankVersion:bank.version,publishedAt:bank.publishedAt,examples:sample})+";";
  if(Buffer.byteLength(preview)>12*1024)throw Error("interview preview payload exceeds 12 KiB");
  write("lazy-interview-preview.js",preview);
- // Search suggestions use the same initial published metadata fields as the bank,
+  // Search suggestions use the same initial published metadata fields as the bank,
  // with full question search and local edits remaining on the real /questions page.
  write("lazy-suggest.js","window.ITISuggestData="+JSON.stringify({positions:visiblePositions.map(p=>({id:p.id,name:posName(p)})),questions:questions.map(q=>({id:q.id,title:q.title,tags:q.tags,positionNames:q.positionNames,catName:categories.get(q.categoryId)?.name||""}))})+";");
  let n=0,readable=0;const seen=new Set();

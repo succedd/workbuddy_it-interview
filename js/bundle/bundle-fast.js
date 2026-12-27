@@ -1476,20 +1476,35 @@ window.Hub = (() => {
     }
     const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=location.origin+(r.page==="portal"?"/":r.page==="tools"?"/tools"+(r.tool?"/"+r.tool:""):r.page==="docs"?"/docs"+(r.dir?"/"+r.dir:"")+(r.chapter?"/"+r.level+"/"+r.chapter:""):"/"+r.page);
   }
+  let cssWatch=0,cssAutoRetry=false;
+  function docsStyle(r){
+    clearTimeout(cssWatch);if(r.page!=="docs"||!document.documentElement.classList.contains("hc"))return;
+    const link=document.getElementById("iti-main-css"),bar=document.querySelector("#learning-subnav .interview-actions");
+    if(!link||!bar)return;
+    const retry=()=>{if(!link.dataset.href)return;link.href=link.dataset.href+"&r="+Date.now();};
+    const show=()=>{if(!bar.isConnected||!document.documentElement.classList.contains("hc"))return;let b=bar.querySelector("[data-style-retry]");if(!b){b=document.createElement("button");b.type="button";b.className="btn btn-sm";b.dataset.styleRetry="1";b.textContent="样式加载较慢 · 重试";b.onclick=retry;bar.append(b);}};
+    link.addEventListener("load",()=>bar.querySelector("[data-style-retry]")?.remove(),{once:true});
+    link.addEventListener("error",()=>{show();if(!cssAutoRetry&&navigator.onLine!==false){cssAutoRetry=true;setTimeout(()=>{if(bar.isConnected)retry();},500);}},{once:true});
+    cssWatch=setTimeout(show,8000);
+  }
   function notice(){if(!main.querySelector("#fast-bank-status")){const n=document.createElement("div");n.id="fast-bank-status";n.className="fast-bank-status";n.setAttribute("role","status");n.hidden=window.__ITI_FAST_HUB__?.page!=="interview";const label=document.createElement("span");label.dataset.bankStage="1";label.textContent=window.__ITI_FAST_HUB__?.page==="interview"?"面试入口已就绪，正在加载完整题库所需组件。":"核心页面已可使用，题库和扩展功能连接较慢。";n.append(label);main.firstElementChild?.prepend(n);if(!n.hidden)setTimeout(()=>{if(!n.isConnected||window.__ITI_FAST_HUB__?.page!=="interview"||n.querySelector("button")||document.querySelector("#fast-example [data-example-enter]:not([hidden])"))return;const a=document.createElement("button");a.type="button";a.dataset.bankWatchdog="1";a.className="btn btn-sm";a.textContent="等太久？重新加载";a.onclick=()=>location.reload();n.append(a);},16000);}}
   // A tiny exact-hash sample file is generated from three original seed
   // questions at build time. No full seed or DB transaction just to preview.
   let sampleRequest;
   function readSeedPreview(){
-    if(window.ITIInterviewPreview)return Promise.resolve(window.ITIInterviewPreview);
+    const valid=p=>p&&p.releaseVersion===window.PAGE_VER&&Number.isSafeInteger(p.bankVersion)&&Number.isSafeInteger(p.publishedAt)&&p.publishedAt>0&&Array.isArray(p.examples)&&p.examples.length===3&&new Set(p.examples.map(q=>q.questionId)).size===3&&p.examples.every(q=>Number.isSafeInteger(q.questionId)&&q.questionId>0&&typeof q.title==="string"&&typeof q.answer==="string"&&q.answer.trim());
+    if(valid(window.ITIInterviewPreview))return Promise.resolve(window.ITIInterviewPreview);
     if(sampleRequest)return sampleRequest;
     const promise=new Promise(resolve=>{
       let done=false;const script=document.createElement("script");
       const finish=data=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(!data)script.remove();resolve(data);};
       const timer=setTimeout(()=>finish(null),12000);
-      const uri="/js/docs/lazy-interview-preview.js";
+      const uri="/js/docs/lazy-interview-preview.js",e=window.ITI_RELEASE?.assets?.[uri];
+      if(!e||!/^[a-f0-9]{64}$/.test(e.sha256)){finish(null);return;}
+      script.integrity="sha256-"+btoa(String.fromCharCode(...e.sha256.match(/../g).map(x=>parseInt(x,16))));
+      script.crossOrigin="anonymous";
       script.src=window.itiAsset?window.itiAsset(uri):uri;
-      script.fetchPriority="high";script.onload=()=>finish(window.ITIInterviewPreview||null);script.onerror=()=>finish(null);
+      script.fetchPriority="high";script.onload=()=>finish(valid(window.ITIInterviewPreview)?window.ITIInterviewPreview:null);script.onerror=()=>finish(null);
       document.head.append(script);
     });
     sampleRequest=promise;promise.then(data=>{if(!data&&sampleRequest===promise)sampleRequest=null;});
@@ -1513,13 +1528,13 @@ window.Hub = (() => {
     open.onclick=async()=>{
       hide(area,false);window.__itiInterviewPreviewActive=true;hide(open,true);
       if(busy||content.querySelector("details"))return;
-      busy=true;content.textContent="正在读取已有内置示例…";
+      busy=true;content.textContent="正在读取当前发布版的只读试题示例…";
       const seed=await readSeedPreview();
       busy=false;
       if(!area.isConnected||!window.__itiInterviewPreviewActive)return;
       const sample=(Array.isArray(seed?.examples)?seed.examples:[]).filter(q=>q&&typeof q.title==="string"&&typeof q.answer==="string"&&q.answer.trim()).slice(0,3);
-      if(!sample.length){content.textContent="本次示例暂未加载成功。可返回入口等待完整题库，或再试一次。";hide(open,false);return;}
-      content.innerHTML=sample.map((q,i)=>'<details class="card" style="margin:8px 0"><summary><b>'+String(i+1)+'. '+U.esc(q.title)+'</b></summary>'+(q.body&&q.body!==q.title?'<p style="white-space:pre-wrap">'+U.esc(q.body)+'</p>':"")+'<h4>参考答案（内置示例）</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+U.esc(q.answer)+'</p></details>').join("");
+      if(!sample.length){content.textContent="示例暂未加载成功或版本不匹配。可返回入口等待完整题库，或再试一次。";hide(open,false);return;}
+      content.innerHTML='<p class="muted">'+(navigator.onLine?'当前发布版题库试读（仅预览）':'离线缓存试读（仅示例，联网后可获取更新）')+' · 题库 v'+U.esc(String(seed.bankVersion))+'</p>'+sample.map((q,i)=>'<details class="card" style="margin:8px 0"><summary><b>'+String(i+1)+'. '+U.esc(q.title)+'</b></summary>'+(q.body&&q.body!==q.title?'<p style="white-space:pre-wrap">'+U.esc(q.body)+'</p>':"")+'<h4>参考答案（只读试读）</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+U.esc(q.answer)+'</p></details>').join("");
     };
     area.querySelector("[data-example-close]").onclick=()=>{
       window.__itiInterviewPreviewActive=false;hide(area,true);hide(open,false);
@@ -1534,8 +1549,8 @@ window.Hub = (() => {
     window.setMain(`<div id="hub-content"><div class="hub-head"><h1>IT 面试题库</h1><span>先使用下方入口，完整题库数据正在准备</span></div>
       <form class="hub-search" role="search" action="/questions"><label>搜索面试题 <input type="search" name="q" placeholder="搜索技术、岗位或题目" required maxlength="100"></label><button class="btn btn-primary" type="submit">搜索</button></form>
       <div class="hub-entries hub-three"><a class="hub-entry hub-interview" href="/questions"><h2>浏览题库</h2><p>按技术搜索、练习面试题</p><span>打开题库</span></a><a class="hub-entry hub-learn" href="/position"><h2>岗位题单</h2><p>按招聘岗位练习</p><span>选择岗位</span></a><a class="hub-entry hub-tools-entry" href="/mock"><h2>模拟面试</h2><p>独立作答与追问复盘</p><span>进入模拟面试</span></a></div>
-      <section class="card" style="margin:12px 0"><p>网络较慢时可先查看少量只读示例，不用等待完整题库。</p><button type="button" class="btn btn-primary" id="fast-example-open">先看3道内置示例</button>
-        <div id="fast-example" style="display:none" hidden><p><b>内置示例 · 非完整题库</b>（仅预览参考答案，不计入正式学习记录。）</p><div data-example-list></div><p role="status" data-example-ready>正在准备正式题库，你可继续阅读示例。</p><div class="pill-row"><button type="button" class="btn btn-primary" data-example-enter style="display:none" hidden>进入正式题库</button><button type="button" class="btn" data-example-close>收起示例</button></div></div>
+      <section class="card" style="margin:12px 0"><p>网络较慢时可先查看少量只读示例，不用等待完整题库。</p><button type="button" class="btn btn-primary" id="fast-example-open">先看3道试题示例</button>
+        <div id="fast-example" style="display:none" hidden><p><b>题库试读 · 非完整题库</b>（仅预览参考答案，不计入正式学习记录。）</p><div data-example-list></div><p role="status" data-example-ready>正在准备正式题库，你可继续阅读示例。</p><div class="pill-row"><button type="button" class="btn btn-primary" data-example-enter style="display:none" hidden>进入正式题库</button><button type="button" class="btn" data-example-close>收起示例</button></div></div>
       </section>
       <section class="card" aria-live="polite"><h2>今日题单</h2><p>真实题目及个人进度在加载完成后显示。</p><a class="btn" href="/practice">自由练习</a> <a class="btn" href="/practice/interviews">面试实录</a> <a class="btn" href="/quiz">限时小测</a></section></div>`);
     bindInterviewPreview();
@@ -1544,8 +1559,8 @@ window.Hub = (() => {
     const g=++generation; const url=current(); mounted=null;
     if(r.page!=="interview"){window.__itiColdManifest?.abort?.();window.__itiInterviewPreviewActive=false;}
     window.__ITI_FAST_HUB__={url,page:r.page,tool:r.tool||"",moduleReady:false};
-    window.__itiVideoToolOnly=r.page==="tools"&&r.tool==="video-ratio";chrome(r);
-    if(r.page!="portal"){document.documentElement.classList.remove("iti-shell-home","hc");}
+    window.__itiVideoToolOnly=r.page==="tools"&&r.tool==="video-ratio";chrome(r);docsStyle(r);
+    if(r.page!=="portal")document.documentElement.classList.remove("iti-shell-home"); // Critical styling remains until the verified full stylesheet actually loads.
     if(r.page==="portal"){
       document.title="IT智汇 · IT学习、面试与实用工具";Hub.home(()=>window.ITIHomeData?.roles||[]);
       async function enhanceHome(){
@@ -1566,9 +1581,19 @@ window.Hub = (() => {
     else if(r.page==="docs"){
       if(r.dir==="paths"&&!r.chapter){history.replaceState(null,"",window.ITIUpdate?.holdURL?.("/learn")||"/learn");return mount({page:"learn",query:{}});}
       if(r.dir==="glossary"&&!r.chapter){history.replaceState(null,"",window.ITIUpdate?.holdURL?.("/docs")||"/docs");return mount({page:"docs",query:{}});}
-      window.setMain('<div id="hub-content"><h1>技术教程</h1><p role="status">正在打开教程…</p></div>');
-      try{await Promise.all([U.loadScript("DocsLoader","/js/docs-loader.js"),U.loadScript("pageDocs","/js/docs.js")]);remember("/js/docs-loader.js");remember("/js/docs.js");}
-      catch(_){if(g!==generation||url!==current())return false;window.setMain('<div id="hub-content"><h1>技术教程</h1><p role="alert">教程模块暂时无法加载。</p><button class="btn" id="docs-light-retry" type="button">重试</button></div>');document.getElementById("docs-light-retry").onclick=()=>open(r);return false;}
+      window.setMain('<div id="hub-content"><h1>技术教程</h1><p id="docs-stage" role="status">正在打开教程组件…</p><p><a href="/docs">返回教程目录</a> · <a href="/learn">IT 学习</a></p></div>');
+      const timer=setTimeout(()=>{const n=document.getElementById("docs-stage");if(g===generation&&url===current()&&n)n.textContent="连接较慢，正在读取教程组件。已完成的资源无需重复下载，可继续使用导航。";},8000);
+      const load=(name,path)=>window.itiPublicDocScript?window.itiPublicDocScript(path,()=>!!window[name]):U.loadScript(name,path).then(()=>!!window[name],()=>false);
+      // Fetch only for the real docs route, concurrently with the renderer.
+      window.itiPublicDocScript?.("/js/docs/lazy-catalog.js",()=>!!window.ITIDocsCatalog?.dirs?.length);
+      let loaded=false;
+      try{loaded=(await Promise.all([load("DocsLoader","/js/docs-loader.js"),load("pageDocs","/js/docs.js")])).every(Boolean);}
+      finally{clearTimeout(timer);}
+      if(!loaded){
+        if(g!==generation||url!==current())return false;
+        window.setMain('<div id="hub-content"><h1>技术教程</h1><p role="alert">教程组件暂未加载成功。请检查网络，已完成的资源及学习记录不会被清除。</p><button class="btn" id="docs-light-retry" type="button">重试打开</button> · <a href="/docs">教程目录</a></div>');document.getElementById("docs-light-retry").onclick=()=>open(r);return false;
+      }
+      remember("/js/docs-loader.js");remember("/js/docs.js");
       if(g!==generation||url!==current())return false;
       const fn=r.chapter?window.pageDocsChapter:r.dir?window.pageDocsDir:window.pageDocs;
       const result=await fn(r.dir,r.level,r.chapter);

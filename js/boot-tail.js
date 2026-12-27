@@ -11,6 +11,10 @@
       function mountPill() {
         if (!prompt || !isHome() || updateVisible() || document.getElementById("pwa-install-pill")) return;
         try { if (localStorage.getItem("iti_pwa_install_dismissed") === "1") return; } catch (e) {}
+        if(!document.getElementById("iti-pwa-style")){const s=document.createElement("style");s.id="iti-pwa-style";s.textContent=`#pwa-install-pill{position:fixed;right:16px;bottom:64px;z-index:850;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;background:#2563EB;color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.24);font-family:inherit;border:none;line-height:1;max-width:calc(100vw - 24px)}
+    #pwa-install-pill:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+    #pwa-install-pill .pwa-x{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.2);font-size:14px;line-height:1;margin-left:2px}
+    @media (max-width:640px){#pwa-install-pill{right:12px;bottom:calc(68px + env(safe-area-inset-bottom,0px));font-size:12px;padding:9px 12px}}`;document.head.appendChild(s);}
         var pill = document.createElement("button");
         pill.id = "pwa-install-pill";
         pill.type = "button";

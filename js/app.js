@@ -873,6 +873,7 @@
         ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
         <div class="q-meta">${studyTag(state)}<span class="tag ${diffCls}">${U.esc(q.difficulty)}</span>
           <span class="tag">${U.esc(q.type)}</span>
+        ${q._qualityPending?'<span class="tag tag-warning">已校订 · 待读取新版</span>':(q._qualityLocal?'<span class="tag tag-outline">本机独立题</span>':"")}
         ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
           ${q.catName ? `<span class="tag tag-primary">${U.esc(q.catName)}</span>` : ""}
         </div></a>`;
@@ -898,6 +899,7 @@
       <div class="q-meta">
         <span class="tag ${diffCls}">${q.difficulty}</span>
         <span class="tag">${U.esc(q.type)}</span>
+        ${q._qualityPending?'<span class="tag tag-warning">已校订 · 待读取新版</span>':(q._qualityLocal?'<span class="tag tag-outline">本机独立题</span>':"")}
         ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
         ${catName ? `<span class="tag tag-primary">${U.esc(catName)}</span>` : ""}
         ${posFold}
@@ -3549,12 +3551,13 @@
           <span>更新：${U.fmtDate(q.updatedAt)}</span>
           ${(q.views || 0) > 0 ? `<span>浏览 ${q.views}</span>` : ""}
           ${(q.favorites || 0) > 0 ? `<span>收藏 ${q.favorites}</span>` : ""}
-          ${sourceUrl
-            ? `<span>来源：<a href="${U.esc(sourceUrl)}" target="_blank" rel="noopener nofollow">${U.esc(sourceHost || srcLabel(q.source))} ↗</a></span>`
-            : (srcLabel(q.source) ? `<span>来源：${U.esc(srcLabel(q.source))}</span>` : "")}
-          <span>${q.reviewedAt ? `已人工复核 · ${U.fmtDate(q.reviewedAt)}` : "未人工复核"}</span>
+          <span data-reviewed-source>${sourceUrl
+            ? `来源：<a href="${U.esc(sourceUrl)}" target="_blank" rel="noopener nofollow">${U.esc(sourceHost || srcLabel(q.source))} ↗</a>`
+            : (srcLabel(q.source) ? `来源：${U.esc(srcLabel(q.source))}` : "")}</span>
+          <span data-reviewed-status>${q._qualityPending?"新版待读取":(q.reviewedAt ? `已人工复核 · ${U.fmtDate(q.reviewedAt)}` : "未人工复核")}</span>
         </div>
       </div>
+      ${q._qualityLocal?'<p class="muted" data-local-question>本机独立题（不是当前公开题库中该编号的题目）。本机内容及记录保留。</p>':""}
       <div class="qd-body md" id="detail-body">${U.md(q.body)}</div>
       <div class="q-actions">
         <button class="btn btn-primary btn-lg q-actions-main" id="show-answer">${U.icon("eye")} 查看答案</button>
@@ -3605,17 +3608,49 @@
     `, () => { U.highlightAll(main); });
     const answerContent = $("#detail-answer");
     const bodyContent = $("#detail-body");
+    let revisionLoad;
+    const refreshRevision=()=>{
+      if(!q._qualityPending)return Promise.resolve(q);
+      if(q._qualitySeed){
+        bodyContent.innerHTML='<p class="muted">旧离线示例已经校订，请联网进入正式题库获取新版本。</p><a class="btn btn-sm" href="/interview">进入正式题库</a>';
+        return Promise.resolve(null);
+      }
+      if(revisionLoad)return revisionLoad;
+      const job=Cloud.ensureQuestionBody(q.id).catch(()=>null).then(full=>{
+        if(!bodyContent.isConnected)return null;
+        if(!full||!full.answer){
+          bodyContent.innerHTML='<p class="muted">本题已校订，暂未读取新版。原学习记录保留；请联网重试。</p><button class="btn btn-sm" data-revision-retry>读取本题新版</button>';
+          bodyContent.querySelector("[data-revision-retry]").onclick=refreshRevision;
+          return null;
+        }
+        const fields={answer:full.answer,body:full.body||"",title:full.title||q.title,source:full.source||"",type:full.type||q.type,firstPrinciples:full.firstPrinciples||null,aiScore:full.aiScore||0,reviewedAt:full.reviewedAt||0};
+        Object.assign(q,fields,{_qualityPending:false});
+        bodyContent.innerHTML=U.md(q.body);U.highlightAll(bodyContent);
+        const status=main.querySelector("[data-reviewed-status]");if(status)status.textContent="已读取当前发布版";
+        const slot=main.querySelector("[data-reviewed-source]");
+        if(slot&&/^https?:\/\//i.test(q.source)){
+          slot.innerHTML='技术参考：<a href="'+U.esc(q.source)+'" target="_blank" rel="noopener nofollow">'+U.esc(srcHost(q.source)||srcLabel(q.source))+' ↗</a>';
+        }
+        return q;
+      });
+      revisionLoad=job;
+      job.then(full=>{if(!full&&revisionLoad===job)revisionLoad=null;});
+      return job;
+    };
+    if(q._qualityPending)refreshRevision();
     const loadAnswer = async () => {
       answerContent.textContent = "答案加载中…";
       if (!(q.answer || "").trim()) {
-        const full = await Cloud.ensureQuestionBody(q.id).catch(() => null);
+        if(q._qualityLocal){answerContent.textContent="本机题目尚未填写参考答案。不会使用同编号的公开题答案替代。";return;}
+        const wasPending=!!q._qualityPending;
+        const full = wasPending?await refreshRevision():await Cloud.ensureQuestionBody(q.id).catch(() => null);
         if (!answerContent.isConnected) return;
         if (!full || !(full.answer || "").trim()) {
           answerContent.innerHTML = `<button class="btn btn-sm">答案未加载，重试</button>`;
           answerContent.querySelector("button").onclick = loadAnswer;
           return;
         }
-        const fields = { answer: full.answer, body: q.body || full.body || "", firstPrinciples: q.firstPrinciples || full.firstPrinciples };
+        const fields = { answer: full.answer, body: wasPending?(full.body||""):(q.body || full.body || ""), firstPrinciples: q.firstPrinciples || full.firstPrinciples };
         Object.assign(q, fields);
         bodyContent.innerHTML = U.md(q.body);
         U.highlightAll(bodyContent);
@@ -3919,6 +3954,11 @@
     function openGradePanel() {
       gBox.dataset.loaded = "1";
       const hist = gHistGet(q.id);
+      if(q._qualitySeed||Services.qualityPolicy?.questions[q.id]){
+        const past=hist?'<p class="muted">历史评分（基于此前版本）：'+U.esc(String(hist.score))+' 分。个人记录原样保留。</p>':"";
+        gBox.innerHTML='<div class="card"><p class="muted">本题已校订。AI 改卷等待版本适配，暂不提供 AI 评分；请使用新版参考答案与自评。</p>'+past+'</div>';
+        return;
+      }
       const histLine = hist ? `<span class="muted" style="font-size:12px">上次：${hist.score} 分 · ${gVerdictTag(hist.verdict)} · ${new Date(hist.at).toLocaleDateString()}</span>` : "";
       gBox.innerHTML = `<div class="card" style="margin-top:12px">
         <div class="section-head" style="margin:0 0 8px"><h2 style="font-size:15px">✍️ AI 改卷</h2>${histLine}</div>
@@ -3937,6 +3977,7 @@
         btn.disabled = true; btn.textContent = "AI 评卷中…（约 10~30 秒）";
         res.innerHTML = "";
         try {
+          if(!q.answer){const f=await Cloud.ensureQuestionBody(q.id);if(!f?.answer){res.textContent="参考答案尚未加载，请联网重试。";btn.disabled=false;btn.textContent="交卷评分";return;}Object.assign(q,{answer:f.answer,body:f.body||q.body});}
           const j = await Account.call("POST", "/ai/grade", { id: q.id, title: q.title, answer: q.answer, catName: q.catName, my });
           if (!j || typeof j.score !== "number") {
             res.innerHTML = `<div class="muted" style="padding:8px 0">${U.esc((j && j.error) || "评分结果异常，请重试")}</div>`;
@@ -3973,6 +4014,13 @@
 
     /* 分享弹窗：生成题目卡片预览，支持「分享/保存图片」与「复制链接」 */
     async function openShareDialog(q) {
+      if(q._qualityLocal||q._qualitySeed){U.toast("本机独立或旧示例题不作为当前正式公开题分享。","warn");return;}
+      if(q._qualityPending){
+        const m=U.modal({title:"分享新版题目链接",closable:true}),url=location.origin+"/q/"+q.id;
+        m.body.innerHTML='<p class="muted">本题已校订，当前尚未读取新版；可直接分享已发布的线上题目链接，暂不生成卡片。</p><input readonly value="'+U.esc(url)+'" style="width:100%"><button class="btn btn-primary" data-copy-revised-link>复制链接</button>';
+        m.body.querySelector("[data-copy-revised-link]").onclick=async()=>{if(await U.copyText(url))U.toast("链接已复制","success");};
+        return;
+      }
       /* 分享前先确认线上题号（2026-10-19）：
          编辑端本地可能有「同标题但 id 不同」的旧题/重复题，直接拿 q.id 会生成
          q/1815 这类线上不存在的链接，卡片标题与打开的页面自然对不上。
@@ -4232,6 +4280,10 @@
      opts.footer 自定义底部说明；opts.onReady(total) 渲染完成（闯关计总数）；
      opts.loginAlt 未登录/失败时的兜底提示。 */
   function openVariantChallenge(vBody, q, opts = {}) {
+    if(q._qualitySeed||Services.qualityPolicy?.questions[q.id]){
+      vBody.innerHTML='<div class="muted">本题已校订。AI 变式缓存等待版本适配，暂不提供 AI 变式；请使用新版参考答案和自评。原学习记录保留。</div>';
+      return;
+    }
     const loginHint = () => {
       vBody.innerHTML = `<div style="padding:14px 0;line-height:2">AI 变式为<b>登录用户免费功能</b>（防滥用限额，每天可生成 20 题）。<br>
         <a class="btn btn-primary" href="/account" style="margin-top:6px">登录 / 注册后使用 →</a>${opts.loginAlt || ""}</div>`;
@@ -4248,6 +4300,7 @@
       vBody.innerHTML = `<div class="muted" style="padding:16px 0;text-align:center">${opts.loadingMsg || "正在加载变式题…（首次生成约 10~30 秒，结果全站共享，生成过的题秒开）"}</div>`;
       (async () => {
         try {
+          if(!q.answer){const f=await Cloud.ensureQuestionBody(q.id);if(!f?.answer){retryHint("参考答案尚未加载，请联网重试");return;}q={...q,...f};}
           const j = await Account.call("POST", "/ai/variant", {
             id: q.id, title: q.title, answer: q.answer, catName: q.catName, tags: q.tags || [],
           });
@@ -5187,10 +5240,11 @@
     } catch (_) {}
     let loading;
     function ensureText() {
+      if(q._qualitySeed||(q._qualityLocal&&!q.answer))return Promise.resolve(null);
       if (q.answer) return Promise.resolve(q);
       if (!loading) loading = Cloud.ensureQuestionBody(q.id).catch(() => null).then(full => {
-        if (full && full.body && body.isConnected) {
-          body.innerHTML = U.md(full.body);
+        if (full && (full.body || q._qualityPending) && body.isConnected) {
+          body.innerHTML = U.md(full.body || "");
           U.highlightAll(body);
         }
         if (!full || !full.answer) loading = null;
@@ -5382,7 +5436,7 @@
         <div><b>${stats.total ? stats.matched+"/"+stats.total : "—"}</b><span>精选题关键词覆盖</span></div>
         <div><b>${stats.ai}</b><span>主动 AI 评卷题</span></div>
       </div>
-      <p class="secondary">本次总用时 ${duration}（含作答、阅读与复盘）。关键词覆盖仅统计有专用考点且已作答的题目，不是考试得分；未检测到不等于不会。</p>
+      <p class="secondary">本次总用时 ${duration}（含作答、阅读与复盘）。关键词覆盖按当前考点复核，仅统计有专用考点且已作答的题目，不是原次考试得分；未检测到不等于不会。</p>
       ${stats.rows.map(({q,r,mark})=>`<details class="mock-review-row"><summary><span>${U.esc(q.title)}</span><span class="tag tag-outline">${mockTime(r.ms)} · ${r.locked&&!r.skipped?"有作答":"未作答"}</span></summary>
         <p class="muted">自评：${({master:"掌握",familiar:"不熟悉",unknown:"不会"})[mark]||"未自评"} · <a href="/question/${q.id}">查看完整参考答案 ↗</a></p>
         <b>你的主问题答案</b><div class="mock-user-answer">${U.esc(r.draft||"（未填写）")}</div>
@@ -5779,7 +5833,7 @@
         const ready=async()=>{
           if(!body.isConnected)return;
           try{
-            full=q.answer ? q : await Cloud.ensureQuestionBody(q.id);
+            full=(q._qualitySeed||(q._qualityLocal&&!q.answer))?null:(q.answer ? q : await Cloud.ensureQuestionBody(q.id));
             if(!full || !full.answer)throw new Error("题目正文暂不可用");
             if(!body.isConnected)return;
             body.innerHTML=U.md(full.body || "");U.highlightAll(body);
@@ -6396,8 +6450,10 @@
   /* ============================ 管理员：题目编辑 ============================ */
   async function pageAdminQuestionEdit(id) {
     const isNew = !id || id === "new";
-    const q = isNew ? { title: "", body: "", answer: "", difficulty: "中级", type: "简答题", status: "draft", tags: [], positionNames: [], years: "", remark: "", categoryId: null } : await Services.getQuestion(parseInt(id));
+    const q = isNew ? { title: "", body: "", answer: "", difficulty: "中级", type: "简答题", status: "draft", tags: [], positionNames: [], years: "", remark: "", categoryId: null } : await Services.getEditingQuestion(parseInt(id));
     if (!q) { setMain(`<div class="empty">未找到题目</div>`); return; }
+    const view=isNew?q:await Services.getQuestion(parseInt(id));
+    if(view?._qualityPending){setMain('<div class="card"><p>公开题已经校订。请先从正式题库同步新版，再打开编辑，避免把占位内容误保存。</p><a class="btn" href="/question/'+q.id+'">读取正式题目</a></div>');return;}
     const catOpts = (sel) => { const build = (pid, depth) => Services.childrenOf(pid).map(c => `<option value="${c.id}" ${sel === c.id ? "selected" : ""}>${"　".repeat(depth)}${U.esc(c.name)}</option>` + build(c.id, depth + 1)).join(""); return `<option value="">未分类</option>` + build(0, 0); };
     const flatCats = []; (function walk(nodes, prefix) { nodes.forEach(n => { const path = prefix ? prefix + " / " + n.name : n.name; flatCats.push({ id: n.id, name: n.name, path: path }); if (n.children && n.children.length) walk(n.children, path); }); })(Services.categoryTree(), "");
     const diffs = ["初级", "中级", "高级", "专家"];

@@ -178,7 +178,8 @@
           const j = r.data;
           /* version 兼容：历史快照恒为 1；2026-08-27 起扩充流水线每次合并会递增，
              因此只要求是正整数，不再限定 ===1 */
-          if (j && Number.isInteger(j.version) && j.version >= 1 && Array.isArray(j.questions)) {
+          if (j && Number.isInteger(j.version) && j.version >= 1 && Array.isArray(j.questions) &&
+              await verifyQualityRows(j.questions,j.publishedAt,true)) {
             C._lastFetch = { ok: true, reason: "", attempts: i + 1, at: Date.now(), count: j.questions.length };
             return j;
           }
@@ -241,6 +242,9 @@
         const ids = new Set(Object.keys(map).filter(id => map[id] === name).map(Number));
         if (!ids.size || data.questions.length !== ids.size || data.questions.some(q =>
           !q || !ids.delete(q.id) || typeof q.answer !== "string" || !q.answer.trim())) return null;
+        // Verify approved fields before ANY successful cache or persistent fill.
+        // A same-version corrupted response is not a legitimate current shard.
+        if(!await verifyQualityRows(data.questions,at,false))return null;
         shardCache.set(name, { at, questions: data.questions });
         return data.questions;
       } catch (_) { return null; }
@@ -249,11 +253,80 @@
     try { return await request; } finally { shardInflight.delete(key); }
   };
 
+
+  // Corrected question bodies must never be served from a superseded cache.
+  // This targeted online path does not overwrite the bank or personal history.
+  let reviewedManifest,reviewedManifestRequest;
+  const reviewedRequests=new Map();
+  const reviewedMemory=new Map();
+  async function currentReviewedManifest(){
+    if(reviewedManifest)return reviewedManifest;
+    if(reviewedManifestRequest)return reviewedManifestRequest;
+    const p=(async()=>{
+      const data=await C.fetchManifestSnapshot(true,{metaOnly:true,manifestBytes:10000});
+      const policy=Services.qualityPolicy;
+      if(!data||data.version<policy.version||data.publishedAt<policy.at)return null;
+      reviewedManifest=data;return data;
+    })();
+    reviewedManifestRequest=p;
+    try{return await p;}finally{if(reviewedManifestRequest===p)reviewedManifestRequest=null;}
+  }
+  function canonicalQuality(v){
+    if(v===null||typeof v!=="object")return JSON.stringify(v);
+    if(Array.isArray(v))return "["+v.map(canonicalQuality).join(",")+"]";
+    return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonicalQuality(v[k])).join(",")+"}";
+  }
+  async function verifyQualityRows(rows,at,complete){
+    const policy=Services.qualityPolicy;
+    if(Number(at||0)<policy.at)return true;
+    if(!globalThis.crypto?.subtle||!Array.isArray(rows))return false;
+    const filtered=rows.filter(q=>q&&policy.questions[q.id]);
+    if(complete&&new Set(filtered.map(q=>q.id)).size!==Object.keys(policy.questions).length)return false;
+    const encoder=new TextEncoder();
+    // Limit concurrent WebCrypto requests; keep lightweight routes and old
+    // unchanged rows out of this path. Bounded per-shard validation only.
+    for(let i=0;i<filtered.length;i+=32){
+      const check=await Promise.all(filtered.slice(i,i+32).map(async q=>{
+        const e=policy.questions[q.id];
+        if(q.createdAt!==e.c||e.keys.some(k=>typeof q[k]==="undefined"))return false;
+        const fields=Object.fromEntries(e.keys.map(k=>[k,q[k]]));
+        const bytes=await crypto.subtle.digest("SHA-256",encoder.encode(canonicalQuality(fields)));
+        return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("")===e.sha256;
+      }));
+      if(check.some(x=>!x))return false;
+    }
+    return true;
+  }
+  async function verifiedReviewedQuestion(id){
+    const e=Services.qualityPolicy.questions[id];
+    if(!e)return null;
+    if(reviewedMemory.has(id))return reviewedMemory.get(id);
+    if(navigator.onLine===false||!globalThis.crypto?.subtle)return null;
+    if(reviewedRequests.has(id))return reviewedRequests.get(id);
+    const p=(async()=>{
+      const snapshot=await currentReviewedManifest();
+      if(!snapshot)return null;
+      const meta=snapshot.questions.find(row=>row.id===id&&row.status==="published");
+      const index={at:snapshot.publishedAt,map:snapshot._shardMap};
+      if(!meta||!index.map[id])return null;
+      const shard=await C.fetchShard(index.map[id],index);
+      const body=shard?.find(row=>row.id===id);
+      if(!body)return null;
+      const full={...meta,...body};
+      if(!await verifyQualityRows([full],snapshot.publishedAt,false)){
+        shardCache.delete(index.map[id]);reviewedManifest=null;return null;
+      }
+      reviewedMemory.set(id,full);return full;
+    })().catch(()=>null);
+    reviewedRequests.set(id,p);
+    try{return await p;}finally{reviewedRequests.delete(id);}
+  }
   /* 只使用本机已应用的索引，避免分享、复核或后台检查新版本时串用其他版本的分片。 */
   C.ensureQuestionBody = async function (qid) {
     const id = Number(qid);
     if (!id) return null;
     const index = await getLocalIndex();
+    if(Services.requiresCurrentQuestion(id,index.at))return verifiedReviewedQuestion(id);
     const name = index.map[id];
     const arr = await C.fetchShard(name, index);
     if (!arr || await DB.getSetting("cloudSyncedAt") !== index.at) return null;
@@ -297,7 +370,23 @@
     if (new Set(names).size !== names.length) return null;
     for (const q of m.questions) {
       if (!q || !Number.isInteger(q.id) || q.id <= 0 || map[q.id] || !names.includes(q._sh)) return null;
+      const e=Services.qualityPolicy.questions[q.id];
+      if(m.publishedAt>=Services.qualityPolicy.at&&e&&(q.createdAt!==e.c||(Object.hasOwn(e,"title")&&q.title!==e.title)||(Object.hasOwn(e,"type")&&q.type!==e.type)))return null;
       map[q.id] = q._sh;
+    }
+    if(m.publishedAt>=Services.qualityPolicy.at){
+      const policy=Services.qualityPolicy,byId=new Map(m.questions.map(q=>[q.id,q]));
+      if(!globalThis.crypto?.subtle||Object.keys(policy.questions).some(id=>!map[id]))return null;
+      const meta=[];
+      for(const id of Object.keys(policy.questions).map(Number).sort((a,b)=>a-b)){
+        const keys=policy.questions[id].keys.filter(k=>["title","type","source","aiScore"].includes(k));
+        if(!keys.length)continue;
+        const q=byId.get(id);if(!q||keys.some(k=>typeof q[k]==="undefined"))return null;
+        meta.push({id,fields:Object.fromEntries(keys.map(k=>[k,q[k]]))});
+      }
+      const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonicalQuality(meta)));
+      const hash=[...new Uint8Array(raw)].map(x=>x.toString(16).padStart(2,"0")).join("");
+      if(meta.length!==policy.metaCount||hash!==policy.metaSha256)return null;
     }
     if (new Set(Object.values(map)).size !== names.length) return null;
 
@@ -701,7 +790,7 @@
       if ((await DB.getSetting("cloudSyncedAt")) != null) return false;
       const n = await DB.db.questions.count();
       if (!(n >= 0 && n <= SEED_ONLY_MAX)) return false;
-      const foreign = await DB.db.questions.filter(q => (q.source || "") !== "seed").count();
+      const foreign = await DB.db.questions.filter(q => (q.source || "") !== "seed"||q._qualityImported).count();
       return foreign === 0;
     } catch (e) { return false; }
   };
@@ -1000,7 +1089,7 @@
       categories: categories,
       positions: positions,
       positionSkills: positionSkills,
-      questions: questions
+      questions: questions.map(({_qualityImported,_qualityLocal,_qualityPending,_qualitySeed,_device,...q})=>q)
     };
     if (haveSource) out.removedQuestions = merged;
     return out;

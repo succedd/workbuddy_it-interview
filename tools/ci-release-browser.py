@@ -51,7 +51,7 @@ async def cold_and_routes(b):
  await p.locator('.hub-nav a[data-nav=learn]').click();await p.locator('#learn-routes').wait_for(timeout=15000);ok(True,'actual navigation to learning works before any bank')
  await p.goto(O+'/learn?lab=sql',wait_until='domcontentloaded');await p.locator('.learn-choice').first.click();await expect(p.locator('#learn-lab-result')).not_to_have_text('请选择一个判断。此练习仅使用模拟数据，不执行任何命令。');ok(True,'real practice choice returns a result')
  await p.goto(O+'/docs',wait_until='domcontentloaded');await p.locator('#docs-query').wait_for(timeout=25000);ok(True,'real technical catalog opens')
- ctrl('fault=delay-bank,bad-doc-body');await p.goto(O+'/docs/ops/basic/fs-basics',wait_until='domcontentloaded');await p.get_by_text('技术教程内容加载失败').wait_for(timeout=40000);ctrl('fault=delay-bank');await p.get_by_role('link',name='重新加载').click();await p.locator('.doc-body').wait_for(timeout=25000);ok(len(await p.locator('.doc-body').inner_text())>100,'real tutorial chapter recovers via actual same-path retry after 503')
+ ctrl('fault=delay-bank,bad-doc-body');await p.goto(O+'/docs/ops/basic/fs-basics',wait_until='domcontentloaded');await p.get_by_text('正文暂未加载成功。',exact=True).wait_for(timeout=40000);retry_origin=await p.evaluate('performance.timeOrigin');ctrl('fault=delay-bank');await p.get_by_role('link',name='重新加载').click();await p.locator('.doc-body h2').first.wait_for(timeout=30000);ok(len(await p.locator('.doc-body').inner_text())>100 and await p.evaluate('performance.timeOrigin')==retry_origin,'real tutorial chapter recovers via actual same-document retry after 503')
  await p.goto(O+'/tools',wait_until='domcontentloaded');await p.get_by_role('searchbox',name='搜索工具').fill('JSON');await p.locator('.hub-tool[href="/tools/json"]').click();await p.locator('#tool-input').fill('{"n":1234567890123456789,"n":2}');await p.locator('#convert').click();ok('1234567890123456789' in await p.locator('#tool-output').input_value(),'JSON formatter gives true output without losing precision')
  await p.goto(O+'/tools/html-runner',wait_until='domcontentloaded');await p.locator('#hr-grid').wait_for(timeout=25000);await p.locator('#hr-example-select').select_option('hello');await p.locator('#hr-example').click();f=p.frame_locator('iframe.hr-frame');await f.get_by_role('button',name='点我一下').click();ok('1' in await f.locator('#count').inner_text(),'isolated actual HTML preview executes and updates')
  await p.goto(O+'/tools/video-ratio',wait_until='domcontentloaded');await p.locator('#vr-canvas').wait_for(timeout=25000);ok(True,'actual lightweight video workbench opens, no model until requested')
@@ -168,3 +168,6 @@ subprocess.run([sys.executable,"tools/edge-transform-recovery-browser.py"],cwd=R
 
 # AI learning center and labs are optional, first-party and tested in isolation.
 subprocess.run([sys.executable,"tools/ai-center-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4582"})
+
+# Reviewed public question cache safety, using synthetic old data only.
+subprocess.run([sys.executable,"tools/question-quality-fence-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4586"})

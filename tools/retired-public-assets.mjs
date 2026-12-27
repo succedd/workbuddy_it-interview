@@ -1,4 +1,4 @@
-/* User-approved removal of previously published contact text; never restore these exact prior assets. */
+/* Exact approved withdrawal; never provide old payload or alias to new content. */
 export const retiredPublicAssets={
   "20261226a": {
     "/js/app.js": {
@@ -18,6 +18,12 @@ export const retiredPublicAssets={
     "/js/bundle/bundle-app.js": {
       "sha256": "99e5284ab363131f6007460a7e3aa98195b78bf1bdd13fd5d0f3a1e1054bb24d",
       "bytes": 637436
+    }
+  },
+  "20261227j": {
+    "/data/seed.js": {
+      "sha256": "e4f2ff5d4e015336ea623ae7f6e47418e3ba6e1afec33edb14821738835ec778",
+      "bytes": 110839
     }
   }
 };

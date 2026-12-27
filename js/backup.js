@@ -155,8 +155,12 @@
     /* 批注表可能不存在（本模块先于 DB v4 升级加载的极端情况）→ 动态纳入事务表清单 */
     const rwTables = [db.settings, db.favorites, db.histories, db.weakBank];
     if (db.notes) rwTables.push(db.notes);
+    // A personal backup contains no public question table. These device-
+    // specific data-version markers may only accompany the actual bank.
+    const publicBankSettings=new Set(["cloudSyncedAt","shardMap","answerSync","reviewsSyncedAt","removedMap","absorbedRemoteAt"]);
+    const restoredSettings=(Array.isArray(data.settings)?data.settings:[]).filter(row=>row&&!publicBankSettings.has(row.key));
     await db.transaction("rw", rwTables, async () => {
-      if (Array.isArray(data.settings)) await db.settings.bulkPut(data.settings);
+      if (restoredSettings.length) await db.settings.bulkPut(restoredSettings);
       if (Array.isArray(data.favorites)) {
         await db.favorites.clear();
         if (data.favorites.length) await db.favorites.bulkAdd(data.favorites);
@@ -178,7 +182,7 @@
     } finally { B._suppress--; }
     return {
       savedAt: data.savedAt || payload.savedAt || 0,
-      settings: (data.settings || []).length,
+      settings: (Array.isArray(data.settings)?data.settings:[]).filter(row=>row&&!["cloudSyncedAt","shardMap","answerSync","reviewsSyncedAt","removedMap","absorbedRemoteAt"].includes(row.key)).length,
       favorites: (data.favorites || []).length,
       histories: (data.histories || []).length,
       weakBank: (data.weakBank || []).length,

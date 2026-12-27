@@ -1,8 +1,23 @@
 {
-  "version": "20261227j",
-  "previous": "20261227i",
+  "version": "20261227k",
+  "previous": "20261227j",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "question-quality-audit-1",
+      "date": "2026-12-27",
+      "version": "20261227k",
+      "category": "interview",
+      "type": "improve",
+      "featured": true,
+      "title": "面试题质量与实战复盘优化",
+      "summary": "逐项复审535道题，校订495道公开题的考点、技术依据和答案；改进专属模拟面试追问。",
+      "changes": [
+        "保持题目ID和历史记录，更新已逐项复审的题目内容",
+        "区分专属追问和通用提示，不作机器能力判分"
+      ],
+      "href": "/interview"
+    },
     {
       "id": "tutorial-learning-flow-quality",
       "date": "2026-12-27",

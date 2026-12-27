@@ -624,3 +624,8 @@ body.keyboard-open .quiz-pager {
   width: 100%;
   max-width: 100%;
 }
+
+/* Legacy layout guards, previously inline in index.html; retain full-style behavior. */
+.home-learning,.home-learning > .grid.grid-cols-2 {grid-template-columns:minmax(0,1fr)}
+.home-learning > *,.home-learning .wk-stats,.home-learning .wk-bars,.home-learning .heat-grid{min-width:0;max-width:100%}
+.home-learning .heat-grid{grid-template-columns:repeat(7,minmax(0,1fr)) !important}

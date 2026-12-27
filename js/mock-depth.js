@@ -10,6 +10,7 @@ window.MockDepth = (() => {
     return String(s || "").normalize("NFKC").toLowerCase().replace(/[\s\-_/]+/g, "");
   }
   function rubric(q) {
+    if(q?._qualitySeed||q?._qualityLocal||q?._qualityImported)return null;
     const item = window.InterviewRubrics?.[String(q.id)];
     return item && Array.isArray(item.criteria) && item.followup && typeof item.followup.prompt === "string" ? item : null;
   }

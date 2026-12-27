@@ -230,7 +230,7 @@
   function docsLoadingHtml() {
     return `<div class="empty" style="text-align:center;padding:48px 20px">
       <div class="em-ic">${U.icon("refresh")}</div>
-      <h3>技术教程数据加载中…</h3>
+      <h3>正在读取教程目录…</h3>
       <p class="muted">只下载当前需要的目录或正文，其他栏目仍可使用。</p>
     </div>`;
   }
@@ -381,15 +381,21 @@
     const hit = findChapter(dir, lvId, chId);
     if (!hit) { setMain(`<div class="empty">未找到该章节</div>`); return; }
     const { lv, ch } = hit;
+    const route="/docs/"+dirId+"/"+lvId+"/"+chId,suffix=route.slice(5);
+    const current=()=>serial===renderSerial&&onDocsRoute(suffix);
+    document.title=ch.title+" · IT学习 · IT智汇";
+    const loadParser=()=>Promise.all([["marked","/vendor/marked.min.js"],["DOMPurify","/vendor/purify.min.js"]].map(([name,path])=>window.itiPublicDocScript?window.itiPublicDocScript(path,()=>!!window[name]):U.loadScript(name,path).then(()=>!!window[name],()=>false))).then(results=>results.every(Boolean)&&!!window.marked&&!!window.DOMPurify,()=>false);
+    // Catalogue metadata is verified before this point. Show its real title
+    // immediately, then read only the requested direction, without waiting for formatting.
+    const chapterStage=message=>'<div class="card"><p><a href="/docs">技术教程</a> › <a href="/docs/'+U.esc(dirId)+'">'+U.esc(dir.name)+'</a></p><h1>'+U.esc(ch.title)+'</h1><p role="status">'+message+'</p></div>';
+    const parser=hasBody(ch)?loadParser():Promise.resolve(false);
     if(hasBody(ch)&&typeof ch.body!=="string"){
-      setMain(docsLoadingHtml());
+      setMain(chapterStage("目录已读取，正在读取本章正文…"));
+      const still=setTimeout(()=>{if(current()){const n=document.querySelector("#main [role=status]");if(n)n.textContent="连接较慢，正在读取本章正文，可继续使用顶部导航。";}},8000);
       const loaded=await DocsLoader.loadDirection(dirId);
-      if(serial!==renderSerial||!onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))return;
-      if(!loaded){setMain(docsLoadFailHtml("/docs/"+dirId+"/"+lvId+"/"+chId));return;}
-    }
-    if(ch.body&&(!window.marked||!window.DOMPurify)){
-      try{await Promise.all([U.loadScript("marked","/vendor/marked.min.js"),U.loadScript("DOMPurify","/vendor/purify.min.js")]);}catch(_){if(onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))setMain(docsLoadFailHtml("/docs/"+dirId+"/"+lvId+"/"+chId));return;}
-      if(serial!==renderSerial||!onDocsRoute("/"+dirId+"/"+lvId+"/"+chId))return;
+      clearTimeout(still);
+      if(!current())return;
+      if(!loaded){setMain(chapterStage("正文暂未加载成功。")+docsLoadFailHtml(route));return;}
     }
     const list=flowList(dir);
     const idx=list.findIndex(x=>x.lv.id===lv.id&&x.ch.id===ch.id), flowHit=list[idx]||{};
@@ -419,8 +425,9 @@
         `).join("")}
       </div></div>`;
 
+    const formatted=!!(window.marked&&window.DOMPurify);
     const bodyHtml = ch.body
-      ? `<div class="doc-body">${U.md(ch.body)}</div>`
+      ? (formatted?`<div class="doc-body">${U.md(ch.body)}</div>`:`<div class="doc-body" data-doc-plain><p role="status">正文已读取，可先阅读；正在准备排版… <button type="button" class="btn btn-sm" data-doc-format-retry hidden>重试排版</button></p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${U.esc(ch.body)}</div></div>`)
       : `<div class="empty" style="padding:40px 0"><div class="em-ic">✍️</div><h3>内容建设中</h3>
            <p>这一章的目录已规划，正文正在整理。可以先看同级的其它章节，或去「技术体系」里刷这个方向的题。</p>
            <a class="btn btn-primary" href="/docs/${dir.id}">返回目录</a></div>`;
@@ -471,6 +478,22 @@
       </div>
     `);
 
+    // A slow or unavailable optional renderer must not block the actual verified text.
+    // Upgrade only this body; do not replace the chapter, notes, bookmarks or controls.
+    const plain=document.querySelector("[data-doc-plain]");
+    if(plain){
+      const retry=plain.querySelector("[data-doc-format-retry]"), status=plain.querySelector("[role=status]");
+      const upgrade=async pending=>{
+        retry.hidden=true;status.firstChild.textContent="正文已读取，正在准备排版… ";
+        if(await pending&&current()&&plain.isConnected){
+          plain.innerHTML=U.md(ch.body);plain.removeAttribute("data-doc-plain");U.highlightAll?.(plain);
+          if(plain.querySelector("pre code")&&!window.hljs)U.loadScript("hljs","/vendor/highlight.min.js").then(()=>{if(plain.isConnected)U.highlightAll(plain);}).catch(()=>{});
+        }else if(current()&&plain.isConnected){
+          status.firstChild.textContent="正文已读取；排版暂不可用，可继续阅读原文。 ";retry.hidden=false;
+        }
+      };
+      retry.onclick=()=>upgrade(loadParser());upgrade(parser);
+    }
     const read=$(".flow-to-body");if(read)read.onclick=()=>{const title=$(".doc-body h2")||$(".doc-body");if(title){title.setAttribute("tabindex","-1");title.focus({preventScroll:true});title.scrollIntoView({block:"start",behavior:"instant"});}};
     const jump=$(".flow-to-practice");if(jump)jump.onclick=()=>{const title=$("#doc-qs h3");if(title){title.setAttribute("tabindex","-1");title.focus({preventScroll:true});title.scrollIntoView({block:"start",behavior:"instant"});}};
     const bookmark=$("#doc-bookmark");

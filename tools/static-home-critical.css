@@ -1,5 +1,5 @@
 /* First document only. No network images or webfonts. Dimensions match hub classes. */
-html:not(.iti-shell-home) [data-iti-first]{display:none!important}html.iti-shell-home #boot-loader{display:none!important}
+html:not(.iti-shell-home) [data-iti-first]{display:none!important}html.boot-skip #boot-loader{display:none!important}
 .hc *,.hc *::before,.hc *::after{box-sizing:border-box}
 .hc [hidden]{display:none!important}
 .hc body{margin:0;font:14px/1.6 var(--font-zh);color:var(--text);background:var(--bg);--topbar-h:68px}
@@ -32,6 +32,9 @@ html:not(.iti-shell-home) [data-iti-first]{display:none!important}html.iti-shell
 .hc .hub-entry h2{margin:0;font-size:28px;line-height:1.3;font-weight:750}
 .hc .hub-entry p{margin:8px 0 26px;color:var(--ink);max-width:65%;font-size:14px;opacity:.85}
 .hc .hub-entry>span{display:inline-flex;align-items:center;gap:10px;min-height:40px;padding:0 16px;border-radius:6px;color:#fff;background:var(--accent);font-weight:600}
+.hc .learn-footer,.hc .f-bottom{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin-top:24px}
+.hc #footer{border-top:1px solid var(--border);padding:16px;max-width:1180px;margin:auto}
+.hc #learning-subnav{padding:8px 16px;background:var(--bg-elevated);border-bottom:1px solid var(--border)}.hc .learning-subnav-inner{display:flex;gap:16px;flex-wrap:wrap}.hc .btn{font:inherit;padding:6px 10px}
 /* ITI_SECONDARY_CRITICAL */
 .hc .learn-home-panel{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin:24px 0 0}
 .hc :is(.learn-card,.learn-updates-list,.hub-tool,.learn-home-paths>a,#site-visits){background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;min-width:0;color:var(--text)}
@@ -48,8 +51,6 @@ html:not(.iti-shell-home) [data-iti-first]{display:none!important}html.iti-shell
 .hc .hub-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 18px}.hc .hub-tool{display:flex;align-items:center;gap:15px;padding:20px}.hc .hub-tool b{font-size:16px}.hc .hub-tool span>span{font-size:13px;color:var(--sub);display:block}.hc .hub-icon{display:grid;place-items:center;flex:0 0 45px;height:45px;background:var(--bg-subtle);border-radius:8px;color:var(--c-primary)}
 .hc .hub-roles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-block:1px solid var(--border)}.hc .hub-roles a{display:grid;grid-template-columns:22px 1fr;gap:3px 9px;padding:15px 8px;color:var(--text)}.hc .hub-roles .ic{grid-row:span 2}.hc .hub-roles span{font-size:13px;color:var(--sub)}
 .hc .update-row{display:grid;grid-template-columns:4rem minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border)}.hc .update-row:last-child{border-bottom:0}.hc .update-row time,.hc .update-row small{color:var(--sub);font-size:13px}.hc .update-row small{display:block;margin-top:4px;overflow-wrap:anywhere}.hc .update-title{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}.hc .update-title b{font-size:15px}.hc .update-badge,.hc .update-new{display:inline-flex;align-items:center;padding:3px 7px;border:1px solid var(--border-strong);border-radius:5px;background:var(--bg-subtle);font-size:11px;font-weight:650}.hc .update-new{background:var(--c-primary);color:var(--primary-ink,#fff)}.hc .update-action{white-space:nowrap;text-decoration:underline;color:var(--sub);font-weight:650;font-size:13px}
-.hc .learn-footer,.hc .f-bottom{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin-top:24px}
-.hc #footer{border-top:1px solid var(--border);padding:16px;max-width:1180px;margin:auto}
 @media(max-width:1000px){.hc .hub-roles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.hc .learn-home-panel{grid-template-columns:1fr;gap:10px}.hc .learn-card{padding:17px;min-height:0}.hc .learn-home-paths,.hc .hub-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.hc .update-row{grid-template-columns:3rem minmax(0,1fr);padding:11px 12px}.hc .update-action{grid-column:2}.hc .update-row small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
 @media(max-width:420px){.hc .hub-roles{grid-template-columns:repeat(2,minmax(0,1fr))}.hc .hub-tools{grid-template-columns:1fr}}

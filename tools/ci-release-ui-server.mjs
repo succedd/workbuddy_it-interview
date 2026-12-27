@@ -53,13 +53,24 @@ const server=http.createServer(async(req,res)=>{try{
  if(k!=='j'&&mode.includes('delay-light')&&['/css/bundle.css','/js/bundle/bundle-fast.js'].includes(p))await sleep(15000);
  if(k!=='j'&&mode.includes('delay-optional')&&['/js/update-manager.js','/js/docs/lazy-home.js'].includes(p))await sleep(15000);
  if(k!=='j'&&mode.includes('delay-bank')&&/^\/data\/(?:manifest\.json|shards\/)/.test(p))await sleep(10000);
- if(mode.includes('bad-net-pro-plan')&&p==='/js/docs/local-net-pro-plan.js')out=new Response('synthetic module failure',{status:503,headers:{'cache-control':'no-store','content-type':'text/plain'}});
+ if(k==='current'&&mode.includes('bad-reviewed-bank')&&p==='/data/published.json')out=new Response('synthetic fallback unavailable',{status:503,headers:{'cache-control':'no-store'}});
+ else if(mode.includes('bad-net-pro-plan')&&p==='/js/docs/local-net-pro-plan.js')out=new Response('synthetic module failure',{status:503,headers:{'cache-control':'no-store','content-type':'text/plain'}});
  else if(mode.includes('no-worker')&&p==='/sw.js')out=new Response('temporary synthetic worker failure',{status:503,headers:{'cache-control':'no-store','content-type':'text/plain'}});
  else if(k!=='j'&&mode.includes('bad-doc-body')&&p==='/js/docs/lazy-body-ops.js')out=new Response('temporary public tutorial failure',{status:503,headers:{'cache-control':'no-store'}});
  else if(mode.includes('no-verified-document')&&(url.searchParams.has('iti_doc')||['/','/index.html','/tools/network-toolbox'].includes(p)))out=new Response('synthetic source unavailable',{status:503,headers:{'cache-control':'no-store','content-type':'text/plain'}});
  else if(k==='j'||mode.includes('stale-home')&&['/','/index.html'].includes(p)&&!url.searchParams.has('iti_doc')||mode.includes('stale-deep')&&['/tools/network-toolbox','/tools','/learn'].includes(p)&&!url.searchParams.has('iti_doc')||mode.includes('old-worker')&&p==='/sw.js'&&url.searchParams.get('v')===J)out=jResponse(url);
  else {const headers={...req.headers,'user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'};out=await workers[k].fetch(new Request(url,{method:req.method,headers}),assetEnv(k));}
  const h=Object.fromEntries(out.headers.entries());let bytes=Buffer.from(await out.arrayBuffer());
+ if(k==='current'&&/^\/data\/shards\/s\d+\.json$/.test(p)&&out.status===200){
+  if(mode.includes('slow-reviewed-shard'))await sleep(1800);
+  if(mode.includes('bad-reviewed-bank')){
+   const payload=JSON.parse(bytes.toString('utf8'));
+   // Synthetically corrupt a real approved question's text, while keeping
+   // schema/version/count/IDs intact. Test the content guard, not just shape.
+   const q=payload.questions.find(x=>x.id===49);
+   if(q){q.answer='synthetic corrupted answer for QA';bytes=Buffer.from(JSON.stringify(payload));delete h['content-length'];delete h['etag'];}
+  }
+ }
  // Controlled edge layer, AFTER the real Pages Worker and its exact-document
  // validation. No actual external analytics script or private data is loaded.
  if(out.status===200&&/^text\/html\b/i.test(h['content-type']||'')&&

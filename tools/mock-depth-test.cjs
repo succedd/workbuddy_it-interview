@@ -6,9 +6,12 @@ const M=context.window.MockDepth,R=context.window.InterviewRubrics,d=JSON.parse(
 let n=0;
 function check(ok,name){assert.ok(ok,name);console.log("PASS",name);n++}
 const byId=new Map(d.questions.map(q=>[q.id,q]));
-check(Object.keys(R).length===22&&Object.keys(R).every(id=>byId.has(+id)),"22 actual rubric-backed question IDs");
-check(Object.values(R).every(x=>x.criteria.length===5&&x.followup.criteria.length===2&&x.followup.prompt.length>5&&x.followup.reference.length>30),"110 main and 44 dedicated followup checkpoints");
-check(Object.keys(R).every(id=>/^https:\/\//.test(byId.get(+id).source)&&byId.get(+id).aiScore===0),"curated official-reference fields and obsolete scores cleared");
+const legacyIds=[1,36,56,142,381,382,822,837,883,884,1079,1132,1145,1154,1207,1227,1253,1347,1555,1614,2031,2301], approvedIds=[1,5,12,34,36,44,49,56,77,79,86,87,106,133,142,143,160,186,208,375,381,382,623,791,822,837,883,884,888,965,1079,1132,1145,1154,1155,1180,1207,1227,1253,1347,1434,1555,1614,1629,1635,1646,2031,2301];
+check(Object.keys(R).map(Number).sort((a,b)=>a-b).join(",")===approvedIds.join(",")&&approvedIds.every(id=>byId.has(id)),"all authorized actual rubric-backed IDs");
+check(legacyIds.every(id=>R[id].criteria.length===5&&R[id].followup.criteria.length===2&&R[id].followup.prompt.length>5&&R[id].followup.reference.length>30),"original 110 main and 44 dedicated followup checkpoints preserved");
+check(legacyIds.every(id=>/^https:\/\//.test(byId.get(id).source)&&byId.get(id).aiScore===0),"original curated source and obsolete score invariants");
+check(approvedIds.every(id=>{const r=R[id],q=byId.get(id),m=M.coverage(q.answer,r.criteria),f=M.coverage(r.followup.reference,r.followup.criteria);return Array.isArray(r.criteria)&&r.criteria.length>=3&&r.criteria.length<=8&&Array.isArray(r.followup.criteria)&&r.followup.criteria.length>=2&&m.total===r.criteria.length&&m.count===m.total&&f.total===r.followup.criteria.length&&f.count===f.total&&r.followup.prompt.length>5&&r.followup.reference.length>20}),"all approved dedicated main/followup answers self-check; no fake source or semantic score");
+check([...legacyIds,...[5,12,34,44,49,77,79,86,87]].every(id=>byId.get(id).aiScore===0),"invalidated legacy question reference scores are not personal grades");
 check(M.coverage("K8s 使用 POD; Readiness",{length:0}).total===0,"invalid rubric safe");
 const terms=[{label:"就绪探针",any:["readiness","就绪探针"]},{label:"证据",any:["events"]}];
 let c=M.coverage("我会查 readiness 和服务端日志",terms);

@@ -22,11 +22,11 @@
     };
     function bundle(name) { return "js/bundle/bundle-" + name + ".js"; }
     // 等待首字节和传输停滞分别计时，慢速但持续传输的文件不从头重下。
-    async function download(file, attempt, timeout) {
+    async function download(file, attempt, timeout, hard=60000) {
       var controller = new AbortController();
       var abort = function () { controller.abort(); };
       var cancel = setTimeout(abort, timeout);
-      var limit = setTimeout(abort, 60000);
+      var limit = setTimeout(abort, hard);
       var start = performance.now(), result = "网络中断";
       try {
         var res = await fetch(window.itiAsset("/"+file) + (attempt ? "&r=" + attempt : ""), {
@@ -58,6 +58,32 @@
         window.itiLoad.log(file, start, controller.signal.aborted ? "超时" : result, attempt);
       }
     }
+    // Tutorials use the same formal byte/hash validation as boot bundles, but do not
+    // compete before the route needs them. Idle timeout resets only on received bytes.
+    const docsPending=new Map(),docsExecuted=new Set();
+    window.itiPublicDocScript=function(path,ready){
+      if(ready())return Promise.resolve(true);
+      if(!/^\/(?:js\/(?:docs-loader|docs|docs\/lazy-(?:catalog|body-[a-z0-9-]+))\.js|vendor\/(?:marked|purify)\.min\.js)$/.test(path)||!window.ITI_RELEASE?.assets[path])return Promise.resolve(false);
+      if(docsExecuted.has(path))return Promise.resolve(ready());
+      if(docsPending.has(path))return docsPending.get(path);
+      const job=(async()=>{
+        for(let attempt=0;attempt<2;attempt++){
+          if(ready())return true;
+          const source=await download(path.slice(1),attempt,12000,90000);
+          if(source){
+            if(ready())return true;
+            // Never execute an unverified or duplicate script after a slow retry.
+            docsExecuted.add(path);const script=document.createElement("script");
+            script.textContent=source+"\n//# sourceURL="+path;document.head.appendChild(script);script.remove();
+            return !!ready();
+          }
+          if(navigator.onLine===false)break;
+          if(attempt===0)await new Promise(r=>setTimeout(r,400));
+        }
+        return false;
+      })().catch(()=>false).finally(()=>docsPending.delete(path));
+      docsPending.set(path,job);return job;
+    };
     // Cold interview only. Keep advancing transfers (idle timeout) rather than
     // discarding a large metadata response after a fixed twenty seconds.
     // A hard deadline still bounds a stalled or exceptionally slow transfer.
@@ -176,7 +202,7 @@
           status.textContent = "正在准备可用页面…";
           document.getElementById("boot-pct").textContent = "准备页面";
           const fastOK=await load(bundle("fast"), 0, 7000);
-          if(!fastOK&&document.documentElement.classList.contains("iti-shell-home")){
+          if(!fastOK&&(document.documentElement.classList.contains("iti-shell-home")||window.__itiFastHubRoute?.page==="docs")){
             fastAttempted=false;document.documentElement.classList.add("boot-skip");
             document.getElementById("iti-static-status")?.removeAttribute("hidden");
             if(navigator.onLine!==false)timer=setTimeout(start,Math.min(30000,4000*Math.pow(2,rounds++)));

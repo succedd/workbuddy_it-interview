@@ -237,7 +237,7 @@ svg.ic { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
   height: calc(100vh - var(--topbar-h)); overflow-y: auto;
 }
 .main { flex: 1; min-width: 0; padding: 22px 26px 60px; }
-.container { max-width: 1180px; margin: 0 auto; opacity: 1; }
+.container { max-width: min(1180px, 100%); margin: 0 auto; opacity: 1; }
 .container-wide { max-width: 100%; }
 
 /* ============ Sidebar tree ============ */
@@ -3120,6 +3120,11 @@ body.keyboard-open .quiz-pager {
   width: 100%;
   max-width: 100%;
 }
+
+/* Legacy layout guards, previously inline in index.html; retain full-style behavior. */
+.home-learning,.home-learning > .grid.grid-cols-2 {grid-template-columns:minmax(0,1fr)}
+.home-learning > *,.home-learning .wk-stats,.home-learning .wk-bars,.home-learning .heat-grid{min-width:0;max-width:100%}
+.home-learning .heat-grid{grid-template-columns:repeat(7,minmax(0,1fr)) !important}
 
 /* ===== hub.css ===== */
 /* 总站和工具区共用原站的主题、字号和布局宽度。 */

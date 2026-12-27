@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {assertPublicQuality,removeStalePublicCovers} from './public-quality-build-gate.mjs';
 /**
  * 组装 Cloudflare Pages 的发布目录 dist/
  * ---------------------------------------------------------------
@@ -280,8 +281,10 @@ if (CHECK_ONLY) {
 }
 
 // ---------- 2) 对齐数据分片 + 校验指纹 + 生成/清理分享页 ----------
+assertPublicQuality(ROOT);
 syncDataShards();
 checkDataConsistency();
+removeStalePublicCovers(ROOT);
 checkOgImages();
 validateQuestionData();
 generateSharePages();

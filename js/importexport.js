@@ -226,10 +226,16 @@
   };
 
   IE.restore = async function (payload, mode) {
+    if(mode==="overwrite"||Array.isArray(payload.questions)&&payload.questions.length){
+      // Imported local questions are not a verified current public bank.
+      // Only dataset metadata is invalidated; user's separate records/settings
+      // keep the existing import mode behavior.
+      await db.settings.bulkDelete(["cloudSyncedAt","shardMap","answerSync","reviewsSyncedAt","removedMap","absorbedRemoteAt"]);
+    }
     if (mode === "overwrite") {
       await Promise.all([db.categories.clear(), db.positions.clear(), db.positionSkills.clear(), db.questions.clear(), db.questionVersions.clear(), db.favorites.clear(), db.histories.clear(), db.aiGenerateLogs.clear(), db.importLogs.clear()]);
     }
-    const add = async (table, arr) => { if (Array.isArray(arr)) { for (const r of arr) { delete r.id; await db[table].add(r); } } };
+    const add = async (table, arr) => { if (Array.isArray(arr)) { for (const r of arr) { delete r.id; await db[table].add(table==="questions"?{...r,_qualityImported:true}:r); } } };
     await add("categories", payload.categories);
     await add("positions", payload.positions);
     await add("positionSkills", payload.positionSkills);

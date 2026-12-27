@@ -5,12 +5,13 @@
   const catalogPath="/js/docs/lazy-catalog.js", requests=new Map();
   function script(path, ready){
     if(ready())return Promise.resolve(true);
+    if(window.itiPublicDocScript)return window.itiPublicDocScript(path,ready);
     if(requests.has(path))return requests.get(path);
     const job=new Promise(resolve=>{
       const tag=document.createElement("script");let done=false;
       const finish=ok=>{if(done)return;done=true;clearTimeout(timer);tag.remove();resolve(ok&&ready());};
       const timer=setTimeout(()=>finish(false),35000);
-      tag.src=window.itiAsset?window.itiAsset(path):path;tag.async=true;
+      tag.src=window.itiAsset?window.itiAsset(path):path;tag.async=true;const h=window.ITI_RELEASE?.assets[path]?.sha256;if(h){tag.integrity="sha256-"+btoa(String.fromCharCode(...h.match(/../g).map(x=>parseInt(x,16))));tag.crossOrigin="anonymous";}
       tag.onload=()=>finish(true);tag.onerror=()=>finish(false);document.head.appendChild(tag);
     }).finally(()=>requests.delete(path));
     requests.set(path,job);return job;
