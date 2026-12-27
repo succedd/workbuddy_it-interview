@@ -65,4 +65,6 @@ const malformed=t.analyzeLog('Windows IP Configuration\nIPv4 Address . . . : 999
 for(const sys of Object.values(t.commandLists))for(const [cmd,desc] of Object.values(sys)){
  ok(!/[;&|<>]/.test(cmd),'fixed non-chained command');ok(desc.length>0,'explanation');
 }
-console.log('network total assertions passed:',n,'including guide, Navigation Timing, fixed commands, log rules and privacy');
+eq(t.safeFavoriteIds(['proDiag','proPlan','proDiag','__proto__','198.51.100.137','proHar',null,{},'speed']),['proDiag','proPlan','proHar','speed']);
+eq(t.safeFavoriteIds({proDiag:true}),[]);eq(t.safeFavoriteIds('proDiag'),[]);
+console.log('network total assertions passed:',n,'including guide, Navigation Timing, fixed commands, log rules, favorites ID validation and privacy');

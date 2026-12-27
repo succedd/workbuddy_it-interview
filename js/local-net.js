@@ -372,19 +372,112 @@
     if(!/^https:\/\/[^?#\s]+$/.test(MULTINODE_WEB_TEST_URL))return '';
     return '<aside class="ln-external"><span class="ln-origin ln-origin-external">第三方 <span aria-hidden="true">↗</span></span><h3>04 · 全国三网拨测（ITDOG 提供）</h3><p>想知道同一网站在电信、移动、联通访问快不快？打开第三方页面后，手动输入你要测试的网站。检测由 ITDOG 处理，免费次数以对方为准。请勿提交内网或敏感地址。本页不会传递任何输入。</p><a href="'+esc(MULTINODE_WEB_TEST_URL)+'" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank">打开全国三网拨测 ↗</a></aside>';
   }
+  const proCategories = [
+    ['proDiag','专业诊断台','命令 → 证据 → 报告','DNS HTTP HTTPS SSL TLS curl dig nslookup Resolve-DnsName ipconfig ip addr ifconfig ping delay 延迟 抖动 丢包 tracert traceroute MTR 路由 Test-NetConnection TCP 单端口 网络 不通 拒绝 超时 证书 日志 命令 网页 状态 重定向 诊断 排障 报告'],
+    ['proPlan','专业 IP 规划','VLSM · 批量 · 精确汇总','IP IPv4 IPv6 CIDR VLSM 子网 网段 规划 主机数 变长 掩码 包含 冲突 重叠 聚合 汇总 范围 route 地址 range CSV'],
+    ['proRef','协议与工程计算','端口 · HTTP · MTU/MSS/BDP','协议 端口 HTTP 状态码 IANA TCP UDP SCTP 服务 K8s Kubernetes etcd Kafka PostgreSQL MySQL SSH Redis 6443 9092 MTU MSS BDP 带宽 时延 RTT 传输 负载'],
+    ['proHar','HTTP 访问记录','HAR · 瀑布 · 慢请求','HTTP HTTPS API HAR 浏览器 Network 瀑布图 请求 耗时 加载 慢 状态码 重定向 资源 分析 隐私 证据']
+  ];
   const allCategories=addCategories.concat(categories);
+  const fullCategories=proCategories.concat(allCategories);
+  const toolById=Object.fromEntries(fullCategories.map(row=>[row[0],row]));
+  const proModules={
+    proDiag:['ITINetProDiag','/js/docs/local-net-pro-diag.js'],
+    proPlan:['ITINetProPlan','/js/docs/local-net-pro-plan.js'],
+    proRef:['ITINetProRef','/js/docs/local-net-pro-ref.js'],
+    proHar:['ITINetProHar','/js/docs/local-net-pro-har.js']
+  };
+  const proLoads=new Map();
+  // One optional public, exact-hash script per selected professional workspace.
+  // No remote fallback, no speculative requests; a slow link has an explicit retry.
+  function loadPro(id){
+    const [name,path]=proModules[id];
+    if(root[name]?.mount)return Promise.resolve(root[name]);
+    if(proLoads.has(id))return proLoads.get(id);
+    const p=new Promise((resolve,reject)=>{
+      const document=root.document, script=document.createElement('script'), meta=root.ITI_RELEASE?.assets?.[path];
+      if(root.ITI_RELEASE&&!meta){reject(Error('当前版本缺少专业模块'));return;}
+      let finished=false;
+      const done=(ok)=>{
+        if(finished)return;finished=true;clearTimeout(timer);script.onload=script.onerror=null;
+        if(ok&&root[name]?.mount){resolve(root[name]);}else{script.remove();reject(Error('专业模块暂未加载'));}
+      };
+      const timer=setTimeout(()=>done(false),12000);
+      script.src=root.itiAsset?root.itiAsset(path):path;
+      if(meta){script.integrity='sha256-'+btoa(String.fromCharCode(...meta.sha256.match(/../g).map(x=>parseInt(x,16))));script.crossOrigin='anonymous';}
+      script.onload=()=>done(true);script.onerror=()=>done(false);script.async=true;script.fetchPriority='high';document.head.appendChild(script);
+    });
+    proLoads.set(id,p);p.catch(()=>{if(proLoads.get(id)===p)proLoads.delete(id);});
+    return p;
+  }
+  const favoriteKey='iti_network_favorites_v1';
+  function safeFavoriteIds(input){return Array.isArray(input)?[...new Set(input.filter(x=>typeof x==='string'&&Object.hasOwn(toolById,x)))].slice(0,fullCategories.length):[];}
+  const professionalNav='<div class="ln-pro-navgroup"><h3>专业工作区</h3><nav aria-label="专业工作区" class="ln-nav ln-pro-nav">'+proCategories.map(([id,title,desc])=>'<button type="button" data-pro-cat="'+id+'" aria-pressed="false"><b>'+title+'</b><span>'+desc+'</span></button>').join('')+'</nav></div>';
   const navGroup=(title,arr)=>'<div class="ln-navgroup"><h3>'+title+'</h3><nav aria-label="'+title+'" class="ln-nav ln-nav-'+arr.length+'">'+arr.map(([id,t,caption],i)=>'<button type="button" data-cat="'+id+'" aria-pressed="false"><b>'+t+'</b><span>'+caption+'</span></button>').join('')+'</nav></div>';
   function mount(el){
     if(!el || !el.addEventListener)throw new TypeError('需要有效的挂载节点');
     if(typeof el.__lnDispose==='function')el.__lnDispose();
-    el.innerHTML='<div class="ln-box"><header class="ln-top"><div><div class="ln-kicker"><i aria-hidden="true"></i> 本地工具 · NETWORK</div><h2>网络工具箱</h2><p>网站打不开或访问慢？先排查原因，再查命令、看结果、计算网段。工具在浏览器内处理，不上传输入，不自动联网检测。</p></div></header>'+
-      '<label class="ln-search"><span>找工具</span><input type="search" data-search placeholder="输入用途，如「打不开」「掩码」「网速」" maxlength="70" autocomplete="off"></label>'+
-      '<div class="ln-legend"><span class="ln-origin ln-origin-own"><span aria-hidden="true">〈/〉</span>自研</span><span>以下自研工具在浏览器内运行。</span></div>'+navGroup('01 · 我遇到了网络问题',addCategories.slice(0,2))+navGroup('02 · 命令与日志',addCategories.slice(2,4))+navGroup('03 · 计算与速查',categories)+
-      '<p class="ln-nohits" role="status" hidden>没有匹配的工具，试试“打不开”“命令”“网段”或“带宽”。</p><div class="ln-panels"></div>'+
-      externalCard()+'<footer class="ln-foot">口径参考：IANA 服务端口及特殊地址登记表、RFC 3021 / 4291 / 5952。速率采用十进制 SI 或显式二进制单位。</footer></div>';
+    el.innerHTML='<div class="ln-box ln-engineer"><header class="ln-top"><div><div class="ln-kicker"><i aria-hidden="true"></i> IT智汇 · 本地工具</div><h2>网络工程师工作台</h2><p>把排障证据、地址规划与协议计算放在一起。在浏览器本地运行，不上传日志，不代你探测目标。</p></div>'+
+      '<div class="ln-mode-switch" role="group" aria-label="使用模式"><button type="button" data-mode="pro" aria-pressed="true">专业模式</button><button type="button" data-mode="basic" aria-pressed="false">新手向导与基础工具</button></div></header>'+
+      '<div class="ln-pro-search-row"><label class="ln-search"><span>找工具</span><input type="search" data-search placeholder="例如 DNS、VLSM、tracert、MTU、子网掩码" maxlength="70" autocomplete="off"></label><button type="button" data-favorite-toggle aria-pressed="false" class="ln-favorite-toggle">☆ 收藏当前工具</button></div>'+
+      '<div class="ln-favorites"><b>常用收藏</b><div data-favorite-list></div><span class="ln-favorite-note" role="status" data-favorite-status></span></div>'+
+      '<div class="ln-pro-legend"><span class="ln-origin ln-origin-own"><span aria-hidden="true">〈/〉</span>自研</span><span>本地计算 / 日志解读（只读资料）</span><span>本站网页耗时（浏览器已有记录）</span><span>全国三网（第三方探针入口）</span></div>'+professionalNav+
+      '<details class="ln-base-tools"><summary><b>基础工具（9 项）</b><span>故障向导 · 工具速查 · IP 换算</span></summary>'+navGroup('01 · 我遇到了网络问题',addCategories.slice(0,2))+navGroup('02 · 命令与日志',addCategories.slice(2,4))+navGroup('03 · 计算与速查',categories)+'</details>'+
+      '<p class="ln-nohits" role="status" hidden>没有匹配的工具，可试试 DNS、IP、VLSM、HTTP、Ping、MTU 或带宽。</p><div class="ln-panels"></div>'+
+      externalCard()+'<footer class="ln-foot">口径参考：IANA 服务端口及特殊地址登记表、RFC 3021 / 4291 / 5952。专业工具以面板内的来源说明为准。收藏仅保存本机工具 ID，输入和日志不保存。</footer></div>';
     const box=el.firstElementChild, find=(q,base=box)=>base.querySelector(q), all=(q,base=box)=>Array.from(base.querySelectorAll(q)), listeners=[];
     const listen=(name,fn)=>{box.addEventListener(name,fn);listeners.push([name,fn]);};
-    let active='',pager=null,disposed=false;
+    let active='',pager=null,disposed=false,mode='pro',favorites=[];
+    const proDisposers=new Map();
+    try{favorites=safeFavoriteIds(JSON.parse(root.localStorage.getItem(favoriteKey)||'[]'));}catch{}
+    const getButton=id=>find('[data-cat="'+id+'"],[data-pro-cat="'+id+'"]');
+    const favoriteStatus=message=>{find('[data-favorite-status]').textContent=message||'';};
+    function renderFavorites(){
+      const container=find('[data-favorite-list]');
+      container.replaceChildren();
+      if(!favorites.length){const hint=document.createElement('span');hint.textContent='把常用工具加入这里';container.append(hint);}
+      else favorites.forEach(id=>{const b=document.createElement('button');b.type='button';b.dataset.favoriteGo=id;b.textContent=toolById[id][1];container.appendChild(b);});
+      const button=find('[data-favorite-toggle]'), saved=favorites.includes(active);
+      button.disabled=!active;button.setAttribute('aria-pressed',String(saved));
+      button.textContent=saved?'★ 已收藏':'☆ 收藏当前工具';
+      button.setAttribute('aria-label',(saved?'取消收藏':'收藏')+(toolById[active]?.[1]||'当前工具'));
+    }
+    function toggleFavorite(){
+      if(!toolById[active])return;
+      const exists=favorites.includes(active);
+      favorites=exists?favorites.filter(id=>id!==active):safeFavoriteIds(favorites.concat(active));
+      let kept=true;try{root.localStorage.setItem(favoriteKey,JSON.stringify(favorites));}catch{kept=false;}
+      renderFavorites();favoriteStatus(exists?'已取消收藏':kept?'已收藏（本机）':'浏览器存储受限，本次会话已收藏');
+    }
+    function setMode(next,preferred){
+      mode=next==='basic'?'basic':'pro';
+      all('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+      find('[data-search]').value='';
+      all('[data-cat],[data-pro-cat]').forEach(b=>b.hidden=false);
+      all('.ln-navgroup').forEach(g=>g.hidden=false);
+      find('.ln-pro-navgroup').hidden=mode==='basic';
+      const basic=find('.ln-base-tools');basic.hidden=false;basic.open=mode==='basic'||(!proModules[preferred]&&!!preferred);
+      find('.ln-panels').hidden=false;find('.ln-nohits').hidden=true;find('.ln-external').hidden=false;
+      show(preferred||(mode==='basic'?'guide':'proDiag'));
+    }
+    function mountProfessional(id,section){
+      if(disposed||!section.isConnected||section.dataset.proState==='loading'||section.dataset.proState==='ready')return;
+      section.dataset.proState='loading';section.replaceChildren();
+      const loading=document.createElement('p');loading.setAttribute('role','status');loading.textContent='正在打开专业模块…';section.append(loading);
+      loadPro(id).then(mod=>{
+        if(disposed||!section.isConnected)return;
+        section.replaceChildren();
+        const cleanup=mod.mount(section,core);
+        if(typeof cleanup==='function')proDisposers.set(id,cleanup);
+        section.dataset.proState='ready';
+      }).catch(()=>{
+        if(disposed||!section.isConnected)return;
+        section.dataset.proState='error';section.replaceChildren();
+        const error=document.createElement('p');error.setAttribute('role','alert');error.textContent='此专业模块未能打开。基础工具仍可使用。';
+        const retry=document.createElement('button');retry.type='button';retry.className='ln-primary';retry.dataset.proRetry=id;retry.textContent='重试打开';
+        section.append(error,retry);
+      });
+    }
     function renderPort(){
       const formEl=find('form[data-tool="ports"]'), out=find('[data-ports]');const q=formEl.elements.query.value;
       let rows;try{rows=lookup(q,formEl.elements.proto.value);}catch(e){rows=[];}
@@ -441,19 +534,30 @@
       }
     }
     function show(id){
-      const btn=find('[data-cat="'+id+'"]');if(!btn||btn.hidden)return;
+      const btn=getButton(id);if(!btn||btn.hidden)return;
       let section=find('[data-section="'+id+'"]');
-      if(!section){section=document.createElement('section');section.className='ln-work';section.dataset.section=id;section.innerHTML=panel(id);find('.ln-panels').appendChild(section);
-        all('form[data-tool]',section).forEach(f=>render(f.dataset.tool));if(id==='commands')renderAddon(id);}
-      all('[data-section]').forEach(x=>x.hidden=x!==section); all('[data-cat]').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));active=id;
+      if(!section){
+        section=document.createElement('section');section.className='ln-work';section.dataset.section=id;find('.ln-panels').appendChild(section);
+        if(proModules[id]){section.dataset.proPane='1';mountProfessional(id,section);}
+        else{section.innerHTML=panel(id);all('form[data-tool]',section).forEach(f=>render(f.dataset.tool));if(id==='commands')renderAddon(id);}
+      }
+      all('[data-section]').forEach(x=>x.hidden=x!==section);all('[data-cat],[data-pro-cat]').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));active=id;
+      if(!proModules[id])find('.ln-base-tools').open=true;
+      renderFavorites();favoriteStatus('');
     }
     function search(){
-      const q=find('[data-search]').value.trim().toLowerCase(),words=q.split(/\s+/).filter(Boolean);let first='';
-      for(const [id,t,sub,k] of allCategories){const hay=(t+' '+sub+' '+k).toLowerCase(),b=find('[data-cat="'+id+'"]');b.hidden=!words.every(x=>hay.includes(x));if(!b.hidden&&!first)first=id;}
+      const q=find('[data-search]').value.trim().toLowerCase(),words=q.split(/\s+/).filter(Boolean);
+      const hits={pro:[],basic:[]};
+      for(const [id,t,sub,k] of fullCategories){const hay=(t+' '+sub+' '+k).toLowerCase(),b=getButton(id);b.hidden=!words.every(x=>hay.includes(x));if(!b.hidden)hits[proModules[id]?'pro':'basic'].push(id);}
       for(const g of all('.ln-navgroup'))g.hidden=!all('[data-cat]:not([hidden])',g).length;
+      const proVisible=hits.pro.length&&(mode==='pro'||!!q),base=find('.ln-base-tools');
+      find('.ln-pro-navgroup').hidden=!proVisible;base.hidden=!hits.basic.length;
+      if(q&&hits.basic.length)base.open=true;else if(!q)base.open=mode==='basic'||!proModules[active];
+      const ids=mode==='basic'?[...hits.basic,...(proVisible?hits.pro:[])]:[...(proVisible?hits.pro:[]),...hits.basic];
       const ext=find('.ln-external'),extMatch=!!ext&&words.every(x=>'全国三网拨测 外部服务 itdog 多节点 线路测速 网站访问性能 电信 移动 联通'.includes(x));if(ext)ext.hidden=!extMatch;
-      find('.ln-nohits').hidden=Boolean(first)||extMatch;find('.ln-panels').hidden=!first;
-      if(first&&(!active||find('[data-cat="'+active+'"]').hidden))show(first);
+      find('.ln-nohits').hidden=!!ids.length||extMatch;find('.ln-panels').hidden=!ids.length;
+      if(ids.length&&!ids.includes(active))show(ids[0]);
+      find('[data-favorite-toggle]').disabled=!ids.includes(active);
     }
     function stale(f){
       const key=f.dataset.tool;
@@ -461,11 +565,17 @@
       const out=find('[data-result="'+key+'"]');out.classList.remove('ln-error');out.classList.add('ln-pending');
       find('[data-body]',out).textContent='';find('[data-copy]',out).hidden=true;find('.ln-status',out).textContent='输入已更改，请重新计算。';if(key==='plan')pager=null;
     }
-    listen('input',e=>{if(e.target.matches('[data-search]')){search();return;}const f=e.target.closest('form');if(f?.dataset.tool)stale(f);else if(f?.dataset.addon)addonClear(f.dataset.addon);});
-    listen('change',e=>{const f=e.target.closest('form');if(f?.dataset.tool&&e.target.matches('select'))stale(f);else if(f?.dataset.addon)addonClear(f.dataset.addon);if(e.target.closest('[data-command-fields]'))renderAddon('commands');});
-    listen('submit',e=>{const f=e.target.closest('form');if(!f)return;e.preventDefault();if(f.dataset.tool)render(f.dataset.tool);else if(f.dataset.addon)renderAddon(f.dataset.addon);});
+    listen('input',e=>{if(e.target.closest('[data-pro-pane]'))return;if(e.target.matches('[data-search]')){search();return;}const f=e.target.closest('form');if(f?.dataset.tool)stale(f);else if(f?.dataset.addon)addonClear(f.dataset.addon);});
+    listen('change',e=>{if(e.target.closest('[data-pro-pane]'))return;const f=e.target.closest('form');if(f?.dataset.tool&&e.target.matches('select'))stale(f);else if(f?.dataset.addon)addonClear(f.dataset.addon);if(e.target.closest('[data-command-fields]'))renderAddon('commands');});
+    listen('submit',e=>{if(e.target.closest('[data-pro-pane]'))return;const f=e.target.closest('form');if(!f)return;e.preventDefault();if(f.dataset.tool)render(f.dataset.tool);else if(f.dataset.addon)renderAddon(f.dataset.addon);});
     listen('click',async e=>{
       const b=e.target.closest('button');if(!b||b.disabled)return;
+      if(b.dataset.proRetry){mountProfessional(b.dataset.proRetry,b.closest('[data-pro-pane]'));return;}
+      if(b.closest('[data-pro-pane]'))return;
+      if(b.dataset.mode){setMode(b.dataset.mode);return;}
+      if(b.hasAttribute('data-favorite-toggle')){toggleFavorite();return;}
+      if(b.dataset.favoriteGo){const id=b.dataset.favoriteGo;setMode(proModules[id]?'pro':mode,id);return;}
+      if(b.dataset.proCat){show(b.dataset.proCat);return;}
       if(b.dataset.cat){show(b.dataset.cat);return;}
       if(b.hasAttribute('data-timing')){renderAddon('timing');return;}
       if(b.hasAttribute('data-log-clear')){const f=find('[data-addon=logs]');f.elements.log.value='';addonClear('logs');f.elements.log.focus();return;}
@@ -494,10 +604,11 @@
         speed:{rate:'1',ru:'Gbit/s',size:'10',su:'GB'}}[b.dataset.ex];
         if(ex){Object.entries(ex).forEach(([k,v])=>f.elements[k].value=v);render(f.dataset.tool);}}
     });
-    show('guide');
-    function dispose(){disposed=true;listeners.forEach(([n,f])=>box.removeEventListener(n,f));if(box.parentNode===el)box.remove();if(el.__lnDispose===dispose)delete el.__lnDispose;}
+    setMode('pro');
+    function dispose(){disposed=true;proDisposers.forEach(fn=>{try{fn();}catch{}});proDisposers.clear();listeners.forEach(([n,f])=>box.removeEventListener(n,f));box.replaceChildren();if(box.parentNode===el)box.remove();if(el.__lnDispose===dispose)delete el.__lnDispose;}
     el.__lnDispose=dispose;return dispose;
   }
-  if(typeof module==='object'&&module.exports)module.exports={network,fmt,fmt4,fmt6,hostInfo,plan,compare,convert,transfer,tag,lookup,duration,ports,mount,guideAdvice,timingStats,analyzeLog,commandLists};
+  const core=Object.freeze({network,fmt,fmt4,fmt6,hostInfo,plan,compare,convert,transfer,tag,lookup,duration,ports,guideAdvice,timingStats,analyzeLog,commandLists});
+  if(typeof module==='object'&&module.exports)module.exports={...core,mount,safeFavoriteIds};
   if(root)root.ITLocalNet=Object.freeze({mount});
 })(typeof window==='object'?window:null);

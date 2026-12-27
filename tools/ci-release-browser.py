@@ -84,10 +84,16 @@ async def modern(b):
  ctrl('phase=previous&fault=&clear=1');c,errs=await context(b,media=True)
  editor=await page(c,'/tools/html-runner','#hr-grid');await editor.locator('#hr-file').set_input_files({'name':'ci-fixture.html','mimeType':'text/html','buffer':b'<p>unpublished synthetic draft</p>'});await wait(editor,"document.querySelector('#hr-html').value.includes('unpublished synthetic draft')")
  rec=await page(c,'/tools/screen-recorder?v='+P,'#sr-state');await rec.locator('#sr-countdown').uncheck();await rec.locator('#sr-system').uncheck();await rec.locator('#sr-mic').uncheck();await rec.locator('#sr-start').click();await expect(rec.locator('#sr-state')).to_have_text('● 正在录制');t1=await editor.evaluate('performance.timeOrigin');t2=await rec.evaluate('performance.timeOrigin');ok(True,'prior exact public HTML and isolated recorder actually active')
+ oldnet=await page(c,'/tools/network-toolbox','.ln-box')
+ if await oldnet.locator('[data-mode=basic]').count():await oldnet.locator('[data-mode=basic]').click()
+ await oldnet.locator('[data-cat=logs]').click()
+ await oldnet.locator('[data-addon=logs] textarea').fill('synthetic unpublished diagnostic private draft')
+ tn=await oldnet.evaluate('performance.timeOrigin')
  idle=await page(c,'/tools','#hub-content');await ready(idle,P);await wait(idle,'()=>!!navigator.serviceWorker.controller');await idle.evaluate("localStorage.setItem('ci-modern-record','keep');localStorage.setItem('it_hub_theme','aurora')")
  await idle.bring_to_front();ctrl('phase=current&fault=&clear=1');await c.set_offline(True);await asyncio.sleep(.2);await c.set_offline(False)
  await wait(idle,"window.PAGE_VER==='"+V+"'",secs=95);await expect(idle.locator('#iti-update-panel strong')).to_have_text('更新成功',timeout=20000);ok(True,'real previous release automatically prepares/verifies/applies actual new release without clicks')
  ok(await editor.evaluate('performance.timeOrigin')==t1 and await editor.evaluate('window.PAGE_VER')==P and await editor.locator('#hr-html').input_value()=='<p>unpublished synthetic draft</p>','busy old editor draft stays unchanged')
+ ok(await oldnet.evaluate('performance.timeOrigin')==tn and await oldnet.evaluate('window.PAGE_VER')==P and await oldnet.locator('[data-addon=logs] textarea').input_value()=='synthetic unpublished diagnostic private draft','busy old network diagnostic draft stays unchanged across another tab applying the new release')
  ok(await rec.evaluate('performance.timeOrigin')==t2 and await rec.locator('meta[name="iti-recorder-version"]').get_attribute('content')==P and '正在录制' in await rec.locator('#sr-state').inner_text(),'busy old isolated recorder stays recording');await rec.locator('#sr-stop').click();await expect(rec.locator('#sr-state')).to_have_text('录制完成');ok(True,'old isolated recorder still stops normally')
  await idle.goto(O+'/',wait_until='commit');await home(idle,V);await c.set_offline(True);await idle.reload(wait_until='commit');await home(idle,V);ok(await idle.evaluate("localStorage.getItem('ci-modern-record')==='keep'&&localStorage.getItem('it_hub_theme')==='aurora'"),'verified new version and local data survive offline refresh');ok(not errs,'modern path no page errors '+str(errs));await c.close()
 async def native_slow_shell(b):
@@ -131,7 +137,7 @@ async def featured_home(b):
  await future.clock.set_fixed_time('2030-01-01T00:00:00Z');await future.goto(O+'/',wait_until='domcontentloaded');await home(future,V)
  await expect(future.locator('.featured-tools .tool-new:visible')).to_have_count(0)
  await future.close()
- rows=ctrl()['requests']; blocked=('/js/local-diff.js','/js/local-net.js','/css/local-diff.css','/css/local-net.css','/js/recorder-runtime.js','/js/video-ratio.js','/js/html-runner.js')
+ rows=ctrl()['requests']; blocked=('/js/local-diff.js','/js/local-net.js','/css/local-diff.css','/css/local-net.css','/js/recorder-runtime.js','/js/video-ratio.js','/js/html-runner.js','/js/docs/local-net-pro-diag.js','/js/docs/local-net-pro-plan.js','/js/docs/local-net-pro-ref.js','/js/docs/local-net-pro-har.js')
  ok(not [r['path'] for r in rows if r['path'] in blocked],'homepage cards never preload the six tools')
  ok(not errs,'no feature-card browser errors');await c.close()
  # Browsers with JS disabled still have six usable links and no misleading permanent NEW badge.
@@ -152,3 +158,7 @@ async def main():
   print('CI_BROWSER_GATE_PASS',N,flush=True)
  finally:proc.terminate();proc.wait(timeout=10)
 asyncio.run(main())
+# The advanced local network suite is deliberately isolated from the whole-site
+# fixture and makes no external probes or account requests.
+import sys
+subprocess.run([sys.executable,"tools/network-pro-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4578"})

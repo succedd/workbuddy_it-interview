@@ -1,8 +1,23 @@
 {
-  "version": "20261227e",
-  "previous": "20261227d",
+  "version": "20261227f",
+  "previous": "20261227e",
   "date": "2026-12-27",
   "records": [
+    {
+      "id": "network-engineer-workbench",
+      "date": "2026-12-27",
+      "version": "20261227f",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "网络工程师工作台",
+      "summary": "本地证据排障、专业IP规划、协议计算与HAR分析。",
+      "changes": [
+        "专业默认与新手模式，中英文查找和本机工具收藏",
+        "诊断证据、VLSM、批量网段、协议端口和本地HAR分析"
+      ],
+      "href": "/tools/network-toolbox"
+    },
     {
       "id": "home-entry-update-recovery",
       "date": "2026-12-27",

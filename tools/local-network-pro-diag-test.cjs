@@ -1,0 +1,61 @@
+'use strict';
+const assert=require('node:assert/strict'),t=require('../js/docs/local-net-pro-diag.js');
+let n=0;const ok=(x,m)=>{assert.ok(x,m);n++};const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++};const no=(f,m)=>{assert.throws(f,undefined,m);n++};
+const get=(r,k)=>r.metrics.find(p=>p[0]===k)?.[1];
+const parsed=(raw,k)=>t.analyzeEvidence(raw,k);
+for(const h of ['example.com','a-b.example.','localhost','192.0.2.2','2001:db8::1','[::ffff:192.0.2.5]','xn--fiqs8s.example'])ok(t.validateHost(h),'valid targets');
+for(const h of ['','0.0.0.999','1.2.3.04','127.0.0.1:80','::gg','1::2::3',':::',':1:2:3:4:5:6:7:8','https://example.com/','example.com?user=x','foo&whoami','a;date','x|curl','x\ncmd','a\'b','"a"','`pwd`','$(id)','foo bar','-foo','a*','fe80::1%eth0','foo\\bar','name@evil','中文.example'])no(()=>t.validateHost(h),h);
+for(const x of ['0','-1','65536','1.5','80;whoami','1e3',' 443','abc',''])no(()=>t.validatePort(x));eq(t.validatePort('65535'),65535);eq(t.validatePort('1'),1);
+for(const os of ['win','linux','mac'])for(const p of ['dns','http','tls','ip','ping','route','port','gateway','mtu','udp','firewall','proxy']){
+ const c=t.command(os,p,'example.com','443','A','https','/api/status');
+ ok(c.text&&c.hint,'command + limitations');ok(!/--insecure|(?:^|\s)-k(?:\s|$)|sudo\s|\b(?:flush|reset|delete|disable\s+firewall)\b/i.test(c.text),'no unsafe modifications or bypass');
+ if(['http','tls','proxy'].includes(p)){ok(c.text.includes('--connect-timeout 5')&&c.text.includes('--max-time 15')&&c.text.includes('/api/status'),'bounded HTTP');ok(!/(^|\s)-L(\s|$)|--location\b/.test(c.text),'no redirects to other target');}
+}
+eq(t.command('mac','ping','2001:db8::1').text.startsWith('ping6 '),true);
+ok(t.command('linux','dns','2001:db8::1','443','PTR').text.includes('-x'));
+no(()=>t.command('linux','dns','example.com','443','PTR'));no(()=>t.command('win','dns','192.0.2.1','443','A'));no(()=>t.command('win','dns','example.com','443','ANY'));no(()=>t.command('__proto__','dns','x'));no(()=>t.command('win','x','x'));
+for(const x of ['/bad?token=x','/x;cmd',"/x'&",'/a b','a','/x\n','/x%22'])no(()=>t.command('linux','http','example.com',443,'A','https',x));
+const dns=parsed(';; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 42\n;; flags: qr rd ra; QUERY: 1, ANSWER: 7, AUTHORITY: 0, ADDITIONAL: 0\n;; ANSWER SECTION:\nprivate-canary.example. 90 IN A 192.0.2.13\nprivate-canary.example. 100 IN AAAA 2001:db8::9\nprivate-canary.example. 100 IN CNAME secret.example.\nprivate-canary.example. 300 IN MX 5 hidden.example.\nprivate-canary.example. 35 IN TXT "SECRET_TOKEN"\nprivate-canary.example. 100 IN NS ns1.secret.example.\nprivate-canary.example. 120 IN SOA ns.example.test. admin.example.test. 1 2 3 4 5\n;; AUTHORITY SECTION:\nprivate-canary.example. 42 IN NS hidden.example.\n;; Query time: 15 msec\n;; SERVER: 192.0.2.53#53','auto');
+eq(dns.kind,'dns');eq(get(dns,'DNS 答案数（报文头）'),'7');eq(get(dns,'答案 TTL 范围'),'35～300 秒');eq(get(dns,'本次 DNS 查询耗时'),'15 ms');ok(get(dns,'识别到的答案记录').includes('TXT × 1'));ok(!get(dns,'识别到的答案记录').includes('NS × 2'));
+for(const stat of ['NXDOMAIN','SERVFAIL','REFUSED','NOERROR']){const r=parsed(';; ->>HEADER<<- opcode: QUERY, status: '+stat+', id: 3\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 0','dns');ok(get(r,'查询状态').includes(stat));if(stat==='NOERROR')ok(r.notes.join('').includes('不等于 NXDOMAIN'));}
+const table=parsed('Name Type TTL Section IPAddress\nsecret.example A 300 Answer 192.0.2.15\nsecret.example AAAA 100 Answer 2001:db8::44','auto');eq(table.kind,'dns');eq(get(table,'答案 TTL 范围'),'100～300 秒');eq(get(table,'识别到的答案记录'),'A × 1；AAAA × 1');
+const property=parsed('Name : private-canary.example\nType : PTR\nTTL : 42\nSection : Answer\nNameHost : hidden.example','auto');eq(property.kind,'dns');eq(get(property,'答案 TTL 范围'),'42～42 秒');eq(get(property,'识别到的答案记录'),'PTR × 1');
+const lookup=parsed('Server: private-canary.example\nAddress: 192.0.2.53\n\nName: secret.example\nAddresses: 2001:db8::1\n          192.0.2.10','dns');eq(get(lookup,'识别到的答案记录'),'AAAA × 1；A × 1');ok(!JSON.stringify(lookup).includes('192.0.2.53'));
+const onlyResolver=parsed('Server: private-canary.example\nAddress: 192.0.2.53','dns');eq(onlyResolver.confidence,'片段不足');
+const timeout=parsed('DNS request timed out.\n*** resolver.example timed-out','dns');ok(get(timeout,'查询状态').includes('超时'));
+const ping1=parsed('4 packets transmitted, 4 received, 0% packet loss, time 3000ms\nrtt min/avg/max/mdev = 1.2/2.4/3.5/0.5 ms','auto');
+const ping2=parsed('4 packets transmitted, 4 received, 0% packet loss, time 3000ms\nrtt min/avg/max/mdev = 200/760.4/1200/90.1 ms','ping');
+ok(get(ping1,'RTT 最小 / 平均 / 最大')!==get(ping2,'RTT 最小 / 平均 / 最大'));eq(ping1.confidence,'小样本');
+const ping3=parsed('数据包: 已发送 = 4，已接收 = 3，丢失 = 1 (25% 丢失)\n最短 = 1ms，最长 = 42ms，平均 = 15ms','auto');eq(get(ping3,'ICMP 未收到比例'),'25.0%');eq(get(ping3,'RTT 最小 / 平均 / 最大'),'1 / 15 / 42 ms');
+eq(parsed('Packets: Sent = 4, Received = 5, Lost = 0','ping').confidence,'未识别 / 证据不足');
+eq(parsed('4 packets transmitted, 4 received, 0% packet loss, time 3000ms','ping').confidence,'片段不足');
+const multiPing=parsed('2 packets transmitted, 1 received, 50% packet loss\n4 packets transmitted, 4 received, 0% packet loss\nrtt min/avg/max/mdev = 2/3/4/1 ms','ping');ok(multiPing.notes.some(x=>x.includes('多次 Ping')));
+const http=parsed('HTTP/1.1 200 Connection established\nHTTP/2 302\nLocation: https://private-canary.example/?SECRET_TOKEN=abc\nSet-Cookie: session=SECRET_COOKIE\nNETDIAG_HTTP=302 NETDIAG_DNS=0.010 NETDIAG_CONNECT=0.050 NETDIAG_TLS=0.100 NETDIAG_FIRST=0.160 NETDIAG_TOTAL=0.210 NETDIAG_BYTES=50 NETDIAG_SSLVERIFY=0','http');
+eq(get(http,'HTTP 响应头状态链'),'200 → 302');eq(get(http,'curl 最终 HTTP 状态'),'302');eq(get(http,'建连阶段差值'),'40 ms');eq(get(http,'TLS 阶段差值'),'50 ms');eq(get(http,'握手后至首字节差值'),'60 ms');eq(get(http,'首字节至传输结束差值'),'50 ms');eq(get(http,'下载量'),'50 B');ok(http.notes.some(x=>x.includes('代理 CONNECT')));
+eq(parsed('HTTP/2 200\nServer: nginx\nNETDIAG_HTTP=200','auto').kind,'http');eq(parsed('HTTP/2 200\nServer: cloudflare','auto').kind,'http');eq(parsed('HTTP/2 200\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 3','auto').confidence,'未识别 / 证据不足');eq(parsed('arbitrary 443 (random) open','port').confidence,'未识别 / 证据不足');
+const fail=parsed('curl: (6) Could not resolve host: private-canary.example\nNETDIAG_HTTP=000 NETDIAG_DNS=0 NETDIAG_CONNECT=0 NETDIAG_TLS=0 NETDIAG_FIRST=0 NETDIAG_TOTAL=0.005 NETDIAG_BYTES=0 NETDIAG_SSLVERIFY=0','http');
+ok(get(fail,'curl 错误码').includes('无法解析主机'));ok(get(fail,'curl 最终状态').includes('000'));eq(get(fail,'TLS 阶段差值'),undefined);
+const tls=parsed('* SSL connection using TLSv1.3 / TLS_AES_128_GCM_SHA256\n* SSL certificate verify ok.\n* Uses proxy env variable https_proxy == http://user:password@private-canary.example:8080','tls');eq(get(tls,'日志中的协议'),'TLS 1.3');ok(get(tls,'证书验证证据').includes('验证通过'));ok(get(tls,'代理线索').includes('隐藏地址'));
+const ip=parsed('2: private-if: <BROADCAST,UP> mtu 1400\n  inet 169.254.2.1/16 scope link private-interface\n  inet6 fe80::1/64 scope link\n  inet6 2001:db8::1/64 scope global','ip');eq(get(ip,'IPv4 地址记录 / IPv6 地址记录'),'1 / 2');eq(get(ip,'接口 MTU 范围'),'1400～1400 B（不是路径 MTU）');ok(get(ip,'IPv4 链路本地地址记录').startsWith('1'));
+const winIP=parsed('Windows IP 配置\n以太网适配器 家庭:\n   IPv4 地址 . . . . . . . . . . . . : 192.0.2.1(首选)\n   默认网关. . . . . . . . . . . . . :','auto');eq(winIP.kind,'ip');eq(get(winIP,'IPv4 地址记录 / IPv6 地址记录'),'1 / 0');ok(winIP.notes.some(x=>x.includes('空行不能证明')));
+const route=parsed('Tracing route to private-canary.example\n  1    <1 ms   2 ms   3 ms  192.0.2.1\n  2    *       *      *\n  3   20 ms   30 ms   40 ms  192.0.2.2','auto');eq(route.kind,'route');eq(get(route,'Traceroute 跳号行数'),'3');ok(get(route,'第 2 跳').includes('3 个星号'));ok(route.notes.some(x=>x.includes('未知最后一跳')));
+const mtr=parsed('HOST: hidden.example Loss% Snt Last Avg Best Wrst StDev\n1.|-- 192.0.2.1 0.0% 10 1.0 2.0 1.0 4.0 0.8\n2.|-- 198.51.100.1 30.0% 10 20.0 22.0 10.0 30.0 1.2','auto');eq(mtr.kind,'route');eq(get(mtr,'MTR 识别跳数'),'2');ok(get(mtr,'第 2 跳').includes('30%'));
+const port=parsed('ComputerName : private-canary.example\nRemotePort : 443\nTcpTestSucceeded : False','auto');eq(port.kind,'port');eq(get(port,'日志目标端口'),'443');ok(get(port,'检测记录').includes('未成功'));
+eq(get(parsed('nc: connect to private-canary.example port 443 (tcp) failed: Connection refused','port'),'检测记录'),'连接被拒绝');
+const local=parsed('default via 192.0.2.13 dev private-if proto dhcp metric 100','auto');eq(local.kind,'local');eq(get(local,'可识别默认路由条目'),'1（未展示网关）');
+eq(get(parsed('LocalAddress LocalPort\n------------ ---------\n192.0.2.4 53\n0.0.0.0 68','local'),'可识别本地 UDP 套接字条目'),'2');
+eq(get(parsed('ifIndex AddressFamily NlMtu ConnectionState\n2 IPv4 1500 Connected\n7 IPv6 1280 Connected','local'),'可识别接口 MTU 范围'),'1280～1500 B');
+ok(get(parsed('Name Enabled DefaultInboundAction DefaultOutboundAction\nDomain True Block Allow\nPrivate True NotConfigured Allow','local'),'防火墙状态字段（启用 / 默认入站 / 默认出站）').includes('Domain True'));
+eq(parsed('<script>document.cookie</script>','auto').confidence,'未识别 / 证据不足');
+eq(parsed('a'.repeat(64001),'auto').confidence,'未识别 / 证据不足');eq(parsed('\n'.repeat(1200),'dns').confidence,'未识别 / 证据不足');
+eq(parsed('-----BEGIN PRIVATE KEY-----\nSECRET_TOKEN\n-----END PRIVATE KEY-----','tls').confidence,'未识别 / 证据不足');
+for(const k of Object.keys(t.samples)){const x=parsed(t.samples[k],k);ok(x.confidence.includes('合成示例'));ok(Object.isFrozen(x)&&Object.isFrozen(x.notes)&&Object.isFrozen(x.metrics));}
+const r=t.report([dns,lookup,ping1,http,fail,tls,ip,route,mtr,port,local,{label:'SECRET_TOKEN',confidence:'fake',metrics:[],notes:[]}],new Date('2026-12-27T04:00:00Z'));
+for(const sensitive of ['private-canary','SECRET_TOKEN','SECRET_COOKIE','secret.example','hidden.example','private-if','password','192.0.2.13','2001:db8::9','session='])ok(!r.includes(sensitive),'redaction '+sensitive);
+ok(r.includes('2026-12-27T04:00:00.000Z')&&r.includes('网页未进行联网检测'));
+eq(t.report([{label:'RAW_TOKEN',metrics:[],notes:[]}]).includes('RAW_TOKEN'),false);
+ok(t.report([parsed(t.samples.dns,'dns')]).includes('合成示例'));
+const code=require('node:fs').readFileSync(require.resolve('../js/docs/local-net-pro-diag.js'),'utf8');
+ok(!/\bfetch\s*\(|new XMLHttpRequest|new WebSocket|localStorage|sessionStorage|indexedDB|eval\s*\(/.test(code),'no network, persistent storage or eval');
+ok(!/\.innerHTML\s*=/.test(code),'DOM text only');
+console.log('local network professional evidence assertions:',n);

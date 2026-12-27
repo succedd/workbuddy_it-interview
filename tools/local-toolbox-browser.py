@@ -20,7 +20,9 @@ PORT = os.environ.get("ITI_CI_PORT", "4571")
 ORIGIN = f"http://127.0.0.1:{PORT}"
 ASSETS = {k: {f"/js/{n}.js", f"/css/{n}.css"}
           for k, n in [("config-diff", "local-diff"), ("network-toolbox", "local-net")]}
-ALL_DETAILS = set.union(*ASSETS.values())
+PRO_DETAILS = {f"/js/docs/local-net-pro-{n}.js" for n in ("diag", "plan", "ref", "har")}
+PRO_DEFAULT = "/js/docs/local-net-pro-diag.js"
+ALL_DETAILS = set.union(*ASSETS.values()) | PRO_DETAILS
 # The example IP is from TEST-NET-2. Neither example is a real secret.
 MARKERS = ("configuration-fixture-canary-5472", "198.51.100.137", "diagnostic-private-host.example")
 ITDOG = "https://www.itdog.cn/http/"
@@ -220,6 +222,9 @@ def network(p, size):
     def result(name):
         return root.locator(f"[data-result={name}] [data-body]")
     expect(root.locator("[data-cat]")).to_have_count(9)
+    expect(root.locator("[data-pro-cat]")).to_have_count(4)
+    expect(root.locator("[data-section=proDiag][data-pro-state=ready]")).to_be_visible()
+    root.locator("[data-mode=basic]").click()
     expect(root.locator("[data-section=guide]")).to_be_visible()
     guide = root.locator("[data-addon=guide]")
     guide.locator("[name=symptom]").select_option("slow")
@@ -231,7 +236,7 @@ def network(p, size):
     expect(answer).to_contain_text("不能仅凭这一次")
     guide.locator("[name=scope]").select_option("many")
     expect(answer).to_be_hidden()
-    check(True,f"{size}: guide opens by default, adapts to choices, clears stale answer")
+    check(True,f"{size}: guide reachable in new beginner mode, adapts to choices and clears stale answer")
     cat("timing")
     before_req=len(p.context.pages)
     root.locator("[data-timing]").click()
@@ -375,8 +380,9 @@ def run_one(b, size, version):
             if cat == "config-diff":
                 expect(p.locator(".ld-tool")).to_be_visible()
             else:
-                expect(p.locator("#hub-work .ln-nav button").first).to_be_visible()
-            check(tr.requested(begin) == ASSETS[cat], f"{size}: {cat} requests only its own two detail assets")
+                expect(p.locator("[data-section=proDiag][data-pro-state=ready]")).to_be_visible()
+            expected = ASSETS[cat] | ({PRO_DEFAULT} if cat=="network-toolbox" else set())
+            check(tr.requested(begin) == expected, f"{size}: {cat} requests own detail assets; network loads only the default professional module")
             tr.phase = cat
             f(p, size)
             if cat == "network-toolbox":
@@ -419,6 +425,8 @@ def run_one(b, size, version):
                 expect(fresh.get_by_role("textbox", name="原稿文本")).to_have_value("")
                 expect(fresh.get_by_role("textbox", name="新稿文本")).to_have_value("")
             else:
+                expect(fresh.locator("[data-section=proDiag][data-pro-state=ready]")).to_be_visible()
+                fresh.locator("[data-mode=basic]").click()
                 expect(fresh.locator("[data-section=guide]")).to_be_visible()
                 fresh.locator("[data-cat=timing]").click()
                 fresh.locator("[data-timing]").click()
@@ -427,7 +435,7 @@ def run_one(b, size, version):
                 fresh.locator("[data-cat=addr]").click()
                 expect(fresh.locator('[name=cidr]')).not_to_have_value(MARKERS[1] + "/27")
             check(fresh.evaluate("!!window.__ITI_PUBLIC_LIGHT_SHELL__") and
-                  tr.requested(start) == ASSETS[path], f"{size}: {path} direct URL opens independently with no prior inputs")
+                  tr.requested(start) == ASSETS[path] | ({PRO_DEFAULT} if path=="network-toolbox" else set()), f"{size}: {path} direct URL opens independently with no prior inputs")
             fresh.close()
         check(not tr.leak and not any(tr.messages) and not tr.non_read,
               f"{size}: no fixture in requests or WebSocket frames, no writes on edits")
