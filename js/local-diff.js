@@ -153,7 +153,7 @@
   }
   function summary(d) {
     return '原稿 '+d.left.length+' 行 → 新稿 '+d.right.length+' 行｜'+d.groups.length+' 处变更：修改 '+d.modified+' 行，新增 '+d.added+' 行，删除 '+d.removed+' 行。'+
-      (d.ignoreWhitespace?'（已忽略空格、制表符）':'')+(d.coarse?'（大段文本按块对齐）':'');
+      (d.ignoreWhitespace?(d.groups.length===0&&d.left.some((x,i)=>x.text!==d.right[i]?.text)?'已忽略空白，原文仍有改动。导出包含空白差异。':'已忽略空格、制表符。导出按原文比较。'):'')+(d.coarse?'（大段文本按块对齐）':'');
   }
   const SAMPLE=['service: order-api\nreplicas: 2\nlimits:\n  memory: 256Mi\nlogging:\n  level: info\n',
                 'service: order-api\nreplicas: 3\nlimits:\n  memory: 512Mi\nlogging:\n  level: info\n  format: json\n'];
@@ -208,7 +208,7 @@
       if(!d)return;const val=summary(d);
       try {if(!win.navigator.clipboard)throw new Error();await win.navigator.clipboard.writeText(val);if(!dead)notify('摘要已复制（不含配置正文）。');}
       catch(_){if(!dead && d){manual.hidden=false;manual.value=val;manual.focus();manual.select();notify('浏览器未允许自动复制，可手动复制已选中的摘要。');}}
-    }), exp=button('导出 .diff',()=>{
+    }), exp=button('导出原始差异 .diff',()=>{
       if(!d)return;const patch=unifiedPatch(fields[0].value,fields[1].value);
       if(!patch){notify('两份文本一致，没有可导出的差异。');return;}
       const url=win.URL.createObjectURL(new Blob([patch],{type:'text/x-diff;charset=utf-8'})),link=el('a');

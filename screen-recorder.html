@@ -31,9 +31,6 @@
   <div class="sr-work">
     <section class="sr-card sr-settings" aria-labelledby="sr-settings-title">
       <h2 id="sr-settings-title">录制设置</h2>
-      <div class="sr-field"><label for="sr-quality">画面质量</label><select id="sr-quality"><option value="720">720P · 轻量</option><option value="1080" selected>1080P · 推荐</option><option value="native">原始尺寸 · 更大文件</option></select><small>根据共享窗口与浏览器实际能力调整，不强制放大画面。</small></div>
-      <div class="sr-field"><label for="sr-fps">帧率</label><select id="sr-fps"><option value="15">15 FPS · 文档演示</option><option value="30" selected>30 FPS · 推荐</option><option value="60">60 FPS · 快速运动</option></select></div>
-      <div class="sr-field"><label for="sr-format">保存格式</label><select id="sr-format" aria-describedby="sr-format-note"><option value="auto">检测浏览器支持…</option></select><small id="sr-format-note">浏览器支持的格式才会出现，可直接保存，无需转换。</small></div>
       <div class="sr-field">
         <label for="sr-region">录制范围</label><select id="sr-region"><option value="full">共享的完整画面 · 推荐</option><option value="region">框选共享画面中的区域</option></select>
         <small>先授权共享，再框选；不是系统级任意桌面选区。区域录制需额外处理画面，低配置建议 720P/15 FPS。</small>
@@ -43,11 +40,18 @@
         <label class="sr-check"><input id="sr-system" type="checkbox" checked><span>系统 / 标签页声音<small>浏览器共享窗口中仍需允许共享音频。</small></span></label>
         <label class="sr-check"><input id="sr-mic" type="checkbox"><span>麦克风<small>用于讲解，默认关闭。</small></span></label>
       </div>
+      <div class="sr-field"><label for="sr-quality">画面质量</label><select id="sr-quality"><option value="720">720P · 轻量</option><option value="1080" selected>1080P · 推荐</option><option value="native">原始尺寸 · 更大文件</option></select><small>根据共享窗口与浏览器实际能力调整，不强制放大画面。</small></div>
       <div class="sr-field sr-timing"><label class="sr-check"><input id="sr-countdown" type="checkbox" checked><span>开始前倒计时 3 秒</span></label>
+      </div>
+      <details class="sr-advanced"><summary>高级设置 · 帧率、格式与定时</summary>
+      <div class="sr-field"><label for="sr-fps">帧率</label><select id="sr-fps"><option value="15">15 FPS · 文档演示</option><option value="30" selected>30 FPS · 推荐</option><option value="60">60 FPS · 快速运动</option></select></div>
+      <div class="sr-field"><label for="sr-format">保存格式</label><select id="sr-format" aria-describedby="sr-format-note"><option value="auto">检测浏览器支持…</option></select><small id="sr-format-note">浏览器支持的格式才会出现，可直接保存，无需转换。</small></div>
+      <div class="sr-field sr-timing">
         <label for="sr-limit">定时停止（仅计录制时间）</label><select id="sr-limit"><option value="0">手动停止</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="custom">自定义秒数</option></select>
         <input type="number" id="sr-custom" min="1" max="43200" value="300" aria-label="自定义录制时长秒数" hidden>
       </div>
       <div class="sr-field sr-disk"><label>长视频保存</label><button id="sr-pick-file" type="button" class="sr-button">选择本机文件（直写）</button> <button id="sr-clear-file" type="button" class="sr-button" hidden>取消直写</button><small id="sr-file-state">未选择文件时使用内存模式，录完及时下载、可分段录制。</small></div>
+      </details>
       <div class="sr-note" id="sr-estimate">文件大小随实际画面复杂度改变。</div>
       <p id="sr-support" class="sr-support" role="status"></p>
     </section>
@@ -60,8 +64,13 @@
         <button type="button" class="sr-button" id="sr-resume" hidden>继续</button>
         <button type="button" class="sr-danger" id="sr-stop" hidden>■ 停止录制</button>
         <a id="sr-download" class="sr-primary" download hidden>↓ 下载录屏</a>
+        <a id="sr-ratio" class="sr-button" href="/tools/video-ratio" target="_blank" rel="noopener noreferrer" hidden>保存后调整比例 ↗</a>
       </div>
 <button type="button" id="sr-trim-open" class="sr-button" hidden>✂ 裁剪头尾</button><small id="sr-control-clock">00:00</small></div>
+      <div class="sr-stats"><div><span>已录制</span><strong id="sr-timer">00:00</strong></div><div><span>数据大小</span><strong id="sr-size">0 MB</strong></div><div><span>实际画面 / 格式</span><strong id="sr-details">录制后显示</strong></div><div><span>预计剩余录制</span><strong id="sr-remaining">计算中</strong></div></div>
+      <div class="sr-meter-grid" aria-label="实时录制音量">        <div class="sr-level" id="sr-level-system"><span>系统声</span><meter id="sr-meter-system" min="0" max="1" value="0" aria-label="系统声电平"></meter><small id="sr-label-system">开始后检测</small></div>
+        <div class="sr-level" id="sr-level-mic"><span>麦克风</span><meter id="sr-meter-mic" min="0" max="1" value="0" aria-label="麦克风电平"></meter><small id="sr-label-mic">未启用</small></div>
+      </div>
       <div class="sr-stage" id="sr-stage">
         <div class="sr-empty" id="sr-placeholder"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="10" width="46" height="32" rx="5"/><path d="M23 52h18M32 42v10"/><circle cx="32" cy="26" r="8"/><circle cx="32" cy="26" r="3" fill="currentColor" stroke="none"/></svg><strong>从选择要录制的画面开始</strong><span>整个屏幕、应用窗口或浏览器标签页</span></div>
         <video id="sr-preview" playsinline muted controls hidden></video>
@@ -71,10 +80,6 @@
         <div class="sr-panel-head"><b>裁剪头尾（保留原片）</b><button id="sr-trim-close" type="button" class="sr-button">关闭裁剪</button></div>
         <div id="sr-trim-host"></div><div id="sr-trim-result" class="sr-trim-result" hidden><a id="sr-trim-download" class="sr-primary" download>↓ 下载裁剪视频</a><p id="sr-trim-info"></p></div>
       
-      </div>
-      <div class="sr-stats"><div><span>已录制</span><strong id="sr-timer">00:00</strong></div><div><span>数据大小</span><strong id="sr-size">0 MB</strong></div><div><span>实际画面 / 格式</span><strong id="sr-details">录制后显示</strong></div><div><span>预计剩余录制</span><strong id="sr-remaining">计算中</strong></div></div>
-      <div class="sr-meter-grid" aria-label="实时录制音量">        <div class="sr-level" id="sr-level-system"><span>系统声</span><meter id="sr-meter-system" min="0" max="1" value="0" aria-label="系统声电平"></meter><small id="sr-label-system">开始后检测</small></div>
-        <div class="sr-level" id="sr-level-mic"><span>麦克风</span><meter id="sr-meter-mic" min="0" max="1" value="0" aria-label="麦克风电平"></meter><small id="sr-label-mic">未启用</small></div>
       </div>
       <p id="sr-status" class="sr-status" role="status" aria-live="polite">点击开始录制后，浏览器才会询问录制范围。</p>
       <p id="sr-warnings" class="sr-warning" hidden role="alert"></p>

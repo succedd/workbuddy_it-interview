@@ -381,10 +381,10 @@ function mount(host){
  const raw=el('textarea');raw.id='ln-pro-diag-log';raw.rows=8;raw.maxLength=MAX;raw.autocomplete='off';raw.spellcheck=false;raw.placeholder='粘贴实际的一次命令输出（仅本机内存，最多 64,000 字符 / 1,200 行）';
  const addBtn=button('分析并加入证据'),exampleBtn=button('载入合成示例','ln-example'),clearRaw=button('清空输入','ln-example');
  const logStatus=el('p','','ln-status');logStatus.setAttribute('role','status');
- const list=el('div',null,'ln-pro-evidence-list'),count=el('strong','0 / '+MAXITEMS+' 项'),copyReport=button('复制脱敏报告','ln-primary'),download=button('下载 TXT 报告','ln-example'),clearAll=button('清空全部证据','ln-example'),reportStatus=el('p','','ln-status');reportStatus.setAttribute('role','status');
- const results=el('section',null,'ln-answer');append(results,append(el('div',null,'ln-answer-head'),el('b','已收集证据（不保存原文）'),count),list,append(el('div',null,'ln-actions'),copyReport,download,clearAll),reportStatus);
+ const list=el('div',null,'ln-pro-evidence-list'),count=el('strong','0 / '+MAXITEMS+' 项'),toPrompt=button('生成排障提示词','ln-example'),copyReport=button('复制脱敏报告','ln-primary'),download=button('下载 TXT 报告','ln-example'),clearAll=button('清空全部证据','ln-example'),reportStatus=el('p','','ln-status');reportStatus.setAttribute('role','status');
+ const results=el('section',null,'ln-answer');append(results,append(el('div',null,'ln-answer-head'),el('b','已收集证据（不保存原文）'),count),list,append(el('div',null,'ln-actions'),copyReport,toPrompt,download,clearAll),reportStatus);
  function draw(){
-  list.replaceChildren();count.textContent=items.length+' / '+MAXITEMS+' 项';copyReport.disabled=download.disabled=clearAll.disabled=!items.length;
+  list.replaceChildren();count.textContent=items.length+' / '+MAXITEMS+' 项';toPrompt.disabled=copyReport.disabled=download.disabled=clearAll.disabled=!items.length;
   if(!items.length){list.append(el('p','暂未添加证据。请先粘贴实际日志或试用标注示例。','ln-hint'));return;}
   items.forEach((r,i)=>{
    const section=el('section',null,'ln-pro-evidence-item'),del=button('移除 '+(i+1),'ln-example'),title=append(el('div',null,'ln-answer-head'),el('b','证据 '+(i+1)+' · '+r.label+' · '+r.confidence),del);
@@ -407,6 +407,10 @@ function mount(host){
  });
  listen(exampleBtn,'click',()=>{const k=kind.value==='auto'?'dns':kind.value;kind.value=k;raw.value=samples[k]||samples.dns;logStatus.textContent='已载入合成示例，不是真实测量；示例记录不计入真实网络结论。';});
  listen(clearRaw,'click',()=>{raw.value='';logStatus.textContent='输入已清空。';raw.focus();});
+ listen(toPrompt,'click',()=>{
+  if(!items.length||!doc.defaultView.confirm('将脱敏报告带入本页的网络排障模板？只使用分析摘要，不带入日志原文。请在复制前复核内容。'))return;
+  host.dispatchEvent(new doc.defaultView.CustomEvent('iti:network-prompt',{bubbles:true,detail:report(items)}));
+ });
  listen(copyReport,'click',()=>copy(report(items),reportStatus));
  listen(download,'click',()=>{
   const w=doc.defaultView,u=w.URL.createObjectURL(new w.Blob([report(items)],{type:'text/plain;charset=utf-8'})),a=el('a');a.href=u;a.download='IT智汇-网络诊断-脱敏报告.txt';host.append(a);a.click();a.remove();w.setTimeout(()=>w.URL.revokeObjectURL(u),1000);reportStatus.textContent='已请求保存本地 TXT 文件。';

@@ -163,6 +163,8 @@ jobs:
           name: public-tool-generated
           path: ${{ runner.temp }}/iti-generated.tar.gz
           retention-days: 1
+      - name: Check on-demand networking and prompt handoff
+        run: ITI_CI_PORT=4578 python tools/network-pro-browser.py
       - name: Chromium and account checks
         run: |
           python tools/ci-release-browser.py

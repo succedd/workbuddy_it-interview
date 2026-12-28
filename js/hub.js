@@ -421,7 +421,18 @@ window.Hub = (() => {
     }
     return detailStyles.get(url);
   }
-  async function localDetail(work,id) {
+  function promptDialog(work,summary){
+    if(typeof summary!=="string"||!summary||work.querySelector("dialog[open]"))return;
+    const box=document.createElement("dialog"),body=document.createElement("div");
+    box.className="tool-prompt-dialog";
+    box.setAttribute("aria-label","编辑排障提示词");
+    box.innerHTML='<header><strong>编辑排障提示词</strong><button type="button" class="btn">关闭</button></header>';
+    box.querySelector("button").onclick=()=>box.close();
+    box.addEventListener("close",()=>box.remove(),{once:true});
+    box.append(body);work.append(box);box.showModal();
+    localDetail(body,"prompt-generator",summary);
+  }
+  async function localDetail(work,id,summary) {
     const [file,globalName]=id==="prompt-generator"?["local-prompt","ITLocalPrompt"]:id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
     const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开本地工具…";work.replaceChildren(status);
     try{
@@ -429,7 +440,8 @@ window.Hub = (() => {
       const load=id==="prompt-generator"&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
       await Promise.all([toolStyle("/css/"+file+".css"),load]);
       if(!work.isConnected)return false;
-      const cleanup=window[globalName].mount(work);
+      const cleanup=window[globalName].mount(work,summary);
+      if(id==="network-toolbox")work.addEventListener("iti:network-prompt",e=>promptDialog(work,e.detail));
       if(typeof cleanup==="function"){
         const observer=new MutationObserver(()=>{if(!work.isConnected){observer.disconnect();cleanup();}});
         observer.observe(document.getElementById("main"),{childList:true,subtree:true});
@@ -439,11 +451,18 @@ window.Hub = (() => {
       if(!work.isConnected)return false;
       status.textContent="本地工具暂时没能打开。请检查网络后重试。";
       const retry=document.createElement("button");retry.type="button";retry.className="btn";retry.textContent="重新打开";
-      retry.onclick=()=>localDetail(work,id);work.replaceChildren(status,retry);return true;
+      retry.onclick=()=>localDetail(work,id,summary);work.replaceChildren(status,retry);return true;
     }
   }
 
+  // Keep separate drafts only during a direct switch between the two codec tabs.
+  let codecDraft=Object.create(null);
   function tools(id) {
+    if(!["base64","url"].includes(id)||!document.querySelector(".codec-switch"))codecDraft=Object.create(null);
+    else{
+      const prev=document.querySelector(".codec-switch [aria-current]");
+      if(prev)codecDraft[prev.pathname.split("/").pop()]=document.querySelector("#tool-input")?.value||"";
+    }
     if (!id) {
       document.title = "IT工具 · IT智汇";
       directory();
@@ -475,6 +494,30 @@ window.Hub = (() => {
     return true;
   }
 
+  function duplicateField(text) {
+    // Already validated JSON. Match names within the same object, including escaped keys.
+    const stack=[];
+    for(const m of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)){
+      const piece=m[0];
+      if(piece==="{")stack.push(new Set());
+      else if(piece==="}")stack.pop();
+      else if(piece.endsWith(":")){
+        const key=JSON.parse(piece.slice(0,-1)),keys=stack.at(-1);
+        if(keys.has(key))return true;
+        keys.add(key);
+      }
+    }
+    return false;
+  }
+  function jsonError(text,e){
+    if(e.message.includes("嵌套超过"))return e.message;
+    const match=/position (\d+)/.exec(e.message),end=/end of JSON/i.test(e.message);
+    const pos=match?Number(match[1]):end?text.length:-1;
+    if(pos<0)return "JSON 格式错误，请检查双引号、逗号和括号。";
+    const before=text.slice(0,pos),rows=before.split("\n");
+    const tip=/,\s*$/.test(before)&&/[}\]]/.test(text[pos]||"")?"删除结束括号前多余的逗号。":end?"内容不完整，请检查引号和右括号。":"请检查附近的双引号、逗号和括号。";
+    return "JSON 格式错误，第 "+rows.length+" 行第 "+(rows.at(-1).length+1)+" 列。"+tip;
+  }
   function formatJson(text, compact) {
     // 用原生解析器校验，仅调整字符串外的空白，避免损失长整型 ID、精度和重复键。
     JSON.parse(text);
@@ -538,6 +581,19 @@ window.Hub = (() => {
       </div>`}
     </div>`;
     const input = $("#tool-input"), output = $("#tool-output"), status = $("#tool-status");
+    if(id==="url"||id==="base64"){
+      input.value=codecDraft[id]||"";
+      const draftObserver=new MutationObserver(()=>{
+        if(work.isConnected)return;
+        draftObserver.disconnect();
+        if(!document.querySelector(".codec-switch"))codecDraft=Object.create(null);
+      });
+      draftObserver.observe(document.getElementById("main"),{childList:true,subtree:true});
+      const help=document.createElement("p"); help.className="tool-tip";
+      help.textContent=id==="url"?"按单个参数值编码。例如 q=成都 旅游，只粘贴「成都 旅游」。整条网址的冒号和斜杠也会被编码。":"按 UTF-8 文本进行 Base64 编解码。请勿输入密码或密钥。";
+      work.prepend(help);
+    }
+    if(count){const help=document.createElement("p");help.className="tool-tip";help.textContent="字符按 Unicode 码点统计，含换行和空格。组合表情可能计作多个字符。";work.prepend(help);}
     function result(value) {
       output.value = value;
       $("#copy-result").disabled = $("#use-result").disabled = !value;
@@ -553,7 +609,7 @@ window.Hub = (() => {
         if (/\p{Script=Han}/u.test(ch)) han++;
         if (/\S/u.test(ch)) solid++;
       }
-      const counts = [["字符（含空白）", chars], ["非空白字符", solid], ["汉字", han],
+      const counts = [["汉字", han], ["非空白字符", solid], ["字符（含空白）", chars],
         ["行数", text ? text.split("\n").length : 0], ["UTF-8 字节", new TextEncoder().encode(text).length]];
       $(".hub-counts").innerHTML = counts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.toLocaleString()}</dd></div>`).join("");
     }
@@ -562,10 +618,11 @@ window.Hub = (() => {
       if (!input.value) { input.focus(); status.textContent = "请输入内容"; return; }
       try {
         result(convert(id, input.value, reverse));
-        status.textContent = json ? "JSON 语法正确" : actions[+reverse] + "完成";
+        status.textContent = json ? (duplicateField(input.value)?"语法正确，发现同一对象内有重复字段。已原样保留，请检查。":"JSON 语法正确") :
+          id==="url"&&!reverse&&/^https?:\/\//i.test(input.value)?"已按参数值编码整条网址，请核对范围。":actions[+reverse] + "完成";
       } catch (e) {
         status.className = "hub-error";
-        status.textContent = json ? `JSON 格式错误：${e.message}` :
+        status.textContent = json ? jsonError(input.value,e) :
           id === "url" ? "URL 百分号编码无效" : "无效的 Base64 编码或非 UTF-8 文本";
       }
     }
@@ -583,37 +640,41 @@ window.Hub = (() => {
     work.innerHTML = `<div class="hub-time">
       <div><label for="epoch">Unix 时间戳</label>
         <div class="hub-controls"><input id="epoch" inputmode="numeric" autocomplete="off" maxlength="18">
-          <select id="epoch-unit" aria-label="时间戳单位"><option value="1000">秒</option><option value="1">毫秒</option></select>
+          <select id="epoch-unit" aria-label="时间戳单位"><option value="auto">自动识别</option><option value="1000">秒</option><option value="1">毫秒</option></select>
           <button class="btn" id="time-now">当前时间</button>
           <button class="icon-btn" id="copy-epoch" title="复制时间戳" aria-label="复制时间戳">${icon("copy")}</button></div>
       </div>
       <div><label for="local-date">本地日期与时间 · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</label>
-        <div class="hub-controls"><input type="datetime-local" id="local-date" step="0.001"></div>
+        <div class="hub-controls"><input type="datetime-local" id="local-date" step="0.001"><button class="icon-btn" id="copy-local" aria-label="复制本地时间" title="复制本地时间">${icon("copy")}</button></div>
       </div>
       <div><b>UTC</b><div class="hub-controls"><output id="utc-date"></output>
         <button class="icon-btn" id="copy-utc" title="复制 UTC 时间" aria-label="复制 UTC 时间">${icon("copy")}</button></div></div>
-      <span role="status" class="hub-error"></span>
+      <span role="status" id="unit-note"></span><span role="status" class="hub-error"></span>
     </div>`;
     const epoch = $("#epoch"), unit = $("#epoch-unit"), local = $("#local-date"), utc = $("#utc-date");
-    let instant;
+    let instant,automatic=1000;
+    const scale=()=>unit.value==="auto"?automatic:Number(unit.value);
     function display(ms, source) {
       const date = new Date(ms);
       const valid = Number.isFinite(date.getTime()) && date.getFullYear() > 0 && date.getFullYear() < 10000;
       instant = valid ? ms : NaN;
       $(".hub-error", work).textContent = valid ? "" : "时间无效，请检查输入和单位。";
-      $("#copy-epoch").disabled = $("#copy-utc").disabled = !valid;
-      if (source !== epoch) epoch.value = valid ? String(ms / Number(unit.value)) : "";
+      $("#copy-local").disabled = $("#copy-epoch").disabled = $("#copy-utc").disabled = !valid;
+      $("#unit-note").textContent=unit.value==="auto"&&valid?"已按"+(automatic===1?"毫秒":"秒")+"换算，可手动选择单位。":"";
+      if (source !== epoch) epoch.value = valid ? String(ms / scale()) : "";
       if (source !== local) local.value = valid ? new Date(ms - date.getTimezoneOffset() * 60000).toISOString().slice(0, -1) : "";
       utc.textContent = valid ? date.toISOString() : "";
     }
     epoch.oninput = () => {
       const value = epoch.value.trim();
-      const valid = unit.value === "1000" ? /^-?\d+(\.\d{1,3})?$/.test(value) : /^-?\d+$/.test(value);
-      display(valid ? Math.round(Number(value) * Number(unit.value)) : NaN, epoch);
+      if(unit.value==="auto")automatic=/^-?\d{13}$/.test(value)?1:1000;
+      const valid = scale() === 1000 ? /^-?\d+(\.\d{1,3})?$/.test(value) : /^-?\d+$/.test(value);
+      display(valid ? Math.round(Number(value) * scale()) : NaN, epoch);
     };
     local.oninput = () => display(Date.parse(local.value), local);
-    unit.onchange = () => Number.isFinite(instant) ? display(instant) : epoch.oninput();
-    $("#time-now").onclick = () => display(Date.now());
+    unit.onchange = () => epoch.oninput();
+    copyButton($("#copy-local"),()=>local.value.replace("T"," "));
+    $("#time-now").onclick = () => {automatic=1000;display(Date.now());};
     copyButton($("#copy-epoch"), () => epoch.value);
     copyButton($("#copy-utc"), () => utc.textContent);
     display(Math.floor(Date.now() / 1000) * 1000);

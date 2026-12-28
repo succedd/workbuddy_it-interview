@@ -513,3 +513,13 @@ html[data-theme=dark] .hub-site .iti-origin-self,html[data-theme=dark] .hub-site
 @media(min-width:1041px){.tools-by-task .tool-group:has(.hub-json):has(.hub-html-runner){grid-row:span 2}.tools-by-task .tool-group:has(.hub-screen-recorder):has(.hub-video-ratio){grid-column:1/-1}.tools-by-task .tool-group:has(.hub-screen-recorder) .hub-tool{flex-direction:row;min-height:78px;align-items:center}.tools-by-task .hub-tool,.tool-codecs{min-height:114px}.tools-by-task .hub-tool{align-items:flex-start;flex-direction:column}.tools-by-task .hub-tool:has(.hub-qingjian){flex-direction:row;min-height:76px;align-items:center}}
 @media(max-width:1040px){.tools-by-task{grid-template-columns:1fr}}
 @media(max-width:640px){.tools-by-task .hub-tools{grid-template-columns:1fr}.tools-by-task .hub-tool,.tool-codecs{padding:12px}.tool-codecs a{padding:9px}.tools-by-task{gap:16px}.hub-filters{flex-wrap:wrap;row-gap:6px}}
+
+.tool-tip,#unit-note{color:var(--text-secondary);font-size:14px;line-height:1.6;margin:0 0 15px}
+.hub-time .hub-controls,.hub-controls{flex-wrap:wrap;min-width:0}
+.hub-time input,.hub-time select{min-width:0;max-width:100%}
+.hub-controls #tool-status{overflow-wrap:anywhere}
+
+.tool-prompt-dialog{width:min(1000px,95vw);max-width:95vw;max-height:90dvh;padding:0 14px 14px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:16px;margin:auto;overscroll-behavior:contain}
+.tool-prompt-dialog::backdrop{background:rgba(9,20,36,.54)}
+.tool-prompt-dialog>header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0}
+.tool-prompt-dialog .pt-templates[hidden]{display:none}

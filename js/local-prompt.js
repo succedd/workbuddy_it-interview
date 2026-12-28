@@ -146,7 +146,7 @@ function searchTemplates(category="",query=""){
  const terms=clean(query).normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean);
  return templates.filter(t=>(!category||t.category===category)&&terms.every(word=>([t.title,t.category,t.summary,...Object.values(t.values)].join(" ").normalize("NFKC").toLowerCase()).includes(word)));
 }
-function mount(work){
+function mount(work,summary){
  work.innerHTML=`
  <section class="pt-workbench" aria-label="企业级提示词生成器">
   <p class="pt-privacy">选模板或从空白开始，修改后复制到常用 AI。本页不调用模型，不上传或保存输入。请先移除密钥和隐私信息。</p>
@@ -282,6 +282,13 @@ function mount(work){
   selectOutput();let copied=false;try{copied=typeof document.execCommand==="function"&&document.execCommand("copy")===true;}catch(_){}
   message(copied?"已复制提示词。":"自动复制不可用，结果已全选。请按 Ctrl / Command + C 或长按复制。",!copied);
  });
+ if(typeof summary==="string"&&summary){
+  const t=templateMap.get("network-check");
+  const data=summary.length>6000?summary.slice(0,5960)+"\n（仅展示前段，请复核完整报告）":summary;
+  $(".pt-templates").hidden=true;updateName(t.title);
+  replace({...t.values,background:"依据下方脱敏记录排查，未提供的环境和现象请先询问。",data},"",true);
+  message("已带入脱敏摘要。请核对后再复制，关闭后不保留修改。");return;
+ }
  const init=typeof location!=="undefined"&&new URLSearchParams(location.search).get("open")==="mock-interview"?templateMap.get("mock-interview"):templates[0];
  updateName(init.title);cat.value="";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");
 }
