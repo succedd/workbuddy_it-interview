@@ -273,11 +273,13 @@ async def partial_outage(b):
   await seed(p,V,{})
   ctrl("fault=no-verified-document&clear=1");await c.set_offline(False)
   docs=[]
-  p.on("framenavigated",lambda f:docs.append(f.url) if f==p.main_frame else None)
+  # replaceState fires framenavigated too. Count actual document responses.
+  p.on("response",lambda r:docs.append((r.status,r.from_service_worker)) if r.request.is_navigation_request() and r.frame==p.main_frame else None)
   await nav(p,"/","persistent loss",503)
   await wait(p,"history.state?.itiReconnectOnce===true && !!document.getElementById('retry')",14)
   await asyncio.sleep(5.4)
-  check(len(docs)==2 and await p.evaluate("!window.PAGE_VER && !!document.getElementById('retry')"),"persistent outage stops after one automatic page reload")
+  print("PERSISTENT_OUTAGE_RESPONSES",docs,flush=True)
+  check(docs==[(503,True),(503,True)] and await p.evaluate("history.state?.itiReconnectOnce===true && !window.PAGE_VER && !!document.getElementById('retry')"),"persistent outage stops after one automatic page reload")
   ctrl("fault=&clear=1")
   async with p.expect_navigation(wait_until="domcontentloaded",timeout=20000) as navres:await p.locator("#retry").click()
   rr=await navres.value
