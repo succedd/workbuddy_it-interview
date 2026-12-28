@@ -921,7 +921,7 @@ window.Hub = (() => {
     return `<nav class="hub-nav" aria-label="主导航">
       <a href="/" data-nav="portal">首页</a>
       <a href="/learn" data-nav="learn">IT 学习</a>
-      <a href="/ai" data-nav="ai">AI中心</a>
+      <a href="/ai" data-nav="ai">AI 学习</a>
       <a href="/interview" data-nav="interview">IT 面试</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
     </nav>`;
@@ -969,7 +969,7 @@ window.Hub = (() => {
   function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
   function homeMarkup(roles=[],staticMode=false) {
     return `<div id="hub-content"${staticMode?' data-iti-first="1"':''}>
-      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具 · <a href="/ai" data-ai-home-entry>AI中心：课程与实验 →</a></p></header>
+      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
         <input type="search" name="q" aria-label="搜索面试题、岗位或工具" placeholder="搜索面试题、岗位或工具" autocomplete="off" maxlength="100" required>
@@ -979,6 +979,8 @@ window.Hub = (() => {
       <div class="hub-entries hub-three">
         <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
           <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-aistudy" data-ai-home-entry href="/ai"><h2>AI 学习</h2>
+          <p>零基础短课、视频与互动实验</p><span>开始学 AI${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
           <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
@@ -1504,10 +1506,10 @@ window.Hub = (() => {
     if(window.AICenter?.mount)return Promise.resolve(window.AICenter);
     if(aiRequest)return aiRequest;
     const sha=window.ITI_RELEASE?.assets?.[aiJS]?.sha256;
-    if(!/^[a-f0-9]{64}$/.test(sha||"")||!window.itiAsset)return Promise.reject(Error("AI中心发布资源未登记"));
+    if(!/^[a-f0-9]{64}$/.test(sha||"")||!window.itiAsset)return Promise.reject(Error("AI 学习发布资源未登记"));
     aiRequest=new Promise((resolve,reject)=>{
       const script=document.createElement("script");let done=false;
-      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(ok&&window.AICenter?.mount){resolve(window.AICenter);return;}script.remove();reject(Error("AI中心脚本未就绪"));};
+      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(ok&&window.AICenter?.mount){resolve(window.AICenter);return;}script.remove();reject(Error("AI 学习脚本未就绪"));};
       const timer=setTimeout(()=>finish(false),12000);
       script.src=window.itiAsset(aiJS);script.integrity="sha256-"+btoa(String.fromCharCode(...sha.match(/../g).map(h=>parseInt(h,16))));
       script.crossOrigin="anonymous";script.async=true;script.onload=()=>finish(true);script.onerror=()=>finish(false);document.head.append(script);
@@ -1516,20 +1518,20 @@ window.Hub = (() => {
     return aiRequest;
   }
   async function ai(query={}){
-    document.title="AI中心 · IT智汇";
-    setMain('<div id="hub-content"><div id="ai-center-root" aria-busy="true"><div class="hub-head"><h1>AI中心</h1></div><p role="status">正在打开课程与实验…</p><a href="/">返回首页</a> · <a href="/learn">IT 学习</a></div></div>');
+    document.title="AI 学习 · IT智汇";
+    setMain('<div id="hub-content"><div id="ai-center-root" aria-busy="true"><div class="hub-head"><h1>AI 学习</h1></div><p role="status">正在打开课程与实验…</p><a href="/">返回首页</a> · <a href="/learn">IT 学习</a></div></div>');
     const work=document.getElementById("ai-center-root");let attempt=0;
     if(!work)return false;
     const open=async()=>{
       if(!work.isConnected)return false;
       const g=++attempt,active=()=>work.isConnected&&g===attempt;
       work.setAttribute("aria-busy","true");
-      const h=document.createElement("h1");h.textContent="AI中心";
+      const h=document.createElement("h1");h.textContent="AI 学习";
       const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开课程与实验…";
       const home=document.createElement("a");home.href="/";home.textContent="返回首页";
       work.replaceChildren(h,status,home);
       try{
-        if(!/^[a-f0-9]{64}$/.test(window.ITI_RELEASE?.assets?.[aiCSS]?.sha256||""))throw Error("AI中心样式未登记");
+        if(!/^[a-f0-9]{64}$/.test(window.ITI_RELEASE?.assets?.[aiCSS]?.sha256||""))throw Error("AI 学习样式未登记");
         const [module]=await Promise.all([aiScript(),toolStyle(aiCSS)]);
         if(!active())return false;
         work.replaceChildren();const cleanup=await module.mount(work,{...query});
@@ -1541,7 +1543,7 @@ window.Hub = (() => {
         work.dataset.aiReady="1";work.removeAttribute("aria-busy");return true;
       }catch(_){
         if(!active())return false;
-        work.removeAttribute("aria-busy");status.setAttribute("role","alert");status.dataset.aiLoadError="1";status.textContent="AI中心暂时未能打开，请检查网络后重试。";
+        work.removeAttribute("aria-busy");status.setAttribute("role","alert");status.dataset.aiLoadError="1";status.textContent="AI 学习暂时未能打开，请检查网络后重试。";
         const retry=document.createElement("button");retry.type="button";retry.className="btn btn-primary";retry.dataset.aiRetry="1";retry.textContent="重试打开";
         retry.onclick=()=>{open().then(ok=>{if(ok&&work.dataset.aiReady)window.dispatchEvent(new Event("iti:app-ready"));});};
         work.replaceChildren(h,status,retry,home);
@@ -1760,7 +1762,7 @@ window.Hub = (() => {
     if(standalone)window.__ITI_LIGHT_READY__.then(ok=>{if(ok&&window.ITIUpdate)window.dispatchEvent(new Event("iti:app-ready"));});
   }
   try{
-    footer.dataset.filled="1";footer.removeAttribute("data-iti-first");footer.innerHTML='<div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/ai">AI中心</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/help">使用指南</a><a href="/submit">投稿面试题</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a><a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a><a href="/admin/dashboard">管理后台</a></div>';
+    footer.dataset.filled="1";footer.removeAttribute("data-iti-first");footer.innerHTML='<div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/ai">AI 学习</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/help">使用指南</a><a href="/submit">投稿面试题</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a><a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a><a href="/admin/dashboard">管理后台</a></div>';
     window.setMain=(html,after)=>{main.removeAttribute("data-iti-first");main.innerHTML='<div class="container">'+html+'</div>';if(after)after();if(main.querySelector(".doc-body")){U.highlightAll(main);if(main.querySelector(".doc-body pre code")&&!window.hljs){const body=main.querySelector(".doc-body");U.loadScript("hljs","/vendor/highlight.min.js").then(()=>{if(body.isConnected)U.highlightAll(body);}).catch(()=>{});}}};
     window.__ITI_LIGHT_TOOL_SHELL__=page==="tools";
     window.__ITI_PUBLIC_LIGHT_SHELL__=standalone&&page!=="updates";

@@ -1,8 +1,23 @@
 {
-  "version": "20261228c",
-  "previous": "20261228b",
+  "version": "20261228d",
+  "previous": "20261228c",
   "date": "2026-12-28",
   "records": [
+    {
+      "id": "ai-learning-video-28",
+      "date": "2026-12-28",
+      "version": "20261228d",
+      "category": "learn",
+      "type": "feature",
+      "featured": true,
+      "title": "AI 学习与视频号配套课",
+      "summary": "从《AI 到底是什么？》开始，边学边练，按进度继续。",
+      "href": "/ai",
+      "changes": [
+        "8 节短课、项目练习与视频号第 001 期。",
+        "本机保存学习进度。"
+      ]
+    },
     {
       "id": "home-reconnect-28",
       "date": "2026-12-28",

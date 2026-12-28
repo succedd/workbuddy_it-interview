@@ -289,7 +289,7 @@
         return LearningHub.mount(r.q);
       case "ai":
         if (r.parts.length !== 1) return page404(r.parts.join("/"));
-        document.title = "AI中心 · IT智汇";
+        document.title = "AI 学习 · IT智汇";
         setCanonical("/ai");
         return Hub.ai(r.q);
       case "tools":
@@ -1248,7 +1248,16 @@
     const next=sessionLabIds.find(id=>!done.has(id));
     const dest=readable&&next?"/ai?view=lab&amp;experiment="+next:"/ai?view=labs";
     const count=readable?"本会话已确认 "+done.size+" / "+sessionLabIds.length+" 项":"本会话实验记录暂时无法读取";
-    return '<section class="card" data-ai-progress><h2>AI 仿真实验进度</h2><p>'+count+'</p><p class="muted">仅当前浏览器会话；不上传、不关联帐号，不计入原有学习进度。</p><div class="pill-row"><a class="btn btn-primary" data-ai-continue href="'+dest+'">'+(readable&&next?"继续未完成实验 →":"查看全部实验 →")+'</a><a class="btn" href="/ai?view=labs">实验中心 →</a></div></section>';
+    let resume='<a class="btn" href="/ai">打开 AI 学习</a>';
+    try{
+      const d=JSON.parse(localStorage.getItem("iti-ai-study-v1")||"null");
+      if(d&&Number.isInteger(d.at)&&d.at>=1&&d.at<=8&&[1,2,3].includes(d.step)&&Array.isArray(d.done)){
+        const n=new Set(d.done.filter(v=>Number.isInteger(v)&&v>=1&&v<=8)).size;
+        resume='<a class="btn btn-primary" href="/ai?lesson='+d.at+'&amp;step='+d.step+'">继续第 '+d.at+' 课 · 已通过 '+n+' / 8</a>';
+        if(n===8)resume='<a class="btn" href="/ai?view=project">入门 8 课已通过 · 进入项目实战</a>';
+      }
+    }catch(_){}
+    return '<section class="card" data-study-ai-intro><h2>AI 入门短课</h2>'+resume+'</section><section class="card" data-ai-progress><h2>AI 仿真实验进度</h2><p>'+count+'</p><p class="muted">仅当前浏览器会话；不上传、不关联帐号，不计入原有学习进度。</p><div class="pill-row"><a class="btn btn-primary" data-ai-continue href="'+dest+'">'+(readable&&next?"继续未完成实验 →":"查看全部实验 →")+'</a><a class="btn" href="/ai?view=labs">实验中心 →</a></div></section>';
   }
   async function pageHome() {
     const study = isStudyView(parseHash());
@@ -8079,7 +8088,7 @@
         <div class="f-bottom">
           <a href="/">IT智汇</a>
           <a href="/learn">IT学习</a>
-          <a href="/ai">AI中心</a>
+          <a href="/ai">AI 学习</a>
           <a href="/interview">IT面试</a>
           <a href="/tools">IT工具</a>
           <a href="/about">关于本站</a>
