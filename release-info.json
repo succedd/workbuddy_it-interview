@@ -1,8 +1,22 @@
 {
-  "version": "20261228a",
-  "previous": "20261227m",
+  "version": "20261228b",
+  "previous": "20261228a",
   "date": "2026-12-28",
   "records": [
+    {
+      "id": "recorder-webm-duration",
+      "date": "2026-12-28",
+      "version": "20261228b",
+      "category": "tools",
+      "type": "fix",
+      "featured": true,
+      "title": "录屏转比例兼容修复",
+      "summary": "自动识别缺少时长信息的 WebM 录屏。",
+      "changes": [
+        "浏览器无法直接读取时长时，在本机解析录屏数据。"
+      ],
+      "href": "/tools/video-ratio"
+    },
     {
       "id": "tool-navigation-28",
       "date": "2026-12-28",

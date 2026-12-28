@@ -1,5 +1,5 @@
 # Isolated tool workspace. Only builds and tests local fixtures.
-name: ITI media playback 20261228a
+name: ITI WebM fix preflight 20261228b
 on:
   push:
     branches: ['qa/iti-tool-experience-20261228']
@@ -11,22 +11,12 @@ concurrency:
 jobs:
   preflight:
     if: github.repository == 'succedd/workbuddy_it-interview' && github.ref == 'refs/heads/qa/iti-tool-experience-20261228'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    env:
-      PYTHONUTF8: "1"
-      PYTHONIOENCODING: utf-8
-    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Preserve release file bytes on hosted Windows
-        if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
-          ref: c714df28d4bc3beb4d0b197d375a1f6d1d2bfe51
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 2
           sparse-checkout-cone-mode: false
@@ -75,11 +65,259 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: c714df28d4bc3beb4d0b197d375a1f6d1d2bfe51
+          path: qa-previous-a
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - name: Build exact publicly deployed A in isolation
+        working-directory: qa-previous-a
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c714df28d4bc3beb4d0b197d375a1f6d1d2bfe51
+          test ! -e data/local-backup.json
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          node tools/build-pages.mjs
+          printf '%s  %s\n' 1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441 dist/data/published.json | sha256sum -c -
+          echo "ITI_CI_PREVIOUS_DIST=$PWD/dist" >> "$GITHUB_ENV"
+          echo "ITI_QA_PREVIOUS_RECEIPT=$PWD/tools/public-quality-receipt.json" >> "$GITHUB_ENV"
+          echo "ITI_QA_REAL_PREVIOUS_BANK=1" >> "$GITHUB_ENV"
+          echo "ITI_QA_RELEASE_MODE=site-only" >> "$GITHUB_ENV"
+          echo 'ITI_QA_CHANGED_IDS=[]' >> "$GITHUB_ENV"
+      - name: Install locked build and browser test dependencies
+        run: |
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          pip install -r tools/ci-requirements.txt
+          python -m playwright install chromium
+      - name: Build public candidate and assert unchanged question data
+        run: |
+          set -euo pipefail
+          python tools/bundle-css.py --write
+          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261228a")throw Error("expected source A");const out=d.replace(/("releaseVersion":\s*)"20261228a"/,"$1\"20261228b\"");if(JSON.parse(out).releaseVersion!=="20261228b")throw Error("missing receipt");fs.writeFileSync(f,out)'
+          node tools/quality-artifacts-v2.mjs --write
+          env -u CI ITI_PREPARE_HISTORY=1 node tools/build-pages.mjs
+          node tools/pack-previous-release.mjs "$ITI_CI_PREVIOUS_DIST" dist
+          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261228a/qa/release-manifest.json
+          node tools/build-pages.mjs
+          cmp "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json
+          cmp "$ITI_CI_PREVIOUS_DIST/data/version.json" dist/data/version.json
+          node tools/release-qa-context.cjs
+          node tools/ci-release-static.mjs
+          node tools/admin-publish-test.cjs
+      - name: Resolve pinned browser
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(headless=True,args=['--no-sandbox']);b.close()
+              print('CHROMIUM_BIN='+p.chromium.executable_path)
+              print('CHROMIUM='+p.chromium.executable_path)
+          PY
+      - name: Collect generated public files for release preparation
+        run: |
+          set -euo pipefail
+          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261228a
+          git diff --cached --stat
+          git diff --cached --name-only -z | tar --null -T - -czf "$RUNNER_TEMP/iti-generated.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-tool-generated
+          path: ${{ runner.temp }}/iti-generated.tar.gz
+          retention-days: 1
+      - name: Mixed synthetic recording and 1080 three-way export
+        shell: python
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          from pathlib import Path
+          import json, os, asyncio, subprocess, sys
+          sys.path.insert(0,str(Path("tools").resolve()))
+          # Read only the reusable fixture and browser helpers, without running the historical homepage assertions.
+          src=Path("tools/screen-recorder-browser-test.py").read_text(encoding="utf8")
+          ns={"__file__":str(Path("tools/screen-recorder-browser-test.py").resolve())}
+          exec(compile(src.split("async def test(browser):")[0],ns["__file__"],"exec"),ns)
+          from playwright.async_api import async_playwright, expect
+          from tempfile import TemporaryDirectory
+          async def test():
+           assert json.loads(Path('dist/release-manifest.json').read_text(encoding='utf8'))['version']=='20261228b'
+           proc=subprocess.Popen(["node","tools/ci-release-ui-server.mjs"],stdout=subprocess.PIPE,env={**os.environ,"ITI_CI_PORT":"4481"})
+           try:
+            assert b"CI_QA_READY" in await asyncio.to_thread(proc.stdout.readline)
+            async with async_playwright() as pw:
+             b=await pw.chromium.launch(headless=True,args=['--autoplay-policy=no-user-gesture-required','--no-sandbox','--disable-background-networking'])
+             c,p,urls,errs=await ns['session'](b,service_workers='block')
+             try:
+              await p.goto(ns["ORIGIN"]+'/tools/screen-recorder')
+              await ns['ready'](p)
+              await p.locator("#sr-countdown").uncheck()
+              await p.locator("#sr-mic").check()
+              await p.locator(".sr-advanced summary").click()
+              await p.locator("#sr-format").select_option("webm")
+              await p.locator("#sr-start").click()
+              await expect(p.locator("#sr-state")).to_contain_text("正在录制",timeout=10000)
+              await expect(p.locator("#sr-status")).to_contain_text("系统声 + 麦克风")
+              await p.wait_for_timeout(1400)
+              await p.locator("#sr-pause").click()
+              await expect(p.locator("#sr-state")).to_have_text("已暂停")
+              await p.locator("#sr-resume").click()
+              await p.wait_for_timeout(850)
+              await p.locator("#sr-stop").click()
+              await expect(p.locator("#sr-state")).to_have_text("录制完成",timeout=10000)
+              assert await p.evaluate("qa.streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))")
+              await expect(p.locator("#sr-ratio")).to_be_visible()
+              with TemporaryDirectory() as folder:
+               f=Path(folder)/"synthetic.webm"
+               async with p.expect_download() as info:await p.locator("#sr-download").click()
+               await (await info.value).save_as(f)
+               assert f.stat().st_size>500
+               print("PASS mixed recording, pause/resume, stop releases tracks and downloads",f.stat().st_size,flush=True)
+               async with c.expect_page() as opening:await p.locator("#sr-ratio").click()
+               r=await opening.value
+               r.on("pageerror", lambda e:errs.append(str(e)))
+               await r.locator("#vr-file").set_input_files(str(f))
+               await r.wait_for_timeout(1700)
+               print('IMPORT_REPORT',await r.locator("#vr-status").inner_text(),await r.locator("#vr-source").evaluate("v=>[v.videoWidth,v.videoHeight,String(v.duration),v.readyState]"),flush=True)
+               await expect(r.locator("#vr-export")).to_be_enabled(timeout=10000)
+               await r.locator("#vr-format").select_option("webm")
+               await r.locator("[name=vr-mode][value=solid]").check()
+               for ratio,width,height in [('16:10',1728,1080),('9:16',1080,1920),('16:9',1920,1080)]:
+                await r.locator('[data-ratio="'+ratio+'"]').click()
+                await r.locator("#vr-export").click()
+                try:await expect(r.locator("#vr-download")).to_be_visible(timeout=60000)
+                except Exception:
+                 print('export status',await r.locator('#vr-status').inner_text(),flush=True)
+                 raise
+                meta=await r.locator('#vr-output').evaluate("""async v=>{
+                 const M=await import('/vendor/mediabunny-1.66.8.js');
+                 const blob=await (await fetch(v.src)).blob();
+                 const input=new M.Input({source:new M.BlobSource(blob),formats:[M.WEBM]});
+                 try{
+                  const video=await input.getPrimaryVideoTrack();
+                  return [await video.getDisplayWidth(),await video.getDisplayHeight(),(await input.getAudioTracks()).length,await input.computeDuration(),blob.size];
+                 }finally{input.dispose()}
+                }""")
+                assert meta[:3]==[width,height,1] and meta[3]>1 and meta[4]>1000,meta
+                print("PASS real WebM export: ratio, width, height, audio tracks, duration, bytes",ratio,meta,flush=True)
+               assert not errs,errs
+             finally:
+              await c.close()
+              await b.close()
+           finally:
+            proc.terminate();proc.wait(timeout=15)
+          asyncio.run(test())
+  windows:
+    needs: preflight
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    timeout-minutes: 12
+    steps:
+      - name: Preserve release file bytes on hosted Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/deploy-pages.yml
+            /.github/workflows/tools-20261228-check.yml
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-tool-generated
+          path: candidate-files
+      - name: Restore verified public resources
+        shell: bash
+        run: tar -xzf candidate-files/iti-generated.tar.gz
       - name: Build exact release
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = c714df28d4bc3beb4d0b197d375a1f6d1d2bfe51
+          test "$(git rev-parse HEAD)" = ${{ github.sha }}
           npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
           node tools/build-pages.mjs
       - name: Prepare browser
@@ -103,7 +341,7 @@ jobs:
           from playwright.async_api import async_playwright, expect
           from tempfile import TemporaryDirectory
           async def test():
-           assert json.loads(Path('dist/release-manifest.json').read_text(encoding='utf8'))['version']=='20261228a'
+           assert json.loads(Path('dist/release-manifest.json').read_text(encoding='utf8'))['version']=='20261228b'
            proc=subprocess.Popen(["node","tools/ci-release-ui-server.mjs"],stdout=subprocess.PIPE,env={**os.environ,"ITI_CI_PORT":"4481"})
            try:
             assert b"CI_QA_READY" in await asyncio.to_thread(proc.stdout.readline)

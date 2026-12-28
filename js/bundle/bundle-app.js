@@ -2168,6 +2168,7 @@ window.QingJianGuide = (() => {
             <a class="btn qj-package" href="${base}/QingJian-1.6.1-Windows.zip" download="QingJian-1.6.1-Windows.zip">${icon("download")}免费下载清鉴 1.6.1 便携版</a>
             <span>ZIP · 1.10 MiB · Windows 10 / 11 · .NET Framework 4.8</span>
             <a class="qj-link" href="${base}/guide.html" target="_blank" rel="noopener">${icon("bookOpen")}新版图文指南</a>
+            <button type="button" id="qj-copy-link" class="qj-link">复制下载页链接</button>
             <a class="qj-link" href="/about?to=contact">反馈问题${icon("chevronRight")}</a>
           </div>
           <p class="qj-notice"><b>公开测试版，程序未进行 Windows 商业代码签名。</b>请先校验文件，勿关闭安全防护。首次使用建议只读体检。清理可先核验备份副本，再删除原文件；不备份的删除无法撤销。仅主文件内容可恢复，同盘备份不释放净空间。</p>
@@ -2203,7 +2204,9 @@ window.QingJianGuide = (() => {
           <div class="qj-release-note">
             <strong>1.6.1 更新连接修复 · 2026-12-24</strong>
             <p>修复旧程序缺少现代 TLS 目标框架声明导致的检查更新失败；使用 Windows 系统现代 TLS 与固定官方 GitHub HTTPS 备用线路，不修改系统代理或证书。102 项程序自检通过，实机验证官网、备用版本和真实签名包。1.6 的普通用户改版功能保留。若旧版检查更新失败，请手动下载修复版。Windows 10及其他机型尚未验证，程序未获商业代码签名。</p>
+            <details><summary>历史版本与校验值</summary>
             <a class="qj-link" href="/assets/hub/qingjian-1.6/QingJian-1.6-Windows.zip" download="QingJian-1.6-Windows.zip">下载上一公开版本 1.6</a><details class="qj-hashes"><summary>1.6 ZIP SHA-256</summary><samp>068D0409B2A7FCA6211217F205327564C5D23F66311F6DEEC52662A890031FFD</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.4/QingJian-1.4-Windows.zip" download="QingJian-1.4-Windows.zip">下载历史版本 1.4</a><details class="qj-hashes"><summary>1.4 ZIP SHA-256</summary><samp>DBCFE7C04BF44393415A4F6F3CBE6ABED9343736AC822ED6CB45875446678C9E</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.3/QingJian-1.3-Windows.zip" download="QingJian-1.3-Windows.zip">下载历史版本 1.3</a><details class="qj-hashes"><summary>1.3 ZIP SHA-256</summary><samp>4D9BE0040A1902E8D870A54E674CD5C3C4E037E043CF80BE19794B2A9049C70E</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.2/QingJian-1.2-Windows.zip" download="QingJian-1.2-Windows.zip">下载历史版本 1.2</a><details class="qj-hashes"><summary>1.2 ZIP SHA-256</summary><samp>9920D7C6E269EE81C058A1C12159A277CDA73AC45DD9035BDF2BB19816FB50BC</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.1/QingJian-1.1-Windows.zip" download="QingJian-1.1-Windows.zip">下载历史版本 1.1</a><details class="qj-hashes"><summary>1.1 ZIP SHA-256</summary><samp>A3C172AEF626F7847E7C086C8259C6BF537E325B2B5540A8D4D2D430EDA0707E</samp></details>
+            </details>
           </div>
           <div class="qj-examples">
             <article>
@@ -2262,15 +2265,15 @@ window.QingJianGuide = (() => {
         </article>`).join("")}
         <p class="qj-print qj-route">手册索引：${modules.map((m, i) => `第 ${i + 4} 页 ${m.name}`).join(" · ")} · 第 10 页 C 盘清理范围 · 第 11 页 常见问题</p>
       </section>
-      <section id="qj-guide" class="qj-web" tabindex="-1">
-        <div class="qj-heading"><h2>图文操作手册</h2><button class="qj-link" data-jump="start">首次运行前${icon("chevronRight")}</button></div>
+      <details id="qj-guide" class="qj-web" tabindex="-1"><summary>展开图文操作手册</summary>
+        <div class="qj-heading"><h2>按功能查看</h2><button class="qj-link" data-jump="start">首次运行前${icon("chevronRight")}</button></div>
         <div class="hub-filters" role="group" aria-label="清鉴功能模块">${modules.map((m, i) => `<button data-index="${i}" aria-controls="qj-instructions">${m.name}</button>`).join("")}</div>
         <div class="qj-demo">
           <figure><button type="button" class="hub-screen" title="放大演示界面"><img width="1090" height="720" alt=""></button>
             <figcaption></figcaption></figure>
           <div id="qj-instructions" aria-live="polite"></div>
         </div>
-      </section>
+      </details>
       ${modules.map((m, i) => `<section class="qj-sheet qj-print">
         <h2>${m.name}</h2><img src="${image(i)}" alt="${alt(i)}">
         <small>清鉴 1.6.1 公开测试版 · 界面为演示数据</small>${moduleText(m, i)}
@@ -2299,6 +2302,11 @@ window.QingJianGuide = (() => {
         <button class="qj-link qj-web" data-jump="guide">返回操作手册${icon("chevronRight")}</button>
       </section>
     </div>`;
+    $("#qj-copy-link",work).onclick=async()=>{
+      const url=location.origin+"/tools/qingjian";
+      if(await U.copyText(url))U.toast("已复制下载页链接，可在 Windows 电脑上打开","success");
+      else window.prompt("请复制下载页链接",url);
+    };
     const img = $(".hub-screen img", work), tabs = $$(".hub-filters button", work);
     function select(i) {
       tabs.forEach((tab, index) => tab.setAttribute("aria-pressed", String(i === index)));
@@ -2309,6 +2317,7 @@ window.QingJianGuide = (() => {
     }
     function jump(id) {
       const section = $("#qj-" + id, work);
+      if(section.tagName==="DETAILS")section.open=true;
       section.focus({ preventScroll: true });
       section.scrollIntoView({ block: "start" });
     }
@@ -2444,8 +2453,8 @@ window.HtmlRunner = (() => {
       '<button type="button" class="btn" id="hr-stop" disabled>■ 停止</button>',
       '<label class="hr-toggle"><input type="checkbox" id="hr-auto"> 实时运行</label>',
       '<div class="hr-examples"><select id="hr-example-select" aria-label="示例类型"><option value="hello">基础交互</option><option value="responsive">响应式布局</option><option value="full">完整 HTML</option></select><button type="button" class="btn" id="hr-example">载入示例</button></div>',
-      '<button type="button" class="btn" id="hr-import">导入 HTML</button><input id="hr-file" type="file" accept=".html,.htm,text/html" hidden>',
-      '<button type="button" class="btn" id="hr-copy">复制 HTML</button><button type="button" class="btn" id="hr-download">下载 HTML</button>',
+      '<details class="hr-files"><summary>文件</summary><div><button type="button" class="btn" id="hr-import">导入 HTML</button><input id="hr-file" type="file" accept=".html,.htm,text/html" hidden>',
+      '<button type="button" class="btn" id="hr-copy">复制 HTML</button><button type="button" class="btn" id="hr-download">下载 HTML</button></div></details>',
       '<button type="button" class="btn hr-clear" id="hr-clear">清空</button>',
       '</div><div class="hr-options"><div class="hr-modes" role="group" aria-label="编辑模式"><button type="button" data-mode="full" aria-pressed="true">完整 HTML</button><button type="button" data-mode="split" aria-pressed="false">HTML / CSS / JS 分栏</button></div><label class="hr-toggle"><input type="checkbox" id="hr-remember"> 记住本机草稿</label>',
       '<button type="button" class="btn btn-sm" id="hr-layout" aria-pressed="false">三栏同屏</button>',
@@ -2461,7 +2470,7 @@ window.HtmlRunner = (() => {
       ...keys.map(k=>'<section class="hr-lang" id="hr-panel-'+k+'" role="tabpanel" aria-labelledby="hr-tab-'+k+'"'+(k==="html"?"":" hidden")+'><div class="hr-pane-label">'+(k==="js"?"JavaScript":k.toUpperCase())+'</div><textarea class="hr-source" id="hr-'+k+'" aria-label="'+k.toUpperCase()+' 源码" autocomplete="off" spellcheck="false" maxlength="'+MAX+'"'+(k==="html"?' placeholder="粘贴完整 HTML 代码，点击运行"':"")+'></textarea><div class="hr-cm" id="hr-cm-'+k+'" hidden></div></section>'),
       '</div><div class="hr-editorfoot">左侧代码可独立滚动 · Ctrl/⌘ + Enter 运行</div></section>',
       '<div id="hr-splitter" class="hr-splitter" role="separator" aria-label="调整编辑与预览宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" title="拖动调整两栏宽度；也可使用方向键"></div>',
-      '<section class="hr-preview" aria-label="运行预览"><div class="hr-panelhead"><b>运行结果</b><div class="hr-devices" role="group" aria-label="预览设备">',
+      '<section class="hr-preview" aria-label="运行预览"><div class="hr-panelhead"><b>运行结果<small class="hr-limit">预览不加载外部资源</small></b><div class="hr-devices" role="group" aria-label="预览设备">',
       '<button type="button" data-width="full" aria-pressed="true">自适应</button><button type="button" data-width="768" aria-pressed="false">平板</button><button type="button" data-width="375" aria-pressed="false">手机</button><button type="button" id="hr-fullscreen" aria-label="全屏预览">全屏</button></div></div>',
       '<div class="hr-viewport" id="hr-viewport"><div class="hr-placeholder">粘贴 HTML 后，点击「运行」查看效果</div></div>',
       '<div class="hr-consolehead"><button type="button" id="hr-console-toggle" class="btn btn-sm" aria-expanded="false" aria-controls="hr-console">控制台 <span id="hr-console-count">0</span> <span id="hr-console-indicator">▸</span></button><button type="button" class="btn btn-sm" id="hr-console-clear">清空日志</button></div><div id="hr-console" class="hr-console" role="log" aria-label="控制台输出" aria-live="polite" hidden></div></section></div>',
@@ -2499,7 +2508,7 @@ window.HtmlRunner = (() => {
       if(mode==="full"){grid.classList.remove("hr-three");$("#hr-layout").setAttribute("aria-pressed","false");$("#hr-layout").textContent="三栏同屏";}
       $("#hr-layout").hidden=mode==="full";
       $$(".hr-modes button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===mode)));
-      $("#hr-modehint").textContent=mode==="full"?"完整 HTML 模式：内置 CSS / JavaScript 一起运行，不会混入分栏草稿。":"分栏模式：分别编辑 HTML 片段、CSS 和 JavaScript。粘贴完整文档会自动切换，保留分栏草稿。";
+      $("#hr-modehint").textContent=mode==="full"?"完整 HTML 模式：内置 CSS / JavaScript 一起运行，不会混入分栏草稿。":"分栏模式：完整 HTML 草稿仍保留在另一页签。粘贴完整文档会自动切换，保留分栏草稿。";
       active="html";syncEditors();
     }
     function changed(message="代码已更改，点击运行"){
@@ -2697,6 +2706,7 @@ window.VideoRatio = (() => {
 const PRESETS=[
  ["9:16","竖屏短视频","抖音 · 快手 · 视频号 · 小红书 · TikTok · Reels · Shorts","适合手机全屏信息流。平台界面会遮挡部分边缘。"],
  ["16:9","横屏长视频","B站 · YouTube · 西瓜视频 · 知乎 · 公众号","适合课程、屏幕录制、横屏播放器。"],
+ ["16:10","宽屏录制","桌面演示 · 课程录屏","1080 档输出 1728 × 1080，请按投稿要求选择。"],
  ["3:4","竖版内容","小红书 · 视频号（非全屏排版）","适合竖版内容展示；不是平台唯一比例。"],
  ["4:5","竖版信息流","Instagram 信息流 · 通用信息流","适合信息流中较高的画面。"],
  ["1:1","方形","小红书 · 微信 · Instagram 信息流","适合方形展示和跨平台复用。"],
@@ -2746,8 +2756,11 @@ function mount(root){
  const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
  let file=null,srcUrl=null,resultUrl=null,ratio="9:16",active=null,disposed=false,raf=0,loadId=0,analysis=null,scanResult=null,smartPlan=null,smartMessage="选好视频后，点击分析。";
  const formats=codecs();
- root.innerHTML='<div class="vr-intro"><div><span class="vr-eyebrow">创作者工具 · 本地处理</span><h2>一条视频，适配不同平台</h2><p>选平台、看构图、再导出。默认完整保留画面，不拉伸、不裁掉人物和字幕。</p></div><span class="vr-privacy">🔒 不上传 · 无水印</span></div>'
- +'<div class="vr-workspace"><section class="vr-card vr-config"><h3>① 选择视频</h3><label class="vr-drop" id="vr-drop" tabindex="0"><input id="vr-file" type="file" accept="video/*,.mp4,.mov,.webm,.m4v" hidden><strong>＋ 点击或拖入视频文件</strong><small>MP4 / WebM / MOV（取决于浏览器解码能力）</small></label><p class="vr-fileinfo" id="vr-fileinfo">还没有选择视频</p><h3>② 选择平台 / 比例</h3><label class="vr-field">快速选择发布平台<select id="vr-platform"><option value="">按比例自选</option>'+platforms.map((p,i)=>'<option value="'+i+'">'+p[0]+' · '+p[1]+'（'+p[2]+'）</option>').join("")+'</select></label><p id="vr-platform-note" class="vr-note">点击下方比例，或选择具体发布场景。</p><div class="vr-presets" role="group" aria-label="输出比例">'+PRESETS.map(p=>'<button class="vr-preset" type="button" data-ratio="'+p[0]+'" aria-pressed="'+(p[0]===ratio)+'"><span class="vr-shape" style="aspect-ratio:'+p[0].replace(":","/")+'"></span><b>'+p[0]+'</b><small>'+p[1]+'</small></button>').join("")+'<button type="button" class="vr-preset" data-ratio="custom" aria-pressed="false"><b>自定义</b><small>宽 : 高</small></button></div><div id="vr-custom" class="vr-custom" hidden><label>宽 <input id="vr-rw" type="number" min="1" max="100" value="6"></label><label>高 <input id="vr-rh" type="number" min="1" max="100" value="7"></label></div><p id="vr-ratio-note" class="vr-note"></p>'
+ const favoriteKey="iti_video_default_ratio_v1";
+ let pinned="";
+ try{const id=localStorage.getItem(favoriteKey);if(PRESETS.some(p=>p[0]===id))pinned=ratio=id;}catch{}
+ root.innerHTML='<div class="vr-intro"><div><span class="vr-eyebrow">创作者工具 · 本地处理</span><h2>一条视频，适配不同平台</h2><p>选平台、看构图、再导出。补边保留完整画面，裁切可能截掉字幕。导出会重新编码，建议保留原片。</p></div><span class="vr-privacy">🔒 不上传 · 无水印</span></div>'
+ +'<div class="vr-workspace"><section class="vr-card vr-config"><h3>① 选择视频</h3><label class="vr-drop" id="vr-drop" tabindex="0"><input id="vr-file" type="file" accept="video/*,.mp4,.mov,.webm,.m4v" hidden><strong>＋ 点击或拖入视频文件</strong><small>MP4 / WebM / MOV（取决于浏览器解码能力）</small></label><p class="vr-fileinfo" id="vr-fileinfo">还没有选择视频</p><h3>② 选择平台 / 比例</h3><label class="vr-field">快速选择发布平台<select id="vr-platform"><option value="">按比例自选</option>'+platforms.map((p,i)=>'<option value="'+i+'">'+p[0]+' · '+p[1]+'（'+p[2]+'）</option>').join("")+'</select></label><p id="vr-platform-note" class="vr-note">点击下方比例，或选择具体发布场景。</p><div class="vr-presets" role="group" aria-label="输出比例">'+PRESETS.map(p=>'<button class="vr-preset" type="button" data-ratio="'+p[0]+'" aria-pressed="'+(p[0]===ratio)+'"><span class="vr-shape" style="aspect-ratio:'+p[0].replace(":","/")+'"></span><b>'+p[0]+'</b><small>'+p[1]+'</small></button>').join("")+'<button type="button" class="vr-preset" data-ratio="custom" aria-pressed="false"><b>自定义</b><small>宽 : 高</small></button></div><div id="vr-custom" class="vr-custom" hidden><label>宽 <input id="vr-rw" type="number" min="1" max="100" value="6"></label><label>高 <input id="vr-rh" type="number" min="1" max="100" value="7"></label></div><p id="vr-ratio-note" class="vr-note"></p><button id="vr-pin" type="button" class="btn btn-sm" aria-pressed="false">设为常用比例</button><small class="vr-note" id="vr-pin-note" role="status"></small>'
  +'<h3>③ 画面如何适配</h3><div class="vr-modes" role="group" aria-label="画面适配方式"><label><input name="vr-mode" type="radio" value="blur" checked><span><b>模糊背景补齐</b><small>推荐 · 不裁掉原画面</small></span></label><label><input name="vr-mode" type="radio" value="solid"><span><b>纯色补边</b><small>适合字幕及课件</small></span></label><label><input name="vr-mode" type="radio" value="crop"><span><b>铺满裁切</b><small>可调整取景，会裁掉边缘</small></span></label><label class="vr-ai-choice"><input name="vr-mode" type="radio" value="smart"><span><b>AI 智能适配 <em>测试</em></b><small>本地识别人物、主体、文字 · 安全回退</small></span></label></div><div id="vr-ai-panel" class="vr-ai-panel" hidden><div class="vr-ai-top"><b>AI构图助手</b><span>本地免费</span></div><p class="vr-note">同一比例不下载模型。快速判断先查人物和主体（约6.2 MiB）；若已确定应保留全画面，就不下载文字模型。需要裁切时才检查字幕。也可直接完整识别（约14 MiB）。所有分析仅在本机进行。AI是关键帧抽样，不保证每帧准确；不能重排已合成字幕。</p><button type="button" class="btn btn-primary" id="vr-ai-analyze" disabled>快速判断能否裁切</button><button type="button" class="btn" id="vr-ai-full" disabled>完整识别（含字幕）</button><button type="button" class="btn" id="vr-ai-stop" hidden>取消分析</button><button type="button" class="btn" id="vr-ai-safe" disabled>立即安全补边（无需AI）</button><progress id="vr-ai-progress" max="100" value="0" hidden></progress><p id="vr-ai-status" class="vr-note" role="status" aria-live="polite">选好视频后，点击分析。</p><div id="vr-ai-info" hidden><div class="vr-ai-stats"><span id="vr-ai-face"></span><span id="vr-ai-object"></span><span id="vr-ai-text"></span></div><p id="vr-ai-recommend" class="vr-ai-recommend"></p><label class="vr-check"><input type="checkbox" id="vr-ai-allow">允许AI跟随裁切（仍可能遗漏未检测内容）</label><label class="vr-check"><input type="checkbox" id="vr-ai-boxes" checked>显示最近抽样识别框（不写入成片）</label></div></div><label id="vr-bg-field" class="vr-inline" hidden>补边颜色 <input type="color" id="vr-bg" value="#101827"></label><div id="vr-position" hidden><label class="vr-field">水平取景位置 <input type="range" id="vr-x" min="0" max="100" value="50"></label><label class="vr-field">垂直取景位置 <input type="range" id="vr-y" min="0" max="100" value="50"></label><button class="btn btn-sm" id="vr-center" type="button">恢复居中</button></div><label class="vr-check"><input type="checkbox" id="vr-safe" checked>显示安全区域参考线（不写入成片）</label><label class="vr-check"><input type="checkbox" id="vr-protect" checked>将完整画面缩进安全区域（可避免边缘字幕受遮挡）</label><p class="vr-note">安全区域是保守参考，不是各平台精确 UI。实际遮挡随设备、评论、标题长度及版本而变化。</p></section>'
  +'<section class="vr-card vr-preview"><div class="vr-preview-head"><h3>实时预览</h3><span id="vr-size">1080 × 1920</span></div><div class="vr-stage"><div id="vr-frame" class="vr-frame"><canvas id="vr-canvas" width="1080" height="1920" aria-label="输出画面预览"></canvas><canvas id="vr-ai-overlay" aria-hidden="true" hidden></canvas><div id="vr-guide" class="vr-guide"><span>建议内容安全区</span></div><div id="vr-placeholder" class="vr-placeholder"><b>选择视频后预览</b><small>预览比例与导出一致</small></div></div></div><video id="vr-source" preload="auto" playsinline aria-hidden="true" tabindex="-1"></video><div class="vr-playbar"><button class="btn" id="vr-play" type="button" disabled>▶ 播放</button><input id="vr-seek" type="range" min="0" max="1" step=".01" value="0" aria-label="视频进度" disabled><span id="vr-time">00:00 / 00:00</span></div><div id="vr-impact" class="vr-impact">原视频信息将显示在这里。</div><div class="vr-export"><h3>④ 导出视频</h3><div class="vr-options"><label class="vr-field">清晰度<select id="vr-quality"><option value="1080">高清 1080 档（推荐）</option><option value="720">标准 720 档</option><option value="480">轻量 480 档</option></select></label><label class="vr-field">帧率<select id="vr-fps"><option value="30">30 帧/秒</option><option value="24">24 帧/秒</option><option value="25">25 帧/秒</option></select></label><label class="vr-field">格式<select id="vr-format">'+formats.map(f=>'<option value="'+f.ext+'">'+f.label+'</option>').join("")+'</select></label></div><p class="vr-note" id="vr-format-note"></p><button id="vr-export" class="btn btn-primary" type="button" disabled>开始转换</button><button id="vr-cancel" class="btn" type="button" hidden>取消转换</button><progress id="vr-progress" max="100" value="0" hidden></progress><p id="vr-status" role="status" aria-live="polite">等待选择视频。</p><div id="vr-result" hidden><video id="vr-output" controls playsinline preload="metadata"></video><a id="vr-download" class="btn btn-primary" download>下载成片</a><p id="vr-result-info"></p></div><p class="vr-note">转换采用浏览器本地逐帧编码，耗时取决于视频时长、尺寸和设备性能，无需播放录屏。输出会重新编码，画质、帧率与原片可能不同。建议电脑端新版 Chrome / Edge；若 MP4 编码不受支持，可尝试 WebM，但需核对平台格式要求。</p></div></section></div>'
  +'<section class="vr-card vr-platforms"><h3>各平台比例参考 · 2026-12-24</h3><p class="vr-note">以下是视频画面比例与发布场景建议，并非封面尺寸。仅 YouTube 和西瓜横屏注明已核实的官方场景；其余为构图建议，非强制上传标准。实际规格以投稿端提示为准。</p><div class="vr-table-wrap"><table><thead><tr><th>平台</th><th>推荐比例</th><th>适合场景与注意事项</th><th>选择</th></tr></thead><tbody>'+platforms.map((p,i)=>'<tr><td><a href="'+p[4]+'" target="_blank" rel="noopener noreferrer">'+p[0]+'</a></td><td><b>'+p[1]+'</b><small>'+dimensions(p[1],1080).join(" × ")+'</small></td><td><b>'+p[2]+'</b><small>'+p[3]+'</small></td><td><button class="btn btn-sm" data-platform="'+i+'" type="button">使用</button></td></tr>').join("")+'</tbody></table></div><p class="vr-note">视频号 6:7 等可能是封面或特定展示裁切，不将其误写成视频强制规格。需要任意比例时可自定义；AI测试模式可以检测人脸、常见主体和文字位置，但不会自动重排原视频中的文字。</p><p class="vr-note">媒体引擎：<a href="https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz" target="_blank" rel="noopener noreferrer">Mediabunny 1.66.8（对应源代码）</a> · <a href="/vendor/mediabunny-LICENSE.txt" target="_blank" rel="noopener">MPL-2.0 许可</a>。本地AI模型及许可：<a href="/vendor/video-ai/licenses/NOTICE.txt" target="_blank" rel="noopener">开源组件与模型说明</a>。</p></section>';
@@ -2792,6 +2805,11 @@ function mount(root){
  function tick(){if(disposed)return;draw();updateTime();if(!video.paused&&!video.ended)raf=requestAnimationFrame(tick);}
  function refresh(){
   let valid=true;try{let [w,h]=dimensions(getRatio(),short());canvas.width=w;canvas.height=h;$("#vr-frame").style.aspectRatio=w+"/"+h;$("#vr-frame").style.setProperty("--vr-aspect",w/h);$("#vr-size").textContent=w+" × "+h+" px";}catch(e){valid=false;$("#vr-size").textContent="无效比例";message(e.message,true);}
+  const pin=$("#vr-pin");
+  pin.hidden=ratio==="custom";
+  pin.setAttribute("aria-pressed",String(pinned===ratio));
+  pin.textContent=ratio===pinned?"取消常用比例 "+ratio:"将 "+ratio+" 设为常用比例";
+  $("#vr-pin-note").textContent=pinned?" 下次在本机默认使用 "+pinned:"";
   const p=PRESETS.find(p=>p[0]===ratio);$("#vr-ratio-note").textContent=p?p[2]+"。"+p[3]:"自定义视频画面比例；请核对发布平台要求。";
   const m=mode();$("#vr-bg-field").hidden=m!=="solid";$("#vr-position").hidden=m!=="crop";$("#vr-protect").disabled=!!active||m==="crop"||m==="smart";
   guide.hidden=!$("#vr-safe").checked;
@@ -2865,7 +2883,7 @@ function mount(root){
   finally{if(analysis===j){analysis=null;refresh();}}
  }
  function lock(on){
-  $$("input,select,.vr-preset,[data-platform],#vr-center,#vr-play").forEach(e=>e.disabled=on||(!file&&(e===seek||e.id==="vr-play")));
+  $$("input,select,.vr-preset,[data-platform],#vr-pin,#vr-center,#vr-play").forEach(e=>e.disabled=on||(!file&&(e===seek||e.id==="vr-play")));
   $("#vr-ai-analyze").disabled=on;$("#vr-ai-full").disabled=on;$("#vr-export").disabled=on;$("#vr-cancel").hidden=!on;$("#vr-progress").hidden=!on;$("#vr-drop").classList.toggle("disabled",on);
   if(!on)refresh();
  }
@@ -2917,6 +2935,14 @@ function mount(root){
   }catch(e){if(active===job)message("转换失败："+e.message,true);}
   finally{if(job.input)job.input.dispose();if(active===job){active=null;lock(false);$("#vr-progress").value=100;}}
  }
+ $("#vr-pin").onclick=()=>{
+  if(!PRESETS.some(p=>p[0]===ratio))return;
+  try{
+   if(pinned===ratio){localStorage.removeItem(favoriteKey);pinned="";}
+   else{localStorage.setItem(favoriteKey,ratio);pinned=ratio;}
+   refresh();
+  }catch{$("#vr-pin-note").textContent="本机未允许保存偏好。";}
+ };
  $("#vr-platform").onchange=e=>selectPlatform(e.target.value);$$("[data-platform]").forEach(b=>b.onclick=()=>{selectPlatform(b.dataset.platform);root.querySelector(".vr-workspace").scrollIntoView({behavior:"smooth",block:"start"});});
  $$(".vr-preset").forEach(b=>b.onclick=()=>{selectPlatform("");chooseRatio(b.dataset.ratio);});
  ["vr-rw","vr-rh","vr-quality","vr-format","vr-safe","vr-protect","vr-bg","vr-x","vr-y","vr-ai-allow","vr-ai-boxes"].forEach(id=>$("#"+id).oninput=refresh);
@@ -3207,11 +3233,11 @@ window.Hub = (() => {
   const catalog = [
     { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
-    { id: "screen-recorder", title: "在线录屏", description: "屏幕、窗口与标签页录制，可选声音、暂停与本地下载", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
-    { id: "video-ratio", title: "视频比例转换", description: "多平台比例预设、字幕与人物保护、MP4 本地导出", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
-    { id: "prompt-generator", title: "AI 提示词生成器", description: "企业级六项 Prompt、场景模板与本地复制", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
-    { id: "config-diff", title: "配置文件对比", description: "两份配置逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
-    { id: "network-toolbox", title: "网络工具箱", description: "专业排障、VLSM 网段规划、协议端口与工程计算", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
+    { id: "screen-recorder", title: "在线录屏", description: "录制屏幕、窗口或选区，可带声音", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
+    { id: "video-ratio", title: "视频比例转换", description: "横屏改竖屏，预览补边和字幕位置", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
+    { id: "prompt-generator", title: "AI 提示词生成器", description: "选择面试、学习或排障模板，修改后复制", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
+    { id: "config-diff", title: "配置文件对比", description: "逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
+    { id: "network-toolbox", title: "网络工具箱", description: "排查网站故障、算网段、查端口与协议", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
     { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
@@ -3219,13 +3245,22 @@ window.Hub = (() => {
     { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
   ];
 
+  const groups=[
+    ["网络与运维","network-toolbox","config-diff"],
+    ["开发与转换","html-runner","json","timestamp","base64","url"],
+    ["AI 与文本","prompt-generator","text"],
+    ["录屏与视频","screen-recorder","video-ratio"],
+    ["Windows 下载","qingjian"]
+  ];
+  for(const item of catalog){
+    item.keys+=" "+item.group;
+    item.group=groups.find(([, ...ids])=>ids.includes(item.id))[0];
+  }
   const featured = [
-    ["network-toolbox","综合网络工具箱","命令证据、网段规划、协议计算"],
-    ["config-diff","配置文件对比","两份配置逐行对照，一眼找出改动"],
-    ["html-runner","HTML 在线运行","粘贴网页代码，边改边看效果"],
-    ["qingjian","清鉴","C 盘快满、开机慢？先做电脑体检"],
-    ["screen-recorder","在线录屏","录屏幕、窗口或选区，录完直接下载"],
-    ["video-ratio","视频比例转换","横屏改竖屏，字幕和人物尽量不裁掉"]
+    ["prompt-generator","AI 提示词生成器","选面试、运维、开发模板"],
+    ["network-toolbox","网络工具箱","排查故障、算网段、查端口"],
+    ["config-diff","配置文件对比","定位两份配置的差异"],
+    ["html-runner","HTML 在线运行","粘贴代码，预览网页"]
   ].map(([id,title,description])=>({...catalog.find(t=>t.id===id),title,description}));
   function updateFeaturedBadges() {
     const nodes=document.querySelectorAll(".featured-tools [data-tool-debut]");
@@ -3317,7 +3352,31 @@ window.Hub = (() => {
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
-  const matches = (t, term) => [t.id, t.title, t.description, t.keys, t.group].some(s => s.toLowerCase().includes(term));
+  // Names and task synonyms are small, public metadata. No tool module or bank is loaded here.
+  const synonyms={
+    "network-toolbox":"网站打不开 网页打不开 网站打开慢 上不了网 断网 连不上 网络卡顿 网络不通 网页很慢 访问慢 子网掩码 网段计算 IP地址 子网规划 端口查询 查端口 端口连通性 443 日志解读 丢包 HAR 网络诊断 三网测速",
+    "prompt-generator":"面试 模拟面试 面试练习 技术面试 学习计划 故障分析 排障提示词 写提示词",
+    "screen-recorder":"区域录制 屏幕录像 录制视频 录制屏幕 电脑录屏 录声音",
+    "video-ratio":"改成竖屏 横屏转竖屏 横转竖 视频裁剪 视频改比例 16:10",
+    "text":"文字 字数 统计字数 多少字 计算字数 字节数",
+    "timestamp":"时间转换 时间戳转日期 日期转时间戳", "json":"json格式化 json校验 json压缩",
+    "config-diff":"配置对比 对比文件 对比文本 比较文件 差异对比", "qingjian":"电脑慢 清理C盘 C盘满 清理磁盘"
+  };
+  const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+  const matches=(t,term)=>[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
+  const toolURL=(t,q)=>{
+    const term=norm(q);
+    let pane="";
+    if(t.id==="network-toolbox"){
+      if(/掩码|网段计算|^cidr$/.test(term))pane="addr";
+      else if(/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
+      else if(/端口|^443$/.test(term))pane="ports";
+      else if(term==="har")pane="proHar";
+      else if(term==="vlsm")pane="proPlan";
+    }
+    if(t.id==="prompt-generator"&&term.includes("面试"))pane="mock-interview";
+    return "/tools/"+t.id+(pane?"?open="+pane:"");
+  };
 
   function chromeMarkup(){return '<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button" aria-label="外观主题"></button></div>';}
   function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
@@ -3336,7 +3395,7 @@ window.Hub = (() => {
         <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
           <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
-          <p>电脑维护、开发预览与实用工具</p><span>打开工具箱${icon("chevronRight")}</span></a>
+          <p>网络排查、代码预览与录屏</p><span>打开工具箱${icon("chevronRight")}</span></a>
       </div>
       ${staticMode?'<!-- ITI_STATIC_REST_STYLE -->':''}${LearningHub.homePanels(staticMode)}
       <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
@@ -3459,8 +3518,8 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = catalog.filter(t => matches(t, term)).slice(0, 3)
-        .map(t => row("工具", "/tools/" + t.id, t.title));
+      const list = catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+        .map(t => row("工具", toolURL(t,term), t.title));
       if (["学习","学习路线","教程","实战练习","岗位路线"].some(s=>s.includes(term) || term.includes(s))) list.push(row("学习", "/learn", "IT学习 · 岗位成长路线"));
       if (window.Services?.fuse) {
         const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
@@ -3506,37 +3565,72 @@ window.Hub = (() => {
       const results = $$("a", box);
       if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { if(window.App?.go) App.go("/learn");else location.assign("/learn"); return; }
       const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
-      const first = input.value.trim().length > 1 && tool.length === 1 ? results[0] : results[results.length - 1];
+      const term=norm(input.value);
+      const exact=tool.find(t=>norm(t.title)===term||t.id===term);
+      if ((tool.length>1||["面试","模拟面试","网络","ai","运维","开发","时间","工具"].includes(term))&&tool.length) {
+        box.hidden=false;results[0].focus();return;
+      }
+      const first = term.length>1 && (tool.length===1 || exact) ? results[0] : results[results.length-1];
       first.click();
     };
   }
 
+  let lastDirectory=null;
   function directory() {
     setMain(`<div id="hub-content">
       <div class="hub-head"><h1>IT 工具</h1>
-        <label class="hub-find">${icon("search")}<input type="search" placeholder="搜索工具" aria-label="搜索工具"></label>
+        <label class="hub-find">${icon("search")}<input type="search" placeholder="搜工具或问题，如网站打不开" aria-label="搜索工具"></label>
       </div>
       <div class="hub-filters" role="group" aria-label="工具分类">
-        ${["全部", ...new Set(catalog.map(t => t.group))].map(name =>
+        ${["全部", ...groups.slice(0,-1).map(t=>t[0])].map(name =>
           `<button type="button" aria-pressed="${name === "全部"}">${name}</button>`).join("")}
       </div>
-      <div class="hub-tools" aria-live="polite"></div>
+      <p class="tool-feedback" role="status" hidden></p><div class="tools-by-task" aria-live="polite"></div>
     </div>`);
-    const input = $(".hub-find input"), list = $(".hub-tools"), filters = $$(".hub-filters button");
+    const input = $(".hub-find input"), list = $(".tools-by-task"), filters = $$(".hub-filters button");
+    const status=$(".tool-feedback");
     function draw() {
-      const active = filters.find(b => b.getAttribute("aria-pressed") === "true");
-      const visible = catalog.filter(t => (active === filters[0] || active.textContent === t.group) &&
-        matches(t, input.value.trim().toLowerCase()));
-      list.innerHTML = toolLinks(visible) || `<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>`;
+      const active=filters.find(b=>b.getAttribute("aria-pressed")==="true"), term=input.value.trim();
+      const found=catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===norm(term))-Number(a.id===norm(term)));
+      const subset=found.filter(t=>active===filters[0]||t.group===active.textContent);
+      const visible=subset.length?subset:found;
+      status.textContent=term&&found.length&&!subset.length?"本分类没有匹配，已显示其他分类的结果。":"";
+      status.hidden=!status.textContent;
+      const renderLink=t=>toolLinks([t]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"');
+      const available=new Map(visible.map(t=>[t.id,t]));
+      list.innerHTML=groups.map(([name,...ids])=>{
+        const rows=ids.filter(id=>available.has(id));
+        if(!rows.length)return "";
+        const items=rows.map(id=>{
+          if(available.has("url")&&available.has("base64")){
+            if(id==="url")return "";
+            if(id==="base64")return '<div class="tool-codecs"><b>文本与网址编解码</b><div><a href="/tools/base64">Base64 编解码</a><a href="/tools/url">URL 编解码</a></div></div>';
+          }
+          return renderLink(available.get(id));
+        });
+        return '<section class="tool-group"><h2>'+name+'</h2><div class="hub-tools">'+items.join("")+'</div></section>';
+      }).join("")||'<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>';
+      if(!visible.length)$("button",list).onclick=()=>{input.value="";filters[0].click();input.focus();};
       window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
-      if (!visible.length) $("button", list).onclick = () => { input.value = ""; filters[0].click(); input.focus(); };
     }
-    input.oninput = draw;
-    filters.forEach(b => b.onclick = () => {
-      filters.forEach(item => item.setAttribute("aria-pressed", String(item === b)));
-      draw();
-    });
-    draw();
+    function choose(b){filters.forEach(item=>item.setAttribute("aria-pressed",String(item===b)));draw();}
+    input.oninput=draw;
+    filters.forEach(b=>b.onclick=()=>choose(b));
+    // Use only this tab's history entry for a search, never log data or tool content.
+    list.addEventListener("click",e=>{
+      const link=e.target.closest('a[href]');if(!link||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+      lastDirectory={group:filters.findIndex(b=>b.getAttribute("aria-pressed")==="true"),term:input.value,top:scrollY,path:link.pathname};
+      try{history.replaceState({...history.state,itiToolList:lastDirectory},"");}catch{}
+    },true);
+    const saved=history.state?.itiToolList||lastDirectory;
+    lastDirectory=null;
+    if(saved&&typeof saved.term==="string"&&filters[saved.group]){
+      input.value=saved.term.slice(0,100);choose(filters[saved.group]);
+      requestAnimationFrame(()=>{if(list.isConnected){
+        $$("a",list).find(a=>a.pathname===saved.path)?.focus({preventScroll:true});
+        window.scrollTo(0,Math.max(0,Number(saved.top)||0));
+      }});
+    }else draw();
   }
 
   // Only the selected tool requests its own first-party resources. Never prefetch
@@ -3555,7 +3649,18 @@ window.Hub = (() => {
     }
     return detailStyles.get(url);
   }
-  async function localDetail(work,id) {
+  function promptDialog(work,summary){
+    if(typeof summary!=="string"||!summary||work.querySelector("dialog[open]"))return;
+    const box=document.createElement("dialog"),body=document.createElement("div");
+    box.className="tool-prompt-dialog";
+    box.setAttribute("aria-label","编辑排障提示词");
+    box.innerHTML='<header><strong>编辑排障提示词</strong><button type="button" class="btn">关闭</button></header>';
+    box.querySelector("button").onclick=()=>box.close();
+    box.addEventListener("close",()=>box.remove(),{once:true});
+    box.append(body);work.append(box);box.showModal();
+    localDetail(body,"prompt-generator",summary);
+  }
+  async function localDetail(work,id,summary) {
     const [file,globalName]=id==="prompt-generator"?["local-prompt","ITLocalPrompt"]:id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
     const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开本地工具…";work.replaceChildren(status);
     try{
@@ -3563,7 +3668,8 @@ window.Hub = (() => {
       const load=id==="prompt-generator"&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
       await Promise.all([toolStyle("/css/"+file+".css"),load]);
       if(!work.isConnected)return false;
-      const cleanup=window[globalName].mount(work);
+      const cleanup=window[globalName].mount(work,summary);
+      if(id==="network-toolbox")work.addEventListener("iti:network-prompt",e=>promptDialog(work,e.detail));
       if(typeof cleanup==="function"){
         const observer=new MutationObserver(()=>{if(!work.isConnected){observer.disconnect();cleanup();}});
         observer.observe(document.getElementById("main"),{childList:true,subtree:true});
@@ -3573,11 +3679,18 @@ window.Hub = (() => {
       if(!work.isConnected)return false;
       status.textContent="本地工具暂时没能打开。请检查网络后重试。";
       const retry=document.createElement("button");retry.type="button";retry.className="btn";retry.textContent="重新打开";
-      retry.onclick=()=>localDetail(work,id);work.replaceChildren(status,retry);return true;
+      retry.onclick=()=>localDetail(work,id,summary);work.replaceChildren(status,retry);return true;
     }
   }
 
+  // Keep separate drafts only during a direct switch between the two codec tabs.
+  let codecDraft=Object.create(null);
   function tools(id) {
+    if(!["base64","url"].includes(id)||!document.querySelector(".codec-switch"))codecDraft=Object.create(null);
+    else{
+      const prev=document.querySelector(".codec-switch [aria-current]");
+      if(prev)codecDraft[prev.pathname.split("/").pop()]=document.querySelector("#tool-input")?.value||"";
+    }
     if (!id) {
       document.title = "IT工具 · IT智汇";
       directory();
@@ -3595,6 +3708,11 @@ window.Hub = (() => {
       <div id="hub-work"></div>
     </div>`);
     const work = $("#hub-work");
+    if(id==="url"||id==="base64"){
+      const mode=document.createElement("nav");mode.className="codec-switch";mode.setAttribute("aria-label","编解码方式");
+      mode.innerHTML=["base64","url"].map(key=>'<a '+(key===id?'aria-current="page" ':'')+'href="/tools/'+key+'">'+(key==="url"?"URL 参数":"Base64 文本")+'</a>').join("");
+      work.before(mode);
+    }
     if (id==="config-diff"||id==="network-toolbox"||id==="prompt-generator") return localDetail(work,id);
     if (id === "qingjian") window.QingJianGuide(work);
     else if (id === "html-runner") window.HtmlRunner.mount(work);
@@ -3604,6 +3722,30 @@ window.Hub = (() => {
     return true;
   }
 
+  function duplicateField(text) {
+    // Already validated JSON. Match names within the same object, including escaped keys.
+    const stack=[];
+    for(const m of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)){
+      const piece=m[0];
+      if(piece==="{")stack.push(new Set());
+      else if(piece==="}")stack.pop();
+      else if(piece.endsWith(":")){
+        const key=JSON.parse(piece.slice(0,-1)),keys=stack.at(-1);
+        if(keys.has(key))return true;
+        keys.add(key);
+      }
+    }
+    return false;
+  }
+  function jsonError(text,e){
+    if(e.message.includes("嵌套超过"))return e.message;
+    const match=/position (\d+)/.exec(e.message),end=/end of JSON/i.test(e.message);
+    const pos=match?Number(match[1]):end?text.length:-1;
+    if(pos<0)return "JSON 格式错误，请检查双引号、逗号和括号。";
+    const before=text.slice(0,pos),rows=before.split("\n");
+    const tip=/,\s*$/.test(before)&&/[}\]]/.test(text[pos]||"")?"删除结束括号前多余的逗号。":end?"内容不完整，请检查引号和右括号。":"请检查附近的双引号、逗号和括号。";
+    return "JSON 格式错误，第 "+rows.length+" 行第 "+(rows.at(-1).length+1)+" 列。"+tip;
+  }
   function formatJson(text, compact) {
     // 用原生解析器校验，仅调整字符串外的空白，避免损失长整型 ID、精度和重复键。
     JSON.parse(text);
@@ -3667,6 +3809,19 @@ window.Hub = (() => {
       </div>`}
     </div>`;
     const input = $("#tool-input"), output = $("#tool-output"), status = $("#tool-status");
+    if(id==="url"||id==="base64"){
+      input.value=codecDraft[id]||"";
+      const draftObserver=new MutationObserver(()=>{
+        if(work.isConnected)return;
+        draftObserver.disconnect();
+        if(!document.querySelector(".codec-switch"))codecDraft=Object.create(null);
+      });
+      draftObserver.observe(document.getElementById("main"),{childList:true,subtree:true});
+      const help=document.createElement("p"); help.className="tool-tip";
+      help.textContent=id==="url"?"按单个参数值编码。例如 q=成都 旅游，只粘贴「成都 旅游」。整条网址的冒号和斜杠也会被编码。":"按 UTF-8 文本进行 Base64 编解码。请勿输入密码或密钥。";
+      work.prepend(help);
+    }
+    if(count){const help=document.createElement("p");help.className="tool-tip";help.textContent="字符按 Unicode 码点统计，含换行和空格。组合表情可能计作多个字符。";work.prepend(help);}
     function result(value) {
       output.value = value;
       $("#copy-result").disabled = $("#use-result").disabled = !value;
@@ -3682,7 +3837,7 @@ window.Hub = (() => {
         if (/\p{Script=Han}/u.test(ch)) han++;
         if (/\S/u.test(ch)) solid++;
       }
-      const counts = [["字符（含空白）", chars], ["非空白字符", solid], ["汉字", han],
+      const counts = [["汉字", han], ["非空白字符", solid], ["字符（含空白）", chars],
         ["行数", text ? text.split("\n").length : 0], ["UTF-8 字节", new TextEncoder().encode(text).length]];
       $(".hub-counts").innerHTML = counts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.toLocaleString()}</dd></div>`).join("");
     }
@@ -3691,10 +3846,11 @@ window.Hub = (() => {
       if (!input.value) { input.focus(); status.textContent = "请输入内容"; return; }
       try {
         result(convert(id, input.value, reverse));
-        status.textContent = json ? "JSON 语法正确" : actions[+reverse] + "完成";
+        status.textContent = json ? (duplicateField(input.value)?"语法正确，发现同一对象内有重复字段。已原样保留，请检查。":"JSON 语法正确") :
+          id==="url"&&!reverse&&/^https?:\/\//i.test(input.value)?"已按参数值编码整条网址，请核对范围。":actions[+reverse] + "完成";
       } catch (e) {
         status.className = "hub-error";
-        status.textContent = json ? `JSON 格式错误：${e.message}` :
+        status.textContent = json ? jsonError(input.value,e) :
           id === "url" ? "URL 百分号编码无效" : "无效的 Base64 编码或非 UTF-8 文本";
       }
     }
@@ -3712,37 +3868,41 @@ window.Hub = (() => {
     work.innerHTML = `<div class="hub-time">
       <div><label for="epoch">Unix 时间戳</label>
         <div class="hub-controls"><input id="epoch" inputmode="numeric" autocomplete="off" maxlength="18">
-          <select id="epoch-unit" aria-label="时间戳单位"><option value="1000">秒</option><option value="1">毫秒</option></select>
+          <select id="epoch-unit" aria-label="时间戳单位"><option value="auto">自动识别</option><option value="1000">秒</option><option value="1">毫秒</option></select>
           <button class="btn" id="time-now">当前时间</button>
           <button class="icon-btn" id="copy-epoch" title="复制时间戳" aria-label="复制时间戳">${icon("copy")}</button></div>
       </div>
       <div><label for="local-date">本地日期与时间 · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</label>
-        <div class="hub-controls"><input type="datetime-local" id="local-date" step="0.001"></div>
+        <div class="hub-controls"><input type="datetime-local" id="local-date" step="0.001"><button class="icon-btn" id="copy-local" aria-label="复制本地时间" title="复制本地时间">${icon("copy")}</button></div>
       </div>
       <div><b>UTC</b><div class="hub-controls"><output id="utc-date"></output>
         <button class="icon-btn" id="copy-utc" title="复制 UTC 时间" aria-label="复制 UTC 时间">${icon("copy")}</button></div></div>
-      <span role="status" class="hub-error"></span>
+      <span role="status" id="unit-note"></span><span role="status" class="hub-error"></span>
     </div>`;
     const epoch = $("#epoch"), unit = $("#epoch-unit"), local = $("#local-date"), utc = $("#utc-date");
-    let instant;
+    let instant,automatic=1000;
+    const scale=()=>unit.value==="auto"?automatic:Number(unit.value);
     function display(ms, source) {
       const date = new Date(ms);
       const valid = Number.isFinite(date.getTime()) && date.getFullYear() > 0 && date.getFullYear() < 10000;
       instant = valid ? ms : NaN;
       $(".hub-error", work).textContent = valid ? "" : "时间无效，请检查输入和单位。";
-      $("#copy-epoch").disabled = $("#copy-utc").disabled = !valid;
-      if (source !== epoch) epoch.value = valid ? String(ms / Number(unit.value)) : "";
+      $("#copy-local").disabled = $("#copy-epoch").disabled = $("#copy-utc").disabled = !valid;
+      $("#unit-note").textContent=unit.value==="auto"&&valid?"已按"+(automatic===1?"毫秒":"秒")+"换算，可手动选择单位。":"";
+      if (source !== epoch) epoch.value = valid ? String(ms / scale()) : "";
       if (source !== local) local.value = valid ? new Date(ms - date.getTimezoneOffset() * 60000).toISOString().slice(0, -1) : "";
       utc.textContent = valid ? date.toISOString() : "";
     }
     epoch.oninput = () => {
       const value = epoch.value.trim();
-      const valid = unit.value === "1000" ? /^-?\d+(\.\d{1,3})?$/.test(value) : /^-?\d+$/.test(value);
-      display(valid ? Math.round(Number(value) * Number(unit.value)) : NaN, epoch);
+      if(unit.value==="auto")automatic=/^-?\d{13}$/.test(value)?1:1000;
+      const valid = scale() === 1000 ? /^-?\d+(\.\d{1,3})?$/.test(value) : /^-?\d+$/.test(value);
+      display(valid ? Math.round(Number(value) * scale()) : NaN, epoch);
     };
     local.oninput = () => display(Date.parse(local.value), local);
-    unit.onchange = () => Number.isFinite(instant) ? display(instant) : epoch.oninput();
-    $("#time-now").onclick = () => display(Date.now());
+    unit.onchange = () => epoch.oninput();
+    copyButton($("#copy-local"),()=>local.value.replace("T"," "));
+    $("#time-now").onclick = () => {automatic=1000;display(Date.now());};
     copyButton($("#copy-epoch"), () => epoch.value);
     copyButton($("#copy-utc"), () => utc.textContent);
     display(Math.floor(Date.now() / 1000) * 1000);
@@ -8088,7 +8248,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261227m","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"18a569bf574955c37117b719dd6607f403a9e437e36eb1e3bd98ba025d671e27","manifestSha":"f7e8c8d100074e1f3ed6a7c036a82846c91f940bfea8bda5bd6e1b82496f6817","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261228a","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"e4eea902e60e24017cc5604c2de545a1149e38c2fbcb40bdf5fa0dd881aaa87c","manifestSha":"7a48499e259b781dc56a1428c55af8f8e25c28ab9212ade7a93861aa82aad18a","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 
