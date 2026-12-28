@@ -8266,7 +8266,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261228d","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"b7d6059087d76d2b344e3c0b5b0cb81f50d6335697d1000bd68bdbe00eca0938","manifestSha":"60620083be41f997cdd1afcc6f794146f373fa65cc52967ab27bbbe69327f9a2","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261228e","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"d2989860d7367450c53eead54123d8081dc50ffc982b94e7a9cbff048caccba2","manifestSha":"aa1711a4573b9b345bdd236793f2afef72538733ea3d8b6820e994ee85353a1f","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 

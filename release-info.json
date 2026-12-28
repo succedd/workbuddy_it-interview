@@ -1,20 +1,34 @@
 {
-  "version": "20261228e",
-  "previous": "20261228d",
+  "version": "20261228f",
+  "previous": "20261228e",
   "date": "2026-12-28",
   "records": [
+    {
+      "id": "ai-six-modules",
+      "date": "2026-12-28",
+      "version": "20261228f",
+      "category": "learn",
+      "type": "improve",
+      "featured": true,
+      "title": "AI 学习分为六个模块",
+      "summary": "从入门到实战，按岗位选路线、练面试。",
+      "href": "/ai",
+      "changes": [
+        "新增独立职业发展页。入门案例和练习可以直接在站内完成。"
+      ]
+    },
     {
       "id": "ai-video-002-003",
       "date": "2026-12-28",
       "version": "20261228e",
       "category": "learn",
       "type": "feature",
-      "featured": true,
-      "title": "AI 视频课第 002、003 期",
+      "featured": false,
+      "title": "AI 入门案例与自测",
       "summary": "从闹钟、棋局和猫照片看懂 AI 的能力。",
       "href": "/ai",
       "changes": [
-        "新增两期视频、配套自测和前后期导航。"
+        "新增闹钟和下棋两个入门案例及自测。"
       ]
     },
     {
@@ -23,12 +37,12 @@
       "version": "20261228d",
       "category": "learn",
       "type": "feature",
-      "featured": true,
-      "title": "AI 学习与视频号配套课",
+      "featured": false,
+      "title": "AI 学习与入门短课",
       "summary": "从《AI 到底是什么？》开始，边学边练，按进度继续。",
       "href": "/ai",
       "changes": [
-        "8 节短课、项目练习与视频号第 001 期。",
+        "新增 8 节短课和客服项目练习。",
         "本机保存学习进度。"
       ]
     },

@@ -41,19 +41,13 @@ const lessons=[
  ['AI 怎么看图和听声音？','遮盖隐私，检查识别结果里的关键数字',15],
  ['做一张有依据的问答卡','面对资料缺失和越权请求也能正确处理',20]
 ];
-const series='人人都能听得懂的AI课';
-const videos=[
- {id:'001',title:'AI 到底是什么？',url:'https://weixin.qq.com/sph/ARw4cTWxrD',lesson:1},
- {id:'002',title:'AI和普通程序有什么区别？',hook:'闹钟算不算AI？',url:'https://weixin.qq.com/sph/AUTPFZvWPK',lesson:4},
- {id:'003',title:'人工智能是怎么诞生的？',hook:'赢了棋王的电脑，认得猫吗？',url:'https://weixin.qq.com/sph/AZYNB17wQ0',lesson:1}
+const topics=[
+ {id:'rules',title:'AI 和普通程序有什么区别？',lesson:4},
+ {id:'history',title:'人工智能是怎么诞生的？',lesson:1}
 ];
-const ids=new Set();
-for(const v of videos){
- if(!/^(?:00[1-9]|0[1-9][0-9]|100)$/.test(v.id)||ids.has(v.id)||!v.title.trim()||!/^https:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9_-]+$/.test(v.url)||!Number.isInteger(v.lesson)||v.lesson<1||v.lesson>lessons.length)throw Error('视频课关联信息有误');
- ids.add(v.id);
-}
-videos.sort((a,b)=>a.id.localeCompare(b.id));
-const episodeLink=id=>'/ai?episode='+id;
+const topicURL=t=>'/ai?topic='+t.id;
+// Bookmarks created before the six-module layout still open their original lesson or case.
+const legacyTopic=id=>id==='002'?'rules':id==='003'?'history':null;
 const courseKey='iti-ai-study-v1',privateKey='iti-ai-session-mode';
 let memory,volatile=false;
 function readStudy(){
@@ -76,13 +70,13 @@ function saveStudy(v){
  try{(sessionStorage.getItem(privateKey)==='1'?sessionStorage:localStorage).setItem(courseKey,JSON.stringify(memory));volatile=false;}catch(_){volatile=true;}
 }
 const url=(n,step=1)=>'/ai?lesson='+n+(step>1?'&step='+step:'');
-const tabs=[['main','跟着学'],['courses','知识库'],['labs','实验室'],['project','项目实战'],['interview','岗位与面试']];
+const tabs=[['main','AI 入门'],['courses','AI 知识库'],['labs','AI 实验室'],['project','AI 实战'],['career','职业发展'],['interview','AI 面试']];
 function hero(view){
  const s=readStudy(),all=s.done.length===lessons.length;
- const nav='<nav class="aic-tabs" aria-label="AI 学习导航">'+tabs.map(([k,t])=>'<a href="/ai?view='+k+'"'+((view===k||view==='lab'&&k==='labs'||['series','lesson'].includes(view)&&k==='main')?' aria-current="page"':'')+'>'+t+'</a>').join('')+'</nav>';
+ const nav='<nav class="aic-tabs" aria-label="AI 学习导航">'+tabs.map(([k,t])=>'<a href="/ai?view='+k+'"'+((view===k||view==='lab'&&k==='labs'||view==='lesson'&&k==='main')?' aria-current="page"':'')+'>'+t+'</a>').join('')+'</nav>';
  if(view!=='main')return nav;
  const n=s.at,[name,goal,mins]=lessons[n-1];
- return '<header class="aic-hero ai-start"><div><div class="aic-eyebrow">AI 学习　/　零基础入门 · '+(all?'已通过 8 课':'第 '+n+' 课，共 8 课')+'</div><h1>'+(all?'做一个有依据的客服助手':esc(name))+'</h1><p>'+(all?'拿 10 条模拟工单，检验你的回答是否可靠。':esc(goal)+'。约 '+mins+' 分钟，不用写代码。')+'</p><div class="aic-actions">'+link(all?'/ai?view=project':url(n,s.step),all?'开始项目实战':(s.started?'继续第 '+n+' 课':'开始第 1 课')+' →','aic-primary')+link('/ai?view=main#ai-mainline','已有基础，选知识点')+'</div></div><aside class="ai-series"><span class="aic-eyebrow">微信视频号 · 已关联 '+videos.length+' / 100 期</span><h2>'+esc(series)+'</h2>'+videos.slice(-3).map(v=>'<p>'+link(episodeLink(v.id),v.id+'　'+v.title,v.id==='001'?'ai-video-link':'ai-recent-video')+'</p>').join('')+link('/ai?view=series','专栏目录 →')+'</aside></header>'+nav;
+ return '<header class="aic-hero ai-start"><div><div class="aic-eyebrow">AI 学习　/　零基础入门 · '+(all?'已通过 8 课':'第 '+n+' 课，共 8 课')+'</div><h1>'+(all?'做一个有依据的客服助手':esc(name))+'</h1><p>'+(all?'拿 10 条模拟工单，检验你的回答是否可靠。':esc(goal)+'。约 '+mins+' 分钟，不用写代码。')+'</p><div class="aic-actions">'+link(all?'/ai?view=project':url(n,s.step),all?'开始项目实战':(s.started?'继续第 '+n+' 课':'开始第 1 课')+' →','aic-primary')+link('/ai?view=main#ai-mainline','已有基础，选知识点')+'</div></div><aside class="ai-explore"><h2>用生活中的例子学 AI</h2>'+topics.map(t=>link(topicURL(t),t.title+' →')).join('')+'</aside></header>'+nav;
 }
 function startList(){
  const s=readStudy();
@@ -128,7 +122,7 @@ function matches(r,query){
  return !query||t.toLocaleLowerCase().includes(query)||aliases.some(([a,b])=>a.test(query)&&b.test(t));
 }
 function main(){
- return startList()+'<section class="aic-section ai-picks" id="ai-directions"><h2>接下来想学什么？</h2><div class="aic-actions">'+link('/ai?view=courses','按问题查知识')+link('/ai?view=labs','动手做实验')+link('/ai?view=project','做客服问答项目')+link('/ai?view=interview','按岗位复习')+'</div></section><details class="ai-fold"><summary>已有基础？做 4 道题选择起点</summary><section id="ai-prereq" class="aic-section"><div class="aic-head"><h2>学习AI需要哪些基础？</h2><p>目的不同，基础要求不同。先选目标，不必为入门凑齐全部技能。</p></div><div class="aic-grid aic-roles">'+roles.map((r,i)=>'<article class="aic-card"><span class="aic-chip">'+(i===0?'直接入门':'按需补基础')+'</span><h3>'+r.name+'</h3><p><b>必要：</b>'+r.must+'</p><p><b>建议：</b>'+r.nice+'</p><div class="aic-links">'+r.links.map(([p,t])=>doc(p,t)).join('')+'</div>'+link(r.href,r.action,'aic-next')+'</article>').join('')+'</div></section><section class="aic-section aic-card"><div class="aic-head"><h2>2分钟基础自测</h2><p>仅本页计算，不发送答案、不存储个人信息，也不是求职测评。</p></div><form id="aic-quiz"><label for="aic-goal">你更想学哪一方向？</label><select id="aic-goal" name="goal">'+roles.map(r=>'<option value="'+r.key+'">'+r.name+'</option>').join('')+'</select>'+quiz.map(([q,opts],i)=>'<fieldset><legend>'+(i+1)+'. '+q+'</legend>'+opts.map((v,j)=>'<label class="aic-option"><input type="radio" name="q'+i+'" value="'+j+'" required> '+v+'</label>').join('')+'</fieldset>').join('')+'<button type="submit" class="aic-primary">查看自测与学习建议</button> <button type="reset" class="aic-button">重新自测</button><div id="aic-quiz-result" role="status" tabindex="-1"></div></form></section></details><section id="ai-mainline" class="aic-section"><div class="aic-head"><h2>深入原理 · 八阶段知识地图</h2><p>按需要深入。先掌握基础概念，再选原理、应用或部署。</p></div><ol class="aic-timeline">'+stages.map(([n,t,why,limit,p,es])=>'<li><span class="aic-step" aria-hidden="true">'+n+'</span><article class="aic-card"><h3>'+t+'</h3><p><b>为何出现 / 解决什么：</b>'+why+'</p><p><b>局限 / 后续发展：</b>'+limit+'</p><div class="aic-actions">'+doc(p,['认识规则和样本','阅读第四节 · 学习方式','看第一节 · 神经元','看第四节 · 网络结构','理解大模型原理','选读 · 模型微调','理解应用术语','查看评测与安全'][Number(n)-1])+es.map(id=>exp(id)).join('')+'</div></article></li>').join('')+'</ol></section><details class="ai-fold"><summary>查看企业知识库六步案例</summary>'+enterpriseCase()+'</details>';
+ return startList()+'<section class="aic-section ai-picks" id="ai-directions"><h2>接下来想学什么？</h2><div class="aic-actions">'+link('/ai?view=courses','按问题查知识')+link('/ai?view=labs','动手做实验')+link('/ai?view=project','做客服问答项目')+link('/ai?view=career','选择岗位路线')+link('/ai?view=interview','按岗位练题')+'</div></section><details class="ai-fold"><summary>已有基础？做 4 道题选择起点</summary><section id="ai-prereq" class="aic-section"><div class="aic-head"><h2>学习AI需要哪些基础？</h2><p>目的不同，基础要求不同。先选目标，不必为入门凑齐全部技能。</p></div><div class="aic-grid aic-roles">'+roles.map((r,i)=>'<article class="aic-card"><span class="aic-chip">'+(i===0?'直接入门':'按需补基础')+'</span><h3>'+r.name+'</h3><p><b>必要：</b>'+r.must+'</p><p><b>建议：</b>'+r.nice+'</p><div class="aic-links">'+r.links.map(([p,t])=>doc(p,t)).join('')+'</div>'+link(r.href,r.action,'aic-next')+'</article>').join('')+'</div></section><section class="aic-section aic-card"><div class="aic-head"><h2>2分钟基础自测</h2><p>仅本页计算，不发送答案、不存储个人信息，也不是求职测评。</p></div><form id="aic-quiz"><label for="aic-goal">你更想学哪一方向？</label><select id="aic-goal" name="goal">'+roles.map(r=>'<option value="'+r.key+'">'+r.name+'</option>').join('')+'</select>'+quiz.map(([q,opts],i)=>'<fieldset><legend>'+(i+1)+'. '+q+'</legend>'+opts.map((v,j)=>'<label class="aic-option"><input type="radio" name="q'+i+'" value="'+j+'" required> '+v+'</label>').join('')+'</fieldset>').join('')+'<button type="submit" class="aic-primary">查看自测与学习建议</button> <button type="reset" class="aic-button">重新自测</button><div id="aic-quiz-result" role="status" tabindex="-1"></div></form></section></details><section id="ai-mainline" class="aic-section"><div class="aic-head"><h2>深入原理 · 八阶段知识地图</h2><p>按需要深入。先掌握基础概念，再选原理、应用或部署。</p></div><ol class="aic-timeline">'+stages.map(([n,t,why,limit,p,es])=>'<li><span class="aic-step" aria-hidden="true">'+n+'</span><article class="aic-card"><h3>'+t+'</h3><p><b>为何出现 / 解决什么：</b>'+why+'</p><p><b>局限 / 后续发展：</b>'+limit+'</p><div class="aic-actions">'+doc(p,['认识规则和样本','阅读第四节 · 学习方式','看第一节 · 神经元','看第四节 · 网络结构','理解大模型原理','选读 · 模型微调','理解应用术语','查看评测与安全'][Number(n)-1])+es.map(id=>exp(id)).join('')+'</div></article></li>').join('')+'</ol></section><details class="ai-fold"><summary>查看企业知识库六步案例</summary>'+enterpriseCase()+'</details>';
 }
 function enterpriseCase(){
  const steps=[
@@ -147,8 +141,21 @@ function coursePage(){
 function labPage(){
  return '<section class="aic-section"><div class="aic-head"><h2>仿真实验 · '+experiments.length+'项</h2><p>真实小型数学计算 / 确定性状态模拟，非调用真实AI服务，不上传、不需要API Key。不用安装软件，每项都有实验前预测、操作挑战和关联知识。</p></div><div class="aic-filter"><label>搜索实验<input id="aic-search" type="search" placeholder="例如：梯度、注意力、Agent"></label><label>知识方向<select id="aic-group"><option value="">全部方向</option>'+Object.entries(groups).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>难度<select id="aic-level"><option value="">全部</option><option>入门</option><option>进阶</option></select></label></div><p id="aic-count" role="status"></p><div id="aic-results" class="aic-grid"></div></section>';
 }
+const paths=[
+ {key:'developer',job:'把模型接进业务系统，处理检索、调用和回答质量。',task:'搭一个可引用资料的问答流程。记录一次查不到资料时系统怎样回答。',lab:'local-rag',cta:'练习知识检索'},
+ {key:'support',job:'接到客户反馈后，区分接口、网络和模型服务的问题，跟进到恢复。',task:'排查一次回答变慢的工单。写清现象、证据、下一步和给客户的回复。',lab:'support-diagnosis',cta:'练习工单排障'},
+ {key:'annotation',job:'制定标注规则，复核有争议的样本，比较不同模型的回答。',task:'给 10 条客服工单分类，导出结果并记录两个容易误判的边界。',cta:'练习工单分类'}
+];
+function careerPage(){
+ return '<section class="aic-section ai-career"><div class="aic-head"><h1>AI 职业发展</h1><p>先看日常工作，再试做一个任务。选定方向后，沿着岗位路线补齐技能。</p></div><div class="aic-grid aic-roles">'+
+ paths.map(p=>{
+  const r=roles.find(v=>v.key===p.key);
+  return '<article class="aic-card"><h2>'+r.name+'</h2><p>'+p.job+'</p><h3>先学什么</h3><p>'+r.must+'</p><div class="aic-links">'+r.links.map(([path,t])=>doc(path,t)).join('')+'</div><h3>做一个能展示的练习</h3><p>'+p.task+'</p><div class="aic-actions">'+link(r.href,r.action,'aic-primary')+(p.lab?exp(p.lab,p.cta):link('/ai?view=project',p.cta))+'</div></article>';
+ }).join('')+'<article class="aic-card"><h2>AI 智能体开发</h2><p>把需求拆成步骤，决定何时查询资料、调用工具或请人确认。</p><h3>先学什么</h3><p>先熟悉接口和结构化数据，再学习工具调用、权限控制与结果评测。</p><div class="aic-links">'+doc('ai/mid/ai-agent','智能体基础')+doc('ai/mid/ai-mcp','MCP 与工具接入')+'</div><h3>做一个能展示的练习</h3><p>为客服助手设计一个查单流程，分别说明查询失败和缺少授权时如何处理。</p><div class="aic-actions">'+exp('agent-mcp','练习工具调用')+link('/position/111','智能体岗位题单')+'</div></article></div><div class="aic-actions">'+link('/ai?view=main#ai-prereq','查看基础要求')+link('/ai?view=interview','进入 AI 面试 →')+'</div></section>';
+}
 function interviewPage(){
- return '<section class="aic-section"><div class="aic-head"><h2>AI 面试：按岗位或原理复习</h2><p>20 道精选题与站内题库共用收藏和复习记录。</p></div><div class="aic-grid aic-roles">'+roles.slice(1).map(r=>'<article class="aic-card"><h3>'+r.name+'</h3><p>'+r.rec+'</p>'+link(r.href,r.action,'aic-next')+(r.key==='annotation'?doc('annotation/mid/rubric-review','练习盲评与打分'):link('/ai?view=interview&set='+r.key+'#ai-review','按岗位练题'))+'</article>').join('')+'<article class="aic-card"><h3>AI Agent 开发工程师</h3><p>工具调用、工作流编排、权限验证与评测；查看真实现有岗位题单。</p><div class="aic-actions">'+link('/position/111','现有岗位题单')+doc('ai/mid/ai-agent','Agent课程')+doc('ai/mid/ai-mcp','MCP课程')+'</div></article></div><h3 class="aic-subhead" id="ai-review">按知识点查看原题</h3><div class="aic-filter"><label>搜索题目<input id="aic-search" type="search" placeholder="例如：微调、RAG、评测"></label><label>难度<select id="aic-level"><option value="">全部</option><option>初级</option><option>中级</option><option>高级</option></select></label></div><p id="aic-count" role="status"></p><div id="aic-results"></div></section>';
+ return '<section class="aic-section"><div class="aic-head"><h1>AI 面试</h1><p>先独立回答，再对照解析。下方 '+qlist.length+' 道精选题沿用题库的收藏和复习记录。</p></div><div class="aic-actions">'+
+ link('/ai?view=interview&set=developer#ai-review','应用开发练习')+link('/ai?view=interview&set=support#ai-review','技术支持练习')+link('/ai?view=interview&set=annotation#ai-review','标注与评测练习')+link('/position/111','智能体岗位题单')+link('/ai?view=career','了解各岗位')+'</div><h3 class="aic-subhead" id="ai-review">按知识点查看原题</h3><div class="aic-filter"><label>搜索题目<input id="aic-search" type="search" placeholder="例如：微调、RAG、评测"></label><label>难度<select id="aic-level"><option value="">全部</option><option>初级</option><option>中级</option><option>高级</option></select></label></div><p id="aic-count" role="status"></p><div id="aic-results"></div></section>';
 }
 function bindFilters(work,view){
  const search=work.querySelector('#aic-search'),group=work.querySelector('#aic-group'),level=work.querySelector('#aic-level'),results=work.querySelector('#aic-results'),count=work.querySelector('#aic-count');
@@ -158,7 +165,8 @@ function bindFilters(work,view){
   const pick=new URLSearchParams(location.search).get('set');
   if(pick==='support')job=[1180,1177,1183,1181,1265,86];
   if(pick==='developer')job=[86,1270,973,1266,89,88,85];
-  if(job)work.querySelector('#ai-review').innerHTML=(pick==='support'?'大模型技术支持':'AI 应用开发')+' · '+link('/ai?view=interview','查看全部题目');
+  if(pick==='annotation')job=[791,793,592,792];
+  if(job)work.querySelector('#ai-review').innerHTML=roles.find(r=>r.key===pick).name+' · '+link('/ai?view=interview','查看全部题目');
  }
  if(saved?.view===view){
   if(typeof saved.q==='string')search.value=saved.q.slice(0,100);
@@ -200,34 +208,35 @@ function style(){
 const mounts=new WeakMap();
 async function mount(work,query={}){
  if(!work||!work.isConnected)return false;
- const get=k=>typeof query.get==='function'?query.get(k):query[k];const raw=get('view'),view=get('episode')!=null||get('lesson')!=null?'lesson':['main','courses','labs','lab','interview','project','series'].includes(raw)?raw:'main', token={};const prior=mounts.get(work);if(prior?.cleanup)prior.cleanup();mounts.set(work,token);
+ const get=k=>typeof query.get==='function'?query.get(k):query[k];const raw=get('view'),view=get('episode')!=null||get('topic')!=null||get('lesson')!=null?'lesson':['main','courses','labs','lab','interview','project','career'].includes(raw)?raw:'main', token={};const prior=mounts.get(work);if(prior?.cleanup)prior.cleanup();mounts.set(work,token);
+ document.title=(tabs.find(([id])=>id===view)?.[1]||'AI 学习')+' · IT智汇';
  const active=()=>work.isConnected&&mounts.get(work)===token;
- if(['lesson','project','series'].includes(view)){
-  work.innerHTML=hero(view)+'<div id="ai-class" aria-busy="true">正在打开配套课…</div>';
+ if(['lesson','project'].includes(view)){
+  work.innerHTML=hero(view)+'<div id="ai-class" aria-busy="true">正在打开学习内容…</div>';
   const container=work.querySelector('#ai-class');
   const load=async()=>{
    try{
     const classroom=await U.loadScript('ITIClassroom','/js/docs/ai-classroom.js');
     if(!active())return;
-    classroom.mount(container,{get,view,series,videos,episodeLink,lessons,link,esc,url,saveStudy,readStudy,mode,courses,experiments,enterpriseCase});
+    classroom.mount(container,{get,view,topics,topicURL,legacyTopic,lessons,link,esc,url,saveStudy,readStudy,mode,courses,experiments,enterpriseCase});
     anchors(work);
    }catch(_){
     if(!active())return;
-    container.innerHTML='<p>暂时打不开配套课。联网后可重试，已保存的进度会保留。</p><button class="aic-button">重新加载</button> '+link('/ai','返回 AI 学习');
+    container.innerHTML='<p>暂时打不开学习内容。联网后可重试，已保存的进度会保留。</p><button class="aic-button">重新加载</button> '+link('/ai','返回 AI 学习');
     container.querySelector('button').onclick=load;
    }finally{container.removeAttribute('aria-busy');}
   };
   await load();return true;
  }
- work.innerHTML=hero(view)+(view==='main'?main():view==='courses'?coursePage():view==='labs'?labPage():view==='interview'?interviewPage():'<section class="aic-section"><h2>原理实验</h2><div id="aic-lab-work" role="status"><p>正在准备本地实验模块…</p>'+link('/ai?view=labs','返回实验目录')+'</div></section>');
+ work.innerHTML=hero(view)+(view==='main'?main():view==='courses'?coursePage():view==='labs'?labPage():view==='career'?careerPage():view==='interview'?interviewPage():'<section class="aic-section"><h2>原理实验</h2><div id="aic-lab-work" role="status"><p>正在准备本地实验模块…</p>'+link('/ai?view=labs','返回实验目录')+'</div></section>');
  if(view==='main'){bindStart(work);bindQuiz(work);}if(['courses','labs','interview'].includes(view))bindFilters(work,view);
  anchors(work);
  if(view==='lab'){
-  const from=videos.find(v=>v.id===get('fromEpisode'));
-  const n=Number(get('fromLesson')),home=from?episodeLink(from.id):get('fromProject')==='1'?'/ai?view=project':Number.isInteger(n)&&n>=1&&n<=8?url(n,2):'';
+  const from=topics.find(v=>v.id===(get('fromTopic')||legacyTopic(get('fromEpisode'))));
+  const n=Number(get('fromLesson')),home=from?topicURL(from):get('fromProject')==='1'?'/ai?view=project':Number.isInteger(n)&&n>=1&&n<=8?url(n,2):'';
   if(home){
    const bar=document.createElement('p');bar.className='ai-return';
-   bar.innerHTML=link(home,from?'← 返回第 '+from.id+' 期':home.includes('project')?'← 返回项目实战':'← 返回第 '+n+' 课，继续练习');
+   bar.innerHTML=link(home,from?'← 返回入门案例':home.includes('project')?'← 返回项目实战':'← 返回第 '+n+' 课，继续练习');
    const box=work.querySelector('#aic-lab-work');box.before(bar);box.after(bar.cloneNode(true));
   }
  const id=get('experiment'),target=work.querySelector('#aic-lab-work');if(!experiments.some(r=>r.id===id)){target.innerHTML='<p>没有找到该实验，请返回实验目录选择。</p>'+link('/ai?view=labs','返回实验目录');return true;}
