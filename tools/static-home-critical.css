@@ -25,7 +25,8 @@ html:not(.iti-shell-home) [data-iti-first]{display:none!important}html.boot-skip
 .hc #hub-search input{flex:1;min-width:0;border:0;height:38px;background:transparent;color:var(--text);font:16px/1.4 var(--font-zh)}
 .hc #hub-search button{width:90px;height:42px;font:600 15px var(--font-zh);border:0;border-radius:6px;background:var(--c-primary);color:var(--primary-ink,#fff)}
 .hc #hub-results{position:absolute;top:100%;left:0;right:0;z-index:4;background:var(--bg-elevated);border:1px solid var(--border);padding:5px;max-height:50vh;overflow:auto}.hc #hub-results a{display:flex;gap:10px;padding:10px}
-.hc .hub-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.hc .hub-aistudy{--accent:#b44b17;--ink:#753216;--fill:#ffeedf}
+.hc .hub-three{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .hc .hub-entry{--accent:#205de0;--ink:#112d5e;--fill:#e7efff;background:var(--fill);color:var(--ink);padding:25px;border-radius:8px;min-height:190px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;overflow:hidden}
 .hc .hub-learn{--accent:#7750d5;--ink:#38206a;--fill:#eee8ff}
 .hc .hub-tools-entry{--accent:#008374;--ink:#084840;--fill:#def6ef}

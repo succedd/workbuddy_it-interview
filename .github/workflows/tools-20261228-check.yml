@@ -1,5 +1,5 @@
 # Isolated tool workspace. Only builds and tests local fixtures.
-name: ITI verified navigation recovery 20261228c
+name: ITI AI learning and video series 20261228d
 on:
   push:
     branches: ['qa/iti-tool-experience-20261228']
@@ -67,8 +67,8 @@ jobs:
           python-version: '3.12'
       - uses: actions/checkout@v4
         with:
-          ref: 8053f76a7f9c5b8b483b2f6048b7a1ed4b362cd4
-          path: qa-previous-b
+          ref: 35ebb1165802dbd5e51456e37d066a1e40c86c31
+          path: qa-previous-c
           persist-credentials: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
@@ -109,11 +109,11 @@ jobs:
             /data/shards/
             /data/ai-revision-publication.json
             /data/ai-revision-index/
-      - name: Build exact publicly deployed B in isolation
-        working-directory: qa-previous-b
+      - name: Build exact publicly deployed C in isolation
+        working-directory: qa-previous-c
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 8053f76a7f9c5b8b483b2f6048b7a1ed4b362cd4
+          test "$(git rev-parse HEAD)" = 35ebb1165802dbd5e51456e37d066a1e40c86c31
           test ! -e data/local-backup.json
           npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
           node tools/build-pages.mjs
@@ -132,11 +132,11 @@ jobs:
         run: |
           set -euo pipefail
           python tools/bundle-css.py --write
-          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261228b")throw Error("expected source B");const out=d.replace(/("releaseVersion":\s*)"20261228b"/,"$1\"20261228c\"");if(JSON.parse(out).releaseVersion!=="20261228c")throw Error("missing receipt");fs.writeFileSync(f,out)'
+          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261228c")throw Error("expected source C");const out=d.replace(/("releaseVersion":\s*)"20261228c"/,"$1\"20261228d\"");if(JSON.parse(out).releaseVersion!=="20261228d")throw Error("missing receipt");fs.writeFileSync(f,out)'
           node tools/quality-artifacts-v2.mjs --write
           env -u CI ITI_PREPARE_HISTORY=1 node tools/build-pages.mjs
           node tools/pack-previous-release.mjs "$ITI_CI_PREVIOUS_DIST" dist
-          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261228b/qa/release-manifest.json
+          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261228c/qa/release-manifest.json
           node tools/build-pages.mjs
           cmp "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json
           cmp "$ITI_CI_PREVIOUS_DIST/data/version.json" dist/data/version.json
@@ -155,7 +155,7 @@ jobs:
       - name: Collect generated public files for release preparation
         run: |
           set -euo pipefail
-          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261228b
+          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261228c
           git diff --cached --stat
           git diff --cached --name-only -z | tar --null -T - -czf "$RUNNER_TEMP/iti-generated.tar.gz"
       - uses: actions/upload-artifact@v4
@@ -163,10 +163,7 @@ jobs:
           name: public-tool-generated
           path: ${{ runner.temp }}/iti-generated.tar.gz
           retention-days: 1
-      - name: Reproduce original failures using exact previous browser worker
-        run: env -u ITI_CI_PREVIOUS_DIST ITI_CI_DIST="$PWD/qa-previous-b/dist" ITI_VERIFY_PREVIOUS_GAP=1 ITI_CI_PORT=4579 python tools/navigation-recovery-browser.py
-      - name: Real browser recovery, offline, and cache integrity
-        run: |
-          ITI_CI_PORT=4579 python tools/navigation-recovery-browser.py
-          ITI_CI_PORT=4580 python tools/navigation-recovery-roundtrip.py
-          ITI_CI_PORT=4581 python tools/edge-transform-recovery-browser.py
+      - name: AI course, WeChat handoff and all experiments
+        run: ITI_CI_PORT=4582 python tools/ai-center-browser.py
+      - name: Course structure and cross-navigation
+        run: ITI_CI_PORT=4587 python tools/tutorial-flow-browser.py

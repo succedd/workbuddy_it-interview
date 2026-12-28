@@ -459,6 +459,7 @@
             ${bodyHtml}
             ${ch.body ? docLabLinks(dirId+"/"+lvId+"/"+chId) : ""}
             <section class="docs-notes"><label for="doc-note">我的笔记（仅本机）</label><textarea rows="3" maxlength="8000" id="doc-note" placeholder="记录理解、实验结果或待解决的问题"></textarea><div class="learn-actions"><button class="btn btn-sm" id="doc-note-save" type="button">保存笔记</button><span id="doc-note-status" role="status"></span></div></section>
+            ${/^[1-8]$/.test(new URLSearchParams(location.search).get("aiLesson")||"") ? '<p><a class="btn btn-primary" href="/ai?lesson='+Number(new URLSearchParams(location.search).get("aiLesson"))+'&amp;step=2">返回 AI 短课，继续练习 →</a></p>' : ""}
             <div class="doc-done-bar">
               <button class="btn ${done ? "" : "btn-primary"}" id="doc-done">${done ? "✓ 已学完（点击取消）" : "标记本章已学完"}</button>
               ${next ? `<a class="btn" href="/docs/${dir.id}/${next.lv.id}/${next.ch.id}">${hasFlow?"推荐下一步":"继续下一章"} →</a>` : `<span class="muted" style="font-size:13px">${hasFlow?"已到达主线末端，按需回顾选学内容":"🎉 本方向已读到最后一章"}</span>`}
