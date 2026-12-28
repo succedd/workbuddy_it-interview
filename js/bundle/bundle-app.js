@@ -2741,7 +2741,11 @@ function rect(sw,sh,dw,dh,cover,x=.5,y=.5,margins=[0,0,0,0]){
 }
 // Pinned, self-hosted MPL-2.0 media engine; see vendor license and source link.
 let engine;
-function loadEngine(){return engine||(engine=import("/vendor/mediabunny-1.66.8.js").catch(e=>{engine=null;throw e;}));}
+function loadEngine(){
+ // The site allows only same-origin worker scripts. Keep the companion version
+ // pinned to the bundled engine, including for WebM recordings with alpha data.
+ window[Symbol.for("mediabunny:workerUrl")]="/vendor/mediabunny-worker-1.66.8.js";
+ return engine||(engine=import("/vendor/mediabunny-1.66.8.js").catch(e=>{engine=null;throw e;}));}
 let smartLoader=null;
 function loadSmart(){
  if(window.VideoSmart)return Promise.resolve(window.VideoSmart);
@@ -2754,7 +2758,7 @@ const codecs=()=>window.VideoEncoder&&window.VideoDecoder?[
 ]:[];
 function mount(root){
  const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
- let file=null,srcUrl=null,resultUrl=null,ratio="9:16",active=null,disposed=false,raf=0,loadId=0,analysis=null,scanResult=null,smartPlan=null,smartMessage="选好视频后，点击分析。";
+ let mediaDuration=0,file=null,srcUrl=null,resultUrl=null,ratio="9:16",active=null,disposed=false,raf=0,loadId=0,analysis=null,scanResult=null,smartPlan=null,smartMessage="选好视频后，点击分析。";
  const formats=codecs();
  const favoriteKey="iti_video_default_ratio_v1";
  let pinned="";
@@ -2801,7 +2805,7 @@ function mount(root){
    for(const b of frame.boxes){oc.strokeStyle=b.kind==="text"?"#ffd36b":b.kind==="face"?"#75eabf":"#50bfff";oc.strokeRect(r.x+b.x*r.w,r.y+b.y*r.h,(b.r-b.x)*r.w,(b.b-b.y)*r.h);}
   }
  }
- function updateTime(){seek.value=video.currentTime||0;$("#vr-time").textContent=time(video.currentTime||0)+" / "+time(Number.isFinite(video.duration)?video.duration:0);}
+ function updateTime(){seek.value=video.currentTime||0;$("#vr-time").textContent=time(video.currentTime||0)+" / "+time(Number.isFinite(mediaDuration)?mediaDuration:0);}
  function tick(){if(disposed)return;draw();updateTime();if(!video.paused&&!video.ended)raf=requestAnimationFrame(tick);}
  function refresh(){
   let valid=true;try{let [w,h]=dimensions(getRatio(),short());canvas.width=w;canvas.height=h;$("#vr-frame").style.aspectRatio=w+"/"+h;$("#vr-frame").style.setProperty("--vr-aspect",w/h);$("#vr-size").textContent=w+" × "+h+" px";}catch(e){valid=false;$("#vr-size").textContent="无效比例";message(e.message,true);}
@@ -2852,13 +2856,25 @@ function mount(root){
   const header=new Uint8Array(await f.slice(0,16).arrayBuffer());const mp4=String.fromCharCode(...header.slice(4,8));if(!["ftyp","moov","mdat","wide","free"].includes(mp4)&&!(header[0]===0x1a&&header[1]===0x45&&header[2]===0xdf&&header[3]===0xa3)){message("文件不是支持的视频容器。",true);return;}
   if(active||analysis||disposed)return;
   if(f.size>500*1024*1024){message("请选小于 500 MB 的视频，避免浏览器内存不足。",true);return;}
-  scanResult=null;smartPlan=null;smartMessage="选好视频后，点击分析。";$("#vr-ai-allow").checked=false;clearResult();video.pause();cancelAnimationFrame(raf);file=null;video.removeAttribute("src");video.load();if(srcUrl)URL.revokeObjectURL(srcUrl);srcUrl=URL.createObjectURL(f);const id=++loadId;
+  scanResult=null;smartPlan=null;smartMessage="选好视频后，点击分析。";$("#vr-ai-allow").checked=false;clearResult();video.pause();cancelAnimationFrame(raf);file=null;mediaDuration=0;video.removeAttribute("src");video.load();if(srcUrl)URL.revokeObjectURL(srcUrl);srcUrl=URL.createObjectURL(f);const id=++loadId;
   $("#vr-fileinfo").textContent=f.name+" · "+(f.size/1048576).toFixed(1)+" MB · 读取中";$("#vr-placeholder").hidden=false;$("#vr-play").disabled=seek.disabled=true;refresh();message("读取本地视频中…");
   video.src=srcUrl;video.load();
   try{await new Promise((ok,no)=>{if(video.readyState>=2){ok();return;}const timer=setTimeout(()=>done(Error("读取超时")),15000);function done(e){clearTimeout(timer);video.removeEventListener("loadeddata",loaded);video.removeEventListener("error",failed);e?no(e):ok();}const loaded=()=>done(),failed=()=>done(Error("浏览器无法解码该视频"));video.addEventListener("loadeddata",loaded);video.addEventListener("error",failed);});
-   if(id!==loadId||disposed)return;if(!Number.isFinite(video.duration)||video.duration<=0||!video.videoWidth)throw Error("无法读取视频时长或尺寸");
-   if(video.duration>600)throw Error("此网页版本支持 10 分钟以内视频");
-   file=f;$("#vr-placeholder").hidden=true;$("#vr-fileinfo").textContent=f.name+" · "+video.videoWidth+" × "+video.videoHeight+" · "+time(video.duration)+" · "+(f.size/1048576).toFixed(1)+" MB";seek.max=video.duration;seek.disabled=$("#vr-play").disabled=false;updateTime();message("视频已就绪，选择比例并预览。");refresh();
+   if(id!==loadId||disposed)return;
+   // MediaRecorder WebM may omit the duration header. Use the existing local demuxer
+   // only for those files. Keep the 10-minute limit and the final duration check.
+   let seconds=video.duration;
+   if(!(Number.isFinite(seconds)&&seconds>0)&&video.videoWidth){
+    message("正在从本地录制数据读取时长…");
+    const M=await loadEngine();if(id!==loadId||disposed)return;
+    const probe=new M.Input({source:new M.BlobSource(f),formats:[M.MP4,M.QTFF,M.WEBM,M.MATROSKA]});
+    try{seconds=await probe.computeDuration();}finally{probe.dispose();}
+    if(id!==loadId||disposed)return;
+   }
+   if(!Number.isFinite(seconds)||seconds<=0||!video.videoWidth)throw Error("无法读取视频时长或尺寸");
+   mediaDuration=seconds;
+   if(mediaDuration>600)throw Error("此网页版本支持 10 分钟以内视频");
+   file=f;$("#vr-placeholder").hidden=true;$("#vr-fileinfo").textContent=f.name+" · "+video.videoWidth+" × "+video.videoHeight+" · "+time(mediaDuration)+" · "+(f.size/1048576).toFixed(1)+" MB";seek.max=mediaDuration;seek.disabled=$("#vr-play").disabled=false;updateTime();message("视频已就绪，选择比例并预览。");refresh();
   }catch(e){if(id!==loadId||disposed)return;file=null;$("#vr-fileinfo").textContent=f.name+" · 无法读取";message(e.message+"。建议使用 MP4（H.264/AAC）。",true);refresh();}
  }
  async function preview(){if(!file||active||analysis)return;try{if(!video.paused){video.pause();return;}if(video.ended)video.currentTime=0;await video.play();}catch(e){message("无法播放："+e.message,true);}}
@@ -2874,7 +2890,7 @@ function mount(root){
   smartMessage="加载本地解码组件和AI代码…";$("#vr-ai-progress").removeAttribute("value");refresh();
   try{
    const [M,Smart]=await Promise.all([loadEngine(),loadSmart()]);if(analysis!==j)return;
-   const scan=await Smart.scan(file,M,{duration:video.duration,job:j,composition,progress:p=>{
+   const scan=await Smart.scan(file,M,{duration:mediaDuration,job:j,composition,progress:p=>{
     if(analysis!==j)return;smartMessage=p.text;$("#vr-ai-status").textContent=smartMessage;
     if(p.total)$("#vr-ai-progress").value=Math.round(p.done/p.total*100);else $("#vr-ai-progress").removeAttribute("value");
    }});
@@ -2925,7 +2941,7 @@ function mount(root){
     const [v,a,d]=await Promise.all([check.getPrimaryVideoTrack(),check.getAudioTracks(),check.computeDuration()]);
     if(!v||await v.getDisplayWidth()!==job.w||await v.getDisplayHeight()!==job.h)throw Error("输出视频尺寸不正确");
     if(a.length!==sourceAudio.length)throw Error("输出音轨数与原视频不一致");
-    if(!Number.isFinite(d)||Math.abs(d-video.duration)>Math.max(.4,video.duration*.015))throw Error("输出时长与原视频不匹配");
+    if(!Number.isFinite(d)||Math.abs(d-mediaDuration)>Math.max(.4,mediaDuration*.015))throw Error("输出时长与原视频不匹配");
    }finally{check.dispose();}
    if(active!==job)return;
    clearResult();resultUrl=URL.createObjectURL(blob);const player=$("#vr-output");player.src=resultUrl;const save=$("#vr-download");save.href=resultUrl;save.download=file.name.replace(/\.[^.]+$/,"")+"_"+job.w+"x"+job.h+"."+f.ext;result.hidden=false;
@@ -8248,7 +8264,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261228a","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"e4eea902e60e24017cc5604c2de545a1149e38c2fbcb40bdf5fa0dd881aaa87c","manifestSha":"7a48499e259b781dc56a1428c55af8f8e25c28ab9212ade7a93861aa82aad18a","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261228b","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"7c47688306f6d09ec900f4668d734ca118965653cc08f7c4e51ac8a8057764db","manifestSha":"303089d564ff30f37c79891121642964a6903b8ce2c5ed155befef9cbc1c00c4","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 

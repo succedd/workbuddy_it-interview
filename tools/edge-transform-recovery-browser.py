@@ -89,7 +89,10 @@ async def observe(p,r,label,expected,version=None,expected_bytes=EXACT,active=V)
   ok(headers.get("x-content-type-options","").lower()=="nosniff","restored navigation preserves nosniff")
   ok("default-src" in headers.get("content-security-policy",""),"restored navigation preserves restrictive CSP")
  else:
-  ok(info["h1"]=="暂时无法加载安全版本" and info["version"] is None,label+" shows real safe unavailable page rather than transformed HTML")
+  ok(info["h1"] in ("暂时无法加载安全版本","暂时无法打开页面") and info["version"] is None,label+" shows local recovery page rather than transformed HTML")
+  if info["h1"]=="暂时无法打开页面":
+   csp=(await r.all_headers()).get("content-security-policy","")
+   ok("default-src 'none'" in csp and "script-src 'nonce-" in csp and "unsafe-inline" not in csp and "frame-ancestors 'none'" in csp,label+" retry document permits only nonced recovery code")
  await verify_records(p,active)
  return info
 def http_controls():

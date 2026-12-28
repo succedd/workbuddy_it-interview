@@ -1,8 +1,22 @@
 {
-  "version": "20261228b",
-  "previous": "20261228a",
+  "version": "20261228c",
+  "previous": "20261228b",
   "date": "2026-12-28",
   "records": [
+    {
+      "id": "home-reconnect-28",
+      "date": "2026-12-28",
+      "version": "20261228c",
+      "category": "site",
+      "type": "fix",
+      "featured": true,
+      "title": "首页加载与断线恢复",
+      "summary": "连接不稳时优先恢复已验证的页面，网络恢复后自动重试。",
+      "changes": [
+        "修复版本清单暂不可用时首页反复报错的问题。",
+        "保留学习记录和草稿，重新连接后继续打开原页面。"
+      ]
+    },
     {
       "id": "recorder-webm-duration",
       "date": "2026-12-28",

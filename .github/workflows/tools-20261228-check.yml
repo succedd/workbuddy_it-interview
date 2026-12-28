@@ -1,5 +1,5 @@
 # Isolated tool workspace. Only builds and tests local fixtures.
-name: ITI WebM fix preflight 20261228b
+name: ITI verified navigation recovery 20261228c
 on:
   push:
     branches: ['qa/iti-tool-experience-20261228']
@@ -67,8 +67,8 @@ jobs:
           python-version: '3.12'
       - uses: actions/checkout@v4
         with:
-          ref: c714df28d4bc3beb4d0b197d375a1f6d1d2bfe51
-          path: qa-previous-a
+          ref: 8053f76a7f9c5b8b483b2f6048b7a1ed4b362cd4
+          path: qa-previous-b
           persist-credentials: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
@@ -109,11 +109,11 @@ jobs:
             /data/shards/
             /data/ai-revision-publication.json
             /data/ai-revision-index/
-      - name: Build exact publicly deployed A in isolation
-        working-directory: qa-previous-a
+      - name: Build exact publicly deployed B in isolation
+        working-directory: qa-previous-b
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = c714df28d4bc3beb4d0b197d375a1f6d1d2bfe51
+          test "$(git rev-parse HEAD)" = 8053f76a7f9c5b8b483b2f6048b7a1ed4b362cd4
           test ! -e data/local-backup.json
           npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
           node tools/build-pages.mjs
@@ -132,11 +132,11 @@ jobs:
         run: |
           set -euo pipefail
           python tools/bundle-css.py --write
-          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261228a")throw Error("expected source A");const out=d.replace(/("releaseVersion":\s*)"20261228a"/,"$1\"20261228b\"");if(JSON.parse(out).releaseVersion!=="20261228b")throw Error("missing receipt");fs.writeFileSync(f,out)'
+          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261228b")throw Error("expected source B");const out=d.replace(/("releaseVersion":\s*)"20261228b"/,"$1\"20261228c\"");if(JSON.parse(out).releaseVersion!=="20261228c")throw Error("missing receipt");fs.writeFileSync(f,out)'
           node tools/quality-artifacts-v2.mjs --write
           env -u CI ITI_PREPARE_HISTORY=1 node tools/build-pages.mjs
           node tools/pack-previous-release.mjs "$ITI_CI_PREVIOUS_DIST" dist
-          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261228a/qa/release-manifest.json
+          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261228b/qa/release-manifest.json
           node tools/build-pages.mjs
           cmp "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json
           cmp "$ITI_CI_PREVIOUS_DIST/data/version.json" dist/data/version.json
@@ -155,7 +155,7 @@ jobs:
       - name: Collect generated public files for release preparation
         run: |
           set -euo pipefail
-          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261228a
+          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261228b
           git diff --cached --stat
           git diff --cached --name-only -z | tar --null -T - -czf "$RUNNER_TEMP/iti-generated.tar.gz"
       - uses: actions/upload-artifact@v4
@@ -163,257 +163,10 @@ jobs:
           name: public-tool-generated
           path: ${{ runner.temp }}/iti-generated.tar.gz
           retention-days: 1
-      - name: Mixed synthetic recording and 1080 three-way export
-        shell: python
-        env:
-          PYTHONUTF8: '1'
+      - name: Reproduce original failures using exact previous browser worker
+        run: env -u ITI_CI_PREVIOUS_DIST ITI_CI_DIST="$PWD/qa-previous-b/dist" ITI_VERIFY_PREVIOUS_GAP=1 ITI_CI_PORT=4579 python tools/navigation-recovery-browser.py
+      - name: Real browser recovery, offline, and cache integrity
         run: |
-          from pathlib import Path
-          import json, os, asyncio, subprocess, sys
-          sys.path.insert(0,str(Path("tools").resolve()))
-          # Read only the reusable fixture and browser helpers, without running the historical homepage assertions.
-          src=Path("tools/screen-recorder-browser-test.py").read_text(encoding="utf8")
-          ns={"__file__":str(Path("tools/screen-recorder-browser-test.py").resolve())}
-          exec(compile(src.split("async def test(browser):")[0],ns["__file__"],"exec"),ns)
-          from playwright.async_api import async_playwright, expect
-          from tempfile import TemporaryDirectory
-          async def test():
-           assert json.loads(Path('dist/release-manifest.json').read_text(encoding='utf8'))['version']=='20261228b'
-           proc=subprocess.Popen(["node","tools/ci-release-ui-server.mjs"],stdout=subprocess.PIPE,env={**os.environ,"ITI_CI_PORT":"4481"})
-           try:
-            assert b"CI_QA_READY" in await asyncio.to_thread(proc.stdout.readline)
-            async with async_playwright() as pw:
-             b=await pw.chromium.launch(headless=True,args=['--autoplay-policy=no-user-gesture-required','--no-sandbox','--disable-background-networking'])
-             c,p,urls,errs=await ns['session'](b,init="if(window===window.top&&location.pathname==='/tools/screen-recorder'&&navigator.mediaDevices){"+ns['INIT']+"}",service_workers='block')
-             try:
-              await p.goto(ns["ORIGIN"]+'/tools/screen-recorder')
-              await ns['ready'](p)
-              await p.locator("#sr-countdown").uncheck()
-              await p.locator("#sr-mic").check()
-              await p.locator(".sr-advanced summary").click()
-              await p.locator("#sr-format").select_option("webm")
-              await p.locator("#sr-start").click()
-              await expect(p.locator("#sr-state")).to_contain_text("正在录制",timeout=10000)
-              await expect(p.locator("#sr-status")).to_contain_text("系统声 + 麦克风")
-              await p.wait_for_timeout(1400)
-              await p.locator("#sr-pause").click()
-              await expect(p.locator("#sr-state")).to_have_text("已暂停")
-              await p.locator("#sr-resume").click()
-              await p.wait_for_timeout(850)
-              await p.locator("#sr-stop").click()
-              await expect(p.locator("#sr-state")).to_have_text("录制完成",timeout=10000)
-              assert await p.evaluate("qa.streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))")
-              await expect(p.locator("#sr-ratio")).to_be_visible()
-              with TemporaryDirectory() as folder:
-               f=Path(folder)/"synthetic.webm"
-               async with p.expect_download() as info:await p.locator("#sr-download").click()
-               await (await info.value).save_as(f)
-               assert f.stat().st_size>500
-               print("PASS mixed recording, pause/resume, stop releases tracks and downloads",f.stat().st_size,flush=True)
-               async with c.expect_page() as opening:await p.locator("#sr-ratio").click()
-               r=await opening.value
-               r.on("pageerror", lambda e:errs.append(str(e)))
-               await r.locator("#vr-file").set_input_files(str(f))
-               await r.wait_for_timeout(1700)
-               print('IMPORT_REPORT',await r.locator("#vr-status").inner_text(),await r.locator("#vr-source").evaluate("v=>[v.videoWidth,v.videoHeight,String(v.duration),v.readyState]"),flush=True)
-               await expect(r.locator("#vr-export")).to_be_enabled(timeout=10000)
-               await r.locator("#vr-format").select_option("webm")
-               await r.locator("[name=vr-mode][value=solid]").check()
-               for ratio,width,height in [('16:10',1728,1080),('9:16',1080,1920),('16:9',1920,1080)]:
-                await r.locator('[data-ratio="'+ratio+'"]').click()
-                await r.locator("#vr-export").click()
-                try:
-                 await expect(r.locator('#vr-download').or_(r.locator('#vr-status').filter(has_text="失败"))).to_be_visible(timeout=60000)
-                 await expect(r.locator("#vr-download")).to_be_visible(timeout=3000)
-                except Exception:
-                 print('export status',await r.locator('#vr-status').inner_text(),flush=True)
-                 raise
-                async with r.expect_download() as saved:await r.locator("#vr-download").click()
-                out_file=Path(folder)/("export-"+str(width)+".webm")
-                await (await saved.value).save_as(out_file)
-                probe="""import fs from 'node:fs';
-                import * as M from './vendor/mediabunny-1.66.8.js';
-                const blob=new Blob([fs.readFileSync(process.argv[1])],{type:'video/webm'});
-                const input=new M.Input({source:new M.BlobSource(blob),formats:[M.WEBM]});
-                try{
-                 const video=await input.getPrimaryVideoTrack();
-                 console.log(JSON.stringify([await video.getDisplayWidth(),await video.getDisplayHeight(),(await input.getAudioTracks()).length,await input.computeDuration(),blob.size]));
-                }finally{input.dispose()}"""
-                meta=json.loads(subprocess.check_output(['node','--input-type=module','-e',probe,str(out_file)]))
-                assert meta[:3]==[width,height,1] and meta[3]>1 and meta[4]>1000,meta
-                print("PASS real WebM export: ratio, width, height, audio tracks, duration, bytes",ratio,meta,flush=True)
-               assert not errs,errs
-             finally:
-              await c.close()
-              await b.close()
-           finally:
-            proc.terminate();proc.wait(timeout=15)
-          asyncio.run(test())
-  windows:
-    needs: preflight
-    runs-on: windows-latest
-    env:
-      PYTHONUTF8: "1"
-      PYTHONIOENCODING: utf-8
-    timeout-minutes: 12
-    steps:
-      - name: Preserve release file bytes on hosted Windows
-        if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 2
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /.github/workflows/deploy-pages.yml
-            /.github/workflows/tools-20261228-check.yml
-            /index.html
-            /screen-recorder.html
-            /manifest.json
-            /sw.js
-            /robots.txt
-            /sitemap.xml
-            /llms.txt
-            /api-endpoints.json
-            /release-info.json
-            /quality-proof-metadata.json
-            /404.html
-            /offline.html
-            /privacy.html
-            /terms.html
-            /assets/
-            /css/
-            /js/
-            /q/
-            /c/
-            /p/
-            /vendor/
-            /tools/
-            /release-history/
-            /cloudflare/pages/_worker.js
-            /cloudflare/worker.js
-            /cloudflare/ai-revision-worker-v2.mjs
-            /cloudflare/ai-migration-k.mjs
-            /cloudflare/worker-dashboard.mjs
-            /data/published.json
-            /data/manifest.json
-            /data/version.json
-            /data/seed.js
-            /data/tech-maps.json
-            /data/shards/
-            /data/ai-revision-publication.json
-            /data/ai-revision-index/
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: public-tool-generated
-          path: candidate-files
-      - name: Restore verified public resources
-        shell: bash
-        run: tar -xzf candidate-files/iti-generated.tar.gz
-      - name: Build exact release
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = ${{ github.sha }}
-          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
-          node tools/build-pages.mjs
-      - name: Prepare browser
-        shell: bash
-        run: |
-          set -euo pipefail
-          pip install -r tools/ci-requirements.txt
-          python -m playwright install chromium
-      - name: Mixed synthetic recording and 1080 three-way export
-        shell: python
-        env:
-          PYTHONUTF8: '1'
-        run: |
-          from pathlib import Path
-          import json, os, asyncio, subprocess, sys
-          sys.path.insert(0,str(Path("tools").resolve()))
-          # Read only the reusable fixture and browser helpers, without running the historical homepage assertions.
-          src=Path("tools/screen-recorder-browser-test.py").read_text(encoding="utf8")
-          ns={"__file__":str(Path("tools/screen-recorder-browser-test.py").resolve())}
-          exec(compile(src.split("async def test(browser):")[0],ns["__file__"],"exec"),ns)
-          from playwright.async_api import async_playwright, expect
-          from tempfile import TemporaryDirectory
-          async def test():
-           assert json.loads(Path('dist/release-manifest.json').read_text(encoding='utf8'))['version']=='20261228b'
-           proc=subprocess.Popen(["node","tools/ci-release-ui-server.mjs"],stdout=subprocess.PIPE,env={**os.environ,"ITI_CI_PORT":"4481"})
-           try:
-            assert b"CI_QA_READY" in await asyncio.to_thread(proc.stdout.readline)
-            async with async_playwright() as pw:
-             b=await pw.chromium.launch(headless=True,args=['--autoplay-policy=no-user-gesture-required','--no-sandbox','--disable-background-networking'])
-             c,p,urls,errs=await ns['session'](b,init="if(window===window.top&&location.pathname==='/tools/screen-recorder'&&navigator.mediaDevices){"+ns['INIT']+"}",service_workers='block')
-             try:
-              await p.goto(ns["ORIGIN"]+'/tools/screen-recorder')
-              await ns['ready'](p)
-              await p.locator("#sr-countdown").uncheck()
-              await p.locator("#sr-mic").check()
-              await p.locator(".sr-advanced summary").click()
-              await p.locator("#sr-format").select_option("webm")
-              await p.locator("#sr-start").click()
-              await expect(p.locator("#sr-state")).to_contain_text("正在录制",timeout=10000)
-              await expect(p.locator("#sr-status")).to_contain_text("系统声 + 麦克风")
-              await p.wait_for_timeout(1400)
-              await p.locator("#sr-pause").click()
-              await expect(p.locator("#sr-state")).to_have_text("已暂停")
-              await p.locator("#sr-resume").click()
-              await p.wait_for_timeout(850)
-              await p.locator("#sr-stop").click()
-              await expect(p.locator("#sr-state")).to_have_text("录制完成",timeout=10000)
-              assert await p.evaluate("qa.streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))")
-              await expect(p.locator("#sr-ratio")).to_be_visible()
-              with TemporaryDirectory() as folder:
-               f=Path(folder)/"synthetic.webm"
-               async with p.expect_download() as info:await p.locator("#sr-download").click()
-               await (await info.value).save_as(f)
-               assert f.stat().st_size>500
-               print("PASS mixed recording, pause/resume, stop releases tracks and downloads",f.stat().st_size,flush=True)
-               async with c.expect_page() as opening:await p.locator("#sr-ratio").click()
-               r=await opening.value
-               r.on("pageerror", lambda e:errs.append(str(e)))
-               await r.locator("#vr-file").set_input_files(str(f))
-               await r.wait_for_timeout(1700)
-               print('IMPORT_REPORT',await r.locator("#vr-status").inner_text(),await r.locator("#vr-source").evaluate("v=>[v.videoWidth,v.videoHeight,String(v.duration),v.readyState]"),flush=True)
-               await expect(r.locator("#vr-export")).to_be_enabled(timeout=10000)
-               await r.locator("#vr-format").select_option("webm")
-               await r.locator("[name=vr-mode][value=solid]").check()
-               for ratio,width,height in [('16:10',1728,1080),('9:16',1080,1920),('16:9',1920,1080)]:
-                await r.locator('[data-ratio="'+ratio+'"]').click()
-                await r.locator("#vr-export").click()
-                try:
-                 await expect(r.locator('#vr-download').or_(r.locator('#vr-status').filter(has_text="失败"))).to_be_visible(timeout=60000)
-                 await expect(r.locator("#vr-download")).to_be_visible(timeout=3000)
-                except Exception:
-                 print('export status',await r.locator('#vr-status').inner_text(),flush=True)
-                 raise
-                async with r.expect_download() as saved:await r.locator("#vr-download").click()
-                out_file=Path(folder)/("export-"+str(width)+".webm")
-                await (await saved.value).save_as(out_file)
-                probe="""import fs from 'node:fs';
-                import * as M from './vendor/mediabunny-1.66.8.js';
-                const blob=new Blob([fs.readFileSync(process.argv[1])],{type:'video/webm'});
-                const input=new M.Input({source:new M.BlobSource(blob),formats:[M.WEBM]});
-                try{
-                 const video=await input.getPrimaryVideoTrack();
-                 console.log(JSON.stringify([await video.getDisplayWidth(),await video.getDisplayHeight(),(await input.getAudioTracks()).length,await input.computeDuration(),blob.size]));
-                }finally{input.dispose()}"""
-                meta=json.loads(subprocess.check_output(['node','--input-type=module','-e',probe,str(out_file)]))
-                assert meta[:3]==[width,height,1] and meta[3]>1 and meta[4]>1000,meta
-                print("PASS real WebM export: ratio, width, height, audio tracks, duration, bytes",ratio,meta,flush=True)
-               assert not errs,errs
-             finally:
-              await c.close()
-              await b.close()
-           finally:
-            proc.terminate();proc.wait(timeout=15)
-          asyncio.run(test())
+          ITI_CI_PORT=4579 python tools/navigation-recovery-browser.py
+          ITI_CI_PORT=4580 python tools/navigation-recovery-roundtrip.py
+          ITI_CI_PORT=4581 python tools/edge-transform-recovery-browser.py
