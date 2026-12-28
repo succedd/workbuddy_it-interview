@@ -39,7 +39,11 @@ function rect(sw,sh,dw,dh,cover,x=.5,y=.5,margins=[0,0,0,0]){
 }
 // Pinned, self-hosted MPL-2.0 media engine; see vendor license and source link.
 let engine;
-function loadEngine(){return engine||(engine=import("/vendor/mediabunny-1.66.8.js").catch(e=>{engine=null;throw e;}));}
+function loadEngine(){
+ // The site allows only same-origin worker scripts. Keep the companion version
+ // pinned to the bundled engine, including for WebM recordings with alpha data.
+ window[Symbol.for("mediabunny:workerUrl")]="/vendor/mediabunny-worker-1.66.8.js";
+ return engine||(engine=import("/vendor/mediabunny-1.66.8.js").catch(e=>{engine=null;throw e;}));}
 let smartLoader=null;
 function loadSmart(){
  if(window.VideoSmart)return Promise.resolve(window.VideoSmart);

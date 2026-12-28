@@ -222,19 +222,25 @@ jobs:
                for ratio,width,height in [('16:10',1728,1080),('9:16',1080,1920),('16:9',1920,1080)]:
                 await r.locator('[data-ratio="'+ratio+'"]').click()
                 await r.locator("#vr-export").click()
-                try:await expect(r.locator("#vr-download")).to_be_visible(timeout=60000)
+                try:
+                 await r.wait_for_function("!document.querySelector('#vr-result').hidden || document.querySelector('#vr-status').textContent.includes('失败')",timeout=60000)
+                 await expect(r.locator("#vr-download")).to_be_visible(timeout=3000)
                 except Exception:
                  print('export status',await r.locator('#vr-status').inner_text(),flush=True)
                  raise
-                meta=await r.locator('#vr-output').evaluate("""async v=>{
+                import base64
+                async with r.expect_download() as saved:await r.locator("#vr-download").click()
+                out_file=Path(folder)/("export-"+str(width)+".webm")
+                await (await saved.value).save_as(out_file)
+                meta=await r.evaluate("""async data=>{
                  const M=await import('/vendor/mediabunny-1.66.8.js');
-                 const blob=await (await fetch(v.src)).blob();
+                 const blob=new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'video/webm'});
                  const input=new M.Input({source:new M.BlobSource(blob),formats:[M.WEBM]});
                  try{
                   const video=await input.getPrimaryVideoTrack();
                   return [await video.getDisplayWidth(),await video.getDisplayHeight(),(await input.getAudioTracks()).length,await input.computeDuration(),blob.size];
                  }finally{input.dispose()}
-                }""")
+                }""",base64.b64encode(out_file.read_bytes()).decode("ascii"))
                 assert meta[:3]==[width,height,1] and meta[3]>1 and meta[4]>1000,meta
                 print("PASS real WebM export: ratio, width, height, audio tracks, duration, bytes",ratio,meta,flush=True)
                assert not errs,errs
@@ -385,19 +391,25 @@ jobs:
                for ratio,width,height in [('16:10',1728,1080),('9:16',1080,1920),('16:9',1920,1080)]:
                 await r.locator('[data-ratio="'+ratio+'"]').click()
                 await r.locator("#vr-export").click()
-                try:await expect(r.locator("#vr-download")).to_be_visible(timeout=60000)
+                try:
+                 await r.wait_for_function("!document.querySelector('#vr-result').hidden || document.querySelector('#vr-status').textContent.includes('失败')",timeout=60000)
+                 await expect(r.locator("#vr-download")).to_be_visible(timeout=3000)
                 except Exception:
                  print('export status',await r.locator('#vr-status').inner_text(),flush=True)
                  raise
-                meta=await r.locator('#vr-output').evaluate("""async v=>{
+                import base64
+                async with r.expect_download() as saved:await r.locator("#vr-download").click()
+                out_file=Path(folder)/("export-"+str(width)+".webm")
+                await (await saved.value).save_as(out_file)
+                meta=await r.evaluate("""async data=>{
                  const M=await import('/vendor/mediabunny-1.66.8.js');
-                 const blob=await (await fetch(v.src)).blob();
+                 const blob=new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'video/webm'});
                  const input=new M.Input({source:new M.BlobSource(blob),formats:[M.WEBM]});
                  try{
                   const video=await input.getPrimaryVideoTrack();
                   return [await video.getDisplayWidth(),await video.getDisplayHeight(),(await input.getAudioTracks()).length,await input.computeDuration(),blob.size];
                  }finally{input.dispose()}
-                }""")
+                }""",base64.b64encode(out_file.read_bytes()).decode("ascii"))
                 assert meta[:3]==[width,height,1] and meta[3]>1 and meta[4]>1000,meta
                 print("PASS real WebM export: ratio, width, height, audio tracks, duration, bytes",ratio,meta,flush=True)
                assert not errs,errs
