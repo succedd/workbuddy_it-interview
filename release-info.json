@@ -14,8 +14,7 @@
       "summary": "自动识别缺少时长信息的 WebM 录屏。",
       "changes": [
         "浏览器无法直接读取时长时，在本机解析录屏数据。"
-      ],
-      "href": "/tools/video-ratio"
+      ]
     },
     {
       "id": "tool-navigation-28",
