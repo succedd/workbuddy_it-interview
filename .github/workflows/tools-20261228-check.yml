@@ -184,7 +184,7 @@ jobs:
             assert b"CI_QA_READY" in await asyncio.to_thread(proc.stdout.readline)
             async with async_playwright() as pw:
              b=await pw.chromium.launch(headless=True,args=['--autoplay-policy=no-user-gesture-required','--no-sandbox','--disable-background-networking'])
-             c,p,urls,errs=await ns['session'](b,service_workers='block')
+             c,p,urls,errs=await ns['session'](b,init="if(window===window.top&&location.pathname==='/tools/screen-recorder'&&navigator.mediaDevices){"+ns['INIT']+"}",service_workers='block')
              try:
               await p.goto(ns["ORIGIN"]+'/tools/screen-recorder')
               await ns['ready'](p)
@@ -352,7 +352,7 @@ jobs:
             assert b"CI_QA_READY" in await asyncio.to_thread(proc.stdout.readline)
             async with async_playwright() as pw:
              b=await pw.chromium.launch(headless=True,args=['--autoplay-policy=no-user-gesture-required','--no-sandbox','--disable-background-networking'])
-             c,p,urls,errs=await ns['session'](b,service_workers='block')
+             c,p,urls,errs=await ns['session'](b,init="if(window===window.top&&location.pathname==='/tools/screen-recorder'&&navigator.mediaDevices){"+ns['INIT']+"}",service_workers='block')
              try:
               await p.goto(ns["ORIGIN"]+'/tools/screen-recorder')
               await ns['ready'](p)
