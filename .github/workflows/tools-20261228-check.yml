@@ -16,6 +16,9 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
     timeout-minutes: 12
     steps:
       - name: Preserve release file bytes on hosted Windows
@@ -136,7 +139,9 @@ jobs:
                r=await opening.value
                r.on("pageerror", lambda e:errs.append(str(e)))
                await r.locator("#vr-file").set_input_files(str(f))
-               await expect(r.locator("#vr-export")).to_be_enabled(timeout=18000)
+               await r.wait_for_timeout(1700)
+               print('IMPORT_REPORT',await r.locator("#vr-status").inner_text(),await r.locator("#vr-source").evaluate("v=>[v.videoWidth,v.videoHeight,String(v.duration),v.readyState]"),flush=True)
+               await expect(r.locator("#vr-export")).to_be_enabled(timeout=10000)
                await r.locator("#vr-format").select_option("webm")
                await r.locator("[name=vr-mode][value=solid]").check()
                for ratio,width,height in [('16:10',1728,1080),('9:16',1080,1920),('16:9',1920,1080)]:
