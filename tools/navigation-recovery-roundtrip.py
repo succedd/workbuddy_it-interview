@@ -85,23 +85,23 @@ async def main(b):
   await cdp.send("Network.setBypassServiceWorker",{"bypass":False})
   ctrl("fault=stale-home&clear=1")
   info,document_nav=await click_home(p,docs,"normal visible top-nav 首页")
-  print("NORMAL_TOP_NAV",json.dumps({"documentNavigation":document_nav,"version":info["version"],"status503":info["h1"]=="暂时无法加载安全版本"},ensure_ascii=False),flush=True)
+  print("NORMAL_TOP_NAV",json.dumps({"documentNavigation":document_nav,"version":info["version"],"status503":info["h1"] in ("暂时无法加载安全版本","暂时无法打开页面")},ensure_ascii=False),flush=True)
   # F can render via SPA; test force-document anchor if the ordinary click does not reproduce.
-  if not document_nav or info["h1"]!="暂时无法加载安全版本":
+  if not document_nav or info["h1"] not in ("暂时无法加载安全版本","暂时无法打开页面"):
    if info["version"]==V:
     # Go back via actual featured tool once available, then actual top-nav native click.
     await p.locator(NET).wait_for(timeout=15000);await p.locator(NET).click();await p.locator('.ln-box').wait_for(timeout=30000)
     n,info=await native_home(c,p,docs,"native Ctrl+click visible top-nav 首页")
     if OLD:
-     print("F_REPRODUCED_503",info["h1"]=="暂时无法加载安全版本",flush=True)
+     print("F_REPRODUCED_503",info["h1"] in ("暂时无法加载安全版本","暂时无法打开页面"),flush=True)
      return
-    assert info["version"]==V and info["h1"]!="暂时无法加载安全版本","G native home recovery failed"
+    assert info["version"]==V and info["h1"] not in ("暂时无法加载安全版本","暂时无法打开页面"),"G native home recovery failed"
     await p.close();p=n
    elif OLD:
     print("F_REPRODUCED_503",False,flush=True);return
   elif OLD:
    print("F_REPRODUCED_503",True,flush=True);return
-  assert info["version"]==V and info["h1"]!="暂时无法加载安全版本"
+  assert info["version"]==V and info["h1"] not in ("暂时无法加载安全版本","暂时无法打开页面")
   # Two actual native/SPA round trips using top navigation; no cache purge or
   # hard refresh. First stale online, then fully offline once tool was loaded.
   for i in range(2):

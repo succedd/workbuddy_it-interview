@@ -114,7 +114,9 @@ async def nav(p,path,label,expected,version=None):
  check(r.from_service_worker and r.status==expected,label+" actual SW HTTP "+str(expected))
  check(not info["canary"],label+" no untrusted injected script")
  if version is not None:check(info["version"]==version,label+" exact trusted "+version)
- if expected==503:check(info["heading"]=="暂时无法加载安全版本",label+" real original 503 document")
+ if expected==503:
+  expected_title="暂时无法加载安全版本" if V<"20261228c" else "暂时无法打开页面"
+  check(info["heading"]==expected_title and info["version"] is None,label+" verified rejection and local recovery page")
  check(info["pathname"]==urlsplit(path).path,label+" deep link preserved")
  check(await p.evaluate("([k,d,l,s])=>localStorage.getItem(k)===d&&localStorage.getItem(l)===s",[DRAFT_KEY,DRAFT,LEARNING_KEY,LEARNING]),label+" synthetic draft/learning untouched")
  return info
@@ -231,7 +233,64 @@ async def old_pointer_without_boot(b):
   info=await nav(p,"/tools","applied public "+ov+" shell without critical boot",200,V)
   check(info["pointer"]==ov,"old missing boot recovery does not rewrite confirmed pointer")
  finally:await c.close()
+async def partial_outage(b):
+ # Reuse the same scenarios against the previous and current formal worker builds.
+ baseline=V=="20261228b"
+ for fault,route in [("manifest-gap","/"),("one-page-failure","/tools"),("manifest-gap","/learn?iti_update="+P+"&iti_resume=1")]:
+  c,p=await new_case(b)
+  try:
+   await seed(p,None,{})
+   ctrl("fault="+fault+"&clear=1");await c.set_offline(False)
+   label=("prior reproduction " if baseline else "automatic repair ")+fault+" "+route
+   await nav(p,route,label,503 if baseline else 200,None if baseline else V)
+   rows=ctrl()["requests"]
+   if baseline:continue
+   if fault=="manifest-gap":
+    check(any(x["path"]=="/release-manifest.json" and x["status"]==503 for x in rows),"manifest unavailable during navigation")
+    check(any("iti_doc="+ENTRY[V]["sha256"] in x["query"] and x["status"]==200 for x in rows),"installed release restores only exact pinned bytes")
+   else:
+    check([x["status"] for x in rows if x["path"]=="/tools"]==[503,200],"one automatic document replay, no loop")
+   await wait(p,"async()=>!!await (await caches.open('iti-pwa-v"+V+"')).match('/index.html')")
+   await c.set_offline(True)
+   await nav(p,"/",label+" survives offline reopening",200,V)
+  finally:await c.close()
+ if baseline:return
+ # The strict fallback is a dedicated document, not a timer on a live app.
+ c,p=await new_case(b)
+ try:
+  await seed(p,V,{})
+  path="/tools?view=all#tools"
+  await nav(p,path,"temporarily offline",503)
+  check(await p.locator("#retry").get_attribute("href")==O+"/tools?view=all&iti_recover=1#tools","retry preserves route, query and fragment")
+  await c.set_offline(False)
+  await wait(p,"window.PAGE_VER==='"+V+"'",16)
+  check(await p.evaluate("location.pathname+location.search+location.hash")==path,"online reconnect preserved the exact URL without a forced home jump")
+  check(await p.evaluate("([k,d,l,s])=>localStorage.getItem(k)===d&&localStorage.getItem(l)===s",[DRAFT_KEY,DRAFT,LEARNING_KEY,LEARNING]),"automatic reconnect keeps drafts and learning history")
+ finally:await c.close()
+ # Leave the simulated network broken. It may retry just once, not reload forever.
+ c,p=await new_case(b)
+ try:
+  await seed(p,V,{})
+  ctrl("fault=no-verified-document&clear=1");await c.set_offline(False)
+  docs=[]
+  # replaceState fires framenavigated too. Count actual document responses.
+  p.on("response",lambda r:docs.append((r.status,r.from_service_worker)) if r.request.is_navigation_request() and r.frame==p.main_frame else None)
+  await nav(p,"/","persistent loss",503)
+  await wait(p,"history.state?.itiReconnectOnce===true && !!document.getElementById('retry')",14)
+  await asyncio.sleep(5.4)
+  print("PERSISTENT_OUTAGE_RESPONSES",docs,flush=True)
+  check(docs==[(503,True),(503,True)] and await p.evaluate("history.state?.itiReconnectOnce===true && !window.PAGE_VER && !!document.getElementById('retry')"),"persistent outage stops after one automatic page reload")
+  ctrl("fault=&clear=1")
+  async with p.expect_navigation(wait_until="domcontentloaded",timeout=20000) as navres:await p.locator("#retry").click()
+  rr=await navres.value
+  check(rr.status==200 and rr.from_service_worker and await p.evaluate("window.PAGE_VER")==V,"manual reconnect still works after bounded retry")
+ finally:await c.close()
+
 async def run(b):
+ await partial_outage(b)
+ if os.getenv("ITI_VERIFY_PREVIOUS_GAP")=="1":
+  assert V=="20261228b"
+  return
  await case(b,"applied pointer + missing /index.html, intact /",V,{V:{"/":CURRENT}},None,"/",503 if BASELINE else 200,None if BASELINE else V,True,ptr=V,expect_cache=not BASELINE)
  if BASELINE:return
  exact_http_checks()

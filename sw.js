@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261228b";
+const VERSION = "20261228c";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -202,13 +202,74 @@ async function verifiedNetworkApp(doc){
  const m=await networkManifest(),e=m?.documents?.["/index.html"];
  return m?.version===v&&await verifiedDocument(doc,v,e)?{version:v,entry:e}:null;
 }
+// A failed navigation is isolated from application code. Only this short, nonced
+// reconnect controller may run. No user or release data is interpolated into it.
 function safeUnavailable(path="/"){
  let route="/";try{if(isAppPath(path)){const u=new URL(path,self.location.origin);if(u.origin===self.location.origin)route=u.pathname;}}catch(_){}
  const href=(route+"?iti_recover=1").replace(/[&"<>]/g,c=>({"&":"&amp;",'"':"&quot;","<":"&lt;",">":"&gt;"})[c]);
- return new Response('<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IT智汇 · 暂时无法加载</title><body><main><h1>暂时无法加载安全版本</h1><p>暂未取得可验证的页面。学习记录与本机设置未被清除，请恢复网络后重试。</p><p><a href="'+href+'">重新连接当前页面（保留资料）</a></p><p><a href="/?iti_recover=1">重新连接首页</a></p><nav><a href="/learn?iti_recover=1">IT 学习</a> · <a href="/interview?iti_recover=1">IT 面试</a> · <a href="/tools?iti_recover=1">IT 工具</a></nav><p>联网后可重新连接上述入口，本页不清除资料。</p></main></body></html>',{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+ const nonce=crypto.randomUUID().replaceAll("-","");
+ const body=`<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>重新连接 · IT智汇</title><style nonce="${nonce}">
+ *{box-sizing:border-box}body{background:#f4f7fb;color:#152e4c;margin:0;padding:20px;min-height:100vh;min-height:100svh;display:grid;place-items:center;font:16px/1.65 system-ui,sans-serif}
+ main{width:min(100%,440px);padding:clamp(22px,6vw,36px);border:1px solid #dce4f1;border-radius:20px;background:white;box-shadow:0 16px 50px #1731540d}
+ b,a{color:#1553bf}h1{font-size:23px;margin:16px 0 6px}p{margin:0 0 14px}small{display:block;color:#536580}
+ a{display:inline-block;padding:8px 0;text-underline-offset:4px}.primary{background:#185bd5;color:#fff;font-weight:600;text-align:center;padding:12px 16px;border-radius:10px;text-decoration:none;width:100%;margin:22px 0 8px}
+ nav{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:14px}a:focus-visible{outline:3px solid #d88700;outline-offset:3px}
+ @media(prefers-color-scheme:dark){body{background:#0c1422;color:#edf4ff}main{background:#17253a;border-color:#324964}small{color:#bacce2}b,a{color:#93c4ff}}
+ </style></head><body>
+ <main><b>IT智汇</b><h1>暂时无法打开页面</h1>
+ <p id="note" role="status">页面未能通过加载检查，请重新连接。</p>
+ <small>学习记录、草稿和本机设置都已保留，无需清空浏览器数据。</small>
+ <a class="primary" id="retry" href="${href}">重新连接当前页面（保留资料）</a>
+ <nav><a href="/?iti_recover=1">重新连接首页</a><a href="/learn?iti_recover=1">IT 学习</a><a href="/interview?iti_recover=1">IT 面试</a><a href="/tools?iti_recover=1">IT 工具</a></nav></main>
+ <script nonce="${nonce}">
+ (function(){
+  const note=document.getElementById("note"),retry=document.getElementById("retry");
+  const url=new URL(location.href);
+  if((url.search||url.hash)&&!url.searchParams.has("iti_update")&&!url.searchParams.has("iti_resume")){
+   url.searchParams.set("iti_recover","1");retry.href=url.href;
+  }
+  let timer,leaving=false;
+  function stop(){clearTimeout(timer);leaving=true;}
+  function show(){
+   clearTimeout(timer);
+   if(leaving)return;
+   if(!navigator.onLine){note.textContent="网络连接已中断。网络恢复后将自动重试。";return;}
+   note.textContent="暂时无法取得完整页面。可稍后重试，或从下方入口继续。";
+   if(history.state?.itiReconnectOnce)return;
+   note.textContent="连接暂时不稳定，几秒后将自动重试。";
+   timer=setTimeout(()=>{
+    if(leaving||!navigator.onLine)return;
+    try{history.replaceState({...history.state,itiReconnectOnce:true},"");}catch(_){note.textContent="请点击下方按钮重新连接。";return;}
+    stop();location.reload();
+   },4000);
+  }
+  document.addEventListener("click",e=>{if(e.target.closest("a")&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey)stop();});
+  addEventListener("pagehide",stop);
+  addEventListener("offline",show);
+  addEventListener("online",()=>{if(!leaving){try{history.replaceState({...history.state,itiReconnectOnce:false},"");}catch(_){}show();}});
+  show();
+ })();
+ </script></body></html>`;
+ return new Response(body,{status:503,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store, no-transform","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'" }});
+}
+
+// The installed worker already knows the exact hash for its own release.
+// A failure fetching the live manifest shouldn't make those bytes unreachable.
+// Never use an older network version than the applied release, never activate a stage.
+async function recoveryDocument(active){
+ const m=await networkManifest();
+ const floor=active?.meta.version>VERSION?active.meta.version:VERSION;
+ const v=m&&m.version>=floor?m.version:floor;
+ const e=v===VERSION?STATIC_RELEASE.documents["/index.html"]:v===active?.meta.version?active.meta.entry:m?.documents?.["/index.html"];
+ if(!validDocumentEntry(e))return null;
+ const doc=await exactOriginDocument(v,e);
+ if(!doc)return null;
+ if(v===VERSION||v===active?.meta.version)try{await putApplicationDocument(v,doc,e);}catch(_){}
+ return doc;
 }
 async function checkedOfflinePage(cache){
- const r=cache&&await cache.match("/offline.html"),e=STATIC_RELEASE?.assets?.["/offline.html"];
+ const r=cache&&await cache.match("/offline.html").catch(()=>null),e=STATIC_RELEASE?.assets?.["/offline.html"];
  if(!STATIC_RELEASE)return r||null;
  return e&&await verifiedAsset(r,e.sha256,"/offline.html",e)?r:null;
 }
@@ -234,8 +295,8 @@ async function cachedFormalDocument(v,e,{includeConfirmedStage=false,repair=fals
  try{
   const c=await caches.open("iti-pwa-v"+v);
   for(const key of ["/index.html","/"]){
-   const doc=await c.match(key);
-   if(await verifiedDocument(doc,v,e)){
+   const doc=await c.match(key).catch(()=>null);
+   if(await verifiedDocument(doc,v,e).catch(()=>false)){
     if(repair&&key!=="/index.html")try{await putApplicationDocument(v,doc,e);}catch(_){}
     return doc;
    }
@@ -313,7 +374,7 @@ async function knownOffline({requireReady=false}={}){
  for(const [v,e] of [[VERSION,STATIC_RELEASE?.documents?.["/index.html"]],[STATIC_RELEASE?.previous,STATIC_RELEASE?.previousDocuments?.["/index.html"]]]){
   if(!safeRelease(v))continue;
   if(e){
-   const doc=await cachedFormalDocument(v,e);
+   const doc=await cachedFormalDocument(v,e,{repair:true});
    if(doc&&(!requireReady||await readyRecoveryShell(doc,v)))return doc;
   }else if(!STATIC_RELEASE&&v===VERSION){
    const c=await caches.open("iti-pwa-v"+v);
@@ -331,17 +392,21 @@ async function contentAsset(req,url,lowPriority=false){
   // the same time. Share one verified response rather than downloading twice.
   if(hashInflight.has(key))return (await hashInflight.get(key)).clone();
   const work=(async()=>{
-   const cache=await caches.open(CONTENT_CACHE);
-   let hit=await cache.match(key)||await caches.match(key);
+   // Storage denial or a failed quota write must not discard verified network bytes.
+   const cache=await caches.open(CONTENT_CACHE).catch(()=>null);
+   let hit=await cache?.match(key).catch(()=>null)||await caches.match(key).catch(()=>null);
    if(!hit&&STATIC_RELEASE?.assets[p]?.sha256===h){
-    for(const u of [p+"?v="+STATIC_RELEASE.previous,p]){let old=await caches.match(u);if(await verifiedAsset(old,h,p,STATIC_RELEASE.assets[p])){hit=old;break;}}
+    for(const u of [p+"?v="+STATIC_RELEASE.previous,p]){let old=await caches.match(u).catch(()=>null);if(await verifiedAsset(old,h,p,STATIC_RELEASE.assets[p]).catch(()=>false)){hit=old;break;}}
    }
-   if(await verifiedAsset(hit,h,p)){await cache.put(key,hit.clone());return hit;}
-   if(hit)await cache.delete(key);
+   if(await verifiedAsset(hit,h,p).catch(()=>false)){
+    try{if(cache&&!await cache.match(key))await cache.put(key,hit.clone());}catch(_){}
+    return hit;
+   }
+   if(hit&&cache)await cache.delete(key).catch(()=>{});
    try{
     const net=await fetch(req,{cache:url.searchParams.has("r")?"reload":"default",priority:lowPriority?"low":"auto"});
     if(!await verifiedAsset(net,h,p))return new Response("asset integrity check failed",{status:502,headers:{"content-type":"text/plain"}});
-    await cache.put(key,net.clone());return net;
+    if(cache)try{await cache.put(key,net.clone());}catch(_){}return net;
    }catch(_){return Response.error();}
   })();
   hashInflight.set(key,work);
@@ -496,13 +561,10 @@ self.addEventListener("fetch", (event) => {
       const doc=await exactOriginDocument(a.meta.version,a.meta.entry);
       if(doc){try{await putApplicationDocument(a.meta.version,doc,a.meta.entry);}catch(_){}return doc;}
      }
-     const m=await networkManifest(),e=m?.documents?.["/index.html"];
-     if(m&&m.version>=VERSION&&(!a||m.version>=a.meta.version)){
-      const doc=await exactOriginDocument(m.version,e);
-      if(doc){if(m.version===VERSION)try{await putApplicationDocument(m.version,doc,e);}catch(_){}return doc;}
-     }
+     const doc=await recoveryDocument(a);
+     if(doc)return doc;
     }
-    return (await checkedOfflinePage(await caches.open(CACHE)))||(STATIC_RELEASE?safeUnavailable(url.pathname):Response.error());
+    return STATIC_RELEASE?safeUnavailable(url.pathname):Response.error();
    })());return;
   }
   // Large local AI models use ordinary HTTP caching; never pre-cache or retain in CacheStorage.
@@ -585,7 +647,9 @@ self.addEventListener("fetch", (event) => {
            const restored=await exactOriginDocument(active.meta.version,active.meta.entry);
            if(restored)return await restore(restored);
           }
+          let retryable=true;
           const certify=async res=>{
+           retryable=[408,500,502,503,504].includes(res.status)&&!res.headers.has("retry-after");
            const exact=await restore(res);if(exact)return exact;
            // An explicit recovery link can display the formally published
            // predecessor from the exact archive. It is not an application
@@ -597,16 +661,19 @@ self.addEventListener("fetch", (event) => {
            if(formal.version===VERSION&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
            return res;
           };
-          const ordinary=await checkedFetch(req,{cache:"reload"},certify,20000);
+          const ordinary=await checkedFetch(req,{cache:"reload"},certify,8000);
           if(ordinary)return ordinary;
-          // An edge can supply HTML and manifest from differing generations.
-          // Make just one bounded exact-document attempt from a verified
-          // same-origin formal manifest; never trust a stale/incorrect 200.
-          const manifest=await networkManifest(),e=manifest?.documents?.["/index.html"];
-          if(!manifest||manifest.version<VERSION||active&&manifest.version<active.meta.version)return null;
-          const exact=await exactOriginDocument(manifest.version,e);
-          if(exact&&manifest.version===VERSION&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,exact.clone()))).catch(()=>{});
-          return exact;
+          // Already verified local fallback wins over another round trip.
+          // Do not change the browser-wide applied pointer during recovery.
+          const local=await offline;
+          if(local)return local;
+          const exact=await recoveryDocument(active);
+          if(exact)return exact;
+          // One bounded replay for a transient transport error, never for
+          // invalid HTML, a denial, or a published Retry-After response.
+          if(!retryable||self.navigator.onLine===false)return null;
+          await new Promise(resolve=>setTimeout(resolve,350));
+          return checkedFetch(req,{cache:"no-store"},certify,4500);
         }
         const res=await fetch(req,{cache:"reload"});
         if(home&&await validShell(url.pathname,res)&&current)write=Promise.all(["/","/index.html"].map(key=>current.put(key,res.clone()))).catch(()=>{});
@@ -623,7 +690,8 @@ self.addEventListener("fetch", (event) => {
         if(response&&(!home||response.status<500))return response;
         const fallback=(await offline)||(await network);
         if(fallback)return fallback;
-        return (await checkedOfflinePage(current))||(app&&STATIC_RELEASE?safeUnavailable(url.pathname):Response.error());
+        if(app&&STATIC_RELEASE)return safeUnavailable(url.pathname);
+        return (await checkedOfflinePage(current))||Response.error();
       }finally{clearTimeout(timer);}
     })());
     return;
