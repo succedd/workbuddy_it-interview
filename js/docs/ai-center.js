@@ -41,6 +41,19 @@ const lessons=[
  ['AI 怎么看图和听声音？','遮盖隐私，检查识别结果里的关键数字',15],
  ['做一张有依据的问答卡','面对资料缺失和越权请求也能正确处理',20]
 ];
+const series='人人都能听得懂的AI课';
+const videos=[
+ {id:'001',title:'AI 到底是什么？',url:'https://weixin.qq.com/sph/ARw4cTWxrD',lesson:1},
+ {id:'002',title:'AI和普通程序有什么区别？',hook:'闹钟算不算AI？',url:'https://weixin.qq.com/sph/AUTPFZvWPK',lesson:4},
+ {id:'003',title:'人工智能是怎么诞生的？',hook:'赢了棋王的电脑，认得猫吗？',url:'https://weixin.qq.com/sph/AZYNB17wQ0',lesson:1}
+];
+const ids=new Set();
+for(const v of videos){
+ if(!/^(?:00[1-9]|0[1-9][0-9]|100)$/.test(v.id)||ids.has(v.id)||!v.title.trim()||!/^https:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9_-]+$/.test(v.url)||!Number.isInteger(v.lesson)||v.lesson<1||v.lesson>lessons.length)throw Error('视频课关联信息有误');
+ ids.add(v.id);
+}
+videos.sort((a,b)=>a.id.localeCompare(b.id));
+const episodeLink=id=>'/ai?episode='+id;
 const courseKey='iti-ai-study-v1',privateKey='iti-ai-session-mode';
 let memory,volatile=false;
 function readStudy(){
@@ -69,7 +82,7 @@ function hero(view){
  const nav='<nav class="aic-tabs" aria-label="AI 学习导航">'+tabs.map(([k,t])=>'<a href="/ai?view='+k+'"'+((view===k||view==='lab'&&k==='labs'||['series','lesson'].includes(view)&&k==='main')?' aria-current="page"':'')+'>'+t+'</a>').join('')+'</nav>';
  if(view!=='main')return nav;
  const n=s.at,[name,goal,mins]=lessons[n-1];
- return '<header class="aic-hero ai-start"><div><div class="aic-eyebrow">AI 学习　/　零基础入门 · '+(all?'已通过 8 课':'第 '+n+' 课，共 8 课')+'</div><h1>'+(all?'做一个有依据的客服助手':esc(name))+'</h1><p>'+(all?'拿 10 条模拟工单，检验你的回答是否可靠。':esc(goal)+'。约 '+mins+' 分钟，不用写代码。')+'</p><div class="aic-actions">'+link(all?'/ai?view=project':url(n,s.step),all?'开始项目实战':(s.started?'继续第 '+n+' 课':'开始第 1 课')+' →','aic-primary')+link('/ai?view=main#ai-mainline','已有基础，选知识点')+'</div></div><aside class="ai-series"><span class="aic-eyebrow">微信视频号 · 计划 100 期</span><h2>人人都能听得懂的AI课</h2><p>第 001 期　AI 到底是什么？</p>'+link('/ai?episode=001','看视频与配套练习 →','ai-video-link')+'　'+link('/ai?view=series','专栏目录')+'</aside></header>'+nav;
+ return '<header class="aic-hero ai-start"><div><div class="aic-eyebrow">AI 学习　/　零基础入门 · '+(all?'已通过 8 课':'第 '+n+' 课，共 8 课')+'</div><h1>'+(all?'做一个有依据的客服助手':esc(name))+'</h1><p>'+(all?'拿 10 条模拟工单，检验你的回答是否可靠。':esc(goal)+'。约 '+mins+' 分钟，不用写代码。')+'</p><div class="aic-actions">'+link(all?'/ai?view=project':url(n,s.step),all?'开始项目实战':(s.started?'继续第 '+n+' 课':'开始第 1 课')+' →','aic-primary')+link('/ai?view=main#ai-mainline','已有基础，选知识点')+'</div></div><aside class="ai-series"><span class="aic-eyebrow">微信视频号 · 已关联 '+videos.length+' / 100 期</span><h2>'+esc(series)+'</h2>'+videos.slice(-3).map(v=>'<p>'+link(episodeLink(v.id),v.id+'　'+v.title,v.id==='001'?'ai-video-link':'ai-recent-video')+'</p>').join('')+link('/ai?view=series','专栏目录 →')+'</aside></header>'+nav;
 }
 function startList(){
  const s=readStudy();
@@ -196,7 +209,7 @@ async function mount(work,query={}){
    try{
     const classroom=await U.loadScript('ITIClassroom','/js/docs/ai-classroom.js');
     if(!active())return;
-    classroom.mount(container,{get,view,lessons,link,esc,url,saveStudy,readStudy,mode,courses,experiments,enterpriseCase});
+    classroom.mount(container,{get,view,series,videos,episodeLink,lessons,link,esc,url,saveStudy,readStudy,mode,courses,experiments,enterpriseCase});
     anchors(work);
    }catch(_){
     if(!active())return;
@@ -210,10 +223,11 @@ async function mount(work,query={}){
  if(view==='main'){bindStart(work);bindQuiz(work);}if(['courses','labs','interview'].includes(view))bindFilters(work,view);
  anchors(work);
  if(view==='lab'){
-  const n=Number(get('fromLesson')),home=get('fromProject')==='1'?'/ai?view=project':Number.isInteger(n)&&n>=1&&n<=8?url(n,2):'';
+  const from=videos.find(v=>v.id===get('fromEpisode'));
+  const n=Number(get('fromLesson')),home=from?episodeLink(from.id):get('fromProject')==='1'?'/ai?view=project':Number.isInteger(n)&&n>=1&&n<=8?url(n,2):'';
   if(home){
    const bar=document.createElement('p');bar.className='ai-return';
-   bar.innerHTML=link(home,home.includes('project')?'← 返回项目实战':'← 返回第 '+n+' 课，继续练习');
+   bar.innerHTML=link(home,from?'← 返回第 '+from.id+' 期':home.includes('project')?'← 返回项目实战':'← 返回第 '+n+' 课，继续练习');
    const box=work.querySelector('#aic-lab-work');box.before(bar);box.after(bar.cloneNode(true));
   }
  const id=get('experiment'),target=work.querySelector('#aic-lab-work');if(!experiments.some(r=>r.id===id)){target.innerHTML='<p>没有找到该实验，请返回实验目录选择。</p>'+link('/ai?view=labs','返回实验目录');return true;}
