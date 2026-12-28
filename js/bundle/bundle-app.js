@@ -3350,7 +3350,7 @@ window.Hub = (() => {
     return `<nav class="hub-nav" aria-label="主导航">
       <a href="/" data-nav="portal">首页</a>
       <a href="/learn" data-nav="learn">IT 学习</a>
-      <a href="/ai" data-nav="ai">AI中心</a>
+      <a href="/ai" data-nav="ai">AI 学习</a>
       <a href="/interview" data-nav="interview">IT 面试</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
     </nav>`;
@@ -3398,7 +3398,7 @@ window.Hub = (() => {
   function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
   function homeMarkup(roles=[],staticMode=false) {
     return `<div id="hub-content"${staticMode?' data-iti-first="1"':''}>
-      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具 · <a href="/ai" data-ai-home-entry>AI中心：课程与实验 →</a></p></header>
+      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
         <input type="search" name="q" aria-label="搜索面试题、岗位或工具" placeholder="搜索面试题、岗位或工具" autocomplete="off" maxlength="100" required>
@@ -3408,6 +3408,8 @@ window.Hub = (() => {
       <div class="hub-entries hub-three">
         <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
           <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-aistudy" data-ai-home-entry href="/ai"><h2>AI 学习</h2>
+          <p>零基础短课、视频与互动实验</p><span>开始学 AI${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
           <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
@@ -3933,10 +3935,10 @@ window.Hub = (() => {
     if(window.AICenter?.mount)return Promise.resolve(window.AICenter);
     if(aiRequest)return aiRequest;
     const sha=window.ITI_RELEASE?.assets?.[aiJS]?.sha256;
-    if(!/^[a-f0-9]{64}$/.test(sha||"")||!window.itiAsset)return Promise.reject(Error("AI中心发布资源未登记"));
+    if(!/^[a-f0-9]{64}$/.test(sha||"")||!window.itiAsset)return Promise.reject(Error("AI 学习发布资源未登记"));
     aiRequest=new Promise((resolve,reject)=>{
       const script=document.createElement("script");let done=false;
-      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(ok&&window.AICenter?.mount){resolve(window.AICenter);return;}script.remove();reject(Error("AI中心脚本未就绪"));};
+      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(ok&&window.AICenter?.mount){resolve(window.AICenter);return;}script.remove();reject(Error("AI 学习脚本未就绪"));};
       const timer=setTimeout(()=>finish(false),12000);
       script.src=window.itiAsset(aiJS);script.integrity="sha256-"+btoa(String.fromCharCode(...sha.match(/../g).map(h=>parseInt(h,16))));
       script.crossOrigin="anonymous";script.async=true;script.onload=()=>finish(true);script.onerror=()=>finish(false);document.head.append(script);
@@ -3945,20 +3947,20 @@ window.Hub = (() => {
     return aiRequest;
   }
   async function ai(query={}){
-    document.title="AI中心 · IT智汇";
-    setMain('<div id="hub-content"><div id="ai-center-root" aria-busy="true"><div class="hub-head"><h1>AI中心</h1></div><p role="status">正在打开课程与实验…</p><a href="/">返回首页</a> · <a href="/learn">IT 学习</a></div></div>');
+    document.title="AI 学习 · IT智汇";
+    setMain('<div id="hub-content"><div id="ai-center-root" aria-busy="true"><div class="hub-head"><h1>AI 学习</h1></div><p role="status">正在打开课程与实验…</p><a href="/">返回首页</a> · <a href="/learn">IT 学习</a></div></div>');
     const work=document.getElementById("ai-center-root");let attempt=0;
     if(!work)return false;
     const open=async()=>{
       if(!work.isConnected)return false;
       const g=++attempt,active=()=>work.isConnected&&g===attempt;
       work.setAttribute("aria-busy","true");
-      const h=document.createElement("h1");h.textContent="AI中心";
+      const h=document.createElement("h1");h.textContent="AI 学习";
       const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开课程与实验…";
       const home=document.createElement("a");home.href="/";home.textContent="返回首页";
       work.replaceChildren(h,status,home);
       try{
-        if(!/^[a-f0-9]{64}$/.test(window.ITI_RELEASE?.assets?.[aiCSS]?.sha256||""))throw Error("AI中心样式未登记");
+        if(!/^[a-f0-9]{64}$/.test(window.ITI_RELEASE?.assets?.[aiCSS]?.sha256||""))throw Error("AI 学习样式未登记");
         const [module]=await Promise.all([aiScript(),toolStyle(aiCSS)]);
         if(!active())return false;
         work.replaceChildren();const cleanup=await module.mount(work,{...query});
@@ -3970,7 +3972,7 @@ window.Hub = (() => {
         work.dataset.aiReady="1";work.removeAttribute("aria-busy");return true;
       }catch(_){
         if(!active())return false;
-        work.removeAttribute("aria-busy");status.setAttribute("role","alert");status.dataset.aiLoadError="1";status.textContent="AI中心暂时未能打开，请检查网络后重试。";
+        work.removeAttribute("aria-busy");status.setAttribute("role","alert");status.dataset.aiLoadError="1";status.textContent="AI 学习暂时未能打开，请检查网络后重试。";
         const retry=document.createElement("button");retry.type="button";retry.className="btn btn-primary";retry.dataset.aiRetry="1";retry.textContent="重试打开";
         retry.onclick=()=>{open().then(ok=>{if(ok&&work.dataset.aiReady)window.dispatchEvent(new Event("iti:app-ready"));});};
         work.replaceChildren(h,status,retry,home);
@@ -8264,7 +8266,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261228c","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"35a183178e3a4e248d8cad9d9a9fe08a6931d51ed441105d1ba67e34f5395aa0","manifestSha":"79d510a93e3db995c8434a48337d9236f6155be7782e260c7031fcdf73fc40da","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261228d","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"b7d6059087d76d2b344e3c0b5b0cb81f50d6335697d1000bd68bdbe00eca0938","manifestSha":"60620083be41f997cdd1afcc6f794146f373fa65cc52967ab27bbbe69327f9a2","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 
@@ -8632,7 +8634,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         return LearningHub.mount(r.q);
       case "ai":
         if (r.parts.length !== 1) return page404(r.parts.join("/"));
-        document.title = "AI中心 · IT智汇";
+        document.title = "AI 学习 · IT智汇";
         setCanonical("/ai");
         return Hub.ai(r.q);
       case "tools":
@@ -9591,7 +9593,16 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
     const next=sessionLabIds.find(id=>!done.has(id));
     const dest=readable&&next?"/ai?view=lab&amp;experiment="+next:"/ai?view=labs";
     const count=readable?"本会话已确认 "+done.size+" / "+sessionLabIds.length+" 项":"本会话实验记录暂时无法读取";
-    return '<section class="card" data-ai-progress><h2>AI 仿真实验进度</h2><p>'+count+'</p><p class="muted">仅当前浏览器会话；不上传、不关联帐号，不计入原有学习进度。</p><div class="pill-row"><a class="btn btn-primary" data-ai-continue href="'+dest+'">'+(readable&&next?"继续未完成实验 →":"查看全部实验 →")+'</a><a class="btn" href="/ai?view=labs">实验中心 →</a></div></section>';
+    let resume='<a class="btn" href="/ai">打开 AI 学习</a>';
+    try{
+      const d=JSON.parse(localStorage.getItem("iti-ai-study-v1")||"null");
+      if(d&&Number.isInteger(d.at)&&d.at>=1&&d.at<=8&&[1,2,3].includes(d.step)&&Array.isArray(d.done)){
+        const n=new Set(d.done.filter(v=>Number.isInteger(v)&&v>=1&&v<=8)).size;
+        resume='<a class="btn btn-primary" href="/ai?lesson='+d.at+'&amp;step='+d.step+'">继续第 '+d.at+' 课 · 已通过 '+n+' / 8</a>';
+        if(n===8)resume='<a class="btn" href="/ai?view=project">入门 8 课已通过 · 进入项目实战</a>';
+      }
+    }catch(_){}
+    return '<section class="card" data-study-ai-intro><h2>AI 入门短课</h2>'+resume+'</section><section class="card" data-ai-progress><h2>AI 仿真实验进度</h2><p>'+count+'</p><p class="muted">仅当前浏览器会话；不上传、不关联帐号，不计入原有学习进度。</p><div class="pill-row"><a class="btn btn-primary" data-ai-continue href="'+dest+'">'+(readable&&next?"继续未完成实验 →":"查看全部实验 →")+'</a><a class="btn" href="/ai?view=labs">实验中心 →</a></div></section>';
   }
   async function pageHome() {
     const study = isStudyView(parseHash());
@@ -16422,7 +16433,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         <div class="f-bottom">
           <a href="/">IT智汇</a>
           <a href="/learn">IT学习</a>
-          <a href="/ai">AI中心</a>
+          <a href="/ai">AI 学习</a>
           <a href="/interview">IT面试</a>
           <a href="/tools">IT工具</a>
           <a href="/about">关于本站</a>

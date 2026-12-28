@@ -1,8 +1,22 @@
 {
-  "version": "20261228d",
-  "previous": "20261228c",
+  "version": "20261228e",
+  "previous": "20261228d",
   "date": "2026-12-28",
   "records": [
+    {
+      "id": "ai-video-002-003",
+      "date": "2026-12-28",
+      "version": "20261228e",
+      "category": "learn",
+      "type": "feature",
+      "featured": true,
+      "title": "AI 视频课第 002、003 期",
+      "summary": "从闹钟、棋局和猫照片看懂 AI 的能力。",
+      "href": "/ai?view=series",
+      "changes": [
+        "新增两期视频、配套自测和前后期导航。"
+      ]
+    },
     {
       "id": "ai-learning-video-28",
       "date": "2026-12-28",
