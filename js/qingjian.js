@@ -173,6 +173,7 @@ window.QingJianGuide = (() => {
             <a class="btn qj-package" href="${base}/QingJian-1.6.1-Windows.zip" download="QingJian-1.6.1-Windows.zip">${icon("download")}免费下载清鉴 1.6.1 便携版</a>
             <span>ZIP · 1.10 MiB · Windows 10 / 11 · .NET Framework 4.8</span>
             <a class="qj-link" href="${base}/guide.html" target="_blank" rel="noopener">${icon("bookOpen")}新版图文指南</a>
+            <button type="button" id="qj-copy-link" class="qj-link">复制下载页链接</button>
             <a class="qj-link" href="/about?to=contact">反馈问题${icon("chevronRight")}</a>
           </div>
           <p class="qj-notice"><b>公开测试版，程序未进行 Windows 商业代码签名。</b>请先校验文件，勿关闭安全防护。首次使用建议只读体检。清理可先核验备份副本，再删除原文件；不备份的删除无法撤销。仅主文件内容可恢复，同盘备份不释放净空间。</p>
@@ -208,7 +209,9 @@ window.QingJianGuide = (() => {
           <div class="qj-release-note">
             <strong>1.6.1 更新连接修复 · 2026-12-24</strong>
             <p>修复旧程序缺少现代 TLS 目标框架声明导致的检查更新失败；使用 Windows 系统现代 TLS 与固定官方 GitHub HTTPS 备用线路，不修改系统代理或证书。102 项程序自检通过，实机验证官网、备用版本和真实签名包。1.6 的普通用户改版功能保留。若旧版检查更新失败，请手动下载修复版。Windows 10及其他机型尚未验证，程序未获商业代码签名。</p>
+            <details><summary>历史版本与校验值</summary>
             <a class="qj-link" href="/assets/hub/qingjian-1.6/QingJian-1.6-Windows.zip" download="QingJian-1.6-Windows.zip">下载上一公开版本 1.6</a><details class="qj-hashes"><summary>1.6 ZIP SHA-256</summary><samp>068D0409B2A7FCA6211217F205327564C5D23F66311F6DEEC52662A890031FFD</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.4/QingJian-1.4-Windows.zip" download="QingJian-1.4-Windows.zip">下载历史版本 1.4</a><details class="qj-hashes"><summary>1.4 ZIP SHA-256</summary><samp>DBCFE7C04BF44393415A4F6F3CBE6ABED9343736AC822ED6CB45875446678C9E</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.3/QingJian-1.3-Windows.zip" download="QingJian-1.3-Windows.zip">下载历史版本 1.3</a><details class="qj-hashes"><summary>1.3 ZIP SHA-256</summary><samp>4D9BE0040A1902E8D870A54E674CD5C3C4E037E043CF80BE19794B2A9049C70E</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.2/QingJian-1.2-Windows.zip" download="QingJian-1.2-Windows.zip">下载历史版本 1.2</a><details class="qj-hashes"><summary>1.2 ZIP SHA-256</summary><samp>9920D7C6E269EE81C058A1C12159A277CDA73AC45DD9035BDF2BB19816FB50BC</samp></details><a class="qj-link" href="/assets/hub/qingjian-1.1/QingJian-1.1-Windows.zip" download="QingJian-1.1-Windows.zip">下载历史版本 1.1</a><details class="qj-hashes"><summary>1.1 ZIP SHA-256</summary><samp>A3C172AEF626F7847E7C086C8259C6BF537E325B2B5540A8D4D2D430EDA0707E</samp></details>
+            </details>
           </div>
           <div class="qj-examples">
             <article>
@@ -267,15 +270,15 @@ window.QingJianGuide = (() => {
         </article>`).join("")}
         <p class="qj-print qj-route">手册索引：${modules.map((m, i) => `第 ${i + 4} 页 ${m.name}`).join(" · ")} · 第 10 页 C 盘清理范围 · 第 11 页 常见问题</p>
       </section>
-      <section id="qj-guide" class="qj-web" tabindex="-1">
-        <div class="qj-heading"><h2>图文操作手册</h2><button class="qj-link" data-jump="start">首次运行前${icon("chevronRight")}</button></div>
+      <details id="qj-guide" class="qj-web" tabindex="-1"><summary>展开图文操作手册</summary>
+        <div class="qj-heading"><h2>按功能查看</h2><button class="qj-link" data-jump="start">首次运行前${icon("chevronRight")}</button></div>
         <div class="hub-filters" role="group" aria-label="清鉴功能模块">${modules.map((m, i) => `<button data-index="${i}" aria-controls="qj-instructions">${m.name}</button>`).join("")}</div>
         <div class="qj-demo">
           <figure><button type="button" class="hub-screen" title="放大演示界面"><img width="1090" height="720" alt=""></button>
             <figcaption></figcaption></figure>
           <div id="qj-instructions" aria-live="polite"></div>
         </div>
-      </section>
+      </details>
       ${modules.map((m, i) => `<section class="qj-sheet qj-print">
         <h2>${m.name}</h2><img src="${image(i)}" alt="${alt(i)}">
         <small>清鉴 1.6.1 公开测试版 · 界面为演示数据</small>${moduleText(m, i)}
@@ -304,6 +307,11 @@ window.QingJianGuide = (() => {
         <button class="qj-link qj-web" data-jump="guide">返回操作手册${icon("chevronRight")}</button>
       </section>
     </div>`;
+    $("#qj-copy-link",work).onclick=async()=>{
+      const url=location.origin+"/tools/qingjian";
+      if(await U.copyText(url))U.toast("已复制下载页链接，可在 Windows 电脑上打开","success");
+      else window.prompt("请复制下载页链接",url);
+    };
     const img = $(".hub-screen img", work), tabs = $$(".hub-filters button", work);
     function select(i) {
       tabs.forEach((tab, index) => tab.setAttribute("aria-pressed", String(i === index)));
@@ -314,6 +322,7 @@ window.QingJianGuide = (() => {
     }
     function jump(id) {
       const section = $("#qj-" + id, work);
+      if(section.tagName==="DETAILS")section.open=true;
       section.focus({ preventScroll: true });
       section.scrollIntoView({ block: "start" });
     }

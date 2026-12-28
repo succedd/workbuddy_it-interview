@@ -58,6 +58,7 @@ function view(next){
  $("start").disabled=!!unsupported||choosingFile;
  $("start").innerHTML=phase==="ready"?"录下一段":'<span class="sr-dot" aria-hidden="true"></span> 开始录制';
  $("trim-open").hidden=phase!=="ready"||!result?.blob;
+ if($("ratio"))$("ratio").hidden=phase!=="ready";
  $("control-bar").dataset.busy=String(isBusy());
  for(const el of settings)el.disabled=!!unsupported||isBusy()||choosingFile;
  if(staged)fmt.disabled=true;

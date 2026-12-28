@@ -60,7 +60,7 @@ async def verify_home(b):
  p=await c.new_page()
  try:
   await p.goto(O+"/",wait_until="domcontentloaded");await root_ready(p);await nav_order(p)
-  ck(await p.locator(".featured-tools>a").count()==6,"homepage retains six native tools")
+  ck(await p.locator(".featured-tools>a").count()==4,"homepage retains four featured tools")
   await p.locator('a[data-ai-home-entry]').wait_for(timeout=20000)
   forbidden=[x for x in paths() if x in [AICSS,AIJS,LABCSS,LABJS] or "/ai-lab-" in x]
   ck(not forbidden,"cold homepage makes zero AI-specific resources "+str(forbidden))

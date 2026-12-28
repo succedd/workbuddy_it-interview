@@ -18,7 +18,7 @@ const sources=[
 ];
 const make=(id,category,title,summary,role,background,task,data,rules,format)=>({id,category,title,summary,values:{role,background,task,data,rules,format}});
 const templates=[
- make("linux-performance","运维排障","服务器性能故障分析","原图六字段示例；依据监控信号排查，不把猜测当根因。",
+ make("linux-performance","运维排障","服务器性能故障分析","依据监控信号排查，不把猜测当根因。",
  "资深 Linux 运维工程师","某企业生产环境出现服务器性能异常","分析故障原因并提供排查方案",
  "CPU 使用率95%，内存60%，磁盘45%","不得编造数据，不确定的原因必须说明，不得直接执行危险命令","故障现象、可能原因、排查命令、处理建议、风险说明"),
  make("log-diagnosis","运维排障","应用日志故障定位","从时间、关联请求和可复现证据缩小故障范围。",
@@ -146,33 +146,36 @@ function searchTemplates(category="",query=""){
  const terms=clean(query).normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean);
  return templates.filter(t=>(!category||t.category===category)&&terms.every(word=>([t.title,t.category,t.summary,...Object.values(t.values)].join(" ").normalize("NFKC").toLowerCase()).includes(word)));
 }
-function mount(work){
+function mount(work,summary){
  work.innerHTML=`
  <section class="pt-workbench" aria-label="企业级提示词生成器">
-  <div class="pt-intro"><div><h2>把任务说清楚，再交给 AI</h2><p>六个字段组成结构化 Prompt。选模板、按实际情况修改，复制到你常用的 AI 即可。</p></div><span class="pt-local">本地生成 · 免费</span></div>
-  <div class="pt-privacy" role="note"><strong>隐私提醒</strong>：输入只在当前页面内处理，不发送、不调用模型、不自动保存。复制到外部 AI 前，请去除真实密钥、个人信息和企业敏感数据；不直接执行 AI 输出的命令。离开本页前请先复制。</div>
+  <p class="pt-privacy">选模板或从空白开始，修改后复制到常用 AI。本页不调用模型，不上传或保存输入。请先移除密钥和隐私信息。</p>
   <section class="pt-panel pt-templates" aria-labelledby="pt-template-title">
-   <div class="pt-section-head"><h3 id="pt-template-title">场景模板库 <small id="pt-total"></small></h3><span class="muted">自研整理 · 示例可编辑</span></div>
+   <div class="pt-section-head"><h3 id="pt-template-title">场景模板库 <small id="pt-total"></small></h3><span class="muted"><button type="button" class="btn" id="pt-blank">从空白开始</button></span></div>
    <div class="pt-template-controls">
     <label for="pt-category">分类<select id="pt-category"></select></label>
     <label for="pt-search">搜索模板<input id="pt-search" type="search" placeholder="如：日志、SQL、RAG、面试" maxlength="100" autocomplete="off"></label>
-    <label for="pt-template">模板<select id="pt-template"></select></label>
-    <button type="button" class="btn btn-primary" id="pt-apply">套用模板</button>
+    <label for="pt-template" hidden>模板<select id="pt-template"></select></label>
+    <button type="button" hidden class="btn btn-primary" id="pt-apply">套用模板</button>
    </div>
+   <div class="pt-cards" id="pt-cards"></div>
+   <button type="button" id="pt-more" class="btn" aria-expanded="false">显示全部模板</button>
    <p id="pt-template-desc" class="pt-template-desc"></p>
   </section>
   <div class="pt-columns">
    <section class="pt-panel pt-form" aria-labelledby="pt-fields-title">
-    <div class="pt-section-head"><h3 id="pt-fields-title">1. 编辑六项信息</h3><span id="pt-filled" class="muted">0 / 6</span></div>
+    <div class="pt-section-head"><h3 id="pt-fields-title">1. 编辑任务</h3><span id="pt-filled" class="muted">0 / 6</span></div>
+    <p class="pt-current" id="pt-current"></p>
     <form id="pt-form" autocomplete="off" novalidate></form>
-    <div class="pt-actions"><button type="button" class="btn" id="pt-clear">清空</button><button type="button" class="btn" id="pt-example">恢复图中示例</button></div>
+    <button class="btn" id="pt-advanced" type="button" aria-expanded="false" aria-controls="pt-form">展开角色、背景和约束</button>
+    <div class="pt-actions"><button type="button" class="btn" id="pt-clear">清空</button><button type="button" class="btn" id="pt-example">恢复运维示例</button></div>
    </section>
    <section class="pt-panel pt-result" aria-labelledby="pt-result-title">
     <div class="pt-section-head"><h3 id="pt-result-title">2. 生成结果 · 实时预览</h3><span id="pt-chars" class="muted">0 字符</span></div>
     <label class="pt-output-label" for="pt-output">结构化提示词（可选择复制）</label>
     <textarea id="pt-output" rows="17" readonly spellcheck="false" aria-describedby="pt-output-hint" placeholder="填写任务目标与其他信息，实时生成提示词"></textarea>
     <p class="pt-output-hint" id="pt-output-hint">只组合你填写的内容，不补造信息。至少填写任务目标，输出结构更明确。</p>
-    <div class="pt-actions"><button type="button" class="btn btn-primary" id="pt-copy">复制 Prompt</button><button type="button" class="btn" id="pt-select">全选结果</button></div>
+    <div class="pt-actions"><button type="button" class="btn btn-primary" id="pt-copy">复制提示词</button><button type="button" class="btn" id="pt-select">全选结果</button></div>
     <p id="pt-status" class="pt-status" role="status" aria-live="polite"></p>
    </section>
   </div>
@@ -189,7 +192,7 @@ function mount(work){
  $("#pt-total").textContent=categories.length+" 类 · "+templates.length+" 个";
  for(const [key,label,placeholder,max] of fields){
   const wrap=document.createElement("div");wrap.className="pt-field";
-  const lab=document.createElement("label");lab.htmlFor="pt-"+key;lab.textContent=label+(key==="task"?"（建议必填）":"");
+  const lab=document.createElement("label");lab.htmlFor="pt-"+key;lab.textContent=({task:"希望 AI 做什么？（必填）",data:"有哪些资料或已知信息？",format:"希望怎样回答？"})[key]||label;
   const input=document.createElement("textarea");input.id="pt-"+key;input.name=key;input.rows=key==="data"?4:key==="role"?2:3;input.maxLength=max;input.placeholder=placeholder;input.autocomplete="off";input.spellcheck=false;
   wrap.append(lab,input);form.append(wrap);inputs[key]=input;
  }
@@ -197,7 +200,36 @@ function mount(work){
   const li=document.createElement("li"),a=document.createElement("a");a.href=href;a.textContent=name;a.target="_blank";a.rel="noopener noreferrer";
   li.append(a,document.createTextNode("： "+note));$("#pt-sources").append(li);
  }
- let baseline={},changed=false;
+ const cardBox=$("#pt-cards"),more=$("#pt-more"),adv=$("#pt-advanced"),current=$("#pt-current");
+ let expanded=false,allCards=false,results=[],editing="",baseline={},changed=false;
+ function setAdvanced(value){
+  expanded=value;
+  for(const k of ["role","background","rules"])if(inputs[k].parentElement)inputs[k].parentElement.hidden=!expanded;
+  if(adv){adv.setAttribute("aria-expanded",String(value));adv.textContent=value?"收起角色、背景和约束":"展开角色、背景和约束";}
+ }
+ function updateName(name){editing=name;if(current)current.textContent="正在编辑 · "+name;}
+ function cards(){
+  if(!cardBox)return;
+  cardBox.replaceChildren();
+  const order=["mock-interview","linux-performance","code-review","beginner-roadmap"];
+  const rank=t=>order.includes(t.id)?order.indexOf(t.id):99;
+  const rows=clean(search.value)?results:results.slice().sort((a,b)=>rank(a)-rank(b));
+  more.hidden=rows.length<=4;more.textContent=allCards?"收起模板":"查看全部 "+rows.length+" 个模板";
+  more.setAttribute("aria-expanded",String(allCards));
+  for(const t of rows.slice(0,allCards?rows.length:4)){
+    const btn=document.createElement("button"),title=document.createElement("b"),sub=document.createElement("span");
+    btn.type="button";btn.dataset.ptId=t.id;btn.setAttribute("aria-pressed",String(t.title===editing));
+    title.textContent=t.title;sub.textContent=t.summary;btn.append(title,sub);
+    btn.onclick=()=>{const before=sel.value;sel.value=t.id;
+      if(!applyTemplate(t)){sel.value=before;return;}
+      showSelected(results.length);cards();inputs.task.focus({preventScroll:true});
+      $("#pt-fields-title").scrollIntoView({block:"nearest"});};
+    cardBox.append(btn);
+  }
+ }
+ if(more)more.onclick=()=>{allCards=!allCards;cards();};
+ if(adv)adv.onclick=()=>setAdvanced(!expanded);
+ setAdvanced(false);
  const values=()=>Object.fromEntries(fields.map(([k])=>[k,inputs[k].value]));
  function message(s,err=false){status.textContent=s;status.classList.toggle("pt-error",err);}
  function render(){
@@ -210,11 +242,17 @@ function mount(work){
  function showSelected(n){
   const t=templateMap.get(sel.value);desc.textContent=t?t.summary+" · "+n+" 个匹配": "没有匹配模板，试试其他关键词或分类。";
   apply.disabled=!t;
+  if(cardBox)desc.textContent=t?"共 "+n+" 个匹配，点击模板即可套用。":"没有匹配模板，试试其他关键词。";
+
  }
  function filter(preferred){
-  const list=searchTemplates(cat.value,search.value),prev=preferred||sel.value;sel.replaceChildren(...list.map(t=>option(t.id,t.title)));
+  let list=searchTemplates(cat.value,search.value);
+  if(!list.length&&clean(search.value)&&cat.value){list=searchTemplates("",search.value);if(list.length)cat.value="";}
+  const term=clean(search.value).toLowerCase();
+  if(term)list.sort((a,b)=>Number(b.title.toLowerCase().includes(term))-Number(a.title.toLowerCase().includes(term)));
+  const prev=preferred||(!term&&sel.value);sel.replaceChildren(...list.map(t=>option(t.id,t.title)));
   if(list.some(t=>t.id===prev))sel.value=prev;sel.disabled=list.length===0;
-  showSelected(list.length);
+  results=list;allCards=false;showSelected(list.length);cards();
  }
  function replace(v,why,force=false){
   if(!force&&changed&&fields.some(([k])=>clean(inputs[k].value))&&!window.confirm("当前有自己填写的内容。"+why+"将替换六项信息，是否继续？"))return false;
@@ -223,9 +261,15 @@ function mount(work){
  }
  form.addEventListener("submit",e=>e.preventDefault());form.addEventListener("input",()=>{render();message("");});
  cat.addEventListener("change",()=>filter());search.addEventListener("input",()=>filter());sel.addEventListener("change",()=>showSelected(sel.options.length));
- apply.addEventListener("click",()=>{const t=templateMap.get(sel.value);if(t&&replace(t.values,"套用模板"))message("已套用「"+t.title+"」，可按实际情况修改。");});
- $("#pt-clear").addEventListener("click",()=>{if(replace({},"清空")){message("已清空，可以开始填写。");inputs.role.focus();}});
- $("#pt-example").addEventListener("click",()=>{const t=templates[0];if(replace(t.values,"恢复示例")){cat.value=t.category;search.value="";filter(t.id);message("已恢复图中示例（非实际监控数据）。");}});
+ function applyTemplate(t){
+  if(!t||!replace(t.values,"套用模板"))return false;
+  updateName(t.title);message("已套用「"+t.title+"」，请替换示例资料。");return true;
+ }
+ apply.addEventListener("click",()=>applyTemplate(templateMap.get(sel.value)));
+ function blank(){if(replace({},"清空")){updateName("空白任务");cards();message("已清空，可以开始填写。");inputs.task.focus();}}
+ $("#pt-clear").addEventListener("click",blank);
+ if($("#pt-blank"))$("#pt-blank").onclick=blank;
+ $("#pt-example").addEventListener("click",()=>{const t=templates[0];if(replace(t.values,"恢复示例")){cat.value="";search.value="";filter(t.id);updateName(t.title);cards();message("已恢复运维示例。");}});
  function selectOutput(){out.focus();out.select();try{out.setSelectionRange(0,out.value.length);}catch(_){}}
  select.addEventListener("click",()=>{selectOutput();message("已全选，可按 Ctrl / Command + C，手机可长按复制。");});
  copy.addEventListener("click",async()=>{
@@ -238,7 +282,15 @@ function mount(work){
   selectOutput();let copied=false;try{copied=typeof document.execCommand==="function"&&document.execCommand("copy")===true;}catch(_){}
   message(copied?"已复制提示词。":"自动复制不可用，结果已全选。请按 Ctrl / Command + C 或长按复制。",!copied);
  });
- cat.value=templates[0].category;filter(templates[0].id);replace(templates[0].values,"",true);message("已填入图中合成示例，点击任一字段即可修改。");
+ if(typeof summary==="string"&&summary){
+  const t=templateMap.get("network-check");
+  const data=summary.length>6000?summary.slice(0,5960)+"\n（仅展示前段，请复核完整报告）":summary;
+  $(".pt-templates").hidden=true;updateName(t.title);
+  replace({...t.values,background:"依据下方脱敏记录排查，未提供的环境和现象请先询问。",data},"",true);
+  message("已带入脱敏摘要。请核对后再复制，关闭后不保留修改。");return;
+ }
+ const init=typeof location!=="undefined"&&new URLSearchParams(location.search).get("open")==="mock-interview"?templateMap.get("mock-interview"):templates[0];
+ updateName(init.title);cat.value="";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");
 }
 const service=Object.freeze({fields,categories,templates,sources,buildPrompt,searchTemplates,mount});
 if(typeof module!=="undefined"&&module.exports)module.exports=service;else root.ITLocalPrompt=service;

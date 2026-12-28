@@ -1,8 +1,23 @@
 {
-  "version": "20261227m",
-  "previous": "20261227l",
-  "date": "2026-12-27",
+  "version": "20261228a",
+  "previous": "20261227m",
+  "date": "2026-12-28",
   "records": [
+    {
+      "id": "tool-navigation-28",
+      "date": "2026-12-28",
+      "version": "20261228a",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "工具目录、网络排障和提示词改版",
+      "summary": "按任务找工具，返回保留筛选。网络排障和提示词改为分步操作。",
+      "changes": [
+        "支持直达网段计算、故障向导和面试模板。确认后可将脱敏摘要带入提示词。",
+        "优化录屏、16:10 视频转换、时间戳识别、格式检查和差异导出。"
+      ],
+      "href": "/tools/network-toolbox"
+    },
     {
       "id": "local-prompt-generator",
       "date": "2026-12-27",

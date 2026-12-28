@@ -159,7 +159,7 @@
   // Four diagnostic modes; all evaluation stays in this page. No network probes,
   // OS access, arbitrary command target, persistence, or user-supplied output HTML.
   const addCategories=[
-    ['guide','故障排查向导','打不开 · 打开很慢','网站 网页 网络 无法访问 无法上网 卡顿 转圈 掉线 故障 排查'],
+    ['guide','故障排查向导','打不开 · 打开很慢','网站打不开 网页打不开 网站打开慢 断网 连不上 网络不通 网站 网页 网络 无法访问 无法上网 卡顿 转圈 掉线 故障 排查'],
     ['timing','本次网页耗时','本站实际访问 · 不发请求','页面 耗时 加载速度 打开慢 响应 下载 首字节 浏览器 TTFB'],
     ['commands','网络命令助手','Windows · Linux · macOS','网络 命令 系统 终端 DNS IP 查询 ping ipconfig nslookup route'],
     ['logs','网络日志解读','本地规则 · 默认脱敏','网络 日志 命令输出 结果 解析 ipconfig nslookup ping DNS']
@@ -370,7 +370,7 @@
   // auto-requests, query/fragment, user URL, or referrer in the handoff.
   function externalCard(){
     if(!/^https:\/\/[^?#\s]+$/.test(MULTINODE_WEB_TEST_URL))return '';
-    return '<aside class="ln-external"><span class="ln-origin ln-origin-external">第三方 <span aria-hidden="true">↗</span></span><h3>04 · 全国三网拨测（ITDOG 提供）</h3><p>想知道同一网站在电信、移动、联通访问快不快？打开第三方页面后，手动输入你要测试的网站。检测由 ITDOG 处理，免费次数以对方为准。请勿提交内网或敏感地址。本页不会传递任何输入。</p><a href="'+esc(MULTINODE_WEB_TEST_URL)+'" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank">打开全国三网拨测 ↗</a></aside>';
+    return '<aside class="ln-external"><span class="ln-origin ln-origin-external">第三方 <span aria-hidden="true">↗</span></span><h3>全国三网拨测（ITDOG 提供）</h3><p>想知道同一网站在电信、移动、联通访问快不快？打开第三方页面后，手动输入你要测试的网站。检测由 ITDOG 处理，免费次数以对方为准。请勿提交内网或敏感地址。本页不会传递任何输入。</p><a href="'+esc(MULTINODE_WEB_TEST_URL)+'" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank">打开全国三网拨测 ↗</a></aside>';
   }
   const proCategories = [
     ['proDiag','专业诊断台','命令 → 证据 → 报告','DNS HTTP HTTPS SSL TLS curl dig nslookup Resolve-DnsName ipconfig ip addr ifconfig ping delay 延迟 抖动 丢包 tracert traceroute MTR 路由 Test-NetConnection TCP 单端口 网络 不通 拒绝 超时 证书 日志 命令 网页 状态 重定向 诊断 排障 报告'],
@@ -412,22 +412,32 @@
   }
   const favoriteKey='iti_network_favorites_v1';
   function safeFavoriteIds(input){return Array.isArray(input)?[...new Set(input.filter(x=>typeof x==='string'&&Object.hasOwn(toolById,x)))].slice(0,fullCategories.length):[];}
-  const professionalNav='<div class="ln-pro-navgroup"><h3>专业工作区</h3><nav aria-label="专业工作区" class="ln-nav ln-pro-nav">'+proCategories.map(([id,title,desc])=>'<button type="button" data-pro-cat="'+id+'" aria-pressed="false"><b>'+title+'</b><span>'+desc+'</span></button>').join('')+'</nav></div>';
-  const navGroup=(title,arr)=>'<div class="ln-navgroup"><h3>'+title+'</h3><nav aria-label="'+title+'" class="ln-nav ln-nav-'+arr.length+'">'+arr.map(([id,t,caption],i)=>'<button type="button" data-cat="'+id+'" aria-pressed="false"><b>'+t+'</b><span>'+caption+'</span></button>').join('')+'</nav></div>';
+  const sections=[
+    ['排查网络故障','打不开、掉线、丢包',['guide','commands','logs','proDiag']],
+    ['计算 IP 和子网','掩码、地址转换、VLSM',['addr','plan','convert','proPlan']],
+    ['查端口和协议','服务、HTTP 状态码、带宽',['ports','proRef','speed']],
+    ['分析网页速度','本站耗时、HAR 慢请求',['timing','proHar']]
+  ];
+  const displayNames={ports:'查端口用途',guide:'排查向导',timing:'本站打开耗时',logs:'粘贴日志',commands:'命令助手',proDiag:'诊断报告',proPlan:'高级 IP 规划',proHar:'导入 HAR',proRef:'协议与工程计算'};
+  const label=id=>displayNames[id]||toolById[id][1];
+  const tabs=sections.map(([title,desc],i)=>'<button type="button" data-family="'+i+'" aria-pressed="false"><b>'+title+'</b><span>'+desc+'</span></button>').join('');
+  const buttons=sections.flatMap(([, ,ids])=>ids).map(id=>'<button type="button" '+(proModules[id]?'data-pro-cat':'data-cat')+'="'+id+'" aria-pressed="false">'+label(id)+'</button>').join('');
   function mount(el){
     if(!el || !el.addEventListener)throw new TypeError('需要有效的挂载节点');
     if(typeof el.__lnDispose==='function')el.__lnDispose();
-    el.innerHTML='<div class="ln-box ln-engineer"><header class="ln-top"><div><div class="ln-kicker"><i aria-hidden="true"></i> IT智汇 · 本地工具</div><h2>网络工程师工作台</h2><p>把排障证据、地址规划与协议计算放在一起。在浏览器本地运行，不上传日志，不代你探测目标。</p></div>'+
-      '<div class="ln-mode-switch" role="group" aria-label="使用模式"><button type="button" data-mode="pro" aria-pressed="true">专业模式</button><button type="button" data-mode="basic" aria-pressed="false">新手向导与基础工具</button></div></header>'+
-      '<div class="ln-pro-search-row"><label class="ln-search"><span>找工具</span><input type="search" data-search placeholder="例如 DNS、VLSM、tracert、MTU、子网掩码" maxlength="70" autocomplete="off"></label><button type="button" data-favorite-toggle aria-pressed="false" class="ln-favorite-toggle">☆ 收藏当前工具</button></div>'+
-      '<div class="ln-favorites"><b>常用收藏</b><div data-favorite-list></div><span class="ln-favorite-note" role="status" data-favorite-status></span></div>'+
-      '<div class="ln-pro-legend"><span class="ln-origin ln-origin-own"><span aria-hidden="true">〈/〉</span>自研</span><span>本地计算 / 日志解读（只读资料）</span><span>本站网页耗时（浏览器已有记录）</span><span>全国三网（第三方探针入口）</span></div>'+professionalNav+
-      '<details class="ln-base-tools"><summary><b>基础工具（9 项）</b><span>故障向导 · 工具速查 · IP 换算</span></summary>'+navGroup('01 · 我遇到了网络问题',addCategories.slice(0,2))+navGroup('02 · 命令与日志',addCategories.slice(2,4))+navGroup('03 · 计算与速查',categories)+'</details>'+
-      '<p class="ln-nohits" role="status" hidden>没有匹配的工具，可试试 DNS、IP、VLSM、HTTP、Ping、MTU 或带宽。</p><div class="ln-panels"></div>'+
-      externalCard()+'<footer class="ln-foot">口径参考：IANA 服务端口及特殊地址登记表、RFC 3021 / 4291 / 5952。专业工具以面板内的来源说明为准。收藏仅保存本机工具 ID，输入和日志不保存。</footer></div>';
+    el.innerHTML='<div class="ln-box ln-engineer ln-task-view">'+
+      '<label class="ln-search"><span>找工具</span><input type="search" data-search placeholder="例如 网站打不开、子网掩码、443、HAR" maxlength="70" autocomplete="off"></label>'+
+      '<div class="ln-favorites" hidden><b>我的收藏</b><div data-favorite-list></div></div>'+
+      '<nav aria-label="按任务选择" class="ln-family">'+tabs+'</nav>'+
+      '<div class="ln-current"><b data-section-title>常用工具</b><nav aria-label="可用工具" class="ln-choices">'+buttons+'<button type="button" data-connect hidden>排查端口连通性</button></nav>'+
+      '<button type="button" data-favorite-toggle aria-pressed="false" hidden>收藏当前工具</button></div>'+
+      '<div class="ln-favorite-note" role="status" data-favorite-status></div>'+
+      '<p class="ln-nohits" role="status" hidden>未找到工具，试试「打不开」「IP」「端口」或「带宽」。</p><div class="ln-panels"></div>'+
+      '<p class="ln-hint ln-local-note">本页只做计算和日志解读，不上传日志，不自动执行命令或探测目标。收藏只记工具名称。</p>'+
+      externalCard()+'<details class="ln-foot"><summary>计算依据与数据说明</summary>IANA 服务端口及特殊地址登记表、RFC 3021 / 4291 / 5952。输入和日志在离开页面后清除。</details></div>';
     const box=el.firstElementChild, find=(q,base=box)=>base.querySelector(q), all=(q,base=box)=>Array.from(base.querySelectorAll(q)), listeners=[];
     const listen=(name,fn)=>{box.addEventListener(name,fn);listeners.push([name,fn]);};
-    let active='',pager=null,disposed=false,mode='pro',favorites=[];
+    let active='',pager=null,disposed=false,favorites=[],pendingPort=false;
     const proDisposers=new Map();
     try{favorites=safeFavoriteIds(JSON.parse(root.localStorage.getItem(favoriteKey)||'[]'));}catch{}
     const getButton=id=>find('[data-cat="'+id+'"],[data-pro-cat="'+id+'"]');
@@ -435,10 +445,10 @@
     function renderFavorites(){
       const container=find('[data-favorite-list]');
       container.replaceChildren();
-      if(!favorites.length){const hint=document.createElement('span');hint.textContent='把常用工具加入这里';container.append(hint);}
-      else favorites.forEach(id=>{const b=document.createElement('button');b.type='button';b.dataset.favoriteGo=id;b.textContent=toolById[id][1];container.appendChild(b);});
+      container.parentElement.hidden=!favorites.length;
+      favorites.forEach(id=>{const b=document.createElement('button');b.type='button';b.dataset.favoriteGo=id;b.textContent=label(id);container.appendChild(b);});
       const button=find('[data-favorite-toggle]'), saved=favorites.includes(active);
-      button.disabled=!active;button.setAttribute('aria-pressed',String(saved));
+      button.hidden=!active||find('.ln-panels').hidden;button.disabled=!active;button.setAttribute('aria-pressed',String(saved));
       button.textContent=saved?'★ 已收藏':'☆ 收藏当前工具';
       button.setAttribute('aria-label',(saved?'取消收藏':'收藏')+(toolById[active]?.[1]||'当前工具'));
     }
@@ -449,16 +459,28 @@
       let kept=true;try{root.localStorage.setItem(favoriteKey,JSON.stringify(favorites));}catch{kept=false;}
       renderFavorites();favoriteStatus(exists?'已取消收藏':kept?'已收藏（本机）':'浏览器存储受限，本次会话已收藏');
     }
-    function setMode(next,preferred){
-      mode=next==='basic'?'basic':'pro';
-      all('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+    const familyOf=id=>sections.findIndex(x=>x[2].includes(id));
+    function menu(ids,title,group=-1){
+      find('[data-section-title]').textContent=title;
+      all('[data-family]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.family)===group)));
+      all('[data-cat],[data-pro-cat]').forEach(b=>b.hidden=!ids.includes(b.dataset.cat||b.dataset.proCat));
+      find('[data-connect]').hidden=!ids.includes('ports');
+      find('.ln-nohits').hidden=true;
+      find('.ln-current').hidden=!ids.length;
+    }
+    function openTool(id,asPort=false){
+      if(!Object.hasOwn(toolById,id))return;
+      const idx=familyOf(id);
       find('[data-search]').value='';
-      all('[data-cat],[data-pro-cat]').forEach(b=>b.hidden=false);
-      all('.ln-navgroup').forEach(g=>g.hidden=false);
-      find('.ln-pro-navgroup').hidden=mode==='basic';
-      const basic=find('.ln-base-tools');basic.hidden=false;basic.open=mode==='basic'||(!proModules[preferred]&&!!preferred);
-      find('.ln-panels').hidden=false;find('.ln-nohits').hidden=true;find('.ln-external').hidden=false;
-      show(preferred||(mode==='basic'?'guide':'proDiag'));
+      find('.ln-external').hidden=idx!==3;
+      menu(sections[idx][2],'选择工具',idx);
+      pendingPort=asPort;
+      show(id);applyPort();
+    }
+    function applyPort(){
+      if(!pendingPort||active!=='proDiag')return;
+      const purpose=find('#ln-pro-diag-purpose');
+      if(purpose){purpose.value='port';purpose.dispatchEvent(new Event('input',{bubbles:true}));pendingPort=false;}
     }
     function mountProfessional(id,section){
       if(disposed||!section.isConnected||section.dataset.proState==='loading'||section.dataset.proState==='ready')return;
@@ -469,7 +491,8 @@
         section.replaceChildren();
         const cleanup=mod.mount(section,core);
         if(typeof cleanup==='function')proDisposers.set(id,cleanup);
-        section.dataset.proState='ready';
+        section.dataset.proState='ready';applyPort();
+        if(id==='proRef'&&!section.dataset.showPorts&&!find('[data-search]').value) find('[data-ref-tab="http"]',section)?.click();
       }).catch(()=>{
         if(disposed||!section.isConnected)return;
         section.dataset.proState='error';section.replaceChildren();
@@ -541,23 +564,37 @@
         if(proModules[id]){section.dataset.proPane='1';mountProfessional(id,section);}
         else{section.innerHTML=panel(id);all('form[data-tool]',section).forEach(f=>render(f.dataset.tool));if(id==='commands')renderAddon(id);}
       }
+      if(id==='ports'&&!find('[data-more-ports]',section)){
+        const a=document.createElement('button');a.type='button';a.dataset.morePorts='';a.textContent='查看登记来源与更多服务';section.append(a);
+      }
       all('[data-section]').forEach(x=>x.hidden=x!==section);all('[data-cat],[data-pro-cat]').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));active=id;
-      if(!proModules[id])find('.ln-base-tools').open=true;
+      find('.ln-panels').hidden=false;
       renderFavorites();favoriteStatus('');
+      if(id==='proRef'&&section.dataset.proState==='ready'&&!find('[data-search]').value)find('[data-ref-tab="http"]',section)?.click();
     }
     function search(){
-      const q=find('[data-search]').value.trim().toLowerCase(),words=q.split(/\s+/).filter(Boolean);
-      const hits={pro:[],basic:[]};
-      for(const [id,t,sub,k] of fullCategories){const hay=(t+' '+sub+' '+k).toLowerCase(),b=getButton(id);b.hidden=!words.every(x=>hay.includes(x));if(!b.hidden)hits[proModules[id]?'pro':'basic'].push(id);}
-      for(const g of all('.ln-navgroup'))g.hidden=!all('[data-cat]:not([hidden])',g).length;
-      const proVisible=hits.pro.length&&(mode==='pro'||!!q),base=find('.ln-base-tools');
-      find('.ln-pro-navgroup').hidden=!proVisible;base.hidden=!hits.basic.length;
-      if(q&&hits.basic.length)base.open=true;else if(!q)base.open=mode==='basic'||!proModules[active];
-      const ids=mode==='basic'?[...hits.basic,...(proVisible?hits.pro:[])]:[...(proVisible?hits.pro:[]),...hits.basic];
-      const ext=find('.ln-external'),extMatch=!!ext&&words.every(x=>'全国三网拨测 外部服务 itdog 多节点 线路测速 网站访问性能 电信 移动 联通'.includes(x));if(ext)ext.hidden=!extMatch;
-      find('.ln-nohits').hidden=!!ids.length||extMatch;find('.ln-panels').hidden=!ids.length;
-      if(ids.length&&!ids.includes(active))show(ids[0]);
-      find('[data-favorite-toggle]').disabled=!ids.includes(active);
+      const q=find('[data-search]').value.normalize('NFKC').trim().toLowerCase();
+      const words=q.split(/\s+/).filter(Boolean);
+      const shortcuts=['commands','logs','addr','ports','speed'];
+      if(!q){
+        if(active){const i=familyOf(active);menu(sections[i][2],'选择工具',i);find('.ln-external').hidden=i!==3;find('.ln-panels').hidden=false;renderFavorites();return;}
+        menu(shortcuts,'常用工具');find('.ln-panels').hidden=true;find('.ln-external').hidden=false;renderFavorites();return;
+      }
+      let ids=fullCategories.filter(([id,...row])=>words.every(w=>(row.join(' ')+' '+label(id)).toLowerCase().includes(w))).map(x=>x[0]);
+      const ext=words.every(w=>'全国三网拨测 三网测速 外部服务 itdog 多节点 线路测速 网站访问性能 电信 移动 联通'.includes(w));
+      if(/^(网站|网页)?(打不开|打开慢|打开很慢|访问慢)$|^网络慢$|^上不了网$|^断网$/.test(q))ids=['guide'];
+      if(/^(端口|端口查询|查端口|端口号|查端口用途|ports?)$/.test(q))ids=['ports'];
+      if(/^(子网掩码|掩码|网段计算|ip计算|cidr)$/.test(q))ids=['addr'];
+      if(/^(丢包|延迟|ping|dns)$/.test(q))ids=['commands','logs','proDiag'];
+      if(/^\d{1,5}$/.test(q)&&Number(q)<=65535)ids=['ports'];
+      if(q==='端口连通性'||q==='排查端口连通性'){openTool('proDiag',true);return;}
+      menu(ids,'搜索结果');
+      find('.ln-external').hidden=!ext;find('.ln-nohits').hidden=!!ids.length||ext;
+      if(ids.length===1){
+        show(ids[0]);
+        if(ids[0]==='ports'&&/^\d+$/.test(q)){find('form[data-tool="ports"]').elements.query.value=q;renderPort();}
+        if(ids[0]==='ports'&&!/^\d+$/.test(q)){find('form[data-tool="ports"]').elements.query.value='';renderPort();}
+      }else{find('.ln-panels').hidden=true;find('[data-favorite-toggle]').hidden=true;}
     }
     function stale(f){
       const key=f.dataset.tool;
@@ -572,11 +609,13 @@
       const b=e.target.closest('button');if(!b||b.disabled)return;
       if(b.dataset.proRetry){mountProfessional(b.dataset.proRetry,b.closest('[data-pro-pane]'));return;}
       if(b.closest('[data-pro-pane]'))return;
-      if(b.dataset.mode){setMode(b.dataset.mode);return;}
+      if(b.hasAttribute('data-family')){openTool(sections[Number(b.dataset.family)][2][0]);return;}
+      if(b.hasAttribute('data-more-ports')){openTool('proRef');const s=find('[data-section="proRef"]');s.dataset.showPorts='1';const but=find('[data-ref-tab="ports"]',s);if(but){but.click();delete s.dataset.showPorts;}return;}
+      if(b.hasAttribute('data-connect')){openTool('proDiag',true);return;}
       if(b.hasAttribute('data-favorite-toggle')){toggleFavorite();return;}
-      if(b.dataset.favoriteGo){const id=b.dataset.favoriteGo;setMode(proModules[id]?'pro':mode,id);return;}
-      if(b.dataset.proCat){show(b.dataset.proCat);return;}
-      if(b.dataset.cat){show(b.dataset.cat);return;}
+      if(b.dataset.favoriteGo){openTool(b.dataset.favoriteGo);return;}
+      if(b.dataset.proCat){openTool(b.dataset.proCat);return;}
+      if(b.dataset.cat){openTool(b.dataset.cat);return;}
       if(b.hasAttribute('data-timing')){renderAddon('timing');return;}
       if(b.hasAttribute('data-log-clear')){const f=find('[data-addon=logs]');f.elements.log.value='';addonClear('logs');f.elements.log.focus();return;}
       if(b.dataset.logExample){const f=find('[data-addon=logs]');f.elements.kind.value=b.dataset.logExample;f.elements.log.value=exampleLogs[b.dataset.logExample]||'';renderAddon('logs');return;}
@@ -604,7 +643,8 @@
         speed:{rate:'1',ru:'Gbit/s',size:'10',su:'GB'}}[b.dataset.ex];
         if(ex){Object.entries(ex).forEach(([k,v])=>f.elements[k].value=v);render(f.dataset.tool);}}
     });
-    setMode('pro');
+    const target=new URLSearchParams(root.location?.search||'').get('open');
+    if(Object.hasOwn(toolById,target))openTool(target);else search();
     function dispose(){disposed=true;proDisposers.forEach(fn=>{try{fn();}catch{}});proDisposers.clear();listeners.forEach(([n,f])=>box.removeEventListener(n,f));box.replaceChildren();if(box.parentNode===el)box.remove();if(el.__lnDispose===dispose)delete el.__lnDispose;}
     el.__lnDispose=dispose;return dispose;
   }

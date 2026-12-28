@@ -116,8 +116,8 @@ window.HtmlRunner = (() => {
       '<button type="button" class="btn" id="hr-stop" disabled>■ 停止</button>',
       '<label class="hr-toggle"><input type="checkbox" id="hr-auto"> 实时运行</label>',
       '<div class="hr-examples"><select id="hr-example-select" aria-label="示例类型"><option value="hello">基础交互</option><option value="responsive">响应式布局</option><option value="full">完整 HTML</option></select><button type="button" class="btn" id="hr-example">载入示例</button></div>',
-      '<button type="button" class="btn" id="hr-import">导入 HTML</button><input id="hr-file" type="file" accept=".html,.htm,text/html" hidden>',
-      '<button type="button" class="btn" id="hr-copy">复制 HTML</button><button type="button" class="btn" id="hr-download">下载 HTML</button>',
+      '<details class="hr-files"><summary>文件</summary><div><button type="button" class="btn" id="hr-import">导入 HTML</button><input id="hr-file" type="file" accept=".html,.htm,text/html" hidden>',
+      '<button type="button" class="btn" id="hr-copy">复制 HTML</button><button type="button" class="btn" id="hr-download">下载 HTML</button></div></details>',
       '<button type="button" class="btn hr-clear" id="hr-clear">清空</button>',
       '</div><div class="hr-options"><div class="hr-modes" role="group" aria-label="编辑模式"><button type="button" data-mode="full" aria-pressed="true">完整 HTML</button><button type="button" data-mode="split" aria-pressed="false">HTML / CSS / JS 分栏</button></div><label class="hr-toggle"><input type="checkbox" id="hr-remember"> 记住本机草稿</label>',
       '<button type="button" class="btn btn-sm" id="hr-layout" aria-pressed="false">三栏同屏</button>',
@@ -133,7 +133,7 @@ window.HtmlRunner = (() => {
       ...keys.map(k=>'<section class="hr-lang" id="hr-panel-'+k+'" role="tabpanel" aria-labelledby="hr-tab-'+k+'"'+(k==="html"?"":" hidden")+'><div class="hr-pane-label">'+(k==="js"?"JavaScript":k.toUpperCase())+'</div><textarea class="hr-source" id="hr-'+k+'" aria-label="'+k.toUpperCase()+' 源码" autocomplete="off" spellcheck="false" maxlength="'+MAX+'"'+(k==="html"?' placeholder="粘贴完整 HTML 代码，点击运行"':"")+'></textarea><div class="hr-cm" id="hr-cm-'+k+'" hidden></div></section>'),
       '</div><div class="hr-editorfoot">左侧代码可独立滚动 · Ctrl/⌘ + Enter 运行</div></section>',
       '<div id="hr-splitter" class="hr-splitter" role="separator" aria-label="调整编辑与预览宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" title="拖动调整两栏宽度；也可使用方向键"></div>',
-      '<section class="hr-preview" aria-label="运行预览"><div class="hr-panelhead"><b>运行结果</b><div class="hr-devices" role="group" aria-label="预览设备">',
+      '<section class="hr-preview" aria-label="运行预览"><div class="hr-panelhead"><b>运行结果<small class="hr-limit">预览不加载外部资源</small></b><div class="hr-devices" role="group" aria-label="预览设备">',
       '<button type="button" data-width="full" aria-pressed="true">自适应</button><button type="button" data-width="768" aria-pressed="false">平板</button><button type="button" data-width="375" aria-pressed="false">手机</button><button type="button" id="hr-fullscreen" aria-label="全屏预览">全屏</button></div></div>',
       '<div class="hr-viewport" id="hr-viewport"><div class="hr-placeholder">粘贴 HTML 后，点击「运行」查看效果</div></div>',
       '<div class="hr-consolehead"><button type="button" id="hr-console-toggle" class="btn btn-sm" aria-expanded="false" aria-controls="hr-console">控制台 <span id="hr-console-count">0</span> <span id="hr-console-indicator">▸</span></button><button type="button" class="btn btn-sm" id="hr-console-clear">清空日志</button></div><div id="hr-console" class="hr-console" role="log" aria-label="控制台输出" aria-live="polite" hidden></div></section></div>',
@@ -171,7 +171,7 @@ window.HtmlRunner = (() => {
       if(mode==="full"){grid.classList.remove("hr-three");$("#hr-layout").setAttribute("aria-pressed","false");$("#hr-layout").textContent="三栏同屏";}
       $("#hr-layout").hidden=mode==="full";
       $$(".hr-modes button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===mode)));
-      $("#hr-modehint").textContent=mode==="full"?"完整 HTML 模式：内置 CSS / JavaScript 一起运行，不会混入分栏草稿。":"分栏模式：分别编辑 HTML 片段、CSS 和 JavaScript。粘贴完整文档会自动切换，保留分栏草稿。";
+      $("#hr-modehint").textContent=mode==="full"?"完整 HTML 模式：内置 CSS / JavaScript 一起运行，不会混入分栏草稿。":"分栏模式：完整 HTML 草稿仍保留在另一页签。粘贴完整文档会自动切换，保留分栏草稿。";
       active="html";syncEditors();
     }
     function changed(message="代码已更改，点击运行"){
