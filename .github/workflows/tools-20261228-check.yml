@@ -141,9 +141,11 @@ jobs:
           cmp "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json
           cmp "$ITI_CI_PREVIOUS_DIST/data/version.json" dist/data/version.json
           node tools/release-qa-context.cjs
+          node -e 'const b=require("fs").readFileSync("dist/index.html"),z=require("zlib");console.log("STARTUP_BYTES",b.length,z.gzipSync(b).length,z.brotliCompressSync(b).length)'
           node tools/ci-release-static.mjs
           node tools/admin-publish-test.cjs
       - name: Resolve pinned browser
+        if: ${{ !cancelled() }}
         run: |
           python - <<'PY' >> "$GITHUB_ENV"
           from playwright.sync_api import sync_playwright
@@ -164,6 +166,8 @@ jobs:
           path: ${{ runner.temp }}/iti-generated.tar.gz
           retention-days: 1
       - name: AI course, WeChat handoff and all experiments
+        if: ${{ !cancelled() }}
         run: ITI_CI_PORT=4582 python tools/ai-center-browser.py
       - name: Course structure and cross-navigation
+        if: ${{ !cancelled() }}
         run: ITI_CI_PORT=4587 python tools/tutorial-flow-browser.py

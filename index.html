@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>IT智汇 · IT学习、面试与实用工具</title>
-  <meta name="description" content="IT智汇提供招聘导向的岗位学习路线、技术教程、实战练习、面试题库、模拟面试以及实用工具。" />
+  <meta name="description" content="IT 学习、AI 学习、岗位路线、面试题库、模拟面试与实用工具。" />
   <link rel="canonical" href="https://itinterview.com.cn/" />
   <!-- 站点级结构化数据（2026-12-07 补）。q/c/p 页早已有 QAPage + BreadcrumbList，
        但首页一直是裸的 —— 搜索引擎只能从 og 标签猜品牌名。
@@ -12,22 +12,22 @@
        搜的是本地 IndexedDB，没有「可被爬虫抓取的搜索结果 URL」，声明了也拿不到富媒体搜索框，
        反而属于无效结构化数据（Google 会报「SearchAction 无效」）。 -->
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"WebSite","name":"IT智汇","alternateName":"IT 面试题库","url":"https://itinterview.com.cn/","inLanguage":"zh-CN","description":"IT 面试题库、岗位练习、模拟面试、开发与电脑维护工具。","publisher":{"@type":"Organization","name":"IT智汇","url":"https://itinterview.com.cn/","logo":{"@type":"ImageObject","url":"https://itinterview.com.cn/assets/icon-512.png","width":512,"height":512}}}
+  {"@context":"https://schema.org","@type":"WebSite","name":"IT智汇","alternateName":"IT 面试题库","url":"https://itinterview.com.cn/","inLanguage":"zh-CN","description":"IT 学习、AI 学习、岗位路线、面试题库、模拟面试与实用工具。","publisher":{"@type":"Organization","name":"IT智汇","url":"https://itinterview.com.cn/","logo":"https://itinterview.com.cn/assets/icon-512.png"}}
   </script>
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="IT智汇 · IT面试与实用工具" />
-  <meta property="og:description" content="面试题库、岗位练习、模拟面试，以及开发与电脑维护工具。" />
+  <meta property="og:title" content="IT智汇 · IT学习、面试与实用工具" />
+  <meta property="og:description" content="IT 学习、AI 学习、岗位路线、面试题库、模拟面试与实用工具。" />
   <meta property="og:image" content="https://itinterview.com.cn/assets/hub/sections.png" />
   <meta property="og:url" content="https://itinterview.com.cn/" />
   <meta property="og:site_name" content="IT智汇" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="IT智汇 · IT面试与实用工具" />
-  <meta name="twitter:description" content="面试题库、岗位练习、模拟面试，以及开发与电脑维护工具。" />
+  <meta name="twitter:title" content="IT智汇 · IT学习、面试与实用工具" />
+  <meta name="twitter:description" content="IT 学习、AI 学习、岗位路线、面试题库、模拟面试与实用工具。" />
   <meta name="twitter:image" content="https://itinterview.com.cn/assets/hub/sections.png" />
   <meta name="theme-color" content="#2563EB" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0F172A" />
   <link rel="manifest" href="/manifest.json?v=20261228d" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563EB'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='monospace' font-weight='bold'%3EI%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563EB'/%3E%3Cpath stroke='white' stroke-width='3' d='M10 9h12m-6 0v14m-6 0h12'/%3E%3C/svg%3E" />
   <!-- iOS 添加到主屏幕图标（apple-touch-icon 不支持 SVG data URI，需真实 PNG） -->
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
   <!-- 样式表加载期间并行下载关键脚本，正文就位后按依赖顺序执行。 -->
@@ -38,13 +38,14 @@
   (function () {
     window.__itiVideoToolOnly = /^\/tools\/video-ratio\/?$/.test(location.pathname) || /^#\/tools\/video-ratio(?:[?\/]|$)/.test(location.hash);
     if(location.hash==="#/")try{history.replaceState(history.state,"",location.pathname+location.search);}catch(_){}
-    var routeSource=location.hash!=="#/"&&location.hash.indexOf("#/")===0?location.hash.slice(1):location.pathname+location.search;
-    var routeParts=routeSource.split("?"),routePath=routeParts[0].replace(/\/+$/,"")||"/";
-    var routeQuery=Object.fromEntries(new URLSearchParams(routeParts.slice(1).join("?")));
-    var portal=(routePath==="/"||routePath==="/index.html")&&routeQuery.view!=="study"&&routeQuery.to!=="week-report";
-    var docsRoute=/^\/docs(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+)\/([a-z0-9-]+))?)?$/.exec(routePath);
-    var localTool=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator))?$/.exec(routePath);
-    window.__itiFastHubRoute=portal?{page:"portal",query:routeQuery}:routePath==="/learn"?{page:"learn",query:routeQuery}:routePath==="/ai"?{page:"ai",query:routeQuery}:docsRoute?{page:"docs",query:routeQuery,dir:docsRoute[1],level:docsRoute[2],chapter:docsRoute[3]}:localTool?{page:"tools",query:routeQuery,tool:localTool[1]||""}:routePath==="/interview"?{page:"interview",query:routeQuery}:routePath==="/updates"?{page:"updates",query:routeQuery}:null;
+    var h=location.hash,s=h!=="#/"&&h.startsWith("#/")?h.slice(1):location.pathname+location.search;
+    var a=s.split("?"),r=a[0].replace(/\/+$/,"")||"/";
+    var query=Object.fromEntries(new URLSearchParams(a.slice(1).join("?")));
+    var portal=(r==="/"||r==="/index.html")&&query.view!=="study"&&query.to!=="week-report";
+    var docsRoute=/^\/docs(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+)\/([a-z0-9-]+))?)?$/.exec(r);
+    var localTool=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator))?$/.exec(r);
+    var page=portal?"portal":docsRoute?"docs":localTool?"tools":/^[/](learn|ai|interview|updates)$/.test(r)?r.slice(1):null;
+    window.__itiFastHubRoute=page?{page,query,...(docsRoute?{dir:docsRoute[1],level:docsRoute[2],chapter:docsRoute[3]}:localTool?{tool:localTool[1]||""}:{})}:null;
     if(!portal) document.documentElement.classList.remove("iti-shell-home");
     if(portal||docsRoute)document.documentElement.classList.add("boot-skip");else document.documentElement.classList.remove("hc");
     window.__ITI_HOME_CSS_PENDING__=!!portal;
@@ -62,7 +63,6 @@
        站内访问统计仍由「本地计数（localStorage）+ Cloudflare Worker」两条通道提供，未受影响。 -->
   <!-- Account/API connections start only when the visitor actually uses account features. -->
   <!-- 学习区宽度兜底 -->
-
 </head>
 <body class="hub-site public-site">
   <script>if(!document.documentElement.classList.contains("iti-shell-home")&&window.__itiFastHubRoute?.page!=="docs")document.body.classList.remove("hub-site","public-site");</script>
@@ -89,7 +89,7 @@
     <!-- Main layout -->
     <div id="layout" class="layout">
       <aside id="sidebar" class="sidebar" role="navigation" aria-label="主导航"></aside>
-      <main id="main" class="main" role="main" tabindex="-1"><div class="container" data-iti-first="1"><!-- ITI_STATIC_HOME --><p id="iti-static-status" role="status" hidden>基础页面可直接浏览；完整交互暂未加载。 <a href="">重新尝试</a></p><noscript><p>浏览器未启用 JavaScript。这里显示真实公开入口；交互和本机学习记录需要启用脚本。</p></noscript></div></main>
+      <main id="main" class="main" role="main" tabindex="-1"><div class="container" data-iti-first="1"><!-- ITI_STATIC_HOME --><p id="iti-static-status" role="status" hidden>交互暂未加载。 <a href="">重新尝试</a></p><noscript><p>请启用 JavaScript 以保存学习记录。</p></noscript></div></main>
     </div>
     <!-- Footer -->
     <footer id="footer" data-iti-first="1"><div class="f-bottom"><a href="/">IT智汇</a><a href="/learn">IT学习</a><a href="/ai">AI 学习</a><a href="/interview">IT面试</a><a href="/tools">IT工具</a><a href="/about">关于本站</a><a href="/privacy">隐私政策</a><a href="/terms">用户协议</a></div></footer>
@@ -98,12 +98,10 @@
   </div>
   <script>if(!document.documentElement.classList.contains("iti-shell-home")){const d=window.__itiFastHubRoute?.page==="docs";for(const id of ["topbar","main","footer"]){const e=document.getElementById(id);if(!d)e.innerHTML="";else if(id==="main")e.innerHTML='<div class="container"><h1>技术教程</h1><p id="iti-static-status" role="status">正在准备教程… <a href="/docs">返回目录</a> · <a href="/learn">IT 学习</a></p></div>';else e.querySelector("[aria-current]")?.removeAttribute("aria-current");e.removeAttribute("data-iti-first");}}</script>
   <noscript><style>#boot-loader{display:none!important}#app{display:block!important;visibility:visible!important;opacity:1!important}</style></noscript>
-
   <!-- Toast container -->
   <div id="toast-root" class="toast-root" role="status" aria-live="polite" aria-atomic="true"></div>
   <!-- Modal root -->
   <div id="modal-root"></div>
-
   <!-- Third-party libraries（本地 vendor，随 Service Worker 离线缓存；
        echarts / xlsx 大库不再首屏加载，按需加载见 utils.js 的 loadScript） -->
   <!-- 并行预取，按依赖顺序启动。只有未完成的脚本需要重试。 -->
@@ -114,6 +112,5 @@ if(window.__ITI_HOME_CSS_PENDING__){if(window.requestAnimationFrame)requestAnima
   <!-- 安装应用提示独立于网站更新；两者互斥。 -->
   <script src="/js/boot-tail.js?v=20261228d" defer fetchpriority="low"></script>
   <script>setTimeout(function(){if(document.documentElement.classList.contains("iti-shell-home")&&!window.__ITI_APP_NAV_READY__)document.getElementById("iti-static-status")?.removeAttribute("hidden");},8000);</script>
-
 </body>
 </html>
