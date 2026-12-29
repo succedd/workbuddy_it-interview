@@ -1,8 +1,23 @@
 {
-  "version": "20261229a",
-  "previous": "20261228f",
+  "version": "20261229b",
+  "previous": "20261229a",
   "date": "2026-12-29",
   "records": [
+    {
+      "id": "ai-job-helper",
+      "date": "2026-12-29",
+      "version": "20261229b",
+      "category": "learn",
+      "type": "feature",
+      "featured": true,
+      "title": "AI 求职助手",
+      "summary": "复制搜索条件，粘贴招聘要求，按技能找教程和练习。",
+      "href": "/ai",
+      "changes": [
+        "职业发展新增岗位搜索条件和本地 JD 分析。",
+        "勾选已掌握的技能，查看待补清单。"
+      ]
+    },
     {
       "id": "ai-career-29",
       "date": "2026-12-29",

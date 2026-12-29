@@ -95,6 +95,162 @@ const signals=[
  ['脉脉 · 2026 年 1 至 7 月','在平台新经济行业样本中，现场部署工程师在技术岗中扩招增速居前。看岗位时要核对现场开发、出差和交付责任。','凤凰网科技 · 9 月 16 日','https://finance.sina.com.cn/stock/relnews/hk/2026-09-16/doc-iniryvca3410090.shtml'],
  ['企业岗位实例 · 2026 年 12 月','中国银行的智能体平台研发岗位同时涉及模型管理、工具编排和评测。读招聘要求时，可以据此区分平台工程和单个助手开发。','中国银行 · 招聘岗位及人员需求表（PDF 第 4 页）','https://pic.bankofchina.com/bocappd/appform/202612/P020261222397216105321.pdf#page=4']
 ];
+// Local rules only. Free text never becomes markup, a URL, a search term or a storage key.
+const skills=[
+ ['Linux',/\b(?:linux|unix|ubuntu|centos|shell)\b/i,'ops/basic/fs-basics'],
+ ['Docker',/\bdocker\b|容器化/i,'devops/basic/devops-basic-1'],
+ ['Kubernetes',/\b(?:kubernetes|k8s|kubectl)\b|容器编排|集群调度/i,'ai-gpu-lab'],
+ ['GPU',/\b(?:gpu[s]?|cuda|nvidia|nccl|显卡)\b|显卡|显存|智算/i,'ai-infra-terms'],
+ ['网络排障',/网络排[障查]|网络故障|TCP\/IP|网络诊断/i,'devops/basic/devops-basic-4'],
+ ['技术支持',/技术支持|售后|客户支持|服务工单|故障处理|工单|排障|故障排查/,'api-ticket'],
+ ['API',/\b(?:apis?|https?|restful|json|grpc)\b|接口调用|接口联调/i,'ai-api'],
+ ['Python',/\bpython(?:[23](?:\.\d+)?)?\b/i,'python/basic/py-syntax'],
+ ['Git',/\b(?:git|github|gitlab)\b/i,'devops/basic/devops-basic-2'],
+ ['RAG',/\brag\b|检索增强|知识库问答|文档检索/i,'ai-rag'],
+ ['向量检索',/向量检索|向量数据库|向量化|\b(?:embedding[s]?|milvus|faiss)\b/i,'ai-embedding'],
+ ['提示词',/提示词|提示工程|\bprompts?\b/i,'ai-prompt'],
+ ['智能体',/智能体|工具调用|\b(?:agents?|langgraph|function calling)\b/i,'ai-agent'],
+ ['MCP',/\bmcp\b|模型上下文协议/i,'ai-mcp'],
+ ['产品设计',/产品经理|产品设计|产品规划|需求分析|用户调研|\bprd\b/i,'ai-app-terms'],
+ ['售前方案',/解决方案|售前|概念验证|\bpoc\b/i,'rag-customer-acceptance'],
+ ['现场交付',/现场部署|前线部署|驻场|项目交付|私有化交付|客户交付|\bfde\b/i,'rag-customer-acceptance'],
+ ['模型部署',/模型部署|推理服务|推理部署|私有化部署|\b(?:vllm|ollama|triton)\b/i,'ai-serving'],
+ ['推理优化',/推理优化|推理加速|量化|首字延迟|\b(?:ttft|kv[ -]?cache|tensorrt)\b/i,'inference-diagnosis'],
+ ['模型平台',/模型平台|模型网关|灰度发布|训练平台|\bmlops\b/i,'ai-release-lab'],
+ ['数据标注',/数据标注|语料标注|标注员|标注规则|训练师|数据清洗/,'annotation-guidelines'],
+ ['质检',/质检|抽检|一致率|一致性检验|抽样/,'qa-sampling'],
+ ['模型评测',/模型测试|效果评估|评测|模型评估|模型评审|回归测试|测试用例/,'rubric-review'],
+ ['数据分析',/数据分析|数据科学|统计分析|指标分析|AB测试|A\/B\s*测试/i,'qa-sampling'],
+ ['SQL',/\b(?:sql|mysql|postgresql|hive)\b/i,'dba/basic/sql-basics'],
+ ['模型训练',/模型训练|大模型算法|深度学习|预训练|\b(?:nlp|pytorch|transformers?)\b/i,'ai-llm-basics'],
+ ['微调',/微调|\b(?:sft|qlora|lora|rlhf|dpo)\b/i,'ai-finetune'],
+ ['计算机视觉',/计算机视觉|多模态|目标检测|图像识别|\b(?:yolo|opencv|vlm|cnn)\b/i,'ai-nn-terms']
+];
+// First entries distinguish adjacent roles. Generic tools alone do not select a career.
+const profiles={
+ developer:['RAG','向量检索','提示词','API','Python'],agent:['智能体','MCP','API','提示词','Python'],
+ product:['产品设计','提示词','模型评测','数据分析'],solution:['售前方案','产品设计','RAG','模型部署'],
+ support:['技术支持','网络排障','Linux','API','Docker','GPU'],fde:['现场交付','模型部署','API','Docker','Python'],
+ infra:['Kubernetes','GPU','Docker','Linux','网络排障'],serving:['推理优化','模型部署','GPU','Python'],
+ platform:['模型平台','API','Kubernetes','Git','Python'],annotation:['数据标注','质检','模型评测'],
+ evaluation:['模型评测','质检','Python','数据标注'],analysis:['数据分析','SQL','质检','Python'],
+ training:['微调','模型训练','Python','GPU'],vision:['计算机视觉','模型训练','Python']
+};
+function extract(text){
+ const parts=text.normalize('NFKC').split(/[\n。；;，,！？!?]+/).map(s=>s.trim()).filter(Boolean);
+ return skills.flatMap(([name,pattern,course])=>{
+  const found=parts.filter(s=>pattern.test(s));
+  if(!found.length)return [];
+  const priority=s=>/无需|不要求|不需要|不限|非必|不强制|可选|优先|加分|更佳|最好|不作要求|不做要求/.test(s)?2:/必[须备]|要求|熟练|精通|掌握|熟悉/.test(s)?0:1;
+  const level=Math.min(...found.map(priority));
+  return [{name,course,level}];
+ }).sort((a,b)=>a.level-b.level);
+}
+function suggest(items){
+ const names=new Set(items.filter(i=>i.level!==2).map(i=>i.name));
+ return tracks.map(t=>{
+  const group=profiles[t.id],hits=group.filter(k=>names.has(k));
+  return {t,hits,score:hits.length+(names.has(group[0])?3:0)};
+ }).filter(x=>x.score>=2).sort((a,b)=>b.score-a.score).slice(0,2);
+}
+function assist(root,{selected,link,esc,chapters,doc,get}){
+ const panel=root.querySelector('.jd-tool'),$=s=>panel.querySelector(s);
+ const opts=arr=>arr.map(v=>'<option>'+esc(v)+'</option>').join('');
+ panel.innerHTML='<summary>求职助手 · 复制搜索词，分析招聘要求（JD）</summary>'+
+  '<section><h2>准备搜索条件</h2><div class="jd-fields">'+
+  '<label>目标岗位<select id="jd-target">'+tracks.map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join('')+'</select></label>'+
+  '<label>搜索词<select id="jd-key"></select></label>'+
+  '<label>工作城市<select id="jd-city">'+opts(['全国','成都','北京','上海','深圳','广州','杭州','南京','武汉','西安','重庆','苏州','长沙','天津','合肥','郑州','青岛','厦门','其他城市'])+'</select></label>'+
+  '<label>工作经验<select id="jd-years">'+opts(['经验不限','实习','应届生','1年以内','1-3年','3-5年','5-10年','10年以上'])+'</select></label></div>'+
+  '<label hidden id="jd-other">其他城市<input type="text" autocomplete="off" maxlength="20" placeholder="输入城市名"></label>'+
+  '<div class="jd-copy"><input readonly aria-label="可复制的搜索条件" id="jd-phrase"><button type="button" class="aic-button">复制搜索条件</button></div>'+
+  '<p class="jd-note" role="status" id="jd-copied"></p><p class="jd-note">可在 BOSS 直聘、智联招聘、前程无忧等平台搜索。若平台单独筛选城市和经验，请只复制岗位词。本站不查询实时职位。</p>'+
+  '<button type="button" class="jd-text" id="jd-word">只复制岗位词</button></section>'+
+  '<section><h2>对照招聘要求，找出要补的技能</h2><label for="jd-content">粘贴职位描述（JD）</label>'+
+  '<textarea id="jd-content" rows="5" maxlength="12000" autocomplete="off" spellcheck="false" placeholder="例如：熟悉 Linux、Docker，掌握 K8s 调度，能定位 GPU 集群故障。"></textarea>'+
+  '<p class="jd-note">仅在当前页面按关键词分析，不上传、不保存。请去掉姓名、电话和内部信息。最多 12000 字。</p>'+
+  '<div class="jd-buttons"><button type="button" class="aic-primary" id="jd-run">分析这份 JD</button><button type="button" class="aic-button" id="jd-demo">填入示例</button><button type="button" class="jd-text" id="jd-clear">清空内容</button></div>'+
+  '<p role="status" id="jd-summary"></p><div id="jd-result"></div></section>';
+ const target=$('#jd-target'),word=$('#jd-key'),city=$('#jd-city'),other=$('#jd-other input'),years=$('#jd-years'),phrase=$('#jd-phrase'),copied=$('#jd-copied');
+ const input=$('#jd-content'),out=$('#jd-result'),message=$('#jd-summary'),demo=$('#jd-demo');
+ function refresh(){
+  const custom=city.value==='其他城市';
+  $('#jd-other').hidden=!custom;
+  phrase.value=[word.value,custom?other.value.trim():city.selectedIndex?city.value:'',years.selectedIndex?years.value:''].filter(Boolean).join(' ');
+  copied.textContent='';
+ }
+ let refreshRoutes;
+ function choose(t){
+  target.value=t.id;
+  word.innerHTML=opts([...new Set([t.name,...t.terms.split(' · ')])]);
+  refresh();refreshRoutes?.();
+ }
+ choose(selected||tracks[0]);
+ target.onchange=()=>choose(tracks[target.selectedIndex]);
+ for(const el of [word,city,years,other])el.oninput=refresh;
+ async function copy(only){
+  const value=only?word.value:phrase.value;
+  try{
+   await navigator.clipboard.writeText(value);
+   copied.textContent='已复制'+(only?'岗位词':'搜索条件')+'，可粘贴到招聘平台。';
+  }catch(_){
+   phrase.focus();phrase.setSelectionRange(0,value.length);
+   copied.textContent='浏览器未允许自动复制。已选中文字，请长按或按 Ctrl/Cmd + C 复制。';
+  }
+ }
+ $('.jd-copy button').onclick=()=>copy(false);
+ $('#jd-word').onclick=()=>copy(true);
+ root.querySelectorAll('[data-job-pick]').forEach(b=>b.onclick=()=>{
+  choose(tracks.find(t=>t.id===b.dataset.jobPick));
+  panel.open=true;target.focus({preventScroll:true});panel.scrollIntoView({block:'start'});
+ });
+ if(get('tool')==='jd')panel.open=true;
+ function invalidate(){
+  refreshRoutes=null;out.onchange=null;
+  message.textContent='';out.replaceChildren();demo.hidden=!!input.value;
+ }
+ input.oninput=invalidate;
+ $('#jd-clear').onclick=()=>{input.value='';invalidate();input.focus();};
+ demo.onclick=()=>{
+  input.value='负责 GPU 集群运维，熟悉 Linux 和 Docker，掌握 Kubernetes 调度。需要排查显存不足和网络故障，有 Python 经验优先。';
+  invalidate();input.focus();
+ };
+ function pathOf(key){
+  return key&&(chapters.get(key)?.path||key);
+ }
+ function route(t,hits){
+  const c=chapters.get(t.read[0]);
+  return '<div class="jd-route"><h3>'+esc(t.name)+'</h3><p class="jd-note">'+(hits?'相关技能　'+esc(hits.join('、')):'按所选目标岗位推荐')+'</p>'+
+   '<div class="aic-links">'+doc(c.path,c.title.split('：')[0])+link('/ai?view=lab&experiment='+t.lab+'&fromRole='+t.id,t.action)+link('/question/'+t.q,'练一道面试题')+'</div></div>';
+ }
+ $('#jd-run').onclick=()=>{
+  invalidate();
+  if(!input.value.trim()){message.textContent='请先粘贴招聘要求，或填入示例试用。';input.focus();return;}
+  const items=extract(input.value);
+  if(!items.length){message.textContent='未识别出已收录的技能。请补充岗位职责、工具名或任职要求，例如 Python、模型评测。';return;}
+  const core=items.filter(i=>i.level!==2),optional=items.filter(i=>i.level===2);
+  message.textContent='识别到 '+items.length+' 项技能，含 '+optional.length+' 项优先、可选或否定表述。请对照原文确认。';
+  const choices=list=>'<div class="jd-checks">'+list.map(i=>'<label><input type="checkbox" value="'+esc(i.name)+'">'+esc(i.name)+'</label>').join('')+'</div>';
+  out.innerHTML=(core.length?'<h3>勾选你已掌握的技能</h3>'+choices(core):'')+
+   (optional.length?'<h3>单独核对，不计入待补清单</h3><p>'+esc(optional.map(i=>i.name).join('、'))+'</p>':'')+
+   (core.length?'<div class="jd-plan" aria-live="polite"></div><h3>对应学习路线</h3><div class="jd-routes"></div>':'')+
+   '<p class="jd-note">关键词可能遗漏或误判。勾选只用于本次自查，不计算录用概率。</p>';
+  if(!core.length)return;
+  const routes=$('.jd-routes'),matches=suggest(items);
+  function renderRoutes(){
+   routes.innerHTML=matches.length?matches.map(m=>route(m.t,m.hits)).join(''):route(tracks[target.selectedIndex]);
+  }
+  renderRoutes();
+  function plan(){
+   const have=new Set([...out.querySelectorAll('input:checked')].map(b=>b.value)),todo=core.filter(i=>!have.has(i.name));
+   const list=todo.map(i=>i.course?doc(pathOf(i.course),'学 '+i.name):'<span>'+esc(i.name)+' · 暂无直达课程</span>');
+   $('.jd-plan').innerHTML='<strong>已掌握 '+have.size+' 项 · 待确认或补习 '+todo.length+' 项</strong>'+
+    (todo.length?'<p>建议先核对「'+esc(todo[0].name)+'」，再按岗位要求安排学习。</p><div class="aic-links">'+list.join('')+'</div>':'<p>已勾选全部技能。试着用下面的实验和面试题验证一下。</p>');
+  }
+  out.onchange=plan;plan();
+  refreshRoutes=renderRoutes;
+ };
+}
 function mount(root,{get,link,esc,courses,roles,doc}){
  const chapters=new Map(courses.map(c=>[c.path.split('/').pop(),c]));
  const selected=tracks.find(t=>t.id===get('role'));
@@ -106,6 +262,7 @@ function mount(root,{get,link,esc,courses,roles,doc}){
   const project=['product','evaluation','annotation'].includes(t.id)?link('/ai?view=project','做 10 条客服工单'):'';
   return '<article class="aic-card" data-role="'+t.id+'"><div class="aic-meta"><span class="aic-chip">'+esc(t.level)+'</span></div>'+
    '<h2>'+esc(t.name)+'</h2><p>'+esc(t.work)+'</p><p class="job-terms">搜职位用　'+esc(t.terms)+'</p>'+
+   '<button type="button" class="jd-text" data-job-pick="'+t.id+'" aria-label="'+esc(t.name)+' · 复制搜索词或分析 JD">复制搜索词或分析 JD</button>'+
    '<details class="job-guide"'+(selected===t?' open':'')+'><summary>学习路线、作品与面试</summary>'+
    '<h3>先学什么</h3><p>'+esc(t.skills)+'</p><div class="aic-links">'+readings+'</div>'+
    '<h3>做一份能展示的作品</h3><p>'+esc(t.task)+'</p><div class="aic-actions">'+link('/ai?view=lab&experiment='+t.lab+'&fromRole='+t.id,t.action,'aic-primary')+project+'</div>'+
@@ -114,6 +271,7 @@ function mount(root,{get,link,esc,courses,roles,doc}){
  }
  root.innerHTML='<section class="aic-section ai-career"><div class="aic-head"><h1>AI 职业发展</h1>'+
   '<p>想做应用，先看智能体和知识库。做过运维，可以从技术支持、现场部署或算力平台切入。还不会编程，可以先试工单标注。</p></div>'+
+  '<details class="ai-fold jd-tool"></details>'+
   '<details class="ai-fold job-sources"><summary>招聘趋势与来源 · 智能体开发、AI 产品和现场部署为什么值得看？</summary>'+
   '<p>整理于 2026 年 12 月 29 日。各平台统计范围不同，以下方向按工作内容整理，不代表全国实时排名。练习与面试建议由本站设计。</p>'+
   signals.map(([h,p,title,url])=>'<section><h3>'+esc(h)+'</h3><p>'+esc(p)+'</p><a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(title)+' ↗</a></section>').join('')+'</details>'+
@@ -121,6 +279,7 @@ function mount(root,{get,link,esc,courses,roles,doc}){
   '<div class="aic-filter"><label>搜岗位或技能<input id="job-query" type="search" maxlength="80" placeholder="例如 GPU、售前、RAG、AI 训练师"></label><button type="button" class="aic-button" id="job-reset">重置</button></div>'+
   '<p id="job-count" role="status"></p><div class="aic-grid aic-roles">'+tracks.map(card).join('')+'</div>'+
   '<div class="aic-actions">'+link('/ai?view=main#ai-prereq','查看基础要求')+link('/ai?view=interview','进入 AI 面试 →')+'</div></section>';
+ assist(root,{selected,link,esc,chapters,doc,get});
  const search=root.querySelector('#job-query'),status=root.querySelector('#job-count'),buttons=root.querySelectorAll('[data-bg]');
  const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/[\s·/]+/g,'');
  const rows=tracks.map(t=>({t,el:root.querySelector('[data-role="'+t.id+'"]'),index:normalize([t.name,t.terms,t.alias||'',t.skills,t.work,t.group.split(' ').map(k=>backgrounds[k]).join(' ')].join(' '))}));
