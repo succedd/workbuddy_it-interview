@@ -440,11 +440,14 @@ async def ai_study(b):
   await jobs.locator('#jd-word').click()
   await expect(jobs.locator('#jd-copied')).to_contain_text('已复制岗位词')
   ck(await p.evaluate('navigator.clipboard.readText()')=='AI Infra','JD keyword copied independently')
-  await c.grant_permissions([],origin=O)
+  # Chromium can still allow a user-activated write after permissions reset.
+  # Only inject a rejection for the failure path, after both actual clipboard reads.
+  await c.clear_permissions()
+  await p.evaluate("()=>{Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{throw new DOMException('Blocked','NotAllowedError')}})}")
   await jobs.locator('.jd-copy button').click()
   await expect(jobs.locator('#jd-copied')).to_contain_text('已选中文字')
   ck(await jobs.locator('#jd-phrase').evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'),'JD copy denial leaves full text selected')
-  await c.clear_permissions()
+  await p.evaluate("()=>{delete navigator.clipboard.writeText}")
   await jobs.locator('#jd-city').select_option(label='其他城市')
   await jobs.locator('#jd-other input').fill('眉山')
   await expect(jobs.locator('#jd-phrase')).to_have_value('AI Infra 眉山 3-5年')
