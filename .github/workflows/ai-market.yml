@@ -1,0 +1,70 @@
+name: Domestic AI market aggregates
+on:
+  schedule:
+    - cron: '17 4,10,16,22 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main, qa/ai-market-cn-20261229]
+    paths: ['tools/ai-market/**', '.github/workflows/ai-market.yml']
+permissions: {}
+concurrency:
+  group: ai-market-stats-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  aggregate:
+    if: github.repository == 'succedd/workbuddy_it-interview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ai-market
+          persist-credentials: false
+      - run: python3 tools/ai-market/test_sync.py
+      - uses: actions/cache/restore@v4
+        id: saved
+        with:
+          path: .market-cache/index.gz
+          key: cn-titles-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: cn-titles-v1-
+      - name: Compute domestic sample and reconcile changes
+        id: stats
+        run: python3 tools/ai-market/sync.py
+      - name: Verify idempotence without downloading the database again
+        if: github.event_name == 'push'
+        run: |
+          cp market.json /tmp/first.json
+          python3 tools/ai-market/sync.py
+          cmp /tmp/first.json market.json
+      - uses: actions/cache/save@v4
+        if: "!endsWith(steps.saved.outputs.cache-matched-key, steps.stats.outputs.cachekey)"
+        with:
+          path: .market-cache/index.gz
+          key: cn-titles-v1-${{ steps.stats.outputs.cachekey }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checked-numeric-aggregates
+          path: market.json
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: aggregate
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ai-market
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: checked-numeric-aggregates
+      - name: Validate numbers and update only the aggregate branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ai-market/publish.py
