@@ -8400,7 +8400,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261230a","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"0f1ad700d8f8c6e9a5d2d9e942a99439793f260cc7d55bbf9fcb18ca44e08c98","manifestSha":"1b7e771b02eae6a991eca7209374c2482874e7c196c886df52243d0b7faa44bb","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261230b","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"75e638e837b3d9a1397d1d6810380c55339edb0dd2e6b5260f13b989c2d5324e","manifestSha":"77a9b1c78fb111c38421c42aeb00d2428edde551468a882b0343a206db804110","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 

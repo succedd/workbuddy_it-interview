@@ -1,12 +1,12 @@
 {
-  "version": "20261230a",
-  "previous": "20261229e",
+  "version": "20261230b",
+  "previous": "20261230a",
   "date": "2026-12-30",
   "records": [
     {
       "id": "work-study-path",
       "date": "2026-12-30",
-      "version": "20261230a",
+      "version": "20261230b",
       "category": "site",
       "type": "improve",
       "featured": true,
