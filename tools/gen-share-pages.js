@@ -596,7 +596,18 @@ async function main() {
   fs.writeFileSync(path.join(startDir, "catalog.html"), `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>学习路线与岗位题单 · IT面试题库</title><style>body{max-width:54rem;margin:auto;padding:1.5rem;font:1rem/1.8 system-ui;color:#17212b}a{color:#1558a0}nav a{margin-right:1em}ul{columns:12rem}li{break-inside:avoid}</style><nav><a href="/">首页</a><a href="#roles">按岗位刷题</a><a href="#paths">学习路线</a></nav><main><h1>学习路线与岗位题单</h1><h2 id="paths">学习路线</h2><a href="/docs/paths">进入完整互动教程</a>${routesHtml}<h2 id="roles">按岗位刷题</h2><ul>${rolesHtml}</ul></main></html>`);
   /* 同步重生成 sitemap.xml：首页 + 主要路由 + 全部分享页，SEO 不再漏新页 */
   const today = new Date().toISOString().slice(0, 10);
+  const vm=require("node:vm"),docCtx=vm.createContext({});
+  docCtx.window=docCtx;
+  for(const name of ['java','network','dba','frontend','security','devops','ai','python','golang','bigdata','algo','sysdesign','aicoding','testing','career','docs-data']){
+    const file=path.join(__dirname,'..','js',name==='docs-data'?'':'docs',name+'.js');
+    vm.runInContext(fs.readFileSync(file,'utf8'),docCtx,{filename:file});
+  }
+  const topics=["/ai","/tools","/interview","/docs","/updates","/mock","/tools/network-toolbox","/tools/prompt-generator","/tools/html-runner","/tools/screen-recorder","/tools/video-ratio"];
+  for(const d of docCtx.DOCS.dirs)for(const l of d.levels)for(const c of l.chapters){
+    if(c.body&&[d.id,l.id,c.id].every(x=>/^[a-z0-9-]+$/.test(x)))topics.push('/docs/'+d.id+'/'+l.id+'/'+c.id);
+  }
   const sitemapUrls = [
+    ...Array.from(new Set(topics),route=>({loc:SITE+route,priority:"0.7",freq:"weekly"})),
     { loc: `${SITE}/`, priority: "1.0", freq: "daily" },
     { loc: `${SITE}/learn`, priority: "0.8", freq: "weekly" },
     { loc: `${SITE}/category`, priority: "0.8", freq: "weekly" },

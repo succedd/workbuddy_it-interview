@@ -1,8 +1,23 @@
 {
-  "version": "20261229e",
-  "previous": "20261229d",
-  "date": "2026-12-29",
+  "version": "20261230a",
+  "previous": "20261229e",
+  "date": "2026-12-30",
   "records": [
+    {
+      "id": "work-study-path",
+      "date": "2026-12-30",
+      "version": "20261230a",
+      "category": "site",
+      "type": "improve",
+      "featured": true,
+      "title": "按岗位学练，接着上次学",
+      "summary": "搜教程、找实验，按目标岗位安排今天的练习。",
+      "href": "/learn",
+      "changes": [
+        "首页搜索覆盖教程和实战。",
+        "新增岗位任务、项目练习与面试追问。"
+      ]
+    },
     {
       "id": "ai-career-guide",
       "date": "2026-12-29",
@@ -12,7 +27,7 @@
       "featured": true,
       "title": "AI 就业指南",
       "summary": "从已有经验选方向，勾选会做的事，找到下一门课。",
-      "href": "/ai",
+      "href": "/ai?view=career",
       "changes": [
         "按 6 类背景推荐转型方向，支持 14 个岗位技能自测。",
         "从学习计划进入实战和模拟面试，查看招聘标题中的常见技术词。"
@@ -40,7 +55,7 @@
       "featured": true,
       "title": "国内 AI 招聘趋势",
       "summary": "在职业发展里查看近期招聘样本、涉及城市和技术词。",
-      "href": "/ai",
+      "href": "/ai?view=career&tool=market",
       "changes": [
         "每 6 小时检查公开索引，仅展示汇总统计。",
         "对比两个完整周的新收录量，按岗位方向进入学习路线。"
@@ -55,7 +70,7 @@
       "featured": true,
       "title": "AI 求职助手",
       "summary": "复制搜索条件，粘贴招聘要求，按技能找教程和练习。",
-      "href": "/ai",
+      "href": "/ai?view=career&tool=jd",
       "changes": [
         "职业发展新增岗位搜索条件和本地 JD 分析。",
         "勾选已掌握的技能，查看待补清单。"
@@ -70,7 +85,7 @@
       "featured": true,
       "title": "AI 职业发展指南",
       "summary": "按已有经验筛选 14 个方向，查看招聘趋势、学习建议和面试练习。",
-      "href": "/ai",
+      "href": "/ai?view=career",
       "changes": [
         "补充现场部署、算力运维、模型评测等岗位。",
         "从岗位进入知识库和实验，练习项目讲解与面试追问。"

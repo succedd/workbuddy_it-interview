@@ -408,7 +408,8 @@ function mount(root,{get,link,esc,courses,roles,doc}){
   const role=roles.find(r=>r.key===t.id);
   const readings=t.read.map(k=>chapters.get(k)).map(c=>doc(c.path,c.title.split('：')[0])).join('');
   const extra=role?link(role.href,role.action)+link('/ai?view=interview&set='+t.id+'#ai-review','练岗位题组'):t.id==='agent'?link('/position/111','智能体题单'):'';
-  const project=['product','evaluation','annotation'].includes(t.id)?link('/ai?view=project','做 10 条客服工单'):'';
+  const sample={developer:'rag',agent:'agent',solution:'rag',support:'support',fde:'capacity',infra:'capacity',serving:'capacity',platform:'capacity',annotation:'label',evaluation:'eval',analysis:'eval',training:'eval',vision:'eval'}[t.id];
+  const project=(sample?link('/ai?view=project&case='+sample,'做相关模拟项目'):'')+(['product','evaluation','annotation'].includes(t.id)?link('/ai?view=project','做 10 条客服工单'):'');
   return '<article class="aic-card" data-role="'+t.id+'"><div class="aic-meta"><span class="aic-chip">'+esc(t.level)+'</span></div>'+
    '<h2>'+esc(t.name)+'</h2><p>'+esc(t.work)+'</p><p class="job-terms">搜职位用　'+esc(t.terms)+'</p>'+
    '<button type="button" class="aic-button path-pick" data-plan="'+t.id+'">技能自测</button>'+

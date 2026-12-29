@@ -5054,7 +5054,7 @@ async function pageHelp() {
     </style>
     <div class="hero" style="padding:28px 16px 20px">
       <h1 style="font-size:22px">📖 使用指南</h1>
-      <p>游客记录保存在本机。登录后，学习记录会自动同步到账号。</p>
+      <p>登录后可同步题库进度、错题和刷题计划。岗位目标、路线和教程笔记仅存本机。AI 短课可选择本机或标签页保存，实验和就业自测仅在本标签页内保留。</p>
       <div class="hot-tags">${toc.map(([id, label]) => `<span class="tag" style="cursor:pointer" data-go="help-${id}">${label}</span>`).join("")}</div>
       <div style="margin-top:12px;display:flex;gap:8px;align-items:center;max-width:420px">
         <input id="g-search" type="search" placeholder="🔍 搜索指南：复习、导出、密码…"
@@ -5063,7 +5063,7 @@ async function pageHelp() {
       <div id="g-search-hint" class="muted" style="font-size:12px;margin-top:6px;display:none"></div>
     </div>
     ${sec("quick", "🚀 快速上手", `
-      ${li("IT智汇首页", `<a href="/">首页</a>可搜索面试题、岗位和工具。进入<a href="/interview">IT 面试</a>后可登录、查看「我的学习」、刷题或模拟面试。下文的刷题首页指面试首页。`)}
+      ${li("IT智汇首页", `<a href="/">首页</a>可搜索路线、教程、实验、题目和工具。在岗位路线点击「设为学习目标」，首页就会显示今日任务。进入<a href="/interview">IT 面试</a>后可登录、查看「我的学习」、刷题或模拟面试。下文的刷题首页指面试首页。`)}
       ${li("IT 工具", `<a href="/tools">工具箱</a>提供 JSON、Base64、URL、时间戳和字数工具，输入内容只在浏览器内处理。<a href="/tools/qingjian">清鉴 1.6.1 公开测试版</a>提供 Windows 便携包、SHA-256 校验值、图文指南和 PDF 手册。程序未获商业代码签名，首次使用建议只读体检。旧版本若检查更新报TLS错误请先手动解压修复版；之后通过官网及官方备用线路经独立签名与SHA-256核验后升级，不强制更新或覆盖旧版。`)}
       ${li("三种开始方式", "顶部搜索框直接搜 · 「技术体系 / 岗位体系」分类浏览 · 「随机一题」随缘学习")}
       ${li("数据在哪", "计划、掌握标记、练习断点、批注、收藏、历史、错题和每日完成记录会在登录后自动同步。")}
@@ -5903,7 +5903,7 @@ async function pageHelp() {
     document.title = ch.title + " · " + dir.name;
     const href="/docs/"+dir.id+"/"+lv.id+"/"+ch.id;
     const savedKey="iti_doc_saved_v1", notesKey="iti_doc_notes_v1", saved=getLocal(savedKey), notes=getLocal(notesKey);
-    if(ch.body) putLocal("iti_doc_last_v1",{href,title:ch.title});
+    if(ch.body) putLocal("iti_doc_last_v1",{href,title:ch.title,at:Date.now()});
 
 
     const toc = `
