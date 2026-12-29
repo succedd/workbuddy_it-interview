@@ -134,3 +134,27 @@
 #ai-center-root .ai-career .aic-filter input{width:100%;font-size:16px}
 #ai-center-root .ai-career .aic-card{overflow-wrap:anywhere}
 @media(max-width:700px){#ai-center-root .ai-career .aic-roles{grid-template-columns:1fr}}
+
+#ai-center-root .jd-tool{scroll-margin-top:92px}
+#ai-center-root .jd-tool section{padding:18px 0 8px;border-top:1px solid var(--border);margin-top:12px}
+#ai-center-root .jd-tool h2{font-size:18px}
+#ai-center-root .jd-tool summary{font-size:17px}
+#ai-center-root .jd-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:12px}
+#ai-center-root .jd-tool label{display:block;min-width:0;font-size:14px}
+#ai-center-root .jd-tool :is(input:not([type=checkbox]),select,textarea){font:inherit;font-size:16px;display:block;width:100%;min-width:0;padding:9px 11px;border:1px solid var(--border-strong);border-radius:8px;color:var(--text);background:var(--bg-elevated);margin-top:5px}
+#ai-center-root .jd-tool textarea{resize:vertical;min-height:110px}
+#ai-center-root .jd-tool textarea:focus-visible{outline:3px solid var(--c-primary);outline-offset:3px}
+#ai-center-root .jd-tool :is(.jd-copy,.jd-buttons,.jd-checks){display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 8px}
+#ai-center-root .jd-tool .jd-copy input{flex:1 1 220px;background:var(--bg-subtle);margin:0}
+#ai-center-root .ai-career .jd-text{font:inherit;font-size:14px;cursor:pointer;background:transparent;border:none;color:var(--c-primary);padding:7px 2px;text-decoration:underline;text-underline-offset:3px}
+#ai-center-root .ai-career .jd-note{font-size:14px;color:var(--text-secondary)}
+#ai-center-root .ai-career .job-terms{margin-bottom:0}
+#ai-center-root .ai-career .job-guide{margin-top:5px}
+#ai-center-root .jd-tool .jd-checks label{cursor:pointer;display:inline-flex;align-items:center;gap:7px;background:var(--bg-subtle);border:1px solid var(--border);padding:8px 12px;border-radius:8px}
+#ai-center-root .jd-tool .jd-checks input{width:18px;height:18px;margin:0;accent-color:var(--c-primary)}
+#ai-center-root .jd-checks label:has(input:checked){border-color:var(--c-primary);color:var(--c-primary)}
+#ai-center-root .jd-plan{padding:14px;background:var(--bg-subtle);border-radius:10px;margin-top:18px;overflow-wrap:anywhere}
+#ai-center-root .jd-routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+#ai-center-root .jd-route{padding:12px;border:1px solid var(--border);border-radius:10px}
+#ai-center-root .jd-route h3{margin-top:0}
+@media(max-width:540px){#ai-center-root .jd-tool{padding:12px}#ai-center-root .jd-copy button{width:100%}}
