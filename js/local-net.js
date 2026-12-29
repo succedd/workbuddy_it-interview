@@ -426,7 +426,7 @@
     if(!el || !el.addEventListener)throw new TypeError('需要有效的挂载节点');
     if(typeof el.__lnDispose==='function')el.__lnDispose();
     el.innerHTML='<div class="ln-box ln-engineer ln-task-view">'+
-      '<label class="ln-search"><span>遇到什么问题？</span><input type="search" data-search placeholder="例如 网站打不开、子网掩码、443、HAR" maxlength="70" autocomplete="off"></label>'+
+      '<label class="ln-search"><span>找工具</span><input type="search" data-search placeholder="例如 网站打不开、子网掩码、443、HAR" maxlength="70" autocomplete="off"></label>'+
       '<div class="ln-favorites" hidden><b>我的收藏</b><div data-favorite-list></div></div>'+
       '<nav aria-label="按任务选择" class="ln-family">'+tabs+'</nav>'+
       '<div class="ln-current"><b data-section-title>常用工具</b><nav aria-label="可用工具" class="ln-choices">'+buttons+'<button type="button" data-connect hidden>端口连不上？看排查步骤</button></nav>'+
