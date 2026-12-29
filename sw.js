@@ -7,7 +7,7 @@
  *    永远 cache-first 命中损坏脚本（用户表现为「全景图脚本加载失败：echarts」且 Ctrl+F5 无效）
  * 新版显式应用后提升已验首页；旧缓存保留，活动页面不自动刷新。
  */
-const VERSION = "20261229b";
+const VERSION = "20261229c";
 const STATIC_RELEASE = null;
 const CONTENT_CACHE = "iti-content-v1";
 const CACHE = "iti-pwa-v" + VERSION;
@@ -514,7 +514,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   // 跨域（CDN / 统计 / 帐号 API）不拦截
   if (url.origin !== self.location.origin) return;
-  if (url.pathname === "/api/visit-regions" || url.pathname === "/release-manifest.json" || url.pathname === "/sw.js") return;
+  if (url.pathname === "/api/ai-market" || url.pathname === "/api/visit-regions" || url.pathname === "/release-manifest.json" || url.pathname === "/sw.js") return;
   // Old update-manager tabs request HTML with only iti_prepare. An installed
   // H+ worker can supply exact reconstructed bytes to that READ-only fetch,
   // without activation, cache deletion or routing a user's direct navigation
