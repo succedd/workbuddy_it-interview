@@ -2,6 +2,8 @@ name: Domestic AI market aggregates
 on:
   schedule:
     - cron: '17 4,10,16,22 * * *'
+    # Retry in a second scheduling window if the primary check was missed.
+    - cron: '47 5,11,17,23 * * *'
   workflow_dispatch:
   push:
     branches: [main, qa/ai-market-cn-20261229]
@@ -11,8 +13,33 @@ concurrency:
   group: ai-market-stats-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  window:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+    steps:
+      - name: Check for a successful primary cycle
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CRON_EXPR: ${{ github.event.schedule }}
+        run: |
+          set -eu
+          due=true
+          if [ "$CRON_EXPR" = '47 5,11,17,23 * * *' ]; then
+            # Include only successful runs of this exact workflow on main.
+            since=$(date -u -d '3 hours ago' '+%Y-%m-%dT%H:%M:%SZ')
+            n=$(gh api 'repos/succedd/workbuddy_it-interview/actions/workflows/ai-market.yml/runs?branch=main&status=success&per_page=10' --jq "[.workflow_runs[] | select(.run_started_at > \"$since\")] | length" || echo 0)
+            if [ "$n" -gt 0 ]; then due=false; fi
+          fi
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+          echo "Source check needed: $due" >> "$GITHUB_STEP_SUMMARY"
   aggregate:
-    if: github.repository == 'succedd/workbuddy_it-interview'
+    needs: window
+    if: needs.window.outputs.due == 'true' && github.repository == 'succedd/workbuddy_it-interview'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
