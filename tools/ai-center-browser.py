@@ -55,6 +55,42 @@ async def view(p,name):
 async def nav_order(p):
  got=await p.locator(NAV).evaluate_all("els=>els.map(e=>e.dataset.nav)")
  ck(got==["portal","learn","ai","interview","tools"],"actual top navigation exact order "+str(got))
+async def verify_journey(b):
+ ctrl("phase=current&fault=&clear=1");c,req,errors=await context(b,360)
+ p=await c.new_page()
+ try:
+  await p.goto(O+"/",wait_until="domcontentloaded");await root_ready(p)
+  await wait(p,"typeof document.querySelector('#hub-search')?.onsubmit==='function'")
+  await expect(p.locator("#learn-resume")).to_have_attribute("href","/learn")
+  field=p.locator("#hub-search input")
+  await field.fill("RAG");await field.press("Enter")
+  await expect(p.locator('#hub-results a[href="/docs/ai/mid/ai-rag"]')).to_be_visible()
+  await expect(p.locator('#hub-results a[href*="experiment=local-rag"]')).to_be_visible()
+  await field.fill("模拟面试")
+  await expect(p.locator('#hub-results a[href="/mock"]')).to_be_visible()
+  await field.fill("大模型技术支持")
+  await p.locator('#hub-results a[href="/learn?role=llm-support"]').click()
+  await p.locator('#set-focus').click()
+  await expect(p.locator('#set-focus')).to_have_attribute("aria-pressed","true")
+  await p.goto(O+"/",wait_until="domcontentloaded");await root_ready(p)
+  await expect(p.locator("#learn-daily .it-tasks a")).to_have_count(4,timeout=20000)
+  await p.locator('#learn-daily a[href*="audition"]').click()
+  await expect(p.locator('#try-type option')).to_have_count(4)
+  await p.locator('#try-type').select_option('2');await p.locator('#try-next').click()
+  await expect(p.locator('#try-result')).to_contain_text('追问二')
+  ck(await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),"360px role practice fits viewport")
+  for k in ['rag','support','capacity','eval','label','agent']:
+   await p.goto(O+"/ai?view=project&case="+k,wait_until="domcontentloaded")
+   await p.locator('#case-work input').first.check()
+   await p.locator('#case-work textarea').fill("本地练习记录")
+   await expect(p.locator('#case-work button')).to_be_enabled()
+  async with p.expect_download() as dl:await p.locator('#case-work button').click()
+  ck("本地练习记录" in (await (await dl.value).path()).read_text(encoding="utf8"),"six practice projects and local export")
+  await p.goto(O+"/questions?quality=focus",wait_until="domcontentloaded")
+  await expect(p.locator("#q-count")).to_contain_text("300",timeout=60000)
+  ck(not errors,"role practice and topic search error-free "+str(errors[:2]))
+ finally:await c.close()
+
 async def verify_home(b):
  ctrl("phase=current&fault=&clear=1");c,req,errors=await context(b)
  p=await c.new_page()
@@ -630,6 +666,7 @@ async def main():
   async with async_playwright() as pw:
    b=await pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN") or None,headless=True,args=["--no-sandbox","--disable-background-networking","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"])
    try:
+    await verify_journey(b)
     await verify_home(b)
     await ai_study(b)
     await course_interview(b)

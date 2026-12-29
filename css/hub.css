@@ -526,3 +526,9 @@ html[data-theme=dark] .hub-site .iti-origin-self,html[data-theme=dark] .hub-site
 .tool-prompt-dialog::backdrop{background:rgba(9,20,36,.54)}
 .tool-prompt-dialog>header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0}
 .tool-prompt-dialog .pt-templates[hidden]{display:none}
+
+#hub-positions{margin:18px 0}#hub-positions summary,#try-role summary{cursor:pointer;color:var(--text);font-weight:650;padding:12px 0}
+#try-role,.learn-stage{scroll-margin-top:90px}#try-role{margin:16px 0;overflow-wrap:anywhere}
+#try-role textarea,#try-role select{background:var(--bg);color:var(--text);border:1px solid var(--border);padding:10px;border-radius:9px;font:inherit}#try-role textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0;resize:vertical}
+.it-tasks{display:grid;gap:5px}.it-tasks>a{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:36px;overflow-wrap:anywhere}.it-tasks small{color:var(--sub);flex:none}
+#case-work fieldset{min-width:0;border:1px solid var(--border);border-radius:10px;margin-block:15px}#case-work textarea{background:var(--bg);color:var(--text);font:inherit;padding:10px;border-radius:10px}

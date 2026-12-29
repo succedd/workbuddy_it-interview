@@ -181,6 +181,7 @@ function mount(work,summary){
   </div>
   <details class="pt-panel pt-sources">
    <summary>模板怎么整理的？· 官方资料与使用建议</summary>
+   <p>想验证生成的答案？可进入 <a href="/mock">模拟面试</a>，或用 <a href="/learn?section=practice">故障场景</a> 对照证据。</p>
    <p>本站根据官方提示词设计原则，面向 IT 学习与工作原创整理以上示例；非厂商原模板，也不保证模型输出正确。参考文档查阅日期：2026-12-27（不是原文发布日期）。</p>
    <ul id="pt-sources"></ul>
    <p><a href="/docs/ai/basic/ai-prompt">站内学习：Prompt 工程 →</a>　<a href="/docs/ai/basic/ai-api">调用大模型 API →</a></p>

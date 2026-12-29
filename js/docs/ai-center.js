@@ -66,7 +66,7 @@ function mode(){
  try{return volatile?'暂时无法保存，刷新后进度可能丢失':sessionStorage.getItem(privateKey)==='1'?'本次学习进度仅此标签页可用':'短课进度仅存本机';}catch(_){return '暂时无法保存，刷新后进度可能丢失';}
 }
 function saveStudy(v){
- memory={at:v.at,step:v.step,done:v.done,review:v.review,tried:v.tried};
+ memory={visited:Date.now(),at:v.at,step:v.step,done:v.done,review:v.review,tried:v.tried};
  try{(sessionStorage.getItem(privateKey)==='1'?sessionStorage:localStorage).setItem(courseKey,JSON.stringify(memory));volatile=false;}catch(_){volatile=true;}
 }
 const url=(n,step=1)=>'/ai?lesson='+n+(step>1?'&step='+step:'');

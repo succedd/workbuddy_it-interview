@@ -1250,7 +1250,7 @@
     const count=readable?"本会话已确认 "+done.size+" / "+sessionLabIds.length+" 项":"本会话实验记录暂时无法读取";
     let resume='<a class="btn" href="/ai">打开 AI 学习</a>';
     try{
-      const d=JSON.parse(localStorage.getItem("iti-ai-study-v1")||"null");
+      const d=JSON.parse((sessionStorage.getItem("iti-ai-session-mode")==="1"?sessionStorage:localStorage).getItem("iti-ai-study-v1")||"null");
       if(d&&Number.isInteger(d.at)&&d.at>=1&&d.at<=8&&[1,2,3].includes(d.step)&&Array.isArray(d.done)){
         const n=new Set(d.done.filter(v=>Number.isInteger(v)&&v>=1&&v<=8)).size;
         resume='<a class="btn btn-primary" href="/ai?lesson='+d.at+'&amp;step='+d.step+'">继续第 '+d.at+' 课 · 已通过 '+n+' / 8</a>';
@@ -1617,11 +1617,11 @@
         ${resumeHtml}
         ${dueBannerHtml}
         <div class="grid grid-cols-2"><div class="card"><h2>今日面试练习</h2><p>继续今日题单、JD 练习或模拟面试。</p><a class="btn btn-primary" href="/interview">前往 IT 面试 →</a></div>${streakHtml}</div>
-        <div class="muted">学习进度 · <a href="/account" data-learning-status>${window.Account?.learningStatus() || "登录后自动同步"}</a></div>
+        <div class="muted">题库同步 · <a href="/account" data-learning-status>${window.Account?.learningStatus() || "登录后自动同步"}</a></div>
       </section>
       ${weekHtml}
       ${quizStatsHtml}
-      <div id="daily-quote-mount"></div>
+      
     ` : `
       <section class="hero home-search">
         <h1>${returning ? "今日面试练习" : "IT 面试题库"}</h1>
@@ -1638,7 +1638,7 @@
     `, () => {
       if (!study) return;
       if (weekHtml && App._wkInit) App._wkInit();
-      if (window.DailyQuote) window.DailyQuote.mount(document.getElementById("daily-quote-mount"));
+
     });
     $("#profile-btn").onclick = editPlan;
     const staleToggle = $("#stale-toggle");
@@ -2735,6 +2735,7 @@
   }
 
   /* ============================ 题目列表页 ============================ */
+  const focusQuestions=new Set([1, 5, 12, 20, 34, 35, 36, 44, 49, 56, 59, 70, 71, 77, 79, 86, 87, 106, 133, 142, 143, 160, 186, 199, 200, 201, 202, 205, 206, 208, 225, 226, 366, 367, 370, 372, 375, 380, 381, 382, 404, 415, 419, 432, 434, 439, 442, 443, 448, 463, 502, 507, 511, 515, 521, 531, 553, 562, 566, 572, 583, 586, 589, 590, 603, 619, 623, 629, 636, 654, 656, 657, 680, 749, 760, 788, 791, 817, 819, 822, 825, 826, 828, 829, 836, 837, 883, 884, 885, 888, 890, 962, 965, 970, 972, 1030, 1045, 1065, 1067, 1079, 1130, 1132, 1133, 1145, 1154, 1155, 1176, 1179, 1180, 1195, 1207, 1227, 1234, 1250, 1252, 1253, 1268, 1273, 1282, 1289, 1292, 1297, 1299, 1347, 1406, 1434, 1531, 1543, 1544, 1550, 1555, 1557, 1570, 1573, 1584, 1585, 1586, 1591, 1599, 1601, 1604, 1605, 1614, 1619, 1627, 1629, 1634, 1635, 1643, 1646, 1669, 1672, 1677, 1684, 1686, 1687, 1693, 1702, 1705, 1710, 1725, 1735, 1743, 1752, 1755, 1758, 1759, 1761, 1767, 1769, 1771, 1772, 1777, 1781, 1783, 1803, 1807, 1814, 1819, 1831, 1836, 1838, 1840, 1845, 1851, 1854, 1855, 1873, 1882, 1886, 1890, 1904, 1907, 1914, 1915, 1934, 1939, 1947, 1993, 1996, 2000, 2007, 2008, 2016, 2021, 2024, 2027, 2031, 2039, 2043, 2056, 2064, 2076, 2077, 2078, 2079, 2081, 2082, 2087, 2092, 2093, 2095, 2096, 2099, 2108, 2109, 2110, 2116, 2117, 2124, 2127, 2128, 2134, 2135, 2136, 2137, 2138, 2141, 2160, 2170, 2174, 2178, 2179, 2184, 2187, 2188, 2190, 2198, 2202, 2206, 2208, 2209, 2211, 2213, 2216, 2218, 2221, 2222, 2228, 2242, 2249, 2254, 2264, 2265, 2270, 2280, 2282, 2284, 2285, 2289, 2295, 2296, 2297, 2298, 2299, 2300, 2301, 2303, 2305, 2306, 2307, 2308, 2309, 2311, 2312, 2313, 2314, 2315, 2316, 2317, 2318, 2321, 2322, 2324, 2326, 2327, 2328, 2329, 2331, 2332]);
   async function pageQuestions(q) {
     document.title = "题目列表 · IT面试题库";
     const diffs = ["初级", "中级", "高级", "专家"];
@@ -2744,6 +2745,7 @@
     const source = q.source || "";
     if (source && !Object.hasOwn(sourceOptions, source)) sourceOptions[source] = source === "web" ? "网络整理" : source;
     let base = Services.browsableQuestions();
+    if (q.quality==="focus") base=base.filter(x=>x.status==="published"&&focusQuestions.has(x.id));
     if (q.quality==="curated") base=base.filter(x=>x.status==="published"&&MockDepth.rubric(x));
     if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
     const role = Services.getPosition(Number(q.posid || q.role));
@@ -3013,7 +3015,7 @@
     setMain(`
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}${role ? `<span class="sep">/</span><a href="/position/${role.id}">${U.esc(Services.posFullName(role))}</a>` : ""}${skill ? `<span class="sep">/</span><span>${U.esc(skill.techName)} · ${q.posid ? "本岗位" : "全站"}</span><a id="skill-scope" href="${U.esc(skillUrl(skill, !q.posid))}">${q.posid ? "查看全站" : "仅看本岗位"}</a>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
       <h1 class="bank-heading">面试题库 <span class="muted" id="q-count"></span></h1>
-      <p class="secondary">${q.quality==="curated"?'<b>精选实战题</b> · 参考公开岗位技能与官方技术资料原创整理，含本题专用追问。<a href="/questions"> 查看全部题库 →</a>':'<a class="btn btn-sm" href="/questions?quality=curated">查看精选实战题 · 含专用追问 →</a>'}</p>
+      <p class="secondary">${q.quality==="focus"?'<b>重点练习 300 题</b> · 从已发布题目按岗位覆盖和题型筛选，含专用追问题与场景练习。<a href="/questions">全部题库</a>':q.quality==="curated"?'<b>精选实战题</b> · 参考公开岗位技能与官方技术资料原创整理，含本题专用追问。<a href="/questions"> 查看全部题库 →</a>':'<a class="btn btn-sm" href="/questions?quality=curated">专用追问实战题</a> <a class="btn btn-sm" href="/questions?quality=focus">重点练习 300 题</a>'}</p>
       <div class="list-tools bank-tools">
         <div class="bank-search"><input id="q-search" type="search" autocomplete="off" aria-label="搜索题目、技术或题号" placeholder="搜索题目" value="${U.esc(q.q || "")}" /></div>
         <button type="button" class="btn btn-sm filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="q-toolbar">
@@ -3567,6 +3569,10 @@
           ${posTags || techTags ? `<details class="topic-details"><summary>相关标签</summary>
             <div class="q-meta">${posTags}${techTags}</div></details>` : ""}
         </div>
+        ${focusQuestions.has(q.id)?`<details class="topic-details" id="focus-practice"><summary>重点练习 · 用 30 秒和 2 分钟各答一遍</summary>
+        <p>30 秒 · 用一句话回答“${U.esc(q.title)}”，再说一个成立条件。</p>
+        <p>2 分钟 · ${({"故障排查题":"从影响面讲到证据、止损与恢复验证。","系统设计题":"明确容量和延迟要求，再讲核心组件、瓶颈与降级。","编程题":"讲清数据结构、复杂度和边界测试。","场景题":"先列出已知条件和待核实信息，再说决策依据与验收方法。"}[q.type]||"结合一个具体例子说明原理，并指出一个常见误区。")}</p>
+        <p>进阶 · 如果最关键的条件变了，结论还成立吗？请给反例。</p><a href="/questions?quality=focus">返回重点题单</a></details>`:""}
         <div class="answer-trust">
           <span>更新：${U.fmtDate(q.updatedAt)}</span>
           ${(q.views || 0) > 0 ? `<span>浏览 ${q.views}</span>` : ""}
@@ -5567,8 +5573,12 @@
       U.toast("这场面试已结束或题单已失效", "info");
     }
     const recent = pending.find(s => s.posId === Number(posId)) || pending[0];
+
     setMain(`<div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>模拟面试</span></div>
       <h1>模拟面试</h1><p class="secondary">像真实面试一样，先独立回答，再接受追问，最后按参考答案和明确考点复盘。</p>
+      <details class="card"><summary>按岗位热身 · 技术面、项目面、场景面、综合面</summary>
+      <p>每个岗位有一个案例。任选一种方式回答，再看追问和要点。</p>
+      <div class="pill-row">${(window.LearningHub?.routes||[]).map(p=>`<a class="btn btn-sm" href="/learn?role=${p.id}&section=audition">${U.esc(p.name)}</a>`).join("")}</div></details>
       <!-- 两栏布局（2026-09-24 评审 P1-5）：表单原先固定 560px 靠左、右栏约 600px 全空。
            右侧放「面试流程说明」与热身入口，都是这张表单真正缺少的上下文。 -->
       <div class="page-form">
@@ -5610,7 +5620,7 @@
         <div class="card">
           <div class="pf-card-head"><h2>先热身再来</h2></div>
           <div class="pf-card-actions">
-            <a class="btn btn-sm" href="/questions?quality=curated">精选实战题</a><a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
+            <a class="btn btn-sm" href="/questions?quality=focus">重点 300 题</a><a class="btn btn-sm" href="/questions?quality=curated">精选实战题</a><a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
             <a class="btn btn-sm" href="/practice">${U.icon("refresh")} 刷题练习</a>
             <a class="btn btn-sm" href="/roadmap">${U.icon("map")} 刷题计划</a>
           </div>
@@ -8097,7 +8107,7 @@
           <a href="/privacy">隐私政策</a>
           <a href="/terms">用户协议</a>
           <a href="https://github.com/succedd/workbuddy_it-interview" target="_blank" rel="noopener">开源仓库</a>
-          <a href="/admin/dashboard">管理后台</a>
+
         </div>`;
     }
     /* 待复习数预载（供侧边栏角标） */
@@ -8500,7 +8510,12 @@
   function bindLoadReport() {
     const panel = $("#load-report");
     if (!panel) return;
-    const refresh = () => panel.querySelector("pre").textContent = window.itiLoad.report();
+    const refresh = () => {
+      const nav=performance.getEntriesByType?.("navigation")?.[0];
+      const fcp=performance.getEntriesByName?.("first-contentful-paint")?.[0]?.startTime;
+      const ms=n=>n>0?Math.round(n)+" ms":"暂无";
+      return panel.querySelector("pre").textContent=window.itiLoad.report()+"\n本次页面加载（仅本机查看） · 首字节 "+ms(nav?.responseStart)+" · 首次内容绘制 "+ms(fcp)+" · 文档就绪 "+ms(nav?.domContentLoadedEventEnd);
+    };
     panel.ontoggle = refresh;
     $("#copy-load-report").onclick = async () => {
       const ok = await U.copyText(refresh());
@@ -8622,9 +8637,10 @@
           </div>
         </section>
 
-        <div class="about-slogan"><span>阅己，方能越己。</span></div>
+        ${Hub.visitEntry()}<div class="about-slogan"><span>阅己，方能越己。</span></div>
       </div>`;
     setMain(html);
+    Hub.bindVisitEntry();
     bindLoadReport();
     scrollToSection(["contact"]);
     /* 本机访问统计的节点在本页（2026-09-24 评审 P2-11：从顶栏搬来），进页面时刷新一次；

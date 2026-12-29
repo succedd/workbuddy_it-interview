@@ -102,6 +102,7 @@ window.LearningHub = (() => {
   const section=(title,more,href)=>'<div class="hub-heading"><h2>'+title+'</h2>'+link(href,more+icon("chevronRight"))+'</div>';
   const listLinks=()=>'<div class="learn-quick">'+[["/roadmap","map","岗位刷题计划","按周掌握岗位题目"],["/docs","bookOpen","技术教程","系统阅读与动手项目"],["/practice","refresh","题库练习","自由选题、错题复习"],["/mock","play","模拟面试","练习回答与追问"]].map(([href,ic,title,sub])=>link(href,icon(ic)+'<span><b>'+title+'</b><small>'+sub+'</small></span>'+icon("chevronRight"),"learn-quick-link")).join("")+'</div>';
   function dailyHtml(staticMode=false) {
+    const role=!staticMode&&focusRole();if(role)return daily(role);
     // Build-time fallback stays deterministic and labels its publication day; actual visitor day is resolved only in browser.
     const day = staticMode?new Date(window.ITI_RELEASE.date+"T12:00:00Z"):new Date();
     const month=String(day.getMonth()+1).padStart(2,"0"), dayNum=String(day.getDate()).padStart(2,"0");
@@ -111,9 +112,56 @@ window.LearningHub = (() => {
     return '<div class="learn-card-top"><span class="learn-chip">'+icon("sparkles")+' 每日精选</span><small>'+month+' 月 '+dayNum+' 日 · '+(staticMode?'发布精选':'每日轮换')+'</small></div>'+
       (q?'<h3>'+esc(q.title)+'</h3><p>'+esc(q.difficulty||"实战")+' · '+esc(q.type||"面试题")+' · 独立思考后查看解析与专用追问</p>'+link('/question/'+Number(q.id),'开始今日一题 '+icon("chevronRight"),"learn-action"): '<h3>今天，积累一个实战知识点</h3><p>精选实战题随每日公开题单加载后显示，含专用追问。</p>'+link("/questions?quality=curated","查看精选实战题 "+icon("chevronRight"),"learn-action"));
   }
-  function progressHtml(staticMode=false) {
-    const d=read();
-    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+' 我的学习</span><small>学习路线与模拟练习记录本机保存</small></div><h3 id="learn-recent-title">从你的下一步开始</h3><p id="learn-recent-caption">'+(staticMode?'查看本机学习记录、收藏与错题。':'已完成路线阶段 '+new Set(d.done).size+' / '+paths.length*3+'，模拟练习 '+new Set(d.labs).size+' / '+labs.length)+'</p><div class="learn-actions">'+link("/?view=study","学习进度","learn-action")+'<a id="learn-resume" href="/roadmap">继续学习 '+icon("chevronRight")+'</a>'+link("/favorites","收藏") + link("/review","错题")+'</div>';
+  const focusKey="iti_focus_v1";
+  const areas={ai:"developer","llm-support":"support","ai-annotation":"annotation"};
+  const scene={devops:"/learn?lab=docker",frontend:"/tools/html-runner",dba:"/learn?lab=sql",testing:"/question/573",java:"/question/1",ai:"/ai?view=lab&experiment=local-rag"};
+  function focusRole(){
+    const choice=docLocal(focusKey,null),profile=docLocal("iti_profile",{});
+    return paths.find(p=>p.id===choice?.id)||(!choice&&paths.find(p=>!p.related&&p.pos&&p.pos===Number(profile?.posid)));
+  }
+  function startAt(p){
+    const done=read().done;
+    return p.stages.findIndex((_,i)=>!done.includes(p.id+":"+i));
+  }
+  function trial(p){
+    return p.related||!p.pos?"/learn?role="+p.id+"&section=audition":"/mock?pos="+p.pos;
+  }
+  function daily(p){
+    const i=startAt(p),stage=p.stages[i<0?2:i],slot=Math.floor((Date.now()+28800000)/86400000)%stage[2].length;
+    const [name,slug]=stage[2][slot];
+    const items=[
+      ["/docs/"+slug,(i<0?"温习":"学")+" · "+name,"10 分钟"],
+      [p.lab?"/learn?lab="+p.lab:scene[p.id],"练 · "+(p.lab?labs.find(l=>l.id===p.lab).name:{java:"比较对象引用",frontend:"练习页面布局",devops:"排查容器访问",testing:"对比黑盒与白盒测试",dba:"定位慢查询",ai:"验证知识库引用"}[p.id]),"10 分钟"],
+      [trial(p),"答 · 岗位面试","10 分钟"],
+      ["/review","复盘 · 错题重练","5 分钟"]
+    ];
+    return '<div class="learn-card-top"><span class="learn-chip">今日任务 · 约 35 分钟</span>'+link('/learn','换目标')+'</div><h3>'+esc(p.name)+'</h3><div class="it-tasks">'+items.map(([href,title,time])=>link(href,'<span>'+esc(title)+'</span><small>'+time+'</small>')).join('')+'</div>';
+  }
+  function nextStudy(){
+    const p=focusRole(),seen=docLocal("iti_doc_last_v1",null),last=docLocal("last_question",null);
+    const options=[],add=(at,title,href,action)=>options.push({at:Number(at)||0,title,href,action});
+    if(p){
+      const i=startAt(p);
+      add(docLocal(focusKey,{})?.at,i<0?p.name:p.stages[i][0],i<0?trial(p):"/learn?role="+p.id+"&stage="+i,i<0?"进入岗位面试":"继续岗位路线");
+    }
+    if(docPath(seen?.href)&&typeof seen.title==="string")add(seen.at,seen.title,seen.href,"继续阅读");
+    try{
+      const store=sessionStorage.getItem("iti-ai-session-mode")==="1"?sessionStorage:localStorage;
+      const a=JSON.parse(store.getItem("iti-ai-study-v1")||"null");
+      if(Number.isInteger(a?.at)&&a.at>=1&&a.at<=8&&[1,2,3].includes(a.step)){
+        const passed=new Set((Array.isArray(a.done)?a.done:[]).filter(x=>Number.isInteger(x)&&x>0&&x<=8)).size===8;
+        add(a.visited,passed?"AI 入门已完成":"AI 入门 · 第 "+a.at+" 课",passed?"/ai?view=project":"/ai?lesson="+a.at+"&step="+a.step,passed?"开始项目实战":"继续短课");
+      }
+    }catch(_){}
+    if(Number.isSafeInteger(last?.id)&&typeof last.title==="string"&&(window.Services?.fuse?Services.published().some(q=>q.id===last.id):window.ITIHomeData?.publishedIds?.includes(last.id)))
+      add(last.at,last.title,"/question/"+last.id,"继续上次练习");
+    return options.sort((a,b)=>b.at-a.at)[0];
+  }
+  function progressHtml(staticMode=false){
+    const next=!staticMode&&nextStudy(),p=!staticMode&&focusRole();
+    const count=p?p.stages.filter((x,i)=>read().done.includes(p.id+":"+i)).length:0;
+    const note=p?p.name+" · "+count+" / 3 阶段":next?"继续最近打开的内容，或选择岗位目标。":"先选想做的工作，再按路线学一课、练一题。";
+    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+' 我的学习</span><small>路线进度仅存本机</small></div><h3 id="learn-recent-title">'+esc(next?.title||"你想胜任哪个岗位？")+'</h3><p id="learn-recent-caption">'+esc(note)+'</p><div class="learn-actions"><a class="learn-action" id="learn-resume" href="'+esc(next?.href||"/learn")+'">'+esc(next?.action||"选择学习目标")+'</a>'+link("/?view=study","学习进度")+link("/favorites","收藏")+link("/review","错题")+'</div>';
   }
   function docLocal(key, fallback) {
     try { const v=JSON.parse(localStorage.getItem(key)||"null"); return v ?? fallback; } catch (_) { return fallback; }
@@ -126,7 +174,8 @@ window.LearningHub = (() => {
     const rows=Object.entries(saved && typeof saved==="object" ? saved : {}).filter(([href,title])=>docPath(href)&&typeof title==="string").slice(-12).reverse();
     const noteRows=Object.entries(notes && typeof notes==="object" ? notes : {}).filter(([href,value])=>docPath(href)&&typeof value==="string"&&value.trim()).slice(-12).reverse();
     const total=Object.keys(progress && typeof progress==="object" ? progress : {}).filter(k=>docPath("/docs/"+k)&&progress[k]).length;
-    return '<section class="learn-card study-desk"><h2>技术学习档案</h2><p>已标记学完 '+total+' 章 · 教程阅读、收藏、笔记及岗位练习记录暂保存在本浏览器。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
+    const p=focusRole();
+    return (p?'<section class="learn-card">'+daily(p)+'</section>':'')+'<section class="learn-card study-desk"><h2>技术学习档案</h2><p>已标记学完 '+total+' 章 · 教程阅读、收藏、笔记及岗位练习记录暂保存在本浏览器。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
   }
   function homePanels(staticMode=false) {
     const flag=staticMode?' data-iti-start="1"':'';
@@ -136,22 +185,9 @@ window.LearningHub = (() => {
     const daily=$("#learn-daily"), progress=$("#learn-progress");
     if(daily&&(!daily.dataset.itiStart||window.ITIHomeData||window.Services?.fuse)){const html=dailyHtml();if(daily.innerHTML!==html)daily.innerHTML=html;delete daily.dataset.itiStart;}
     if(!progress)return;
-    if(progress.dataset.itiStart){progress.innerHTML=progressHtml();delete progress.dataset.itiStart;}
-    if(!window.Services?.fuse){
-      const last=docLocal("last_question",null),ids=window.ITIHomeData?.publishedIds;
-      if(last&&typeof last.title==="string"&&Number.isSafeInteger(Number(last.id))&&Array.isArray(ids)&&ids.includes(Number(last.id))){const title=$("#learn-recent-title",progress),resume=$("#learn-resume",progress);if(title&&resume){title.textContent="最近学习："+last.title;resume.href="/question/"+Number(last.id);resume.textContent="继续查看最近一题 →";}}
-      return;
-    }
-    try {
-      const history=await Services.getHistories();
-      if (!progress.isConnected) return;
-      const recent=history.find(row=>row.q?.status==="published" && Number.isSafeInteger(Number(row.q.id)));
-      if (recent) {
-        $("#learn-recent-title",progress).textContent="最近学习："+recent.q.title;
-        $("#learn-resume",progress).href="/question/"+Number(recent.q.id);
-        $("#learn-resume",progress).textContent="继续查看最近一题 →";
-      }
-    } catch (_) {}
+    const html=progressHtml();
+    if(!progress.contains(document.activeElement)&&progress.innerHTML!==html)progress.innerHTML=html;
+    delete progress.dataset.itiStart;
   }
   const updateTypes={feature:"新功能",improve:"体验优化",fix:"问题修复"};
   const updateCategories={all:"全部",learn:"学习",interview:"面试",tools:"工具",site:"全站"};
@@ -173,7 +209,7 @@ window.LearningHub = (() => {
   function updates(beforeFooter = "") {
     const records=window.ITI_RELEASE?.homeUpdates||[];
     return '<section class="learn-updates">'+section("最近更新","查看全部更新","/updates")+
-      '<div class="learn-updates-list">'+records.map((r,i)=>'<article class="update-row"><time datetime="'+esc(r.date)+'">'+updateDate(r)+'</time><div class="update-row-main"><div class="update-title"><b>'+esc(r.title)+'</b>'+updateBadge(r)+(i===0?'<span class="update-new">NEW</span>':"")+'</div><small>'+esc(r.summary)+'</small></div>'+updateAction(r,true)+'</article>').join("")+'</div>'+beforeFooter+'<div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
+      '<div class="learn-updates-list">'+records.map((r,i)=>'<article class="update-row"><time datetime="'+esc(r.date)+'">'+updateDate(r)+'</time><div class="update-row-main"><div class="update-title"><b>'+esc(r.title)+'</b>'+updateBadge(r)+(i===0?'<span class="update-new">NEW</span>':"")+'</div></div>'+updateAction(r,true)+'</article>').join("")+'</div>'+beforeFooter+'<div class="learn-footer"><span>IT智汇 · 让学习、面试与实践连接起来</span>'+link("/about","联系与建议")+link("/feedback","我的题目反馈")+link("/privacy","隐私政策")+'</div></section>';
   }
   async function mountUpdates(query={}){
     document.title="更新日志 · IT智汇";
@@ -212,9 +248,35 @@ window.LearningHub = (() => {
   function routeCards() {
     return '<div class="learn-path-grid">'+paths.map(p=>'<a class="learn-path" href="/learn?role='+p.id+'"><span class="learn-path-icon learn-'+p.color+'">'+icon(p.ic)+'</span><h3>'+p.name+'</h3><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.slice(0,4).map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-path-foot"><span>'+new Set(read().done.filter(x=>x.startsWith(p.id+":"))).size+' / 3 阶段完成</span><b>查看路线 '+icon("chevronRight")+'</b></div></a>').join("")+'</div>';
   }
+  function audition(p,query){
+    const cases={
+      devops:["发布后部分请求返回 502","健康检查通过还会在哪一层失败","只有一个可用区异常，怎么验证","按区域比较上游超时、版本和流量，先隔离异常副本，再核对错误率与延迟。"],
+      java:["用户双击支付后收到两次扣款通知","订单号怎样约束并发写入","回调先于接口返回怎么办","区分通知重复和实际扣款，核对流水，使用唯一业务键和条件状态变更，异常进入对账。"],
+      frontend:["切换筛选条件后列表偶尔退回旧结果","异步请求如何影响渲染顺序","取消请求后旧回调仍执行怎么办","记录请求序号和筛选快照，用最新序号约束状态写入，模拟逆序返回并检查加载状态。"],
+      ai:["客服助手引用过期政策","如何区分召回错误和生成错误","新旧两版都召回时怎么办","检查生效日期、文档版本和引用段落，在检索前筛选有效版本，冲突时暂停作答并回归测试。"],
+      dba:["大客户查历史订单耗时翻倍","索引顺序如何影响范围查询","小客户查询反而更快，说明什么","对比相同参数下的执行计划、扫描行数和数据分布，灰度验证读延迟与写入开销。"],
+      testing:["优惠叠加后退款少了一分钱","哪个环节需要约定舍入精度","拆成两次退款怎么测","明确分摊和尾差规则，覆盖多次部分退款、重复请求与边界值，核对累计退款和原始实付。"],
+      "llm-support":["客户批量调用模型时出现 429","如何区分请求数限制和 Token 限制","请求数减半后仍报错怎么办","按时间窗口核对响应提示、配额和实际用量，控制并发与重试上限，向客户反馈成功率和下一次更新时间。"],
+      "bigdata-support":["报表延迟但上游仍在写入","分区积压与端到端延迟有什么区别","只有单个分区积压，扩容有用吗","比较分区流量、消费速度和下游写入耗时，验证热点键，恢复后检查数据完整性。"],
+      "ai-annotation":["两位标注员对同一答案判断相反","如何区分证据不足与事实矛盾","一半答案有依据怎么办","按原子事实对齐证据，区分未提及和明确冲突，记录仲裁样例，用独立样本复检一致性。"]
+    };
+    const [scene,tech,follow,guide]=cases[p.id];
+    const modes=[["技术面",tech+"？","请举一个能推翻你判断的例子。"],["项目面","如何设计一个项目来减少这类问题？","你负责哪一步，用什么指标验收？"],["场景面","你先确认什么，如何降低影响？","怎样确认问题已经恢复？"],["综合面",tech+"？请再说明应对方案。","如何向非技术同事解释影响和后续计划？"]];
+    $(".learn-role-head").insertAdjacentHTML("afterend",'<details class="learn-card" id="try-role" '+(query.section==="audition"?"open":"")+'><summary>岗位面试练习 · '+scene+'</summary><label>练习类型 <select id="try-type">'+modes.map(([name],i)=>'<option value="'+i+'">'+name+'</option>').join("")+'</select></label><p id="try-ask"></p><label>先用自己的话回答，草稿仅在当前页面保留<textarea rows="4" maxlength="3000" id="try-draft"></textarea></label><button class="learn-action" id="try-next" type="button">查看追问</button><div id="try-result" aria-live="polite"></div></details>');
+    const mode=$("#try-type"),out=$("#try-result"),draft=$("#try-draft"),answers=[];
+    let i=0;
+    mode.onchange=()=>{
+      answers[i]=draft.value;i=Number(mode.value);draft.value=answers[i]||"";
+      $("#try-ask").textContent=scene+"。"+modes[i][1];out.innerHTML="";
+    };
+    $("#try-next").onclick=()=>{out.innerHTML="<p>追问一 · "+follow+"？</p><p>追问二 · "+modes[i][2]+"</p><details><summary>对照回答要点</summary><p>"+guide+"</p><p>自查有没有说清判断依据、处理顺序和验证方法。练习经历请注明模拟。</p></details>";};
+    mode.onchange();
+  }
   function roleView(p) {
     const d=read();
-    return '<div class="learn-role-head"><a href="/learn">‹ 全部岗位路线</a><h2>'+p.name+'</h2><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-actions">'+(p.pos?link("/position/"+p.pos,p.related?"相关岗位题单":"岗位题单","learn-action")+link("/roadmap/"+p.pos,p.related?"相关刷题计划":"岗位刷题计划")+link("/mock?pos="+p.pos,p.related?"相关模拟面试":"模拟面试"):'')+(p.lab?link("/learn?lab="+p.lab,"岗位专属模拟练习","learn-action"):'')+'</div>'+(p.related?'<p class="learn-intro">现有题库关联相近技术方向，尚非独立岗位题库。</p>':!p.pos?'<p class="learn-intro">该岗位专用题库待建设，先通过岗位模拟练习和关联教程掌握方法。</p>':'')+'</div>'+
+    const active=focusRole()?.id===p.id;
+    const action='<button type="button" id="set-focus" class="learn-action" aria-pressed="'+active+'">'+(active?'取消学习目标':'设为学习目标')+'</button><span role="status" id="focus-msg">'+(active?'已设为本机目标':'在本机生成今日任务')+'</span>';
+    return '<div class="learn-role-head"><a href="/learn">‹ 全部岗位路线</a><h2>'+p.name+'</h2><p>'+p.desc+'</p><div class="learn-skills">'+p.skills.map(s=>'<span>'+s+'</span>').join("")+'</div><div class="learn-actions">'+action+link(trial(p),p.related||!p.pos?'岗位情景面试':'模拟面试')+(areas[p.id]?link('/ai?view=career&role='+areas[p.id],'能力自测'):'')+(p.pos?link('/position/'+p.pos,p.related?(p.id==='llm-support'?'拓展题 · 模型部署':'拓展题 · 大数据工程师'):'岗位题单')+link('/roadmap/'+p.pos,p.related?'拓展刷题计划':'岗位刷题计划'):'')+(p.lab?link("/learn?lab="+p.lab,"岗位专属模拟练习","learn-action"):'')+'</div>'+(p.related?'<p class="learn-intro">现有题库关联相近技术方向，尚非独立岗位题库。</p>':!p.pos?'<p class="learn-intro">该岗位专用题库待建设，先通过岗位模拟练习和关联教程掌握方法。</p>':'')+'</div>'+
       '<div class="learn-sources"><b>招聘样本依据</b><p>检索日期：'+date+'。根据 BOSS 直聘公开索引的岗位描述归纳技能，不是实时招聘列表或全市场统计；学习顺序及项目为本站原创建议。职业要求因公司与资历而异。</p><div>'+p.sources.map(([name,url])=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+name+' ↗</a>').join("")+'</div></div>'+
       '<div class="learn-stages">'+p.stages.map(([name,desc,lessons,task],i)=>'<article class="learn-stage"><div class="learn-stage-number">0'+(i+1)+'</div><div class="learn-stage-main"><h3>'+name+'</h3><p>'+desc+'</p><div class="learn-lesson-links">'+lessons.map(([label,slug])=>link("/docs/"+slug,label+" "+icon("chevronRight"))).join("")+'</div><div class="learn-outcome"><b>验收项目</b><p>'+task+'</p><label><input type="checkbox" data-learn-stage="'+p.id+':'+i+'" '+(d.done.includes(p.id+":"+i)?"checked":"")+'/> 我已完成本阶段（自我记录）</label></div></div></article>').join("")+'</div><p class="learn-status" role="status" id="learn-stage-status"></p>';
   }
@@ -232,10 +294,24 @@ window.LearningHub = (() => {
       '<div class="learn-card learn-compact" id="learn-progress">'+progressHtml()+'</div><section id="learn-routes">'+section("岗位学习路线","岗位题库","/position")+(p?roleView(p):'<p class="learn-intro">九大岗位方向。技能来自招聘样本，路线和验收任务由本站整理；不是对学历或录用结果的承诺。</p>'+routeCards())+'</section>'+
       '<section id="learn-practice">'+section("实战情景练习","精选实战题","/questions?quality=curated")+'<p class="learn-intro">根据模拟现场证据选择合理操作，得到解释与关联教程。真实系统实践须在自己的测试环境进行。</p>'+(l?labView(l):labCards())+'</section>'+
       '<section>'+section("更多学习资源","全部技术教程","/docs")+listLinks()+'</section></div>');
+    if(p){
+      const btn=$("#set-focus");
+      btn.onclick=()=>{
+        const on=btn.getAttribute("aria-pressed")==="true";
+        try{
+          localStorage.setItem(focusKey,JSON.stringify({id:on?"":p.id,at:Date.now()}));
+          btn.textContent=on?"设为学习目标":"取消学习目标";btn.setAttribute("aria-pressed",String(!on));
+          $("#focus-msg").textContent=on?"已取消本机目标":"已生成任务，回首页或我的学习查看";
+          refresh();
+        }catch(_){$("#focus-msg").textContent="本机无法保存，仍可继续学习。";}
+      };
+      audition(p,query);
+    }
     $$("[data-learn-stage]").forEach(box=>box.onchange=()=>{
       const d=read(), key=box.dataset.learnStage;
       d.done=d.done.filter(x=>x!==key); if(box.checked)d.done.push(key);
       const ok=save(d); if(!ok)box.checked=!box.checked;
+      if(ok&&focusRole()?.id===p.id)try{localStorage.setItem(focusKey,JSON.stringify({id:p.id,at:Date.now()}));}catch(_){}
       $("#learn-stage-status").textContent=ok?"本机进度已更新":"本机存储不可用，进度未保存。";
       $("#learn-progress").innerHTML=progressHtml(); refresh();
     });
@@ -249,7 +325,10 @@ window.LearningHub = (() => {
     });
     refresh();
     if(l || query.section==="practice") requestAnimationFrame(()=>$("#learn-practice")?.scrollIntoView({block:"start"}));
-    else if(p) requestAnimationFrame(()=>$("#learn-routes")?.scrollIntoView({block:"start"}));
+    else if(p) requestAnimationFrame(()=>{
+      const target=query.section==="audition"?$("#try-role"):/^[012]$/.test(query.stage)?document.querySelectorAll(".learn-stage")[Number(query.stage)]:null;
+      (target||$("#learn-routes"))?.scrollIntoView({block:"start"});
+    });
   }
-  return { homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
+  return { routes:paths, focusRole, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
 })();

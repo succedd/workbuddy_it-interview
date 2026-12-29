@@ -1,5 +1,5 @@
 # Isolated tool workspace. Only builds and tests local fixtures.
-name: ITI AI learning modules 20261229e
+name: ITI Site journeys 20261230a
 on:
   push:
     branches: ['qa/iti-tool-experience-20261228']
@@ -67,8 +67,8 @@ jobs:
           python-version: '3.12'
       - uses: actions/checkout@v4
         with:
-          ref: 957bdf6f136a4661f3274f2c47a3c6283f0f9812
-          path: qa-previous-j
+          ref: 3ba4347aaab62c4364acc2ff5d8c7a8ed05fcf06
+          path: qa-previous-k
           persist-credentials: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
@@ -109,11 +109,11 @@ jobs:
             /data/shards/
             /data/ai-revision-publication.json
             /data/ai-revision-index/
-      - name: Build exact publicly deployed J in isolation
-        working-directory: qa-previous-j
+      - name: Build exact publicly deployed K in isolation
+        working-directory: qa-previous-k
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 957bdf6f136a4661f3274f2c47a3c6283f0f9812
+          test "$(git rev-parse HEAD)" = 3ba4347aaab62c4364acc2ff5d8c7a8ed05fcf06
           test ! -e data/local-backup.json
           npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
           node tools/build-pages.mjs
@@ -132,11 +132,11 @@ jobs:
         run: |
           set -euo pipefail
           python tools/bundle-css.py --write
-          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261229d")throw Error("expected source J");const out=d.replace(/("releaseVersion":\s*)"20261229d"/,"$1\"20261229e\"");if(JSON.parse(out).releaseVersion!=="20261229e")throw Error("missing receipt");fs.writeFileSync(f,out)'
+          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261229e")throw Error("expected source K");const out=d.replace(/("releaseVersion":\s*)"20261229e"/,"$1\"20261230a\"");if(JSON.parse(out).releaseVersion!=="20261230a")throw Error("missing receipt");fs.writeFileSync(f,out)'
           node tools/quality-artifacts-v2.mjs --write
           env -u CI ITI_PREPARE_HISTORY=1 node tools/build-pages.mjs
           node tools/pack-previous-release.mjs "$ITI_CI_PREVIOUS_DIST" dist
-          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261229d/qa/release-manifest.json
+          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261229e/qa/release-manifest.json
           node tools/build-pages.mjs
           cmp "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json
           cmp "$ITI_CI_PREVIOUS_DIST/data/version.json" dist/data/version.json
@@ -157,7 +157,7 @@ jobs:
       - name: Collect generated public files for release preparation
         run: |
           set -euo pipefail
-          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261229d
+          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261229e
           git diff --cached --stat
           git diff --cached --name-only -z | tar --null -T - -czf "$RUNNER_TEMP/iti-generated.tar.gz"
       - uses: actions/upload-artifact@v4

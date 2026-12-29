@@ -418,7 +418,7 @@
     ['查端口和协议','服务、HTTP 状态码、带宽',['ports','proRef','speed']],
     ['分析网页速度','本站耗时、HAR 慢请求',['timing','proHar']]
   ];
-  const displayNames={ports:'查端口用途',guide:'排查向导',timing:'本站打开耗时',logs:'粘贴日志',commands:'命令助手',proDiag:'诊断报告',proPlan:'高级 IP 规划',proHar:'导入 HAR',proRef:'协议与工程计算'};
+  const displayNames={ports:'查端口对应的服务',guide:'排查向导',timing:'本站打开耗时',logs:'分析报错日志',commands:'命令助手',proDiag:'诊断报告',proPlan:'高级 IP 规划',proHar:'导入 HAR',proRef:'协议与工程计算'};
   const label=id=>displayNames[id]||toolById[id][1];
   const tabs=sections.map(([title,desc],i)=>'<button type="button" data-family="'+i+'" aria-pressed="false"><b>'+title+'</b><span>'+desc+'</span></button>').join('');
   const buttons=sections.flatMap(([, ,ids])=>ids).map(id=>'<button type="button" '+(proModules[id]?'data-pro-cat':'data-cat')+'="'+id+'" aria-pressed="false">'+label(id)+'</button>').join('');
@@ -426,10 +426,10 @@
     if(!el || !el.addEventListener)throw new TypeError('需要有效的挂载节点');
     if(typeof el.__lnDispose==='function')el.__lnDispose();
     el.innerHTML='<div class="ln-box ln-engineer ln-task-view">'+
-      '<label class="ln-search"><span>找工具</span><input type="search" data-search placeholder="例如 网站打不开、子网掩码、443、HAR" maxlength="70" autocomplete="off"></label>'+
+      '<label class="ln-search"><span>遇到什么问题？</span><input type="search" data-search placeholder="例如 网站打不开、子网掩码、443、HAR" maxlength="70" autocomplete="off"></label>'+
       '<div class="ln-favorites" hidden><b>我的收藏</b><div data-favorite-list></div></div>'+
       '<nav aria-label="按任务选择" class="ln-family">'+tabs+'</nav>'+
-      '<div class="ln-current"><b data-section-title>常用工具</b><nav aria-label="可用工具" class="ln-choices">'+buttons+'<button type="button" data-connect hidden>排查端口连通性</button></nav>'+
+      '<div class="ln-current"><b data-section-title>常用工具</b><nav aria-label="可用工具" class="ln-choices">'+buttons+'<button type="button" data-connect hidden>端口连不上？看排查步骤</button></nav>'+
       '<button type="button" data-favorite-toggle aria-pressed="false" hidden>收藏当前工具</button></div>'+
       '<div class="ln-favorite-note" role="status" data-favorite-status></div>'+
       '<p class="ln-nohits" role="status" hidden>未找到工具，试试「打不开」「IP」「端口」或「带宽」。</p><div class="ln-panels"></div>'+
@@ -583,11 +583,11 @@
       let ids=fullCategories.filter(([id,...row])=>words.every(w=>(row.join(' ')+' '+label(id)).toLowerCase().includes(w))).map(x=>x[0]);
       const ext=words.every(w=>'全国三网拨测 三网测速 外部服务 itdog 多节点 线路测速 网站访问性能 电信 移动 联通'.includes(w));
       if(/^(网站|网页)?(打不开|打开慢|打开很慢|访问慢)$|^网络慢$|^上不了网$|^断网$/.test(q))ids=['guide'];
-      if(/^(端口|端口查询|查端口|端口号|查端口用途|ports?)$/.test(q))ids=['ports'];
+      if(/^(端口|端口查询|查端口|端口号|查端口对应的服务|ports?)$/.test(q))ids=['ports'];
       if(/^(子网掩码|掩码|网段计算|ip计算|cidr)$/.test(q))ids=['addr'];
       if(/^(丢包|延迟|ping|dns)$/.test(q))ids=['commands','logs','proDiag'];
       if(/^\d{1,5}$/.test(q)&&Number(q)<=65535)ids=['ports'];
-      if(q==='端口连通性'||q==='排查端口连通性'){openTool('proDiag',true);return;}
+      if(q==='端口连通性'||q==='端口连不上？看排查步骤'){openTool('proDiag',true);return;}
       menu(ids,'搜索结果');
       find('.ln-external').hidden=!ext;find('.ln-nohits').hidden=!!ids.length||ext;
       if(ids.length===1){

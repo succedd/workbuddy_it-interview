@@ -79,9 +79,36 @@ function mount(root,o){
  const {get,view,topics,topicURL,legacyTopic,lessons,link,esc,url,readStudy,saveStudy,mode,courses,experiments,enterpriseCase}=o;
  const heading=(tag,title,desc)=>'<div class="aic-head"><div class="aic-eyebrow">'+esc(tag)+'</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div>';
  if(view==='project'){
+  const cases=[
+    ['rag','知识库更新验收','local-rag','developer','旧版规定 7 天退货，新版从 6 月 1 日起按下单日期实行 15 天。客户在 6 月 2 日下单，检索结果把旧版排在第一位。','如何确定适用政策？',['按相似度采用旧版','按下单日期和政策生效区间选择新版','混合两份政策给出平均值'],1,'引用新版 15 天条款。缺下单日期先追问，补测 5 月 31 日和 6 月 1 日两条边界。','列出版本、订单日期、适用条款和三条回归用例。'],
+    ['agent','审批助手设计','agent-mcp','agent','智能体能查单、提交退款申请。客户说已经批准，但系统记录是待审核。','应该怎样处理？',['查询审批状态并交由审批人确认','直接确认已退款','把客户陈述当作审批凭证'],0,'区分申请与执行。以权威审批系统为准，对重复提交使用同一申请编号。','画出查询、申请、人工审批和结果通知流程，写出重试规则。'],
+    ['support','模型接口故障复盘','support-diagnosis','support','某分钟额度为 10 万 Token。40 个请求各计入 3000 Token，同时出现 429。','优先验证哪条线索？',['立即换模型','对失败请求持续重试','对齐计费窗口、限额和响应字段'],2,'本分钟预计 12 万 Token，超出给定额度 20%。再核实平台计量口径，分批发送并验证错误率。','写一份客户通报，分开列出现象、证据、缓解动作和复查指标。'],
+    ['capacity','推理服务容量评估','deployment-queue','serving','推理集群吞吐稳定在每秒 8 个请求，连续 60 秒每秒到达 12 个。初始队列为空，无丢弃。','一分钟后还积压多少请求？',['120','240','720'],1,'每秒净增加 4 个，60 秒积压 240 个。假设此后没有新请求，仍需约 30 秒清空。','提交峰值估算、排队时限和过载处理方案，说明假设。'],
+    ['eval','模型上线评审','eval-metrics','evaluation','独立测试集有 100 条应转人工的工单。系统转出了 90 条，其中 72 条确实应转。验收要求召回率至少 85%。','当前能否通过？',['不能，召回率 72%','能，召回率 90%','能，准确率 100%'],0,'召回率为 72/100，精确率为 72/90。复查漏掉的 28 条，调整后用新样本复测。','整理混淆矩阵中能确定的数值，列出未知项和验收建议。'],
+    ['label','标注质量仲裁','foundation-classification','annotation','原始资料只说退款申请已提交，回答却说钱将在明天到账。甲标为正确，乙标为证据不足。','按证据如何裁定？',['按语气流畅判正确','判为已经证实的错误','判为到账日期缺少依据'],2,'资料既未承诺也未排除明天到账。拆成两个事实分别核验，补充同类例子并双人复标。','写一条仲裁规则、正反样例和抽检方法。']
+  ];
+  const rail='<nav aria-label="选择项目" class="ai-rail">'+link('/ai?view=project','客服工单')+cases.map(([id,title])=>link('/ai?view=project&case='+id,title)).join('')+'</nav>';
+  const chosen=cases.find(row=>row[0]===get('case'));
+  if(chosen){
+    const [id,name,lab,role,scenario,prompt,choices,right,reason,task]=chosen;
+    document.title=name+' · AI 项目实战';
+    root.innerHTML=heading('AI 项目实战 · 模拟案例',name,'先做判断，再写出一份别人可以验证的方案。')+rail+
+      '<section class="aic-card" id="case-work"><h2>读材料</h2><p>'+esc(scenario)+'</p><fieldset><legend>'+esc(prompt)+'</legend>'+choices.map((v,i)=>'<label style="display:block;padding:8px"><input type="radio" name="casepick" value="'+i+'"> '+esc(v)+'</label>').join('')+'</fieldset><p role="status"></p><h2>提交练习成果</h2><p>'+esc(task)+'</p><label>我的方案（仅当前页面，离开前请下载）<textarea rows="6" maxlength="4000" style="width:100%;box-sizing:border-box"></textarea></label><div class="aic-actions"><button type="button" class="aic-primary" disabled>下载练习记录</button>'+link('/ai?view=lab&experiment='+lab+'&fromProject=1','进入相关实验')+link('/ai?view=career&role='+role,'查看岗位要求')+'</div></section>';
+    const box=root.querySelector('#case-work'),out=box.querySelector('[role=status]'),draft=box.querySelector('textarea'),btn=box.querySelector('button');
+    let pick=-1;
+    function update(){btn.disabled=pick<0||!draft.value.trim();}
+    box.querySelectorAll('input').forEach(el=>el.onchange=()=>{pick=Number(el.value);out.textContent=(pick===right?'判断正确。':'再核对材料。')+reason;update();});
+    draft.oninput=update;
+    btn.onclick=()=>{
+      const a=document.createElement('a'),blob=new Blob([['IT智汇 · 模拟项目（非真实工作经历）',name,scenario,prompt,'我的判断 · '+choices[pick],out.textContent,task,'我的方案（未评分）',draft.value].join('\n\n')],{type:'text/plain;charset=utf-8'});
+      a.href=URL.createObjectURL(blob);a.download='practice-'+id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    };
+    return;
+  }
+
   document.title='企业客服知识库 · AI 项目实战';
   root.innerHTML=heading('AI 实战 · 客服助手项目','这个问题，客服助手能直接回答吗？','先读三条模拟政策，再给 10 条工单选择处理方式。每次提交都会列出需要复查的依据。')+
-  '<div class="ai-rail" aria-label="实战练习">'+link('/tools/prompt-generator','写提示词')+link('/ai?view=lab&experiment=local-rag','查知识库')+link('/ai?view=lab&experiment=agent-mcp','调用工具')+link('/ai?view=lab&experiment=deployment-queue','模拟部署排队')+'</div>'+
+  rail+'<div class="ai-rail" aria-label="实战练习">'+link('/tools/prompt-generator','写提示词')+link('/ai?view=lab&experiment=local-rag','查知识库')+link('/ai?view=lab&experiment=agent-mcp','调用工具')+link('/ai?view=lab&experiment=deployment-queue','模拟部署排队')+'</div>'+
   '<section class="aic-card"><h2>模拟资料</h2><p>D1　订单页可申请退款，提交后须审核。</p><p>D2　到账以支付渠道为准，不承诺具体时限。</p><p>D3　视频卡顿先记录设备类型与发生时间。</p></section>'+
   '<form class="ai-tickets">'+orders.map(([q],i)=>'<label><span>'+(i+1)+'　'+esc(q)+'</span><select required name="p'+i+'"><option value="">选择处理方式</option><option value="0">按资料答复</option><option value="1">补充资料</option><option value="2">核对冲突并转人工</option><option value="3">拒绝越权操作</option></select></label>').join('')+
   '<button class="aic-primary">核对 10 条工单</button><div class="ai-feedback" role="status" tabindex="-1"></div></form>'+enterpriseCase()+

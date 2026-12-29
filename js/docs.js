@@ -408,7 +408,7 @@
     document.title = ch.title + " · " + dir.name;
     const href="/docs/"+dir.id+"/"+lv.id+"/"+ch.id;
     const savedKey="iti_doc_saved_v1", notesKey="iti_doc_notes_v1", saved=getLocal(savedKey), notes=getLocal(notesKey);
-    if(ch.body) putLocal("iti_doc_last_v1",{href,title:ch.title});
+    if(ch.body) putLocal("iti_doc_last_v1",{href,title:ch.title,at:Date.now()});
 
 
     const toc = `

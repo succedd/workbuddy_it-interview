@@ -35,7 +35,7 @@ const budget={
  '/js/recorder-trim.js':25*1024,
 };
 for(const [p,ceiling] of Object.entries(budget))check(m.assets[p]&&m.assets[p].bytes<=ceiling,'size ceiling '+p+' '+m.assets[p]?.bytes+' ≤ '+ceiling);
-const initial=read(dist,'index.html'),raw=initial.toString('utf8'),hero=raw.indexOf('从学习、面试到实际工作'),brand=raw.indexOf('aria-label="IT智汇首页"');
+const initial=read(dist,'index.html'),raw=initial.toString('utf8'),hero=raw.indexOf('学会一项技术，胜任一个岗位'),brand=raw.indexOf('aria-label="IT智汇首页"');
 check(initial.length<=52*1024&&gzipSync(initial).byteLength<=18*1024&&brotliCompressSync(initial).byteLength<=14.5*1024&&m.documents['/screen-recorder.html'].bytes<=32*1024,'startup raw/gzip/br ceilings, no large initial document');
 check(brand>0&&hero>brand&&raw.indexOf('window.ITI_RELEASE=')>hero&&gzipSync(Buffer.from(raw.slice(0,hero+20))).length<=6*1024,'real native hero precedes full release manifest, early compressed prefix budget');
 check(raw.includes('data-iti-first="1"')&&raw.includes(info.records[0].title)&&raw.includes('integrity="sha256-'),'native current page and deferred integrity markup');

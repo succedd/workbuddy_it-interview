@@ -154,20 +154,20 @@ window.Hub = (() => {
   function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
   function homeMarkup(roles=[],staticMode=false) {
     return `<div id="hub-content"${staticMode?' data-iti-first="1"':''}>
-      <header class="hub-home-title"><h1>从学习、面试到实际工作</h1><p>IT智汇 · 一个网站连接 IT 学习、求职与实用工具</p></header>
+      <header class="hub-home-title"><h1>学会一项技术，胜任一个岗位</h1><p>选岗位，跟着路线练实战，再用模拟面试检验所学。</p></header>
       <form id="hub-search" role="search" action="/questions">
         ${icon("search")}
-        <input type="search" name="q" aria-label="搜索面试题、岗位或工具" placeholder="搜索面试题、岗位或工具" autocomplete="off" maxlength="100" required>
+        <input type="search" name="q" aria-label="搜岗位、教程、实验、面试题或工具" placeholder="搜岗位、教程、实验、面试题或工具" autocomplete="off" maxlength="100" required>
         <button type="submit">搜索</button>
         <div id="hub-results" hidden></div>
       </form>
       <div class="hub-entries hub-three">
         <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
-          <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
+          <p>招聘导向的岗位路线与实战练习</p><span>按岗位学习${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-aistudy" data-ai-home-entry href="/ai"><h2>AI 学习</h2>
-          <p>入门短课、互动实验与实战</p><span>开始学 AI${icon("chevronRight")}</span></a>
+          <p>入门短课、互动实验与实战</p><span>从零学 AI${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
-          <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
+          <p>岗位题单、刷题练习与模拟面试</p><span>准备面试${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
           <p>网络排查、代码预览与录屏</p><span>打开工具箱${icon("chevronRight")}</span></a>
       </div>
@@ -179,13 +179,13 @@ window.Hub = (() => {
           ["llm-support","sparkles","大模型技术支持"],["bigdata-support","layers","大数据技术支持"],["ai-annotation","check","AI 数据标注"]
         ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
       </section>
+      <details id="hub-positions"${roles.length?"":" hidden"}><summary>按岗位直接练题</summary><a href="/position">全部岗位题单 →</a>
+        <div class="hub-roles">${rolesMarkup(roles)}</div>
+      </details>
       <section>${heading("特色工具", "全部工具", "/tools")}
         <div class="hub-tools featured-tools">${toolLinks(featured,staticMode,true)}</div>
       </section>
-      <section id="hub-positions"${roles.length?"":" hidden"}>${heading("面试岗位", "全部岗位", "/position")}
-        <div class="hub-roles">${rolesMarkup(roles)}</div>
-      </section>
-      ${LearningHub.updates(visitEntry())}
+      ${LearningHub.updates()}
     </div>`;
   }
   function home(getRoles) {
@@ -195,7 +195,7 @@ window.Hub = (() => {
     updateFeaturedBadges();
     LearningHub.bindUpdateTheme();
     bindSearch();
-    bindVisitEntry();
+
     refresh(getRoles);
   }
 
@@ -282,6 +282,55 @@ window.Hub = (() => {
     const close = () => { clearTimeout(timer); box.hidden = true; };
     const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
     let suggestionIndex=null,suggestionRequest=null;
+    const actions=[
+      ['模拟面试 面试模拟 mock','模拟面试','/mock'],['刷题计划 备考计划','岗位刷题计划','/roadmap'],
+      ['错题 复习','错题重练','/review'],['面试题库 题库','面试题库','/questions'],
+      ['我的学习 进度','我的学习','/?view=study'],['学习 学习路线 岗位路线 IT学习','岗位学习路线','/learn'],
+      ['教程 技术教程','技术教程','/docs'],['实战练习','实战练习','/learn?section=practice'],
+      ['AI学习 AI入门 零基础AI','AI 入门','/ai'],['AI面试','AI 面试','/ai?view=interview'],
+      ['AI就业指南 就业指南 职业发展 转行 转型','AI 就业指南','/ai?view=career'],
+      ['招聘趋势 招聘数据','国内 AI 招聘趋势','/ai?view=career&tool=market'],
+      ['JD 求职助手','分析招聘要求','/ai?view=career&tool=jd'],['AI实战','AI 项目实战','/ai?view=project'],
+      ['实验室 AI实验室','AI 实验室','/ai?view=labs'],['工具 IT工具 工具箱','全部工具','/tools']
+    ];
+    const labs=[
+      ['RAG 知识库 检索 文档问答','知识库检索与拒答','local-rag'],
+      ['Agent 智能体 MCP 工具调用','智能体与工具调用','agent-mcp'],
+      ['GPU 模型部署 显存 KV缓存','显存与缓存估算','llm-kv'],
+      ['工单 大模型技术支持 API 429 排障','接口故障排查','support-diagnosis'],
+      ['模型评测 准确率 召回率','评测指标','eval-metrics'],
+      ['Docker 容器','新容器启动后无法访问应用','/learn?lab=docker'],
+      ['Linux 磁盘','删除文件后磁盘仍满','/learn?lab=linux'],
+      ['Kubernetes K8s Pod','Pod 一直等待','/learn?lab=k8s'],['SQL MySQL','订单查询突然变慢','/learn?lab=sql']
+    ];
+    const quick=[['rag','ai/mid/ai-rag','RAG 知识库问答'],['docker','devops/basic/devops-basic-1','容器与 Docker 基础'],['大模型技术支持','ai-support/basic/api-ticket','大模型 API 支持']];
+    const exactAction=q=>actions.find(([aliases])=>aliases.split(' ').some(x=>norm(x)===norm(q)));
+    let reading;
+    function discovery(value){
+      const q=norm(value),results=[],seen=new Set();
+      function add(type,path,label){
+        if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
+      }
+      const direct=exactAction(value);
+      if(direct)add('功能',direct[2],direct[1]);
+      for(const p of LearningHub.routes.filter(p=>norm(p.name).includes(q)||norm(p.id)===q||p.skills.some(x=>norm(x)===q)).slice(0,2))
+        add('路线','/learn?role='+p.id,p.name);
+      const docs=window.ITIDocsCatalog?.dirs||window.DOCS?.dirs;
+      for(const [tag,slug,title] of quick)if(tag===q)add('教程','/docs/'+slug,title);
+      if(docs){
+        const hits=[];
+        for(const d of docs)for(const l of d.levels)for(const c of l.chapters){
+          const title=norm(c.title);
+          const score=title===q?4:title.startsWith(q)?3:title.includes(q)?2:c.terms?.some(x=>norm(x)===q)?1:0;
+          if(score&&(c.hasBody||c.body))hits.push({score,path:'/docs/'+d.id+'/'+l.id+'/'+c.id,title:c.title});
+        }
+        for(const c of hits.sort((a,b)=>b.score-a.score).slice(0,3))add('教程',c.path,c.title);
+      }
+      for(const [keys,title,id] of labs.filter(([s])=>norm(s).includes(q)).slice(0,2))
+        add('实战',id.startsWith('/')?id:'/ai?view=lab&experiment='+id,title);
+      for(const [keys,title,url] of actions.filter(([s])=>norm(s).includes(q)).slice(0,2))add('功能',url,title);
+      return results;
+    }
     function suggestionsData(){
       if(suggestionIndex)return Promise.resolve(suggestionIndex);
       if(!suggestionRequest)suggestionRequest=Promise.all([U.loadScript("Fuse","/vendor/fuse.min.js"),U.loadScript("Search","/js/search.js"),U.loadScript("ITISuggestData","/js/docs/lazy-suggest.js")]).then(()=>{
@@ -292,9 +341,13 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
-        .map(t => row("工具", toolURL(t,term), t.title));
-      if (["学习","学习路线","教程","实战练习","岗位路线"].some(s=>s.includes(term) || term.includes(s))) list.push(row("学习", "/learn", "IT学习 · 岗位成长路线"));
+      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+        .map(t => row("工具", toolURL(t,term), t.title)));
+      if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
+        reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
+          if(input.isConnected&&input.value.trim()&&document.activeElement===input)suggest(false);
+        }).catch(()=>{reading=null;});
+      }
       if (window.Services?.fuse) {
         const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
           Services.posFullName(p).toLowerCase().includes(term)).slice(0, 2);
@@ -313,7 +366,7 @@ window.Hub = (() => {
         let count=0;for(const [id] of Search.run(suggestionIndex.fuse,value)){const q=suggestionIndex.questions.get(id);if(q)list.push(row("面试题","/question/"+q.id,q.title));if(q&&++count===4)break;}
       }else if(allowLoad&&window.__ITI_PUBLIC_LIGHT_SHELL__){
         list.push('<div role="status" class="muted" style="font-size:12px;padding:8px">正在准备公开题目与岗位建议；可直接进入完整搜索。</div>');
-        suggestionsData().then(()=>{if(input.isConnected&&input.value.trim()===value&&form.contains(document.activeElement))suggest(false);}).catch(()=>{if(input.isConnected&&input.value.trim()===value)suggest(false);});
+        suggestionsData().then(()=>{if(input.isConnected&&input.value.trim()===value&&document.activeElement===input)suggest(false);}).catch(()=>{if(input.isConnected&&input.value.trim()===value)suggest(false);});
       }
       list.push(row("题库", "/questions?q=" + encodeURIComponent(value), `搜索“${value}”的全部面试题`));
       box.innerHTML = list.join("");
@@ -335,17 +388,19 @@ window.Hub = (() => {
     form.onsubmit = e => {
       e.preventDefault();
       if (!input.value.trim()) return input.focus();
-      suggest(false);
+      suggest(true);
       const results = $$("a", box);
-      if (["学习","IT学习","学习路线","教程","实战练习","岗位路线"].includes(input.value.trim())) { if(window.App?.go) App.go("/learn");else location.assign("/learn"); return; }
-      const tool = catalog.filter(t => matches(t, input.value.trim().toLowerCase()));
-      const term=norm(input.value);
-      const exact=tool.find(t=>norm(t.title)===term||t.id===term);
-      if ((tool.length>1||["面试","模拟面试","网络","ai","运维","开发","时间","工具"].includes(term))&&tool.length) {
-        box.hidden=false;results[0].focus();return;
+      clearTimeout(timer);
+      const value=input.value.trim(),q=norm(value);
+      const direct=exactAction(value),tool=catalog.find(t=>norm(t.title)===q||t.id===q);
+      if(direct||tool){
+        const next=direct?direct[2]:toolURL(tool,value);
+        if(window.App?.go)App.go(next);else location.assign(next);
+        return;
       }
-      const first = term.length>1 && (tool.length===1 || exact) ? results[0] : results[results.length-1];
-      first.click();
+      if(results.length>1){box.hidden=false;box.scrollTop=0;return;}
+      if(!window.ITIDocsCatalog&&!window.DOCS?.dirs||(!window.Services?.fuse&&!suggestionIndex)){suggest();return;}
+      results[0]?.click();
     };
   }
 
@@ -740,5 +795,5 @@ window.Hub = (() => {
     return open();
   }
 
-  return { nav, chromeMarkup, homeMarkup, home, refresh, tools, ai };
+  return { visitEntry, bindVisitEntry, nav, chromeMarkup, homeMarkup, home, refresh, tools, ai };
 })();
