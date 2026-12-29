@@ -1,8 +1,23 @@
 {
-  "version": "20261229d",
-  "previous": "20261229c",
+  "version": "20261229e",
+  "previous": "20261229d",
   "date": "2026-12-29",
   "records": [
+    {
+      "id": "ai-career-guide",
+      "date": "2026-12-29",
+      "version": "20261229e",
+      "category": "learn",
+      "type": "feature",
+      "featured": true,
+      "title": "AI 就业指南",
+      "summary": "从已有经验选方向，勾选会做的事，找到下一门课。",
+      "href": "/ai",
+      "changes": [
+        "按 6 类背景推荐转型方向，支持 14 个岗位技能自测。",
+        "从学习计划进入实战和模拟面试，查看招聘标题中的常见技术词。"
+      ]
+    },
     {
       "id": "market-cached",
       "date": "2026-12-29",

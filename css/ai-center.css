@@ -177,3 +177,30 @@
 #ai-center-root .market-method :is(th,td){border-bottom:1px solid var(--border);padding:6px 1px}
 @media(max-width:800px){#ai-center-root .market-grid{grid-template-columns:1fr}}
 @media(max-width:580px){#ai-center-root .market-metrics{grid-template-columns:1fr 1fr;gap:8px}#ai-center-root .market-metrics div{padding:9px}#ai-center-root .market-metrics div:first-child{grid-column:1/-1}#ai-center-root .ai-market{padding:12px}}
+
+#ai-center-root .career-intro h1{font-size:clamp(24px,3vw,32px);margin:0 0 6px}
+#ai-center-root .career-intro p,#ai-center-root .path-note{color:var(--text-secondary);font-size:14px}
+#ai-center-root #career-plan{border:1px solid var(--border);background:var(--bg-elevated);border-radius:14px;margin:16px 0 22px;padding:20px;scroll-margin-top:90px;overflow-wrap:anywhere}
+#ai-center-root .path-choices{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:18px}
+#ai-center-root .path-choices button{font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--border);background:var(--bg-subtle);color:var(--text);border-radius:8px;cursor:pointer}
+#ai-center-root .path-choices [aria-pressed=true]{color:#fff;background:var(--c-primary);border-color:var(--c-primary);font-weight:600}
+#ai-center-root .path-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start;font-size:15px}
+#ai-center-root .path-list label{display:flex;align-items:baseline;gap:10px;cursor:pointer;min-height:44px;padding:9px 2px;border-bottom:1px solid var(--border);font-size:14px}
+#ai-center-root .path-list input{accent-color:var(--c-primary);width:17px;height:17px;min-width:17px;padding:0;margin:0;align-self:center}
+#ai-center-root .path-list label:has(:checked) b,#ai-center-root .path-progress{color:var(--c-primary);font-weight:650}
+#ai-center-root .path-next{background:var(--bg-subtle);padding:18px;border-radius:12px}
+#ai-center-root .path-result{padding-bottom:12px;border-bottom:1px solid var(--border)}
+#ai-center-root .path-result h3{font-size:19px;margin:6px 0}
+#ai-center-root .path-result .aic-primary{margin-top:8px}
+#ai-center-root .path-next .job-guide{margin-top:16px}
+#ai-center-root .ai-career .path-pick{margin-right:12px;font-size:14px;padding:7px 10px}
+#ai-center-root .ai-career .path-catalog{margin:22px 0 10px}
+#ai-center-root .path-note{margin-top:6px}
+@media(max-width:760px){#ai-center-root .path-main{grid-template-columns:minmax(0,1fr);gap:10px}#ai-center-root #career-plan,#ai-center-root .path-next{padding:12px}#ai-center-root .path-choices button{padding:8px}#ai-center-root .career-intro .job-filters{gap:6px}#ai-center-root .career-intro .job-filters button{padding:8px 10px}}
+#ai-center-root .path-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:18px}
+#ai-center-root .path-tools .ai-fold{margin:0;padding:9px 14px;font-size:15px}
+#ai-center-root .path-tools .ai-fold[open]{grid-column:1/-1}
+#ai-center-root .path-direct{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+#ai-center-root .path-direct select{font-size:16px}
+#ai-center-root .path-next textarea{display:block;max-width:100%;width:100%;padding:9px;border:1px solid var(--border-strong);border-radius:8px;background:var(--bg-elevated);color:var(--text);font-size:16px}
+@media(max-width:760px){#ai-center-root .path-tools{grid-template-columns:minmax(0,1fr)}#ai-center-root .path-direct select{width:100%}#ai-center-root .path-tools .ai-fold{padding:6px 10px;font-size:14px}}
