@@ -268,13 +268,14 @@ function market(root,{get,link,esc}){
    '</span><b>'+num(v)+'</b><meter aria-hidden="true" min="0" max="'+ranking[0].v+'" value="'+v+'"></meter></li>').join('')+'</ol>';
  }
  function render(m){
-  if(m.schema!==1||!Number.isSafeInteger(m.asOf)||!Number.isSafeInteger(m.count)||m.count<1||m.asOf*1000>Date.now()+600000||
+  if(m.schema!==1||!Number.isSafeInteger(m.asOf)||!Number.isSafeInteger(m.count)||m.count<1||m.asOf<1700000000||m.asOf>4102444800||
    ![[m.cities,39],[m.tags,12],[m.series,14],[m.types,3],[m.roles,14]].every(([a,n])=>Array.isArray(a)&&a.length===n&&a.every(v=>Number.isSafeInteger(v)&&v>=0&&v<=2000000))||sum(m.types)!==m.count)throw Error('invalid');
   const time=m.asOf*1000,week=sum(m.series.slice(7)),prev=sum(m.series.slice(0,7)),delta=week-prev;
   const days=n=>label(time-n*86400000);
   const metric=(title,value,small)=>'<div><span>'+title+'</span><strong>'+num(value)+'</strong><small>'+small+'</small></div>';
   const changes=delta===0?'与前一周持平':(delta>0?'比前一周多 ':'比前一周少 ')+num(Math.abs(delta))+' 条';
   out.innerHTML='<p class="market-meta">数据截至 '+date(time)+'（北京时间） · '+source+'</p>'+
+   (m.snapshot?'<p class="market-backup">暂时无法读取最新汇总，当前为已核验快照。 <a href="https://github.com/succedd/workbuddy_it-interview/blob/ai-market-data/market.json" target="_blank" rel="noopener noreferrer">核对汇总文件 ↗</a></p>':'')+
    (Date.now()-time>72*3600000?'<p class="market-old">数据已超过 72 小时，以下为历史样本。</p>':'')+
    '<div class="market-metrics">'+metric('近期样本',m.count,'去重后 · 39 城范围')+
    metric('近 7 天新收录',week,days(7)+' 至 '+days(1))+metric('前 7 天新收录',prev,days(14)+' 至 '+days(8))+'</div>'+
