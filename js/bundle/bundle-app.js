@@ -3409,7 +3409,7 @@ window.Hub = (() => {
         <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
           <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-aistudy" data-ai-home-entry href="/ai"><h2>AI 学习</h2>
-          <p>零基础短课、视频与互动实验</p><span>开始学 AI${icon("chevronRight")}</span></a>
+          <p>入门短课、互动实验与实战</p><span>开始学 AI${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
           <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
@@ -8266,7 +8266,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261228e","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"d2989860d7367450c53eead54123d8081dc50ffc982b94e7a9cbff048caccba2","manifestSha":"aa1711a4573b9b345bdd236793f2afef72538733ea3d8b6820e994ee85353a1f","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261228f","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"c6c3db091ae5923d7380b06b548440912d7fcb5ad35b65a7693601c3fd849419","manifestSha":"c341e39df0a6d0dbd79ff47b84672629c0eb4d0b604b10286aaa60fe2f188e67","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 

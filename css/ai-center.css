@@ -119,3 +119,18 @@
 #ai-center-root .ai-career .aic-actions{margin-top:15px}
 #ai-center-root .ai-rail{margin-bottom:18px}
 @media(max-width:360px){#ai-center-root .aic-tabs a{font-size:12px;padding:10px 0}}
+#ai-center-root .ai-career .aic-roles{align-items:start}
+#ai-center-root .ai-career .job-single{grid-template-columns:minmax(0,1fr)}
+#ai-center-root .ai-career [hidden]{display:none}
+#ai-center-root .ai-career summary{color:var(--c-primary);font-weight:600;cursor:pointer;padding:5px 0;overflow-wrap:anywhere}
+#ai-center-root .ai-career article h2{margin:10px 0 5px}
+#ai-center-root .ai-career .job-terms,#ai-center-root #job-count{font-size:14px;color:var(--text-secondary);margin:10px 0 14px}
+#ai-center-root .job-guide,#ai-center-root .job-sources section{border-top:1px solid var(--border);padding-top:8px;margin-top:12px}
+#ai-center-root .job-sources section h3{margin-top:4px}
+#ai-center-root .job-filters{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+#ai-center-root .job-filters button{font:inherit;font-size:14px;cursor:pointer;padding:9px 13px;background:var(--bg-elevated);color:var(--text);border-radius:20px;border:1px solid var(--border-strong)}
+#ai-center-root .job-filters button:is([aria-pressed=true],:hover){color:var(--c-primary);border-color:currentColor;background:var(--bg-subtle);box-shadow:inset 0 0 0 1px currentColor}
+#ai-center-root .ai-career .aic-filter label{flex:1 1 145px;min-width:0}
+#ai-center-root .ai-career .aic-filter input{width:100%;font-size:16px}
+#ai-center-root .ai-career .aic-card{overflow-wrap:anywhere}
+@media(max-width:700px){#ai-center-root .ai-career .aic-roles{grid-template-columns:1fr}}
