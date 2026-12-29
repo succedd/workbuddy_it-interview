@@ -1,8 +1,23 @@
 {
-  "version": "20261229b",
-  "previous": "20261229a",
+  "version": "20261229c",
+  "previous": "20261229b",
   "date": "2026-12-29",
   "records": [
+    {
+      "id": "ai-market-cn",
+      "date": "2026-12-29",
+      "version": "20261229c",
+      "category": "learn",
+      "type": "feature",
+      "featured": true,
+      "title": "国内 AI 招聘趋势",
+      "summary": "在职业发展里查看近期招聘样本、涉及城市和技术词。",
+      "href": "/ai",
+      "changes": [
+        "每 6 小时检查公开索引，仅展示汇总统计。",
+        "对比两个完整周的新收录量，按岗位方向进入学习路线。"
+      ]
+    },
     {
       "id": "ai-job-helper",
       "date": "2026-12-29",

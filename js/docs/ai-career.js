@@ -251,6 +251,66 @@ function assist(root,{selected,link,esc,chapters,doc,get}){
   refreshRoutes=renderRoutes;
  };
 }
+// Order follows the numeric schema in tools/ai-market/sync.py on the default branch.
+const cityNames='北京 上海 深圳 广州 杭州 成都 南京 武汉 西安 苏州 重庆 合肥 长沙 天津 郑州 青岛 厦门 济南 大连 宁波 东莞 珠海 福州 无锡 沈阳 昆明 南昌 佛山 贵阳 哈尔滨 长春 石家庄 太原 南宁 海口 常州 南通 惠州 嘉兴'.split(' ');
+const tagNames='大模型 智能体 多模态 机器学习 深度学习 自然语言 计算机视觉 数据标注 推理优化 强化学习 RAG 具身智能'.split(' ');
+function market(root,{get,link,esc}){
+ const panel=root.querySelector('.ai-market'),out=panel.querySelector('.market-content');
+ const sum=a=>a.reduce((x,y)=>x+y,0),num=x=>x.toLocaleString('zh-CN');
+ const source='<a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest" target="_blank" rel="noopener noreferrer">Job Radar 公开索引 ↗</a>';
+ const date=ms=>new Date(ms+28800000).toISOString().slice(0,16).replace('T',' ');
+ const label=ms=>date(ms).slice(5,10).replace('-','/');
+ let busy=false,loaded=false;
+ function rows(labels,values,n,role=false){
+  const ranking=values.map((v,i)=>({i,v})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,n);
+  if(!ranking.length)return '<p>本期暂无匹配项</p>';
+  return '<ol>'+ranking.map(({i,v})=>'<li><span>'+(role?link('/ai?view=career&role='+tracks[i].id,labels[i]):esc(labels[i]))+
+   '</span><b>'+num(v)+'</b><meter aria-hidden="true" min="0" max="'+ranking[0].v+'" value="'+v+'"></meter></li>').join('')+'</ol>';
+ }
+ function render(m){
+  if(m.schema!==1||!Number.isSafeInteger(m.asOf)||!Number.isSafeInteger(m.count)||m.count<1||m.asOf*1000>Date.now()+600000||
+   ![[m.cities,39],[m.tags,12],[m.series,14],[m.types,3],[m.roles,14]].every(([a,n])=>Array.isArray(a)&&a.length===n&&a.every(v=>Number.isSafeInteger(v)&&v>=0&&v<=2000000))||sum(m.types)!==m.count)throw Error('invalid');
+  const time=m.asOf*1000,week=sum(m.series.slice(7)),prev=sum(m.series.slice(0,7)),delta=week-prev;
+  const days=n=>label(time-n*86400000);
+  const metric=(title,value,small)=>'<div><span>'+title+'</span><strong>'+num(value)+'</strong><small>'+small+'</small></div>';
+  const changes=delta===0?'与前一周持平':(delta>0?'比前一周多 ':'比前一周少 ')+num(Math.abs(delta))+' 条';
+  out.innerHTML='<p class="market-meta">数据截至 '+date(time)+'（北京时间） · '+source+'</p>'+
+   (Date.now()-time>72*3600000?'<p class="market-old">数据已超过 72 小时，以下为历史样本。</p>':'')+
+   '<div class="market-metrics">'+metric('近期样本',m.count,'去重后 · 39 城范围')+
+   metric('近 7 天新收录',week,days(7)+' 至 '+days(1))+metric('前 7 天新收录',prev,days(14)+' 至 '+days(8))+'</div>'+
+   '<p><b>'+changes+'。</b>新收录按索引首次发现时间统计，不能据此判断企业扩招或缩招。</p>'+
+   '<p class="market-meta">近期样本中，社招 '+num(m.types[1])+' 条 · 校招 '+num(m.types[0])+' 条 · 实习 '+num(m.types[2])+' 条</p>'+
+   '<div class="market-grid"><section><h3>岗位方向 · 点名称学技能</h3>'+rows(tracks.map(t=>t.name),m.roles,6,true)+'</section>'+
+   '<section><h3>标题常见技术词</h3>'+rows(tagNames,m.tags,6)+'</section>'+
+   '<section><h3>涉及城市</h3>'+rows(cityNames,m.cities,6)+'</section></div>'+
+   '<div class="market-lookup"><label>查看城市 <select aria-label="查看城市">'+cityNames.map((c,i)=>'<option value="'+i+'">'+c+'</option>').join('')+'</select></label><span role="status"></span></div>'+
+   '<details class="market-method"><summary>逐日数据与统计方法</summary>'+
+   '<table><thead><tr><th>前一周</th><th>新收录</th><th>近一周</th><th>新收录</th></tr></thead><tbody>'+
+   m.series.slice(0,7).map((n,i)=>'<tr><th>'+days(14-i)+'</th><td>'+num(n)+'</td><th>'+days(7-i)+'</th><td>'+num(m.series[i+7])+'</td></tr>').join('')+
+   '</tbody></table><p>每 6 小时检查一次公开索引。只统计地点明确命中上述城市、标题含 AI 相关关键词的记录。以企业编号、规范化标题、城市组合和招聘类型合并相近记录，可能合并同名岗位或漏掉别名。</p>'+
+   '<p>近期样本取截至数据时间前 48 小时内在来源最近一次成功观测中出现、未标记关闭且清理时未过明确截止日的记录。城市、方向和技术词可重叠，各列按各自最高值绘制。新收录比较截至数据日期前的 14 个完整自然日，包含之后已失效的记录。</p>'+
+   '<p>样本受来源覆盖和采集频率影响，不能代表全国岗位总量、招聘人数或实时在招状态。标题词仅供选课参考，技能要求请以原招聘说明为准。数据缺少统一薪资字段，暂不统计薪资。</p></details>';
+  const select=out.querySelector('select'),status=out.querySelector('.market-lookup span');
+  select.onchange=()=>{status.textContent='涉及'+cityNames[select.selectedIndex]+'的样本 '+num(m.cities[select.selectedIndex])+' 条';};
+  select.onchange();
+ }
+ async function read(){
+  if(!panel.open||busy||loaded)return;
+  busy=true;out.innerHTML='<p role="status">正在读取汇总数据…</p>';
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);
+  try{
+   const r=await fetch('/api/ai-market',{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+   if(!r.ok)throw Error('response');
+   const m=await r.json();
+   if(out.isConnected){render(m);loaded=true;}
+  }catch(_){
+   if(out.isConnected){out.innerHTML='<p role="status">暂时无法读取样本，仍可使用岗位路线和求职助手。</p><button class="aic-button" type="button">重试</button> '+source;
+   out.querySelector('button').onclick=read;}
+  }finally{busy=false;clearTimeout(timer);}
+ }
+ panel.ontoggle=read;
+ if(get('tool')==='market'){panel.open=true;read();}
+}
 function mount(root,{get,link,esc,courses,roles,doc}){
  const chapters=new Map(courses.map(c=>[c.path.split('/').pop(),c]));
  const selected=tracks.find(t=>t.id===get('role'));
@@ -272,7 +332,8 @@ function mount(root,{get,link,esc,courses,roles,doc}){
  root.innerHTML='<section class="aic-section ai-career"><div class="aic-head"><h1>AI 职业发展</h1>'+
   '<p>想做应用，先看智能体和知识库。做过运维，可以从技术支持、现场部署或算力平台切入。还不会编程，可以先试工单标注。</p></div>'+
   '<details class="ai-fold jd-tool"></details>'+
-  '<details class="ai-fold job-sources"><summary>招聘趋势与来源 · 智能体开发、AI 产品和现场部署为什么值得看？</summary>'+
+  '<details class="ai-fold ai-market"><summary>国内 AI 招聘趋势 · 39 城样本与每周变化</summary><div class="market-content"></div></details>'+
+  '<details class="ai-fold job-sources"><summary>招聘报告与来源 · 智能体、产品和现场部署</summary>'+
   '<p>整理于 2026 年 12 月 29 日。各平台统计范围不同，以下方向按工作内容整理，不代表全国实时排名。练习与面试建议由本站设计。</p>'+
   signals.map(([h,p,title,url])=>'<section><h3>'+esc(h)+'</h3><p>'+esc(p)+'</p><a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(title)+' ↗</a></section>').join('')+'</details>'+
   '<div class="job-filters" role="group" aria-label="按已有经验筛选">'+Object.entries({'':'全部方向',...backgrounds}).map(([key,value])=>'<button type="button" data-bg="'+key+'" aria-pressed="false">'+value+'</button>').join('')+'</div>'+
@@ -280,6 +341,7 @@ function mount(root,{get,link,esc,courses,roles,doc}){
   '<p id="job-count" role="status"></p><div class="aic-grid aic-roles">'+tracks.map(card).join('')+'</div>'+
   '<div class="aic-actions">'+link('/ai?view=main#ai-prereq','查看基础要求')+link('/ai?view=interview','进入 AI 面试 →')+'</div></section>';
  assist(root,{selected,link,esc,chapters,doc,get});
+ market(root,{get,link,esc});
  const search=root.querySelector('#job-query'),status=root.querySelector('#job-count'),buttons=root.querySelectorAll('[data-bg]');
  const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/[\s·/]+/g,'');
  const rows=tracks.map(t=>({t,el:root.querySelector('[data-role="'+t.id+'"]'),index:normalize([t.name,t.terms,t.alias||'',t.skills,t.work,t.group.split(' ').map(k=>backgrounds[k]).join(' ')].join(' '))}));

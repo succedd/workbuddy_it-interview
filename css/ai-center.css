@@ -158,3 +158,22 @@
 #ai-center-root .jd-route{padding:12px;border:1px solid var(--border);border-radius:10px}
 #ai-center-root .jd-route h3{margin-top:0}
 @media(max-width:540px){#ai-center-root .jd-tool{padding:12px}#ai-center-root .jd-copy button{width:100%}}
+
+#ai-center-root .ai-market .market-meta,#ai-center-root .market-method p{font-size:14px;color:var(--text-secondary)}
+#ai-center-root .market-old{padding:8px;border-left:3px solid var(--c-primary)}
+#ai-center-root .market-metrics,#ai-center-root .market-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+#ai-center-root .market-metrics div{display:grid;padding:14px;gap:3px;background:var(--bg-subtle);border-radius:10px;font-size:14px}
+#ai-center-root .market-metrics strong{font-size:26px;color:var(--c-primary);line-height:1.2;font-variant-numeric:tabular-nums}
+#ai-center-root .market-metrics small{color:var(--text-secondary);font-size:13px}
+#ai-center-root .market-grid section{min-width:0;border:1px solid var(--border);border-radius:10px;padding:14px}
+#ai-center-root .market-grid h3{margin:0}
+#ai-center-root .market-grid ol{list-style:none;margin:0;padding:0}
+#ai-center-root .market-grid li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px 5px;font-size:14px;margin-top:9px;font-variant-numeric:tabular-nums}
+#ai-center-root .market-grid meter{display:block;grid-column:1/-1;width:100%;height:10px}
+#ai-center-root .market-grid meter::-webkit-meter-optimum-value{background:var(--c-primary)}
+#ai-center-root .market-grid meter::-moz-meter-bar{background:var(--c-primary)}
+#ai-center-root .market-lookup{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:15px;margin-bottom:10px}
+#ai-center-root .market-method table{width:100%;max-width:580px;border-collapse:collapse;text-align:center;font-size:14px}
+#ai-center-root .market-method :is(th,td){border-bottom:1px solid var(--border);padding:6px 1px}
+@media(max-width:800px){#ai-center-root .market-grid{grid-template-columns:1fr}}
+@media(max-width:580px){#ai-center-root .market-metrics{grid-template-columns:1fr 1fr;gap:8px}#ai-center-root .market-metrics div{padding:9px}#ai-center-root .market-metrics div:first-child{grid-column:1/-1}#ai-center-root .ai-market{padding:12px}}
