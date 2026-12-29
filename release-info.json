@@ -1,8 +1,23 @@
 {
-  "version": "20261228f",
-  "previous": "20261228e",
-  "date": "2026-12-28",
+  "version": "20261229a",
+  "previous": "20261228f",
+  "date": "2026-12-29",
   "records": [
+    {
+      "id": "ai-career-29",
+      "date": "2026-12-29",
+      "version": "20261229a",
+      "category": "learn",
+      "type": "improve",
+      "featured": true,
+      "title": "AI 职业发展指南",
+      "summary": "按已有经验筛选 14 个方向，查看招聘趋势、学习建议和面试练习。",
+      "href": "/ai",
+      "changes": [
+        "补充现场部署、算力运维、模型评测等岗位。",
+        "从岗位进入知识库和实验，练习项目讲解与面试追问。"
+      ]
+    },
     {
       "id": "ai-six-modules",
       "date": "2026-12-28",

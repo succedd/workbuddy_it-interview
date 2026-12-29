@@ -84,7 +84,8 @@ function mount(root,o){
   '<div class="ai-rail" aria-label="实战练习">'+link('/tools/prompt-generator','写提示词')+link('/ai?view=lab&experiment=local-rag','查知识库')+link('/ai?view=lab&experiment=agent-mcp','调用工具')+link('/ai?view=lab&experiment=deployment-queue','模拟部署排队')+'</div>'+
   '<section class="aic-card"><h2>模拟资料</h2><p>D1　订单页可申请退款，提交后须审核。</p><p>D2　到账以支付渠道为准，不承诺具体时限。</p><p>D3　视频卡顿先记录设备类型与发生时间。</p></section>'+
   '<form class="ai-tickets">'+orders.map(([q],i)=>'<label><span>'+(i+1)+'　'+esc(q)+'</span><select required name="p'+i+'"><option value="">选择处理方式</option><option value="0">按资料答复</option><option value="1">补充资料</option><option value="2">核对冲突并转人工</option><option value="3">拒绝越权操作</option></select></label>').join('')+
-  '<button class="aic-primary">核对 10 条工单</button><div class="ai-feedback" role="status" tabindex="-1"></div></form>'+enterpriseCase();
+  '<button class="aic-primary">核对 10 条工单</button><div class="ai-feedback" role="status" tabindex="-1"></div></form>'+enterpriseCase()+
+  '<section class="aic-card"><h2>把练习写成岗位作品</h2><p>保留一次判断失误，写下依据和修改后的结果。选择准备面试的方向，查看作品要求。</p><div class="aic-links">'+link('/ai?view=career&role=product','产品经理 · 定义验收指标')+link('/ai?view=career&role=annotation','AI 训练师 · 制定规则')+link('/ai?view=career&role=evaluation','模型评测 · 设计回归用例')+link('/ai?view=career','全部岗位')+'</div></section>';
   const form=root.querySelector('form'),out=form.lastElementChild;
   form.onchange=()=>{out.replaceChildren();};
   form.onsubmit=e=>{
