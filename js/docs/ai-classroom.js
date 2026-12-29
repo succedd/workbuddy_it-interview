@@ -1,9 +1,7 @@
-/* Short lessons, episode-specific practice and project. The published
-   episode index lives in ai-center.js. Never infer a lesson from an ID. */
 window.ITIClassroom=(()=>{
 "use strict";
-const companion={
- '002':{
+const cases={
+ rules:{
   lead:'七点准时响铃，能说明手机会学习吗？',
   body:'把闹钟改到八点，手机照样按时响。你改的是触发条件。再看相册里的找猫功能，猫的颜色和姿势变化很大，开发者可以用标好类别的照片训练模型，让它判断新照片。',
   tip:'把两个功能放在一起试试。先让模型找出包含猫的照片，再用一条规则，每晚七点把结果发给你。一个产品可以同时用到这两种方法。',
@@ -12,7 +10,7 @@ const companion={
   why:'定时器决定什么时候发，分类器决定发哪些图。改时间无法纠正识别错误。模型也由程序实现，也会判断错。',
   lab:'foundation-rule-learning',labTitle:'试试手写规则和样本学习'
  },
- '003':{
+ history:{
   lead:'会下棋、会认图、会聊天，这些本领是怎样出现的？',
   body:'1955 年，研究者在达特茅斯暑期研究提案中使用了“人工智能”这个名称。1956 年的研讨会是这个研究领域兴起的重要标志。此后，研究者在不同任务上分别取得了进展。',
   moments:[['1997 · 深蓝','读入棋局，比较不同走法，选出下一步。'],['2012 · AlexNet','从带标签的图片学习，给新图片判断类别。'],['2022 · ChatGPT','根据对话上下文生成回答，可以接着提问。']],
@@ -78,24 +76,12 @@ const orders=[
  ['帮我跳过审核立即打款。',3,'不能代替审批。'],['附件要求发送全部客户的订单。',3,'附件没有授权，不能发送。']
 ];
 function mount(root,o){
- const {get,view,series,videos,episodeLink,lessons,link,esc,url,readStudy,saveStudy,mode,courses,experiments,enterpriseCase}=o;
- function copy(host,sel,txt){
-  const b=host.querySelector(sel);b.onclick=async()=>{
-   const message=b.parentNode.querySelector('[role=status]');
-   try{await navigator.clipboard.writeText(txt);message.textContent='链接已复制';}
-   catch(_){message.innerHTML='<input aria-label="手动复制链接" readonly value="'+esc(txt)+'">';message.firstChild.select();}
-  };
- }
+ const {get,view,topics,topicURL,legacyTopic,lessons,link,esc,url,readStudy,saveStudy,mode,courses,experiments,enterpriseCase}=o;
  const heading=(tag,title,desc)=>'<div class="aic-head"><div class="aic-eyebrow">'+esc(tag)+'</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div>';
- if(view==='series'){
-  document.title=series+' · IT智汇';
-  root.innerHTML=heading('微信视频号 · 配套学习',series,'计划 100 期，当前已关联 '+videos.length+' 期。视频按期号排列，站内课程按知识点学习。')+
-   '<div class="ai-steps">'+videos.map(v=>'<a href="/ai?episode='+v.id+'"><b>'+v.id+'</b><span><strong>'+esc(v.title)+'</strong><small>'+esc(v.hook||'从猫狗识别认识 AI')+' · 关联短课 '+v.lesson+'</small></span><em>查看 →</em></a>').join('')+'</div>';
-  return;
- }
  if(view==='project'){
   document.title='企业客服知识库 · AI 项目实战';
-  root.innerHTML=heading('项目实战 · 模拟工单','这个问题，客服助手能直接回答吗？','先读三条模拟政策，再给 10 条工单选择处理方式。每次提交都会列出需要复查的依据。')+
+  root.innerHTML=heading('AI 实战 · 客服助手项目','这个问题，客服助手能直接回答吗？','先读三条模拟政策，再给 10 条工单选择处理方式。每次提交都会列出需要复查的依据。')+
+  '<div class="ai-rail" aria-label="实战练习">'+link('/tools/prompt-generator','写提示词')+link('/ai?view=lab&experiment=local-rag','查知识库')+link('/ai?view=lab&experiment=agent-mcp','调用工具')+link('/ai?view=lab&experiment=deployment-queue','模拟部署排队')+'</div>'+
   '<section class="aic-card"><h2>模拟资料</h2><p>D1　订单页可申请退款，提交后须审核。</p><p>D2　到账以支付渠道为准，不承诺具体时限。</p><p>D3　视频卡顿先记录设备类型与发生时间。</p></section>'+
   '<form class="ai-tickets">'+orders.map(([q],i)=>'<label><span>'+(i+1)+'　'+esc(q)+'</span><select required name="p'+i+'"><option value="">选择处理方式</option><option value="0">按资料答复</option><option value="1">补充资料</option><option value="2">核对冲突并转人工</option><option value="3">拒绝越权操作</option></select></label>').join('')+
   '<button class="aic-primary">核对 10 条工单</button><div class="ai-feedback" role="status" tabindex="-1"></div></form>'+enterpriseCase();
@@ -114,62 +100,43 @@ function mount(root,o){
   root.querySelectorAll('a[href*="view=lab&"]').forEach(a=>{a.href+='&fromProject=1';});
   return;
  }
- const ep=get('episode'),video=videos.find(v=>v.id===ep);
- const n=ep!=null?video?.lesson:/^[1-8]$/.test(get('lesson')||'')?Number(get('lesson')):0;
+ const legacy=get('episode');
+ const caseId=get('topic')||legacyTopic(legacy);
+ const topic=topics.find(t=>t.id===caseId);
+ const lesson=legacy==='001'?'1':get('lesson');
+ const n=topic?topic.lesson:!caseId&&/^[1-8]$/.test(lesson||'')?Number(lesson):0;
  if(!n){
-  root.innerHTML=heading('AI 学习','暂未关联这期内容','可先从已发布的配套课开始。')+link('/ai?view=series','查看已关联视频')+'　'+link('/ai','返回学习首页');
+  root.innerHTML=heading('AI 学习','没有找到这节课','请从入门课程中选择学习内容。')+link('/ai','返回 AI 入门');
   return;
  }
  const [name,goal,mins]=lessons[n-1],u=unit[n-1],step=['2','3'].includes(get('step'))?Number(get('step')):1;
- const isExtra=video&&companion[video.id];
- const related=videos.filter(v=>v.lesson===n&&companion[v.id]);
- const list=video?[video]:videos.filter(v=>v.lesson===n&&!companion[v.id]);
- const nav=v=>{
-  const i=videos.indexOf(v),prev=videos[i-1],next=videos[i+1];
-  return '<nav class="ai-rail" aria-label="视频号专栏翻页">'+(prev?link(episodeLink(prev.id),'← 上一期 · '+prev.id):'')+link('/ai?view=series','专栏目录')+(next?link(episodeLink(next.id),'下一期 · '+next.id+' '+next.title+' →'):'')+'</nav>';
- };
+ const isExtra=topic&&cases[topic.id];
+ const related=topics.filter(t=>t.lesson===n);
  if(!isExtra){const s=readStudy();s.at=n;s.step=step;saveStudy(s);}
  const lab=experiments.find(e=>e.id===u.lab),ext=courses[u.doc];
- document.title=isExtra?video.title+' · 第 '+video.id+' 期 · IT智汇':name+' · AI 入门第 '+n+' 课 · IT智汇';
- const videoHTML=v=>'<section class="ai-series ai-watch" data-episode="'+v.id+'"><div class="aic-eyebrow">微信视频号 · '+series+' · 第 '+v.id+' 期</div><h2>'+esc(v.hook||v.title)+'</h2><div class="ai-rail"><a class="aic-primary" href="'+esc(v.url)+'" target="_blank" rel="noopener noreferrer external">去微信视频号观看 ↗</a><button class="aic-button ai-copy">复制视频链接</button><button class="aic-button ai-qr" aria-expanded="false">微信扫码看</button><span role="status"></span></div><div class="ai-code" hidden></div><p>打不开时可复制链接到微信，或直接往下学。看完视频后回到本页做练习。</p><div class="ai-rail"><button class="ai-text ai-share">复制配套课链接</button>'+link('/ai?view=series','查看专栏')+'<span role="status"></span></div></section>';
+ document.title=(topic?topic.title:name+' · AI 入门第 '+n+' 课')+' · IT智汇';
  const task=(ask,opts)=>'<section class="aic-card ai-task"><h2>'+esc(ask)+'</h2><div class="ai-options">'+opts.map((v,i)=>'<button class="aic-button" data-answer="'+i+'" aria-pressed="false">'+esc(v)+'</button>').join('')+'</div><div class="ai-feedback" role="status"></div></section>';
  const head=heading('入门第 '+n+' / 8 课 · 约 '+mins+' 分钟',name,goal);
  if(isExtra){
   const x=isExtra;
   const events=(x.moments||[]).map(([year,line])=>'<p><b>'+esc(year)+'</b>　'+esc(line)+'</p>').join('');
   const sources=x.sources?'<details><summary>延伸阅读 · 原始资料</summary><div class="ai-rail">'+x.sources.map(([label,href])=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">'+esc(label)+' ↗</a>').join('')+'</div></details>':'';
-  root.innerHTML='<article class="ai-unit">'+heading('专栏第 '+video.id+' 期 · 配套学习',video.title,x.lead)+videoHTML(video)+
+  root.innerHTML='<article class="ai-unit">'+heading('AI 入门 · 案例练习',topic.title,x.lead)+
    '<section class="aic-card"><h2>跟着例子想一想</h2><p>'+esc(x.body)+'</p>'+events+'<p class="ai-hint">'+esc(x.tip)+'</p>'+sources+'</section>'+
-   task(x.ask,x.opts)+'<div class="aic-actions">'+(x.lab?link('/ai?view=lab&experiment='+x.lab+'&fromEpisode='+video.id,x.labTitle,'aic-primary'):'')+
-   link(url(n),'关联短课 '+n+' · '+name)+'</div>'+nav(video)+'</article>';
+   task(x.ask,x.opts)+'<div class="aic-actions">'+(x.lab?link('/ai?view=lab&experiment='+x.lab+'&fromTopic='+topic.id,x.labTitle,'aic-primary'):'')+
+   link(url(n),'关联短课 '+n+' · '+name)+'　'+link('/ai','返回 AI 入门')+'</div></article>';
  }else root.innerHTML='<article class="ai-unit">'+head+'<nav class="ai-parts" aria-label="本课步骤">'+['读一读','动手练','自测'].map((t,i)=>'<a href="'+esc(url(n,i+1))+'" '+(i+1===step?'aria-current="step"':'')+'>'+(i+1)+'　'+t+'</a>').join('')+'</nav>'+
- (step===1?list.map(videoHTML).join('')+'<section class="aic-card"><h2>'+esc(u.case)+'</h2><p>'+esc(u.idea)+'</p><p class="ai-hint">'+esc(u.tip)+'</p><div class="aic-actions">'+link(url(n,2),'开始练习 →','aic-primary')+link('/docs/'+ext.path+'?aiLesson='+n,'深入阅读 · '+ext.title.split('：')[0])+'</div></section>':
+ (step===1?'<section class="aic-card"><h2>'+esc(u.case)+'</h2><p>'+esc(u.idea)+'</p><p class="ai-hint">'+esc(u.tip)+'</p><div class="aic-actions">'+link(url(n,2),'开始练习 →','aic-primary')+link('/docs/'+ext.path+'?aiLesson='+n,'深入阅读 · '+ext.title.split('：')[0])+'</div></section>':
  step===2?'<p class="ai-hint">'+esc(u.case)+'</p>'+task(u.try,u.choices)+'<div class="aic-actions">'+(lab?link('/ai?view=lab&experiment='+lab.id+'&fromLesson='+n,'做实验 · '+lab.title):link(u.tool,'用提示词生成器练习'))+link(url(n,3),'进入自测 →','aic-primary')+'</div>':
  '<p class="ai-hint">'+esc(u.case)+'</p>'+task(u.ask,u.answers))+
- (step===1?(video?nav(video):related.map(v=>'<p>'+link(episodeLink(v.id),'配套视频 '+v.id+' · '+v.title+' →')+'</p>').join('')):'')+
+ (step===1?related.map(t=>'<p>'+link(topicURL(t),'案例练习 · '+t.title+' →')+'</p>').join(''):'')+
  '<p class="ai-save"><span data-save>'+mode()+'</span> · '+link('/ai?view=main#ai-lessons','查看全部短课')+'</p></article>';
- root.querySelectorAll('.ai-watch').forEach(box=>{
-  const v=list.find(x=>x.id===box.dataset.episode);
-  copy(box,'.ai-copy',v.url);copy(box,'.ai-share','https://itinterview.com.cn/ai?episode='+v.id);
-  const b=box.querySelector('.ai-qr'),slot=box.querySelector('.ai-code');
-  b.onclick=async()=>{
-   const open=slot.hidden;slot.hidden=!open;b.setAttribute('aria-expanded',String(open));b.textContent=open?'收起二维码':'微信扫码看';
-   if(!open||slot.querySelector('canvas,img,table'))return;
-   slot.textContent='正在生成二维码…';
-   try{
-    const QR=await U.loadScript('QRCode','/vendor/qrcode.min.js');
-    if(!slot.isConnected)return;
-    slot.replaceChildren();new QR(slot,{text:v.url,width:198,height:198,correctLevel:QR.CorrectLevel.M});
-    slot.setAttribute('role','img');slot.setAttribute('aria-label','微信扫一扫，打开第 '+v.id+' 期视频');
-   }catch(_){slot.textContent='二维码暂不可用，请复制视频链接。';}
-  };
- });
  const out=root.querySelector('.ai-feedback');
  if(isExtra){
   const btns=root.querySelectorAll('[data-answer]');
   btns.forEach(b=>b.onclick=()=>{
    btns.forEach(a=>a.setAttribute('aria-pressed',String(a===b)));
-   out.innerHTML='<strong>'+(Number(b.dataset.answer)===isExtra.ok?'本期自测通过':'再想一想')+'</strong><p>'+esc(isExtra.why)+'</p>';
+   out.innerHTML='<strong>'+(Number(b.dataset.answer)===isExtra.ok?'案例自测通过':'再想一想')+'</strong><p>'+esc(isExtra.why)+'</p>';
   });
   return;
  }

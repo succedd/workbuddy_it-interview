@@ -165,7 +165,7 @@ window.Hub = (() => {
         <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
           <p>招聘导向的岗位路线与实战练习</p><span>开启学习路线${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-aistudy" data-ai-home-entry href="/ai"><h2>AI 学习</h2>
-          <p>零基础短课、视频与互动实验</p><span>开始学 AI${icon("chevronRight")}</span></a>
+          <p>入门短课、互动实验与实战</p><span>开始学 AI${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
           <p>岗位题单、刷题练习与模拟面试</p><span>进入面试题库${icon("chevronRight")}</span></a>
         <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
