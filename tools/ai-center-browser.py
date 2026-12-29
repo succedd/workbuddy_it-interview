@@ -115,6 +115,8 @@ async def links(c,p):
  target=hrefs[0];await a.first.click();await wait(p,"path=>location.pathname===path",target)
  ck(True,"actual click opens stable linked question ID "+target)
  await p.go_back(wait_until="domcontentloaded");await center_ready(p)
+ await p.locator('#ai-center-root .aic-actions a[href="/ai?view=career"]').click()
+ await expect(p.locator('.ai-career article')).to_have_count(4)
  role=p.locator(CENTER+' a[href^="/learn?role="]')
  await expect(role).to_have_count(3,timeout=25000)
  ck(len(set(await role.evaluate_all("els=>els.map(e=>e.getAttribute('href'))")))==3,"3 actual role routes")
