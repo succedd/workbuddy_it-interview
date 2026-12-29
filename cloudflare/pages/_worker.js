@@ -652,35 +652,62 @@ async function regionSummary(request, kv, ctx) {
   return response;
 }
 
-// Fixed aggregate endpoint. Forward no user input, request headers or credentials.
-async function marketSummary(request, ctx) {
-  const cache=globalThis.caches?.default;
-  const key=new URL('/api/ai-market?v=1',request.url).href;
-  try {
-    const cached=await cache?.match(key);
-    if(cached)return cached;
-  } catch (_) {}
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),5500);
-  try {
-    const result=await fetch('https://raw.githubusercontent.com/succedd/workbuddy_it-interview/ai-market-data/market.json',
-      {redirect:'error',signal:controller.signal,headers:{'Accept':'application/json'}});
-    if(!result.ok||Number(result.headers.get('content-length'))>8192)throw Error('upstream');
-    const raw=await result.text();
+// Serve only prevalidated numeric counts. No browser headers, cookies or query are forwarded.
+const MARKET_SEED = {"asOf":1798516261,"cities":[4217,2777,1423,366,1361,292,225,215,147,182,120,316,109,84,61,51,34,28,17,11,48,21,25,60,10,8,4,8,7,3,43,1,0,7,3,8,6,37,4],"count":9126,"day":20816,"roles":[409,1263,659,239,13,49,331,250,780,53,323,52,2266,705],"schema":1,"series":[50,30,3,83,35,0,0,36,36,35,25,53,1,2],"tags":[1966,1263,537,112,80,66,171,36,77,133,7,275],"types":[3485,2969,2672]};
+function validatedMarket(data) {
+    const raw=JSON.stringify(data);
     if(raw.length>8192)throw Error('length');
     const {schema,asOf,day,count,roles,cities,tags,series,types}=JSON.parse(raw);
     const valid=(a,n,max=count)=>Array.isArray(a)&&a.length===n&&a.every(x=>Number.isSafeInteger(x)&&x>=0&&x<=max);
-    if(schema!==1||!Number.isSafeInteger(asOf)||asOf<1700000000||asOf>Date.now()/1000+600||
+    if(schema!==1||!Number.isSafeInteger(asOf)||asOf<1700000000||asOf>4102444800||
       !Number.isSafeInteger(day)||!Number.isSafeInteger(count)||count<1||count>2000000||
       !valid(roles,14)||!valid(cities,39)||!valid(tags,12)||!valid(series,14,2000000)||
       !valid(types,3)||types.reduce((a,b)=>a+b,0)!==count)throw Error('schema');
-    const res=Response.json({schema,asOf,day,count,roles,cities,tags,series,types},
-      {headers:{'Cache-Control':'public, max-age=300, s-maxage=900','X-Robots-Tag':'noindex'}});
-    if(cache&&ctx)ctx.waitUntil(cache.put(key,res.clone()).catch(()=>{}));
-    return res;
-  } catch (_) {
-    return Response.json({error:'unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});
-  } finally { clearTimeout(timer); }
+
+    return {schema,asOf,day,count,roles,cities,tags,series,types};
+}
+async function readMarket(url,api){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),3000);
+  try{
+    const r=await fetch(url,{signal:controller.signal,headers:{
+       Accept:api?'application/vnd.github.raw+json':'*/*','User-Agent':'ITI-Public-Market/1.0'
+    }});
+    if(!r.ok||Number(r.headers.get('content-length'))>20000)throw Error('HTTP '+r.status);
+    const body=await r.text();
+    if(body.length>20000)throw Error('length');
+    const data=JSON.parse(body);
+    const result=validatedMarket(api&&data.encoding==='base64'?JSON.parse(atob(data.content)):data);
+    if(result.asOf<MARKET_SEED.asOf||Math.abs(Math.floor((result.asOf+28800)/86400)-result.day)>8)throw Error('bad timestamp');
+    return result;
+  }finally{clearTimeout(timer);}
+}
+async function marketSummary(request,ctx){
+  const cache=globalThis.caches?.default;
+  const key=new URL('/api/ai-market?v=2',request.url).href;
+  const last=key+'&last=1';
+  try{const hit=await cache?.match(key);if(hit)return hit;}catch(_){}
+  const urls=['https://raw.githubusercontent.com/succedd/workbuddy_it-interview/refs/heads/ai-market-data/market.json',
+    'https://api.github.com/repos/succedd/workbuddy_it-interview/contents/market.json?ref=ai-market-data'];
+  let fresh,prior;
+  try{const prev=await cache?.match(last);if(prev)prior=validatedMarket(await prev.json());}catch(_){}
+  for(let i=0;i<urls.length;i++){
+    try{
+      const d=await readMarket(urls[i],i===1);
+      if(prior&&d.asOf<prior.asOf)continue;
+      fresh=d;break;
+    }catch(_){}
+  }
+  const data=fresh||prior||MARKET_SEED;
+  const response=Response.json({...data,snapshot:!fresh},{headers:{
+    'Cache-Control':fresh?'public, max-age=180, s-maxage=600':'public, max-age=30, s-maxage=60',
+    'X-Robots-Tag':'noindex'
+  }});
+  if(cache&&ctx){
+    ctx.waitUntil(cache.put(key,response.clone()).catch(()=>{}));
+    if(fresh)ctx.waitUntil(cache.put(last,Response.json(fresh,{headers:{'Cache-Control':'public, max-age=604800'}})).catch(()=>{}));
+  }
+  return response;
 }
 
 export default {
