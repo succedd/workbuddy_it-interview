@@ -156,7 +156,7 @@ function suggest(items){
 function assist(root,{selected,link,esc,chapters,doc,get}){
  const panel=root.querySelector('.jd-tool'),$=s=>panel.querySelector(s);
  const opts=arr=>arr.map(v=>'<option>'+esc(v)+'</option>').join('');
- panel.innerHTML='<summary>求职助手 · 复制搜索词，分析招聘要求（JD）</summary>'+
+ panel.innerHTML='<summary>求职助手 · 分析招聘要求（JD）</summary>'+
   '<section><h2>准备搜索条件</h2><div class="jd-fields">'+
   '<label>目标岗位<select id="jd-target">'+tracks.map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join('')+'</select></label>'+
   '<label>搜索词<select id="jd-key"></select></label>'+
@@ -254,7 +254,8 @@ function assist(root,{selected,link,esc,chapters,doc,get}){
 // Order follows the numeric schema in tools/ai-market/sync.py on the default branch.
 const cityNames='北京 上海 深圳 广州 杭州 成都 南京 武汉 西安 苏州 重庆 合肥 长沙 天津 郑州 青岛 厦门 济南 大连 宁波 东莞 珠海 福州 无锡 沈阳 昆明 南昌 佛山 贵阳 哈尔滨 长春 石家庄 太原 南宁 海口 常州 南通 惠州 嘉兴'.split(' ');
 const tagNames='大模型 智能体 多模态 机器学习 深度学习 自然语言 计算机视觉 数据标注 推理优化 强化学习 RAG 具身智能'.split(' ');
-function market(root,{get,link,esc}){
+const tagLessons='ai-llm-basics ai-agent ai-llm-terms ai-concepts-map ai-nn-terms ai-llm-basics ai-nn-terms annotation-guidelines ai-serving ai-llm-terms ai-rag'.split(' ');
+function market(root,{get,link,esc,chapters}){
  const panel=root.querySelector('.ai-market'),out=panel.querySelector('.market-content');
  const sum=a=>a.reduce((x,y)=>x+y,0),num=x=>x.toLocaleString('zh-CN');
  const source='<a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest" target="_blank" rel="noopener noreferrer">Job Radar 公开索引 ↗</a>';
@@ -264,7 +265,7 @@ function market(root,{get,link,esc}){
  function rows(labels,values,n,role=false){
   const ranking=values.map((v,i)=>({i,v})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v).slice(0,n);
   if(!ranking.length)return '<p>本期暂无匹配项</p>';
-  return '<ol>'+ranking.map(({i,v})=>'<li><span>'+(role?link('/ai?view=career&role='+tracks[i].id,labels[i]):esc(labels[i]))+
+  return '<ol>'+ranking.map(({i,v})=>'<li><span>'+(role?link('/ai?view=career&role='+tracks[i].id,labels[i]):labels===tagNames&&chapters.has(tagLessons[i])?link('/docs/'+chapters.get(tagLessons[i]).path,labels[i]):esc(labels[i]))+
    '</span><b>'+num(v)+'</b><meter aria-hidden="true" min="0" max="'+ranking[0].v+'" value="'+v+'"></meter></li>').join('')+'</ol>';
  }
  function render(m){
@@ -281,8 +282,9 @@ function market(root,{get,link,esc}){
    metric('近 7 天新收录',week,days(7)+' 至 '+days(1))+metric('前 7 天新收录',prev,days(14)+' 至 '+days(8))+'</div>'+
    '<p><b>'+changes+'。</b>新收录按索引首次发现时间统计，不能据此判断企业扩招或缩招。</p>'+
    '<p class="market-meta">近期样本中，社招 '+num(m.types[1])+' 条 · 校招 '+num(m.types[0])+' 条 · 实习 '+num(m.types[2])+' 条</p>'+
-   '<div class="market-grid"><section><h3>岗位方向 · 点名称学技能</h3>'+rows(tracks.map(t=>t.name),m.roles,6,true)+'</section>'+
-   '<section><h3>标题常见技术词</h3>'+rows(tagNames,m.tags,6)+'</section>'+
+   '<p class="market-meta">按样本标题匹配次数排序，可重复归类。标题用词不等于岗位必备技能。</p>'+
+   '<div class="market-grid"><section><h3>岗位方向排行 · 选学习路线</h3>'+rows(tracks.map(t=>t.name),m.roles,6,true)+'</section>'+
+   '<section><h3>标题高频技术词 · 点词选课</h3>'+rows(tagNames,m.tags,6)+'</section>'+
    '<section><h3>涉及城市</h3>'+rows(cityNames,m.cities,6)+'</section></div>'+
    '<div class="market-lookup"><label>查看城市 <select aria-label="查看城市">'+cityNames.map((c,i)=>'<option value="'+i+'">'+c+'</option>').join('')+'</select></label><span role="status"></span></div>'+
    '<details class="market-method"><summary>逐日数据与统计方法</summary>'+
@@ -312,6 +314,92 @@ function market(root,{get,link,esc}){
  panel.ontoggle=read;
  if(get('tool')==='market'){panel.open=true;read();}
 }
+// Recommendations are based on transferable tasks. Keep them independent of sample volume.
+const bridges={
+ start:[['annotation','先给工单分类、处理歧义，不用写代码就能体验数据工作。'],['product','从一次客服对话入手，练习判断什么时候该请人工接手。']],
+ ops:[['support','日志分析和工单沟通可以直接用来定位接口报错、解释模型响应慢。'],['infra','如果维护过容器集群，可以接着练显卡分配、监控和调度排障。'],['solution','有客户沟通经验，可以从梳理需求、验证方案和约定验收标准开始。']],
+ dev:[['developer','复用接口开发经验，先把一份文档做成有出处的问答服务。'],['agent','将已有接口接入助手，处理权限、重试和任务中断。'],['platform','如果做过网关或后端服务，可继续练模型配额、监控和灰度发布。']],
+ biz:[['product','把业务流程转成模型能处理的任务，明确错误成本和人工接管条件。'],['solution','把客户访谈转成可以演示、可以验收的试点方案。'],['analysis','如果常看业务报表，可以用同一套指标比较引入 AI 前后的效果。']],
+ data:[['evaluation','将测试用例设计用在模型回答上，练习评分、复核和回归。'],['analysis','用分组和对照分析判断模型在哪类问题上真正有效。'],['annotation','用数据质检经验编写标注规则，发现分歧并改进样本。']],
+ ml:[['training','把已有建模经验用于微调实验，比较基线、泛化和成本。'],['vision','从图像分组和错例分析切入，检查模型是否读懂图文关系。'],['serving','把实验中的性能分析用到线上推理，权衡显存、吞吐和延迟。']]
+};
+// Observable checks, in prerequisite order per role. Course paths are reused from the JD tool.
+const checks={
+ Linux:'能查服务进程、文件权限和日志',Docker:'能启动容器并查看日志',Kubernetes:'能根据调度事件解释任务为什么等待',
+ GPU:'能估算显存并辨认显存不足',网络排障:'能区分域名、端口和服务故障',技术支持:'能写清故障证据和恢复验证',
+ API:'能调用接口并处理报错',Python:'能写脚本批量处理数据',Git:'能提交修改并检查差异',
+ RAG:'能核对答案引用的原文',向量检索:'能判断正确段落有没有被召回',提示词:'能用示例约束输出格式',
+ 智能体:'能设计工具调用和停止条件',MCP:'能解释客户端怎样发现工具',产品设计:'能划定自动回复和转人工的边界',
+ 售前方案:'能和客户约定试点验收标准',现场交付:'能列出上线验证和回退步骤',模型部署:'能在本地启动推理服务',
+ 推理优化:'能区分排队慢与生成慢',模型平台:'能按版本对比错误率并判断回退',数据标注:'能按规则分类并标记疑难样本',
+ 质检:'能抽样检查并计算一致率',模型评测:'能用同一份评分表比较两版回答',数据分析:'能解释指标分母和样本偏差',
+ SQL:'能按类别分组并去重统计',模型训练:'能解释训练与验证的区别',微调:'能设计微调前后的对照实验',计算机视觉:'能区分分类与目标检测'
+};
+const order={
+ developer:'Python API 提示词 向量检索 RAG',agent:'Python API 提示词 智能体 MCP',product:'产品设计 提示词 模型评测 数据分析',
+ solution:'产品设计 RAG 模型部署 售前方案',support:'Linux 网络排障 Docker API GPU 技术支持',fde:'Python API Docker 模型部署 现场交付',
+ infra:'Linux 网络排障 Docker GPU Kubernetes',serving:'Python GPU 模型部署 推理优化',platform:'Python Git API Kubernetes 模型平台',
+ annotation:'数据标注 质检 模型评测',evaluation:'数据标注 质检 模型评测 Python',analysis:'SQL 质检 数据分析 Python',
+ training:'Python 模型训练 GPU 微调',vision:'Python 模型训练 计算机视觉'
+};
+function planner(root,{link,esc,chapters}){
+ const box=root.querySelector('#career-plan'),key='iti-career-skills-v1';
+ const course=new Map(skills.map(([name,,id])=>[name,chapters.get(id)?.path||id]));
+ const path=name=>'/docs/'+course.get(name);
+ const known=new Set();
+ let persistent=true;
+ try{
+  const list=JSON.parse(sessionStorage.getItem(key)||'[]');
+  if(Array.isArray(list))for(const name of list)if(course.has(name))known.add(name);
+ }catch(_){persistent=false;}
+ function save(){
+  try{
+   if(known.size)sessionStorage.setItem(key,JSON.stringify([...known]));
+   else sessionStorage.removeItem(key);
+   persistent=true;
+  }catch(_){persistent=false;}
+ }
+ function show(group,id,focus=false){
+  const picks=bridges[group]||[],t=tracks.find(v=>v.id===(id||picks[0]?.[0]));
+  box.hidden=!t;
+  if(!t){box.replaceChildren();return;}
+  const reason=picks.find(([k])=>t.id===k)?.[1];
+  const items=order[t.id].split(' ');
+  const options=picks.length?[...new Set([...picks.map(([k])=>k),t.id])]:[t.id];
+  box.innerHTML=(options.length>1?'<div class="path-choices" role="group" aria-label="推荐转型方向">'+options.map(k=>
+   '<button type="button" data-goal="'+k+'" aria-pressed="'+(k===t.id)+'">'+esc(tracks.find(v=>v.id===k).name)+'</button>').join('')+'</div>':'')+
+   '<div class="path-main"><div><h2 tabindex="-1">'+esc(t.name)+'</h2><p>'+esc(reason||t.work)+'</p>'+
+   '<h3>哪些事你已经能独立完成？</h3><div class="path-list">'+items.map(name=>
+   '<label><input type="checkbox" value="'+esc(name)+'"'+(known.has(name)?' checked':'')+'><span><b>'+esc(name)+'</b>　'+esc(checks[name])+'</span></label>').join('')+'</div>'+
+   '<div class="path-note"><span></span> <button type="button" class="jd-text" data-clear>清空自测</button></div></div>'+
+   '<div class="path-next"><div role="status" class="path-result"></div>'+
+   '<h3>做一份作品</h3><p>'+esc(t.task)+'</p><div class="aic-actions">'+link('/ai?view=lab&experiment='+t.lab+'&fromRole='+t.id,t.action)+
+   (['annotation','product','evaluation'].includes(t.id)?link('/ai?view=project','做客服工单项目'):'')+'</div>'+
+   '<details class="job-guide"><summary>模拟面试 · 试答一题</summary><p>'+esc(t.ask)+'</p><p>先用一分钟说清判断依据和验证步骤。</p><textarea rows="3" aria-label="试答这道题" autocomplete="off" placeholder="可在这里试答，切换岗位后清空。"></textarea>'+
+   '<details><summary>对照参考思路</summary><p>'+esc(t.answer)+'</p></details><div class="aic-links">'+link('/question/'+t.q,'继续练相关原题')+'</div></details></div></div>';
+  function refresh(){
+   const gaps=items.filter(name=>!known.has(name)),next=gaps[0];
+   box.querySelector('.path-note span').textContent=persistent?'本标签页内共享勾选。':'勾选仅在当前页面有效。';
+   box.querySelector('.path-result').innerHTML='<div class="path-progress">自测已掌握 '+(items.length-gaps.length)+' / '+items.length+' 项</div>'+
+    (next?'<h3>下一步先学 '+esc(next)+'</h3><p>练习目标　'+esc(checks[next])+'。</p>'+
+    link(path(next),'开始学习 '+next+' →','aic-primary')+
+    (gaps.length>1?'<div class="aic-links">接着学 '+gaps.slice(1).map(name=>link(path(name),name)).join('')+'</div>':''):
+    '<h3>已勾选全部技能</h3><p>用下面的作品检验掌握情况，再试答面试题。</p>');
+  }
+  box.querySelector('.path-list').onchange=e=>{
+   const el=e.target;if(!items.includes(el.value))return;
+   if(el.checked)known.add(el.value);else known.delete(el.value);
+   save();refresh();
+  };
+  box.querySelector('[data-clear]').onclick=()=>{
+   known.clear();save();box.querySelectorAll('input').forEach(el=>el.checked=false);refresh();
+  };
+  refresh();
+  if(focus){box.querySelector('h2').focus({preventScroll:true});box.scrollIntoView({block:'start'});}
+ }
+ return show;
+}
+
 function mount(root,{get,link,esc,courses,roles,doc}){
  const chapters=new Map(courses.map(c=>[c.path.split('/').pop(),c]));
  const selected=tracks.find(t=>t.id===get('role'));
@@ -323,6 +411,7 @@ function mount(root,{get,link,esc,courses,roles,doc}){
   const project=['product','evaluation','annotation'].includes(t.id)?link('/ai?view=project','做 10 条客服工单'):'';
   return '<article class="aic-card" data-role="'+t.id+'"><div class="aic-meta"><span class="aic-chip">'+esc(t.level)+'</span></div>'+
    '<h2>'+esc(t.name)+'</h2><p>'+esc(t.work)+'</p><p class="job-terms">搜职位用　'+esc(t.terms)+'</p>'+
+   '<button type="button" class="aic-button path-pick" data-plan="'+t.id+'">技能自测</button>'+
    '<button type="button" class="jd-text" data-job-pick="'+t.id+'" aria-label="'+esc(t.name)+' · 复制搜索词或分析 JD">复制搜索词或分析 JD</button>'+
    '<details class="job-guide"'+(selected===t?' open':'')+'><summary>学习路线、作品与面试</summary>'+
    '<h3>先学什么</h3><p>'+esc(t.skills)+'</p><div class="aic-links">'+readings+'</div>'+
@@ -330,24 +419,45 @@ function mount(root,{get,link,esc,courses,roles,doc}){
    '<h3>模拟面试</h3><p>'+esc(t.ask)+'</p><details><summary>参考思路</summary><p>'+esc(t.answer)+'</p></details>'+
    '<div class="aic-links">'+link('/question/'+t.q,'练相关原题')+extra+'</div></details></article>';
  }
- root.innerHTML='<section class="aic-section ai-career"><div class="aic-head"><h1>AI 职业发展</h1>'+
-  '<p>想做应用，先看智能体和知识库。做过运维，可以从技术支持、现场部署或算力平台切入。还不会编程，可以先试工单标注。</p></div>'+
-  '<details class="ai-fold jd-tool"></details>'+
-  '<details class="ai-fold ai-market"><summary>国内 AI 招聘趋势 · 39 城样本与每周变化</summary><div class="market-content"></div></details>'+
-  '<details class="ai-fold job-sources"><summary>招聘报告与来源 · 智能体、产品和现场部署</summary>'+
+ const common=skills.map(([name,,id])=>({name,path:chapters.get(id)?.path||id,n:tracks.filter(t=>profiles[t.id].includes(name)).length})).filter(v=>v.n>=3).sort((a,b)=>b.n-a.n);
+ root.innerHTML='<section class="aic-section ai-career"><div class="career-intro"><div class="path-direct"><h1>AI 就业指南</h1><select id="path-role" aria-label="直接选择目标岗位"><option value="">直接选择目标岗位</option>'+tracks.map(v=>'<option value="'+v.id+'">'+esc(v.name)+'</option>').join('')+'</select></div>'+
+  '<p>选你熟悉的工作，看看能转到哪些岗位。已有目标也可以直接搜岗位，做技能自测。</p>'+
+  '<div class="job-filters" role="group" aria-label="按已有经验筛选">'+Object.entries({'':'全部方向',...backgrounds}).map(([key,value])=>'<button type="button" data-bg="'+key+'" aria-pressed="false">'+value+'</button>').join('')+'</div>'+
+  '</div><section id="career-plan" aria-label="岗位学习计划" hidden></section>'+
+  '<div class="path-tools"><details class="ai-fold jd-tool"></details>'+
+  '<details class="ai-fold ai-market"><summary>国内 AI 招聘趋势 · 岗位与技术词排行</summary><div class="market-content"></div></details>'+
+  '<details class="ai-fold job-sources"><summary>招聘报告与数据来源</summary>'+
   '<p>整理于 2026 年 12 月 29 日。各平台统计范围不同，以下方向按工作内容整理，不代表全国实时排名。练习与面试建议由本站设计。</p>'+
   signals.map(([h,p,title,url])=>'<section><h3>'+esc(h)+'</h3><p>'+esc(p)+'</p><a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(title)+' ↗</a></section>').join('')+'</details>'+
-  '<div class="job-filters" role="group" aria-label="按已有经验筛选">'+Object.entries({'':'全部方向',...backgrounds}).map(([key,value])=>'<button type="button" data-bg="'+key+'" aria-pressed="false">'+value+'</button>').join('')+'</div>'+
+  '<details class="ai-fold skill-rank"><summary>哪些技能可以跨岗位用？</summary><p class="jd-note">按本站 14 条学习路线中出现的次数排序，列出至少 3 个方向都会用到的技能。点击技能开始学。</p><div class="aic-links">'+common.map(v=>doc(v.path,v.name+' · '+v.n+' 个方向')).join('')+'</div></details>'+
+  '</div><h2 class="path-catalog">岗位目录</h2>'+
   '<div class="aic-filter"><label>搜岗位或技能<input id="job-query" type="search" maxlength="80" placeholder="例如 GPU、售前、RAG、AI 训练师"></label><button type="button" class="aic-button" id="job-reset">重置</button></div>'+
   '<p id="job-count" role="status"></p><div class="aic-grid aic-roles">'+tracks.map(card).join('')+'</div>'+
   '<div class="aic-actions">'+link('/ai?view=main#ai-prereq','查看基础要求')+link('/ai?view=interview','进入 AI 面试 →')+'</div></section>';
  assist(root,{selected,link,esc,chapters,doc,get});
- market(root,{get,link,esc});
+ market(root,{get,link,esc,chapters});
+ const renderPlan=planner(root,{link,esc,chapters});
+ const direct=root.querySelector('#path-role');
+ function show(bg,id,focus){
+  direct.value=id||bridges[bg]?.[0]?.[0]||'';
+  renderPlan(bg,id,focus);
+  const jd=root.querySelector('#jd-target');
+  if(direct.value&&!root.querySelector('.jd-tool').open&&jd.value!==direct.value){
+   jd.value=direct.value;jd.onchange();
+  }
+ }
+ direct.onchange=()=>{
+  const id=direct.value;
+  group='';only=tracks.find(v=>v.id===id);goal=null;search.value='';
+  syncURL();draw();
+ };
  const search=root.querySelector('#job-query'),status=root.querySelector('#job-count'),buttons=root.querySelectorAll('[data-bg]');
  const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/[\s·/]+/g,'');
- const rows=tracks.map(t=>({t,el:root.querySelector('[data-role="'+t.id+'"]'),index:normalize([t.name,t.terms,t.alias||'',t.skills,t.work,t.group.split(' ').map(k=>backgrounds[k]).join(' ')].join(' '))}));
+ const rows=tracks.map(t=>({t,el:root.querySelector('[data-role="'+t.id+'"]'),index:normalize([t.name,t.terms,t.alias||'',t.skills,t.work,...profiles[t.id],t.group.split(' ').map(k=>backgrounds[k]).join(' ')].join(' '))}));
  let group=!selected&&Object.hasOwn(backgrounds,first)?first:'',only=selected;
+ let goal=tracks.find(t=>t.id===get('goal')&&(!group||t.group.split(' ').includes(group)))?.id;
  function draw(){
+  if(search.value.trim())show('',null);else show(group,only?.id||goal);
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(!only&&group===b.dataset.bg)));
   const keys=search.value.trim().toLowerCase().split(/\s+/).map(normalize);
   let count=0;
@@ -358,17 +468,27 @@ function mount(root,{get,link,esc,courses,roles,doc}){
   root.querySelector('.aic-roles').classList.toggle('job-single',count===1);
   status.textContent=only?'已定位到「'+only.name+'」，选全部方向可查看其他岗位。':count?'找到 '+count+' 个方向 · 展开查看学习顺序和作品要求':'没有匹配的岗位。试试简短的技能词，或重置筛选。';
  }
+ function syncURL(){
+  const url=new URL(location.href);
+  for(const name of ['role','background','goal'])url.searchParams.delete(name);
+  if(group)url.searchParams.set('background',group);
+  if(only)url.searchParams.set('role',only.id);
+  else if(goal)url.searchParams.set('goal',goal);
+  history.replaceState(history.state,'',url);
+ }
  function update(){
-  only=null;
-  if(get('role')||get('background')){
-   const url=new URL(location.href);url.searchParams.delete('role');url.searchParams.delete('background');
-   if(group)url.searchParams.set('background',group);
-   history.replaceState(history.state,'',url);
-  }
-  draw();
+  only=null;goal=null;syncURL();draw();
  }
  buttons.forEach(b=>b.onclick=()=>{group=b.dataset.bg;search.value='';update();});
  search.oninput=update;
+ root.querySelector('#career-plan').onclick=e=>{
+  const b=e.target.closest('[data-goal]');if(!b)return;
+  goal=b.dataset.goal;syncURL();show(group,goal);
+  root.querySelector('[data-goal="'+goal+'"]').focus({preventScroll:true});
+ };
+ root.querySelectorAll('[data-plan]').forEach(b=>b.onclick=()=>{
+  goal=b.dataset.plan;syncURL();show(group,goal,true);
+ });
  root.querySelector('#job-reset').onclick=()=>{group='';search.value='';rows.forEach(({el})=>el.querySelectorAll('details').forEach(d=>d.open=false));update();search.focus();};
  draw();
 }
