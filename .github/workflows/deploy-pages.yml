@@ -58,6 +58,11 @@ jobs:
           echo "ITI_CI_PREVIOUS_DIST=$prior/dist" >> "$GITHUB_ENV"
           echo "ITI_QA_PREVIOUS_RECEIPT=$prior/tools/public-quality-receipt.json" >> "$GITHUB_ENV"
           echo "ITI_QA_REAL_PREVIOUS_BANK=1" >> "$GITHUB_ENV"
+      - name: Enable public question cards with CJK text
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
+          python -m pip install --only-binary=:all: Pillow==11.3.0
       - name: Build dist (public whitelist)
         run: node tools/build-pages.mjs
       - name: Bind QA mode to the actual previous and current public bank

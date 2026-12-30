@@ -96,6 +96,7 @@ async function mount(host,id,peer){
        el.textContent=ok?"正确":`原文：${key}`;
      });
      host.querySelectorAll("button:not([data-next])").forEach(btn=>btn.disabled=true);
+     host.dispatchEvent(new CustomEvent("iti-attempt",{detail:{ok:score===n}}));
      status.textContent=`答对 ${score} / ${n}`;
      host.querySelector(".bp-solution").innerHTML=task.solution?`<pre>${esc(task.solution)}</pre>`:
        task.questions.map((q,i)=>`<p><a href="/question/${q.id}">${i?"B":"A"} · ${esc(q.title)}</a></p>`).join("");

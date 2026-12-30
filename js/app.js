@@ -1016,7 +1016,14 @@
   function dateKey(d) { d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function getProfile() {
-    try { return JSON.parse(localStorage.getItem("iti_profile") || "{}"); } catch (e) { return {}; }
+    try {
+      const base=JSON.parse(localStorage.getItem("iti_profile")||"{}")||{};
+      const picked=JSON.parse(localStorage.getItem("iti_focus_v1")||"null");
+      const goal=window.LearningHub?.focusRole();
+      if(!goal||!picked?.id||picked.id!==goal.id||!(picked.at>=Number(base.savedAt||0)))return base;
+      const posid=goal.pos||0;
+      return {...base,posid,route:goal.id,start:posid&&posid===Number(base.posid)&&base.start||dateKey(new Date(picked.at))};
+    } catch (_) { return {}; }
   }
   function saveProfile(p) {
     try { localStorage.setItem("iti_profile", JSON.stringify(p || {})); window.Account?.learningChanged(); return true; }
@@ -1033,6 +1040,10 @@
   function planPool(profile) {
     const pos = Services.getPosition(Number(profile.posid));
     let pool = pos ? Services.positionPool(pos) : Services.published();
+    if(profile.route==="ai-annotation"){
+      const related=new Set([315,471,791,972,1003,1278,1528,1545,1833,1834,1895,2215]);
+      pool=pool.filter(q=>related.has(q.id));
+    }
     const unfiltered = pool;
     if (profile.years === "0-1年") pool = pool.filter(q => q.difficulty === "初级" || q.difficulty === "中级");
     else if (profile.years === "1-3年") pool = pool.filter(q => q.difficulty !== "专家");
@@ -1077,12 +1088,14 @@
      （设置开关 review_stale，默认关；候选按「最久未看优先」，同日内稳定） */
   async function buildDailyList() {
     const day = dateKey();
-    const base = await dailyQuestions(getProfile(), day);
+    const currentProfile = getProfile();
+    const base = await dailyQuestions(currentProfile, day);
+    App.dailyGoal=JSON.stringify(currentProfile);
     App.dailyDay = day;
     try {
       if (localStorage.getItem("review_stale") === "1" && DB.db) {
         const pos = Services.getPosition(Number(getProfile().posid));
-        const allowed = new Set((pos ? Services.positionPool(pos) : Services.published()).map(q => q.id));
+        const allowed = new Set(planPool(currentProfile).map(q => q.id));
         const key = [App.dailyDay, pos && pos.id, ...base].join(",");
         const cached = JSON.parse(localStorage.getItem("iti_daily_extra") || "null");
         if (cached && cached.key === key && cached.ids.every(id => allowed.has(id))) return cached.ids.concat(base);
@@ -1227,7 +1240,7 @@
   }
 
   async function dailyProgress() {
-    if (App.dailyDay !== dateKey()) App.dailyList = await buildDailyList();
+    if (App.dailyDay !== dateKey() || App.dailyGoal !== JSON.stringify(getProfile())) App.dailyList = await buildDailyList();
     const byId = new Map(Services.published().map(q => [q.id, q]));
     const five = App.dailyList.filter(id => byId.has(id));
     const doneSet = new Set(await dailyDoneGet());
@@ -1293,6 +1306,7 @@
           ${fiveLeft.length ? `<a class="btn btn-primary btn-sm" href="${dailyLink(fiveLeft[0])}">${completed ? "继续练习" : "开始刷题"} →</a>`
                             : `<a class="btn btn-sm" href="/practice">自由练习 →</a>`}</div>
         ${fiveLeft.length ? "" : `<div class="note">今日 ${five.length} 题已完成，明天见！</div>`}
+        ${profile.route?`<p class="muted" data-daily-route>${U.esc(LearningHub.focusRole()?.name||"岗位")} · ${LearningHub.focusRole()?.related||!target?"相关题目":"岗位题单"} · <a href="/learn">更换目标</a></p>`:""}
         <div class="daily-list">${rows.slice(0, 5).join("")}
           ${rows.length > 5 ? `<details class="wk-sec"><summary>其余 ${rows.length - 5} 题</summary>${rows.slice(5).join("")}</details>` : ""}
         </div>
@@ -1315,8 +1329,7 @@
       const practice = unfinishedSessions(byId).find(s => s.at > (last?.at || 0));
       const lq = practice ? byId.get(practice.ids[practice.i]) : last && byId.get(Number(last.id));
       if (lq) {
-        const link = practice ? practice.url : last.daily === dateKey() && five.includes(lq.id) ? dailyLink(lq.id) :
-          `/question/${lq.id}${last.roadmap ? "?roadmap=" + Number(last.roadmap) : ""}`;
+        const link = practice ? practice.url : LearningHub.resumePath({...last,id:lq.id,daily:five.includes(lq.id)?last.daily:""});
         resumeHtml = `<a class="card card-hover home-resume" href="${U.esc(link)}">
           <span class="resume-icon" aria-hidden="true">&#x1F4D6;</span>
           <span class="resume-info"><b>继续上次${practice ? ` · ${practice.i + 1}/${practice.ids.length}` : ""}</b>
@@ -1606,6 +1619,21 @@
         <a class="btn btn-ghost" href="/quiz${target ? "?posid=" + target.id : ""}">${U.icon("clock")}限时小测 ${U.icon("chevronRight")}</a>
         <a class="btn btn-ghost" href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")}模拟面试 ${U.icon("chevronRight")}</a>
       </section></div>`;
+    let goalsHtml="";
+    if(study){
+      try{
+        const status=await studyStatus(),pool=planPool(profile);
+        const weak=pool.filter(q=>status(q.id)==="weak"),done=pool.filter(q=>status(q.id)==="mastered");
+        const groups=new Map();
+        for(const q of weak){
+          const group=Services.categories?.find(c=>c.id===q.categoryId)?.name||"其他";
+          groups.set(group,(groups.get(group)||0)+1);
+        }
+        const top=[...groups].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([label,count])=>U.esc(label)+" "+count+" 题").join(" · ");
+        goalsHtml=`<section class="learn-card" id="goal-evidence"><h2>${U.esc(LearningHub.focusRole()?.name||(target?Services.posFullName(target):"全部岗位"))} · 复习建议</h2><p>当前范围 ${pool.length} 题，已标记掌握 ${done.length} 题，错题 ${weak.length} 题。仅按学习记录统计。</p>${weak.length?`<p>建议优先复习 ${top}</p><a href="/question/${weak[0].id}">重练 · ${U.esc(weak[0].title)}</a>`:'<a href="/interview?to=today-set">完成今日题单，找出薄弱点 →</a>'}</section>`;
+      }catch(_){}
+      if(!isStudyView(parseHash()))return;
+    }
     setMain(study ? `
       <div class="section-head study-head"><h1>我的学习</h1>${plan}</div>
       <p class="study-progress">${progress}</p>
@@ -1614,7 +1642,7 @@
         <a class="btn btn-sm" href="/review">${U.icon("alert")}错题重练</a><a class="btn btn-sm" href="/roadmap">${U.icon("map")}刷题计划</a>
         <a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a>
       </nav>
-      ${LearningHub.studyPanel()}
+      ${goalsHtml}${LearningHub.studyPanel()}
       ${aiSessionStudy()}
       <section class="home-learning">
         ${resumeHtml}
@@ -3527,6 +3555,10 @@
         b.classList.toggle("btn-primary",opening&&b===btn);
         b.setAttribute("aria-expanded",String(opening&&b===btn));
       }
+      try{
+        const last=JSON.parse(localStorage.getItem("last_question")||"null");
+        if(host.isConnected&&last?.id===q.id)localStorage.setItem("last_question",JSON.stringify({...last,lab:opening?kind:"",at:Date.now()}));
+      }catch(_){}
       for(const el of slots.values())el.hidden=true;
       if(!opening)return;
       const list = host.querySelector("[data-practice-list]");
@@ -3535,6 +3567,15 @@
       if(slots.has(kind)){slots.get(kind).hidden=false;return}
       const slot=document.createElement("div");
       slots.set(kind,slot);panel.appendChild(slot);
+      slot.addEventListener("iti-attempt",ev=>{
+        if(!slot.isConnected||!ev.detail||q._qualityLocal)return;
+        try{
+          const id=q.id+":"+kind;
+          const all=JSON.parse(localStorage.getItem("iti_attempt_v1")||"{}");
+          all[id]={passed:!!ev.detail.ok,at:Date.now(),count:(Number(all[id]?.count)||0)+1};
+          localStorage.setItem("iti_attempt_v1",JSON.stringify(all));
+        }catch(_){}
+      });
       slot.style.scrollMarginTop="86px";
       slot.textContent="练习加载中…";
       try{
@@ -3542,6 +3583,12 @@
           const [engine,bank]=await Promise.all([U.loadScript("CloudWorkshop","/js/cloud-workshop.js"),U.loadScript("BankLabs","/js/bank-labs.js")]);
           const lab=bank.byId.get(q.id);
           await engine.mount(slot,lab.cloud,lab.cloud?null:lab);
+          const title=catalog.models.get(q.id);
+          const related=[...catalog.models].filter(([,model])=>model===title).map(([id])=>id);
+          const bridge=document.createElement("details");
+          bridge.className="wk-sec";
+          bridge.innerHTML=`<summary>把实验用到本题${related.length>1?" · "+related.length+" 题共用这一模型":""}</summary><p>${U.esc(q.title)}</p><p>${U.esc((q.body||"").slice(0,240))}</p><p>先预测「${U.esc(title)}」的结果。只改一个条件再运行，对照两次输出，指出哪些观察能支持本题的回答，哪些还需要补充证据。</p><a href="/learn?section=report">查看练习记录</a>`;
+          slot.prepend(bridge);
         }else{
           const practice=await U.loadScript("BankPractice","/js/bank-practice.js");
           await practice.mount(slot,q.id,kind==="case"?catalog.pairs[q.id]:null);
@@ -3605,6 +3652,7 @@
       <a class="btn" href="/questions">浏览当前题库</a><a class="btn" href="/favorites">我的收藏</a>${Auth.isAdmin()?`<a class="btn" href="/admin/question/${q.id}">后台题目管理</a>`:""}</div></section>`);
       return;
     }
+    if(params.daily===dateKey()&&(App.dailyDay!==params.daily||App.dailyGoal!==JSON.stringify(getProfile())))await dailyProgress();
     const daily = params.daily === dateKey() && App.dailyDay === params.daily && App.dailyList.includes(q.id);
     const sourcePos = Services.getPosition(Number(daily ? getProfile().posid : params.roadmap));
     const routeId = sourcePos && Services.matchPosition(q, sourcePos) ? sourcePos.id : undefined;
@@ -3621,7 +3669,7 @@
     await Services.incViews(q.id); // View counters update the corresponding in-memory question; no full reload/index rebuild.
     await Services.addHistory(q.id);   // 必须用数字 id：路由里的字符串 id 写进 IndexedDB 后类型不匹配，读取永远查不到
     Stats.recordView(id);
-    try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title, daily: daily ? params.daily : "", roadmap: daily ? undefined : routeId, at: Date.now() })); } catch (e) {}
+    try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title, daily: daily ? params.daily : "", roadmap: daily ? undefined : routeId, interview, lab:Object.hasOwn(labModes,params.lab)?params.lab:"", at: Date.now() })); } catch (e) {}
     const fav = await Services.isFavorite(q.id);
     const weakInfo = await Services.weakInfo(q.id);
     await Roadmap.load();
@@ -3670,7 +3718,7 @@
         ${focusQuestions.has(q.id)?`<details class="topic-details" id="focus-practice"><summary>重点练习 · 用 30 秒和 2 分钟各答一遍</summary>
         <p>30 秒 · 用一句话回答“${U.esc(q.title)}”，再说一个成立条件。</p>
         <p>2 分钟 · ${({"故障排查题":"从影响面讲到证据、止损与恢复验证。","系统设计题":"明确容量和延迟要求，再讲核心组件、瓶颈与降级。","编程题":"讲清数据结构、复杂度和边界测试。","场景题":"先列出已知条件和待核实信息，再说决策依据与验收方法。"}[q.type]||"结合一个具体例子说明原理，并指出一个常见误区。")}</p>
-        <p>进阶 · 如果最关键的条件变了，结论还成立吗？请给反例。</p><a href="/questions?quality=focus">返回重点题单</a></details>`:""}
+        <p>进阶 · 如果最关键的条件变了，结论还成立吗？请给反例。</p><div id="oral-practice"></div><a href="/questions?quality=focus">返回重点题单</a></details>`:""}
         <div class="answer-trust">
           <span>更新：${U.fmtDate(q.updatedAt)}</span>
           ${(q.views || 0) > 0 ? `<span>浏览 ${q.views}</span>` : ""}
@@ -3808,6 +3856,22 @@
     const ansBox = $("#answer-box");
     loadAnswer();
     const rawAnswer = () => (q.answer || "").trim();
+    const focusBox=$("#focus-practice"),oral=$("#oral-practice");
+    if(focusBox&&oral){
+      async function open(){
+        if(!focusBox.open||oral.dataset.started)return;
+        oral.dataset.started="1";oral.textContent="准备口述计时…";
+        try{
+          const api=await U.loadScript("ITIDrills","/js/drills.js");
+          if(oral.isConnected)api.oral(oral,q,rawAnswer);
+        }catch(_){
+          delete oral.dataset.started;
+          oral.innerHTML='<button type="button" class="btn btn-sm">重试加载计时练习</button>';
+          oral.firstChild.onclick=open;
+        }
+      }
+      focusBox.ontoggle=open;open();
+    }
     const copyAns = $("#copy-answer");
     if (copyAns) copyAns.onclick = async () => {
       const txt = rawAnswer();

@@ -321,6 +321,7 @@ async function mount(host,id,custom){
      return;
    }
    previous=v;
+   if(!initial)host.dispatchEvent(new CustomEvent("iti-attempt",{detail:{ok:r.ok}}));
    host.style.setProperty("--state",r.ok?"var(--accent)":"var(--warn)");
    host.classList.toggle("cw-step",!initial);
    $(".cw-flow").innerHTML=r.stages.map((s,j)=>`<div>${icon(["layers","filter","barChart",r.ok?"check":"alert"][j])}<span>${esc(s)}</span></div>`).join("");
