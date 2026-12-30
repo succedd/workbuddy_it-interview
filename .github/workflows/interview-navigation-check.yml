@@ -109,7 +109,7 @@ jobs:
             /data/shards/
             /data/ai-revision-publication.json
             /data/ai-revision-index/
-      - name: Build exact publicly deployed C in isolation
+      - name: Build exact publicly deployed D in isolation
         working-directory: qa-previous-c
         run: |
           set -euo pipefail
@@ -168,6 +168,69 @@ jobs:
           name: public-nav-generated
           path: ${{ runner.temp }}/iti-generated.tar.gz
           retention-days: 1
+      - name: All case decisions and project samples in an isolated browser
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          from pathlib import Path
+          import json,sys
+          base=Path(".")
+          with sync_playwright() as w:
+           b=w.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+           p=b.new_page(viewport={"width":360,"height":800})
+           errors=[]
+           p.on('pageerror',lambda err:errors.append(err.message))
+           p.route("**/*",lambda r:r.fulfill(status=200,body="""<!doctype html><html><head><meta charset=utf-8><style>*{box-sizing:border-box}body{font-family:sans-serif;--text:#141c31;--sub:#687595;--border:#e7edf4;--border-strong:#bbc4cf;--bg-subtle:#f4f6fb;--bg-elevated:white;--primary-ink:#0759b9;--c-primary:#2563eb}.btn{padding:8px;border-radius:8px;border:1px solid var(--border-strong);background:white}</style></head><body><main id=hub-content><div id=journey></div></main></body></html>""",content_type='text/html;charset=utf-8'))
+           p.goto('http://localhost/')
+           p.set_default_timeout(6000)
+           p.add_style_tag(path=base/'css/hub.css')
+           for f in ['utils.js','learn-hub.js','hub.js']:p.add_script_tag(path=base/'js'/f)
+           p.add_script_tag(content=(base/'js/drills.js').read_text().replace('return {mount,oral};','return {mount,oral,cases,projects};'))
+           assert not errors,errors
+           def show(section,item=""):
+            p.evaluate("([section,item])=>ITIDrills.mount(document.querySelector('#journey'),{section,item})",[section,item])
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),[section,item]
+           show('workshop')
+           assert p.locator(".wj-tile").count()==15
+           for c in p.evaluate("ITIDrills.cases"):
+            show("workshop",c[0])
+            for i,good in enumerate([c[4],c[6],"符合，可以进入观察期" if c[10] else "未达标，继续跟踪"]):
+             l=p.locator('[data-pick]')
+             assert l.count()==2 and good in l.all_text_contents(),[c[0],good,l.all_text_contents()]
+             j=l.all_text_contents().index(good)
+             l.nth(1-j).click()
+             assert '再想' in p.locator('[data-status]').inner_text()
+             l.nth(j).click()
+             p.locator('[data-act=next]').click()
+             if i==0:show('workshop',c[0])
+            assert p.locator('[data-act=export]').is_visible()
+           print('pass: 15 incident exercises with recovery after interruption and 90 decisions',flush=True)
+           show("projects")
+           for k in p.evaluate("ITIDrills.projects.map(t=>t[0])"):
+            show('projects',k)
+            for n in range(2):
+             p.locator(f'[data-act=run{n}]').click()
+             assert ' 通过' in p.locator('[data-status]').inner_text()
+            show('projects',k)
+            assert '验收通过' in p.locator('[data-count]').inner_text()
+           print('pass: 6 projects, all 12 runnable examples',flush=True)
+           for id in p.evaluate("LearningHub.routes.map(t=>t.id)"):
+            p.evaluate("id=>localStorage.setItem('iti_focus_v1',JSON.stringify({id,at:Date.now()}))",id)
+            show("sprint")
+            for n in [1,3,7,30]:
+             p.locator(f'[data-duration="{n}"]').click()
+             assert p.locator('[data-day] option').count()==n
+             p.locator('[data-task="0"]').click()
+             show('sprint')
+             assert p.locator('[data-task="0"]').is_checked()
+           print('pass: all nine routes, four sprint lengths and local progress',flush=True)
+           show('report')
+           assert '15 / 15' in p.locator("#journey").inner_text()
+           assert '6 / 6' in p.locator("#journey").inner_text()
+           assert not errors,errors
+           print("pass: practice report totals")
+           b.close()
+          PY
       - name: Interview paths, old clients, weak network and AI lessons
         run: python tools/ci-release-browser.py
       - name: Course structure and cross-navigation

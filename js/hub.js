@@ -321,7 +321,7 @@ window.Hub = (() => {
     const exactAction=q=>actions.find(([aliases])=>aliases.split(' ').some(x=>norm(x)===norm(q)));
     let reading;
     const incidents=[
-      [/nginx.*(502|504|报错)|^502$|网关错误/,'nginx','网关返回 502'],
+      [/nginx.*(502|报错)|^502$|网关错误/,'nginx','网关返回 502'],
       [/pod.*(pending|等待|调度失败)|k8s调度/,'pod','Pod 一直 Pending'],
       [/磁盘.*(满|空间不足)|磁盘告警|diskfull/,'disk','磁盘空间耗尽'],
       [/显存.*(不足|满|溢出)|gpuoom|cudaoutofmemory/,'gpu','显存不足'],
@@ -348,11 +348,11 @@ window.Hub = (() => {
         if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
       }
       const direct=exactAction(value);
+      for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
       if(netIssue(q)){
         const logs=/dns|域名/.test(q);
         add("工具","/tools/network-toolbox?open="+(logs?"logs":"guide"),logs?"解读域名解析结果":"按现象排查网络故障");
       }
-      for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
       if(direct)add('功能',direct[2],direct[1]);
       for(const p of LearningHub.routes.filter(p=>norm(p.name).includes(q)||norm(p.id)===q||p.skills.some(x=>norm(x)===q)).slice(0,2))
         add('路线','/learn?role='+p.id,p.name);

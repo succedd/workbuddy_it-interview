@@ -364,7 +364,7 @@ async def learning_journeys(b):
   assert await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
   await p.goto(O+'/learn?section=sprint',wait_until='domcontentloaded')
   await p.locator('[data-duration="7"]').click()
-  await p.locator('[data-task="0"]').check()
+  await p.locator('[data-task="0"]').click()
   await p.reload(wait_until='domcontentloaded')
   await expect(p.locator('[data-task="0"]')).to_be_checked(timeout=20000)
   await p.goto(O+'/learn?section=report',wait_until='domcontentloaded')
