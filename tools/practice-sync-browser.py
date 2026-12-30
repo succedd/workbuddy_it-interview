@@ -83,7 +83,7 @@ def device(b,login=True):
    localStorage.setItem('acc_token','test-only');
   }""")
  p=c.new_page()
- p.on("pageerror",lambda e:cloud.errors.append(str(e)[:140]))
+ p.on("pageerror",lambda e:cloud.errors.append(str(e)[:140]+str(e.stack or "")[:340]))
  return p
 cloud=Cloud()
 with sync_playwright() as w:

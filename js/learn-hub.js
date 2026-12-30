@@ -333,10 +333,17 @@ window.LearningHub = (() => {
     }finally{loading=false}
   }
   if(typeof window.addEventListener==="function"){
-    window.addEventListener("online",()=>{if(!window.Account&&document.querySelector("#journey,#learn-routes"))startSync()});
+    window.addEventListener("online",()=>{if(!window.Account&&document.querySelector("#journey,#learn-routes,#learn-daily"))startSync()});
     window.addEventListener("storage",e=>{
-      if(!window.Account&&(e.key==="acc_token"||e.key===null)&&document.querySelector("#journey,#learn-routes"))location.reload();
+      if(!window.Account&&(e.key==="acc_token"||e.key===null)&&document.querySelector("#journey,#learn-routes,#learn-daily"))location.reload();
     });
+    // A returning learner may only visit the homepage. Fetch after the first
+    // paint so pending offline edits are also delivered on that visit.
+    if(window.__itiFastHubRoute?.page==="portal"&&signed()){
+      const resume=()=>{if(document.getElementById("learn-daily")&&!window.Account)startSync()};
+      if(window.requestIdleCallback)window.requestIdleCallback(resume,{timeout:2500});
+      else setTimeout(resume,1200);
+    }
     window.addEventListener("iti:practice-merged",()=>{
       refresh();
       const d=read(),goal=focusRole();

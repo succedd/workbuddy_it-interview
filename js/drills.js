@@ -535,7 +535,7 @@ function mount(root,query){
    else if(section==="sprint"){
      sprint(root,LearningHub.focusRole());
      const sel=root.querySelector("[data-day]");
-     if(old&&sel?.options[+old]){sel.value=old;sel.onchange()}
+     if(old&&sel?.options[+old]){sel.value=old;sel.dispatchEvent(new Event("change"))}
    }else mount(root,query);
  };
  if(section==="report")return report(root,p);
