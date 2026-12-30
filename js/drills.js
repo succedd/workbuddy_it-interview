@@ -235,6 +235,184 @@ function sprint(root,p){
  }
  draw(true);
 }
+// A portable, explicitly selected progress file. Never accept arbitrary storage keys,
+// titles, account identifiers, links, notes, prompts, draft answers or credentials.
+const progressNames=[key,"iti_attempt_v1","iti_learn_hub_v1","iti_focus_v1"];
+const family="itihub-progress",lengths=[1,3,7,30];
+function ownerNow(){
+ const u=read("acc_user");
+ return Number.isSafeInteger(u.id)?String(u.id):"guest";
+}
+function check(test){if(!test)throw Error("invalid")}
+const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const only=(obj,names)=>check(record(obj)&&Object.keys(obj).every(k=>names.includes(k)));
+const int=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+const stamp=v=>int(v,0,Date.now()+86400000);
+const validId=t=>/^[1-9]\d{0,7}$/.test(t);
+function setOf(arr,test,max){
+ check(Array.isArray(arr)&&arr.length<=max&&arr.every(test));
+ return [...new Set(arr)];
+}
+const union=(a=[],b=[])=>[...new Set([...a,...b])].sort((x,y)=>typeof x==="number"?x-y:String(x).localeCompare(String(y)));
+function validateProgress(file){
+ only(file,["format","version","at","goal","practice","attempts","routes"]);
+ check(file.format===family&&file.version===1&&stamp(file.at));
+ const roles=LearningHub.routes.map(p=>p.id),practice={},attempts={};
+ check(file.goal===""||roles.includes(file.goal));
+ check(record(file.practice)&&record(file.attempts));
+ const entries=Object.entries(file.practice);
+ check(entries.length<=10000&&Object.keys(file.attempts).length<=24000);
+ for(const [k,r] of entries){
+   check(record(r));
+   if(k.startsWith("case-")&&cases.some(row=>k==="case-"+row[0])){
+     only(r,["step","misses","complete","at"]);
+     check(stamp(r.at)&&int(r.step,0,3)&&typeof r.complete==="boolean"&&(r.step!==3||r.complete));
+     practice[k]={at:r.at,step:r.step,misses:setOf(r.misses,i=>int(i,0,2),3),complete:r.complete};
+   }else if(k.startsWith("project-")&&projects.some(row=>k==="project-"+row[0])){
+     only(r,["tested","at"]);check(stamp(r.at));
+     practice[k]={at:r.at,tested:setOf(r.tested,i=>int(i,0,1),2)};
+   }else if(k.startsWith("oral-")&&validId(k.slice(5))){
+     only(r,["at","review"]);check(stamp(r.at)&&typeof r.review==="boolean");
+     practice[k]={at:r.at,review:r.review};
+   }else if(k.startsWith("sprint-")&&[...roles,"all"].includes(k.slice(7))){
+     only(r,["total",...lengths.map(n=>"d"+n)]);
+     check(lengths.includes(r.total));const item={total:r.total};
+     for(const days of lengths)if(Object.hasOwn(r,"d"+days)){
+       item["d"+days]=setOf(r["d"+days],i=>int(i,0,days*4-1)&&(days===1||i<days*4-1),days*4);
+     }
+     practice[k]=item;
+   }else throw Error("invalid");
+ }
+ for(const [k,r] of Object.entries(file.attempts)){
+   check(/^[1-9]\d{0,7}:(1|case|code)$/.test(k));only(r,["passed","at","count"]);
+   check(typeof r.passed==="boolean"&&int(r.count,1,1e8)&&stamp(r.at));
+   attempts[k]={passed:r.passed,at:r.at,count:r.count};
+ }
+ only(file.routes,["done","labs"]);
+ const done=setOf(file.routes.done,s=>typeof s==="string"&&roles.some(id=>[0,1,2].some(i=>s===id+":"+i)),128);
+ const labs=setOf(file.routes.labs,s=>LearningHub.labIds.includes(s),128);
+ return {format:family,version:1,at:file.at,goal:file.goal,practice,attempts,routes:{done,labs}};
+}
+function snapshotProgress(){
+ const get=(n,empty)=>JSON.parse(localStorage.getItem(n)||"null")??empty;
+ return validateProgress({format:family,version:1,at:Date.now(),goal:LearningHub.focusRole()?.id||"",
+   practice:get(key,{}),attempts:get(progressNames[1],{}),routes:get(progressNames[2],{done:[],labs:[]})});
+}
+function combineProgress(local,incoming){
+ const practice={...local.practice},attempts={...local.attempts};
+ for(const [k,row] of Object.entries(incoming.practice)){
+   const old=practice[k];
+   if(!old){practice[k]=row;continue}
+   const recent=row.at>old.at?row:old;
+   if(k.startsWith("sprint-")){
+     const p={total:old.total};
+     for(const days of lengths){const field="d"+days;if(old[field]||row[field])p[field]=union(old[field],row[field])}
+     practice[k]=p;
+   }else if(k.startsWith("project-"))practice[k]={...recent,tested:union(old.tested,row.tested)};
+   else if(k.startsWith("case-"))practice[k]={...recent,complete:old.complete||row.complete};
+   else practice[k]=recent;
+ }
+ for(const [k,row] of Object.entries(incoming.attempts)){
+   const old=attempts[k];
+   attempts[k]=old?{...(row.at>old.at?row:old),count:Math.max(old.count,row.count)}:row;
+ }
+ return {...local,practice,attempts,routes:{done:union(local.routes.done,incoming.routes.done),labs:union(local.routes.labs,incoming.routes.labs)}};
+}
+function storeProgress(merged,goal){
+ const values=[merged.practice,merged.attempts,merged.routes];
+ if(goal)values.push({id:goal,at:Date.now()});
+ const old=progressNames.map(k=>localStorage.getItem(k));
+ let i=0;
+ try{for(;i<values.length;i++)localStorage.setItem(progressNames[i],JSON.stringify(values[i]))}
+ catch(e){
+   while(i>0){--i;const name=progressNames[i];if(old[i]===null)localStorage.removeItem(name);else localStorage.setItem(name,old[i])}
+   throw e;
+ }
+}
+function transfers(root,desk){
+ const host=desk.querySelector("[data-progress-file]");
+ const msg=text=>{host.querySelector("[data-notice]").textContent=text};
+ const preview=host.querySelector("[data-preview]");
+ const input=host.querySelector("input[type=file]");
+ const sign=()=>JSON.stringify([ownerNow(),...progressNames.map(k=>localStorage.getItem(k)),localStorage.getItem("iti_profile")]);
+ const visible=()=>host.isConnected&&host.dataset.who===ownerNow();
+ host.dataset.who=ownerNow();
+ const link=host.querySelector("[data-act=link-file]");
+ if(!window.showOpenFilePicker)link.hidden=true;
+ const downloadFile=data=>{
+   const source=JSON.stringify(data),url=URL.createObjectURL(new Blob([source],{type:"application/json"}));
+   const el=document.createElement("a");el.href=url;el.download="IT智汇-实战进度-"+new Date().toISOString().slice(0,10)+".json";el.click();
+   setTimeout(()=>URL.revokeObjectURL(url),30000);
+ };
+ host.querySelector("[data-act=export-progress]").onclick=()=>{
+   if(!visible()){msg("账号已改变，请刷新本页。");return}
+   try{downloadFile(snapshotProgress());msg("已生成进度文件。请在另一台设备的练习报告中选择这个文件。")}
+   catch(_){msg("无法读取本机进度，未导出。请检查浏览器存储。")}
+ };
+ host.querySelector("[data-act=import-progress]").onclick=()=>input.click();
+ async function load(file,handle=null){
+   preview.replaceChildren();
+   if(!file)return;
+   if(file.size>2*1024*1024||!file.size){msg("文件为空或超过 2 MB，未更改记录。");return}
+   try{
+     const stamp=sign(),source=await file.text();
+     const incoming=validateProgress(JSON.parse(source));
+     const local=snapshotProgress(),merged=combineProgress(local,incoming);
+     if(!visible()||sign()!==stamp){msg("当前进度已变化，请重新预览。");return}
+     const goal=LearningHub.routes.find(p=>p.id===incoming.goal);
+     const count=d=>Object.keys(d.practice).length+Object.keys(d.attempts).length+d.routes.done.length+d.routes.labs.length;
+     const names=[["case-","故障"],["project-","项目"],["oral-","口述"],["sprint-","冲刺"]];
+     const items=names.map(([prefix,label])=>label+" "+Object.keys(incoming.practice).filter(k=>k.startsWith(prefix)).length);
+     preview.innerHTML='<h3>合并预览</h3><p>'+esc(items.join(" · "))+' · 题目练习 '+Object.keys(incoming.attempts).length+' · 路线与情景 '+(incoming.routes.done.length+incoming.routes.labs.length)+'</p><p>本机 '+count(local)+' 条，合并后 '+count(merged)+' 条。已完成项目样本、冲刺任务和路线取并集。口述与答题结果按较近时间保留，尝试次数取较大值。相同时间保留本机。</p>'+
+       (goal&&goal.id!==local.goal?'<label><input type="checkbox" data-use-goal> 同时切换本机学习方向为 '+esc(goal.name)+'，保留原备考计划</label>':"")+
+       (handle?'<p>确认后，所选文件将更新为合并后的记录。两台设备使用同一个云盘文件时，请等云盘同步完再从另一台设备打开。</p>':"")+
+       '<div class="wj-short">'+button("apply",handle?"确认合并并更新文件":"确认合并到本机")+button("cancel","取消")+'</div>';
+     msg("已读取文件，尚未写入。");
+     preview.querySelector("[data-act=cancel]").onclick=()=>{preview.replaceChildren();msg("已取消，未更改进度。")};
+     const apply=preview.querySelector("[data-act=apply]");
+     apply.onclick=async()=>{
+       let wrote=false;
+       const choice=preview.querySelector("[data-use-goal]")?.checked?goal.id:"";
+       const unchanged=()=>visible()&&apply.isConnected&&stamp===sign();
+       if(!unchanged()){msg("本机进度已变化，请重新选择文件。");return}
+       for(const field of preview.querySelectorAll("button,input"))field.disabled=true;
+       try{
+         if(handle){
+           const file=await handle.getFile();
+           if(file.size>2*1024*1024||await file.text()!==source||!unchanged())throw Error("changed");
+           const stream=await handle.createWritable();
+           try{
+             if(!unchanged())throw Error("changed");
+             await stream.write(JSON.stringify({...merged,goal:choice||incoming.goal,at:Date.now()}));
+             if(!unchanged())throw Error("changed");
+             await stream.close();wrote=true;
+           }catch(e){await stream.abort().catch(()=>{});throw e}
+         }
+         if(!unchanged())throw Error("changed");
+         storeProgress(merged,choice);
+         report(root,LearningHub.focusRole());
+         const target=root.querySelector("[data-notice]");
+         target.textContent=wrote?"本机与所选文件已合并。":"进度已合并到本机。另一台设备需要最新记录时，请再次导出。";
+         target.scrollIntoView({block:"center"});
+       }catch(_){preview.replaceChildren();msg(wrote?"文件已更新，本机未完成合并。请重新导入该文件。":"进度、文件或权限发生变化，未完成合并。请重新选择文件。")}
+     };
+   }catch(_){msg("文件无效、版本不兼容或存储不可用。未更改记录。")}
+ }
+ input.onchange=()=>{const file=input.files?.[0];input.value="";load(file)};
+ link.onclick=async()=>{
+   try{
+     const [handle]=await window.showOpenFilePicker({multiple:false,types:[{description:"IT 智汇实战进度",accept:{"application/json":[".json"]}}]});
+     await load(await handle.getFile(),handle);
+   }catch(e){if(e.name!=="AbortError")msg("无法打开该文件，请使用普通导入。")}
+ };
+}
+function transferHtml(){
+ return card("跨设备同步",'<div data-progress-file><p><b>账号同步</b>　同一账号开启同步后，可同步备考计划、错题、已掌握和打卡记录。口述自评需点「加入错题重练」或「标记题库已掌握」才能记入题库。'+a("/account","查看账号同步状态")+'</p>'+
+ '<p><b>实战进度</b>　在原设备导出文件，传到新设备后导入并预览。支持文件回写的浏览器还可手动合并同一份云盘文件。</p>'+
+ '<p>包含学习方向、路线、情景、故障演练、项目、冲刺、自评和题目练习进度。文件未经加密，请自行保管。无账号信息、草稿或搜索原文。</p>'+
+ '<div class="wj-short">'+button("export-progress","导出实战进度")+button("import-progress","导入并预览")+button("link-file","双向合并文件")+'</div><input type="file" hidden accept=".json,application/json"><p role="status" data-notice></p><div data-preview></div></div>');
+}
+
 function report(root,p){
  const data=read(),all=read("iti_attempt_v1");
  const passed=cases.filter(r=>data["case-"+r[0]]?.complete);
@@ -251,13 +429,14 @@ function report(root,p){
  desk.innerHTML=card("建议下一步",'<p>'+(weak.length?"先重做最近未通过的练习。":worst.length?"从本轮出现过误判的场景再练一次。":next?"按目标岗位试一题，留下判断依据。":"试一次完整模拟面试。")+'</p><div class="wj-short">'+(weak.length?weak.slice(0,3).map(path).join(""):next?a(href("workshop",next[0]),next[2]):a("/mock","模拟面试"))+'</div>')+
  card("本机实战记录",'<p>故障演练 '+passed.length+' / '+cases.length+' · 项目样本验收 '+done.length+' / '+projects.length+'</p><p>各步本轮出现过误判的场景数，同一场景每步最多计一次。</p>'+misses.map((v,i)=>'<p>'+["定位原因","选择处置","验证恢复"][i]+' · '+v.length+' 个</p><progress max="'+cases.length+'" value="'+v.length+'"></progress>').join("")+
  '<p>按题号和模式统计，最近通过 '+(tries.length-weak.length)+' 项，待重练 '+weak.length+' 项。</p><p>口述已自评 '+completed.length+' 题，待巩固 '+oral.length+' 题。</p><div class="wj-short">'+oral.slice(-4).map(k=>a("/question/"+k.slice(5),"再答第 "+k.slice(5)+" 题")).join("")+'</div><div class="wj-short">'+a("/?view=study","岗位薄弱点与周报")+a("/review","错题重练")+a(href("sprint"),"继续冲刺")+'</div>')+
- card("数据范围","<p>仅统计本版开始在此浏览器进行的练习。演练、样本测试和口述自评分别记录，不会改变题库掌握状态。清除后将移除本页记录及冲刺进度，保留原有题库、错题与收藏。</p>"+button("clear","清除本机实战记录")+status);
+ transferHtml()+card("数据范围","<p>本报告统计本机完成和导入的练习。口述自评仅在你选择记入题库后影响掌握状态。清除后将移除本页记录及冲刺进度，保留原有题库、错题与收藏。</p>"+button("clear","清除本机实战记录")+status);
+ transfers(root,desk);
  desk.querySelector("[data-act=clear]").onclick=()=>{
    if(!window.confirm("清除实战记录、口述自评和冲刺进度？"))return;
    try{for(const name of [key,last,"iti_attempt_v1"])localStorage.removeItem(name);report(root,p)}catch(_){state(desk,"当前无法清除浏览器记录。")}
  };
 }
-function oral(root,q,raw){
+function oral(root,q,raw,hasCard,assess){
  const k="oral-"+q.id;
  root.innerHTML='<div class="wj-short">'+button("short","开始 30 秒")+button("long","开始 2 分钟")+button("stop","结束计时")+'<b data-clock></b></div><p>口述或写下要点，不录音，草稿离开后丢弃。</p><textarea rows="3" maxlength="2000" aria-label="口述草稿"></textarea><div class="wj-short">'+button("check","对照本题解析")+'</div><div data-points></div>'+status;
  const out=root.querySelector("[data-clock]"),find=s=>root.querySelector("[data-act="+s+"]");
@@ -274,28 +453,63 @@ function oral(root,q,raw){
  }
  find("short").onclick=()=>start(30);find("long").onclick=()=>start(120);
  find("stop").onclick=()=>{clearInterval(timer);out.textContent="已停止"};
- find("check").onclick=()=>{
+ find("check").onclick=async()=>{
    const answer=raw();
    if(!answer||q._qualityPending){state(root,"参考答案还在加载，请稍后再试。");return}
    clearInterval(timer);out.textContent="自查";
+   const check=find("check");
+   let model=null;
+   if(hasCard){
+     check.disabled=true;state(root,"正在匹配本版解析…");
+     try{
+       const coach=await U.loadScript("ITIAnswerCoach","/js/answer-coach.js");
+       model=await coach.match(q,answer);
+     }catch(_){}finally{check.disabled=false}
+     if(!root.isConnected||raw()!==answer)return;
+   }
    const view=document.createElement("div");view.innerHTML=U.md(answer);
    const lines=[...view.querySelectorAll("p,li")].filter(x=>!x.querySelector("li")).map(x=>x.textContent.trim()).filter(x=>x.length>=6&&!/题源说明|技术参考|来源说明/.test(x));
    const evidence=lines.find((t,i)=>i&&/例如|证据|日志|验证|对比|复杂度|示例|示范|举例|比如|测量|场景|指标/.test(t))||lines[1];
    const risk=lines.find((t,i)=>i&&t!==evidence&&/误区|代价|风险|限制|注意|避免|不能|不应|不要|边界|谨防|失效/.test(t));
-   const excerpt=t=>esc(t.length>260?t.slice(0,260)+"…":t);
+   const excerpt=t=>{
+     if(t.length<=260)return esc(t);
+     const chunks=t.match(/[^。！？]+[。！？]/g)||[];
+     let out="";
+     for(const sentence of chunks){if((out+sentence).length>260)break;out+=sentence}
+     return out?esc(out):"段落较长，请展开下方完整解析查看。";
+   };
    const body=root.querySelector("[data-points]");
    const topic=(Array.isArray(q.tags)&&q.tags.find(t=>typeof t==="string"&&t.length>1))||q.title;
-   body.innerHTML='<p>原解析摘录 · 请结合下方完整答案核对上下文</p>'+[[lines[0],"30 秒 · 结论与条件"],[evidence,"2 分钟 · 补充论据"],[risk,"容易遗漏的限制"]].filter(([v])=>v).map(([v,t])=>'<h4>'+t+'</h4><p>'+excerpt(v)+'</p>').join("")+
-     '<p>追问 · 关于「'+esc(topic)+'」，举一个结论不适用的场景，怎样验证？</p><div class="wj-short">'+button("again","需要巩固")+button("pass","已讲清楚")+a(href("report"),"查看报告")+'</div>';
-   for(const id of ["again","pass"])find(id).onclick=()=>state(root,update(k,{review:id==="again",at:Date.now()})?"本机自评已保存，不影响原题掌握状态。":"当前浏览器无法保存自评。");
-   state(root,"");
+   const sample=model?'<div data-oral-card><h4>30 秒 · 口述示范</h4><p>'+esc(model[0])+'</p><h4>2 分钟 · 加上证据和验证</h4><p>'+esc(model[1])+'</p><p><b>易错点</b>　'+esc(model[2])+'</p><details class="wk-sec"><summary>面试官追问 · '+esc(model[3])+'</summary><p>'+esc(model[4])+'</p></details></div>':
+     '<p>原解析摘录 · 请结合下方完整答案核对上下文</p>'+[[lines[0],"30 秒 · 结论与条件"],[evidence,"2 分钟 · 补充论据"],[risk,"容易遗漏的限制"]].filter(([v])=>v).map(([v,t])=>'<h4>'+t+'</h4><p>'+excerpt(v)+'</p>').join("")+
+     '<p>追问 · 关于「'+esc(topic)+'」，举一个结论不适用的场景，怎样验证？</p>';
+   body.innerHTML=sample+'<fieldset><legend>对照自己的回答</legend>'+["给出了明确结论","说清了证据或具体例子","指出了限制和验证办法"].map(t=>'<label style="display:block;padding:6px"><input type="checkbox"> '+t+'</label>').join("")+
+   '<b data-covered>已覆盖 0 / 3 项</b></fieldset><div class="wj-short">'+button("again","需要巩固")+button("pass","已讲清楚")+a(href("report"),"查看报告")+'</div><div data-link></div>';
+   body.onchange=()=>{body.querySelector("[data-covered]").textContent="已覆盖 "+body.querySelectorAll("input:checked").length+" / 3 项"};
+   for(const id of ["again","pass"])find(id).onclick=()=>{
+     const retry=id==="again";
+     const wrote=update(k,{review:retry,at:Date.now()});
+     state(root,wrote?"自评已保存在当前浏览器。":"当前浏览器无法保存自评。");
+     const sync=body.querySelector("[data-link]");
+     sync.innerHTML='<p>可选 · 同时记入题库并打卡。登录并启用账号同步后，记录可在其他设备查看。口述草稿不会上传。</p>'+button("grade",retry?"加入错题重练":"标记题库已掌握");
+     const b=find("grade");
+     b.onclick=async()=>{
+       b.disabled=true;
+       const saved=await assess(retry?"unknown":"master").catch(()=>false);
+       if(!b.isConnected)return;
+       b.disabled=!!saved;
+       if(saved)b.textContent="已记入题库";
+       state(root,saved?"题库已保存，账号同步状态请在我的账号查看。":"题库尚未保存，请稍后重试。");
+     };
+   };
+   state(root,hasCard&&!model?"未能匹配当前版本的示范，已显示原题解析。":"");
  };
 }
 function mount(root,query){
  const section=query.section,title=groups[section],p=LearningHub.focusRole();
  const rows=section==="workshop"?cases:projects;
  const item=rows.find(r=>r[0]===query.item);
- const header={workshop:"先看证据，再决定如何处置。每题三步，约 3 分钟，全部为本地模拟。",projects:"6 个可运行的小例子，练习 AI 应用中的判断逻辑。所有样本在浏览器里运行。",sprint:"从今天开始，选一个周期，把复习、实战和模拟面试排到每天。",report:"只依据本浏览器的练习记录，不推算面试通过率。"};
+ const header={workshop:"先看证据，再决定如何处置。每题三步，约 3 分钟，全部为本地模拟。",projects:"6 个可运行的小例子，练习 AI 应用中的判断逻辑。所有样本在浏览器里运行。",sprint:"从今天开始，选一个周期，把复习、实战和模拟面试排到每天。",report:"查看练习记录、复盘建议和跨设备同步。"};
  document.title=(item&&["projects","workshop"].includes(section)?item[section==="projects"?1:2]+" · ":"")+title+" · IT智汇";
  root.removeAttribute("aria-live");
  root.innerHTML='<nav class="hub-crumb" aria-label="当前位置">'+a("/","首页")+' / '+a("/learn","IT 学习")+'</nav><div class="wj-title"><h1>'+title+'</h1><p>'+header[section]+'</p><nav class="wj-short" aria-label="实战导航">'+Object.entries(groups).map(([v,t])=>'<a href="'+href(v)+'" '+(v===section?'aria-current="page"':'')+'>'+t+'</a>').join("")+'</nav></div><div data-work></div>';

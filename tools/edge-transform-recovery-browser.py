@@ -166,10 +166,11 @@ async def migration(b):
  c,p=await fresh(b,"edge-html-transform",active=P,entry=pe,phase="previous")
  try:
   r=await p.goto(O+"/",wait_until="domcontentloaded",timeout=45000)
-  # Previous capabilities are determined from the exact public QA archive,
-  # with metadata validation, before interpreting the browser result.
-  sw=(archive/"qa"/"sw.js").read_bytes()
-  worker=(archive/"qa"/"_worker.js").read_bytes()
+  # Inspect the same verified previous build as the loopback server.
+  # Retain the byte-length and SHA checks against archived QA metadata.
+  prior=Path(os.environ.get("ITI_CI_PREVIOUS_DIST") or (archive/"qa"))
+  sw=(prior/"sw.js").read_bytes()
+  worker=(prior/"_worker.js").read_bytes()
   for path,content in (("/sw.js",sw),("/_worker.js",worker)):
    qe=pm["qa"][path]
    assert len(content)==qe["bytes"] and hashlib.sha256(content).hexdigest()==qe["sha256"],"previous QA source mismatch "+path

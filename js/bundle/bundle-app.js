@@ -3342,7 +3342,7 @@ window.LearningHub = (() => {
       (target||$("#learn-routes"))?.scrollIntoView({block:"start"});
     });
   }
-  return { routes:paths, focusRole, resumePath, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
+  return { routes:paths, labIds:labs.map(l=>l.id), focusRole, resumePath, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
 })();
 
 ;/* ===== << js/learn-hub.js ===== */
@@ -8477,7 +8477,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261230e","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"187b5fa9f99ff7645c06d4e55884a4a10a891b18ce0d1c07dc4bb96461b43f33","manifestSha":"7a9842f330306c0180ca1e0ce7ff637c0651a124c5b758454b6cc1bdd4d41c44","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261230f","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"b431ddfb720f5757b7216aa64015403aa69f2053f4bb530c8889854d7bb2f398","manifestSha":"44fab0d5bd9ecbab7460e41e31d3e5598bece8cf9e4880ab7f1244d847ab903e","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 
@@ -10193,6 +10193,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
     setMain(study ? `
       <div class="section-head study-head"><h1>我的学习</h1>${plan}</div>
       <p class="study-progress">${progress}</p>
+      <div class="wj-short"><a href="/questions?quality=oral">口述示范 50 题</a><a href="/learn?section=report">换设备 · 实战进度</a>${profile.route&&target?'<button type="button" class="btn btn-sm" id="goal-to-plan">将当前方向保存为备考计划</button>':""}</div>
       <nav class="pill-row" aria-label="我的学习">
         <a class="btn btn-sm" href="/favorites">${U.icon("bookmark")}收藏夹</a><a class="btn btn-sm" href="/history">${U.icon("history")}浏览历史</a>
         <a class="btn btn-sm" href="/review">${U.icon("alert")}错题重练</a><a class="btn btn-sm" href="/roadmap">${U.icon("map")}刷题计划</a>
@@ -10228,6 +10229,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
 
     });
     $("#profile-btn").onclick = editPlan;
+    if($("#goal-to-plan"))$("#goal-to-plan").onclick=editPlan;
     const staleToggle = $("#stale-toggle");
     if (staleToggle) staleToggle.onchange = async () => {
       try { localStorage.setItem("review_stale", staleToggle.checked ? "1" : "0"); } catch (e) {}
@@ -10439,6 +10441,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
       if (!roles.length) return U.toast("暂时没有可选岗位", "warn");
       const m = U.modal({ title: "定制你的刷题计划" });
       m.body.innerHTML = `
+        <p class="muted">保存后按所选岗位安排题单。登录同一账号并启用同步，可在另一台设备获取备考计划。实战记录可在练习报告单独合并。</p>
         <label class="field"><span>目标岗位</span><input id="ob-search" type="search" class="full" placeholder="搜索岗位名称或方向"></label>
         <select id="ob-pos" aria-label="目标岗位" class="full" style="margin-bottom:14px"></select>
         <label class="field"><span>工作年限</span><select id="ob-year" class="full">${["0-1年","1-3年","3-5年","5年以上"].map(y => `<option>${y}</option>`).join("")}</select></label>
@@ -11324,6 +11327,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
   }
 
   /* ============================ 题目列表页 ============================ */
+  const coachingIds=new Set([1, 36, 56, 59, 86, 133, 142, 143, 186, 199, 200, 202, 208, 226, 375, 415, 448, 531, 583, 589, 619, 623, 760, 817, 825, 826, 837, 883, 884, 888, 972, 1154, 1155, 1227, 1250, 1289, 1299, 1347, 1585, 1635, 1677, 2078, 2079, 2081, 2127, 2137, 2284, 2296, 2331, 2332]);
   const focusQuestions=new Set([1, 5, 12, 20, 34, 35, 36, 44, 49, 56, 59, 70, 71, 77, 79, 86, 87, 106, 133, 142, 143, 160, 186, 199, 200, 201, 202, 205, 206, 208, 225, 226, 366, 367, 370, 372, 375, 380, 381, 382, 404, 415, 419, 432, 434, 439, 442, 443, 448, 463, 502, 507, 511, 515, 521, 531, 553, 562, 566, 572, 583, 586, 589, 590, 603, 619, 623, 629, 636, 654, 656, 657, 680, 749, 760, 788, 791, 817, 819, 822, 825, 826, 828, 829, 836, 837, 883, 884, 885, 888, 890, 962, 965, 970, 972, 1030, 1045, 1065, 1067, 1079, 1130, 1132, 1133, 1145, 1154, 1155, 1176, 1179, 1180, 1195, 1207, 1227, 1234, 1250, 1252, 1253, 1268, 1273, 1282, 1289, 1292, 1297, 1299, 1347, 1406, 1434, 1531, 1543, 1544, 1550, 1555, 1557, 1570, 1573, 1584, 1585, 1586, 1591, 1599, 1601, 1604, 1605, 1614, 1619, 1627, 1629, 1634, 1635, 1643, 1646, 1669, 1672, 1677, 1684, 1686, 1687, 1693, 1702, 1705, 1710, 1725, 1735, 1743, 1752, 1755, 1758, 1759, 1761, 1767, 1769, 1771, 1772, 1777, 1781, 1783, 1803, 1807, 1814, 1819, 1831, 1836, 1838, 1840, 1845, 1851, 1854, 1855, 1873, 1882, 1886, 1890, 1904, 1907, 1914, 1915, 1934, 1939, 1947, 1993, 1996, 2000, 2007, 2008, 2016, 2021, 2024, 2027, 2031, 2039, 2043, 2056, 2064, 2076, 2077, 2078, 2079, 2081, 2082, 2087, 2092, 2093, 2095, 2096, 2099, 2108, 2109, 2110, 2116, 2117, 2124, 2127, 2128, 2134, 2135, 2136, 2137, 2138, 2141, 2160, 2170, 2174, 2178, 2179, 2184, 2187, 2188, 2190, 2198, 2202, 2206, 2208, 2209, 2211, 2213, 2216, 2218, 2221, 2222, 2228, 2242, 2249, 2254, 2264, 2265, 2270, 2280, 2282, 2284, 2285, 2289, 2295, 2296, 2297, 2298, 2299, 2300, 2301, 2303, 2305, 2306, 2307, 2308, 2309, 2311, 2312, 2313, 2314, 2315, 2316, 2317, 2318, 2321, 2322, 2324, 2326, 2327, 2328, 2329, 2331, 2332]);
   const labModes={"1":"动手实验",code:"片段还原",case:"案例辨析"};
   const bankCatalog=()=>U.loadScript("BankCatalog","/js/bank-catalog.js");
@@ -11351,6 +11355,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
     if (source && !Object.hasOwn(sourceOptions, source)) sourceOptions[source] = source === "web" ? "网络整理" : source;
     let base = Services.browsableQuestions();
     if(mode)base=base.filter(x=>availablePractice(x,catalog,mode));
+    if (q.quality==="oral") base=base.filter(x=>x.status==="published"&&coachingIds.has(x.id)&&!x._qualitySeed&&!x._qualityLocal&&!x._qualityImported&&!x._qualityAdminDraft&&!x._qualityWithdrawn);
     if (q.quality==="focus") base=base.filter(x=>x.status==="published"&&focusQuestions.has(x.id));
     if (q.quality==="curated") base=base.filter(x=>x.status==="published"&&MockDepth.rubric(x));
     if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
@@ -11625,7 +11630,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
       <div id="lab-modes" class="pill-row" style="margin:10px 0;display:flex;flex-wrap:wrap;gap:6px">
         ${[["","全部题目"],...Object.entries(labModes)].map(([key,label])=>`<button type="button" class="btn btn-sm ${key===mode?"btn-primary":""}" aria-pressed="${key===mode}" data-mode="${key}">${key==="1"?U.icon("play"):""}${label}</button>`).join("")}
       </div>
-      <p class="secondary">${q.quality==="focus"?'<b>重点练习 300 题</b> · 从已发布题目按岗位覆盖和题型筛选，含专用追问题与场景练习。<a href="/questions">全部题库</a>':q.quality==="curated"?'<b>精选实战题</b> · 参考公开岗位技能与官方技术资料原创整理，含本题专用追问。<a href="/questions"> 查看全部题库 →</a>':'<a class="btn btn-sm" href="/questions?quality=curated">专用追问实战题</a> <a class="btn btn-sm" href="/questions?quality=focus">重点练习 300 题</a>'}</p>
+      <p class="secondary">${q.quality==="oral"?'<b>口述示范题单</b> · 打开题目后展开「重点练习」，先作答再看示范与追问。<a href="/questions?quality=focus">全部重点题</a>':'<a class="btn btn-sm" href="/questions?quality=oral">口述示范 50 题</a> '}${q.quality==="oral"?"":q.quality==="focus"?'<b>重点练习 300 题</b> · 从已发布题目按岗位覆盖和题型筛选，含专用追问题与场景练习。<a href="/questions">全部题库</a>':q.quality==="curated"?'<b>精选实战题</b> · 参考公开岗位技能与官方技术资料原创整理，含本题专用追问。<a href="/questions"> 查看全部题库 →</a>':'<a class="btn btn-sm" href="/questions?quality=curated">专用追问实战题</a> <a class="btn btn-sm" href="/questions?quality=focus">重点练习 300 题</a>'}</p>
       <div class="list-tools bank-tools">
         <div class="bank-search"><input id="q-search" type="search" autocomplete="off" aria-label="搜索题目、技术或题号" placeholder="搜索题目" value="${U.esc(q.q || "")}" /></div>
         <button type="button" class="btn btn-sm filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="q-toolbar">
@@ -12271,10 +12276,10 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
           ${posTags || techTags ? `<details class="topic-details"><summary>相关标签</summary>
             <div class="q-meta">${posTags}${techTags}</div></details>` : ""}
         </div>
-        ${focusQuestions.has(q.id)?`<details class="topic-details" id="focus-practice"><summary>重点练习 · 用 30 秒和 2 分钟各答一遍</summary>
+        ${focusQuestions.has(q.id)?`<details class="topic-details" id="focus-practice"><summary>重点练习 · ${coachingIds.has(q.id)?"先答再看口述示范与追问":"用 30 秒和 2 分钟各答一遍"}</summary>
         <p>30 秒 · 用一句话回答“${U.esc(q.title)}”，再说一个成立条件。</p>
         <p>2 分钟 · ${({"故障排查题":"从影响面讲到证据、止损与恢复验证。","系统设计题":"明确容量和延迟要求，再讲核心组件、瓶颈与降级。","编程题":"讲清数据结构、复杂度和边界测试。","场景题":"先列出已知条件和待核实信息，再说决策依据与验收方法。"}[q.type]||"结合一个具体例子说明原理，并指出一个常见误区。")}</p>
-        <p>进阶 · 如果最关键的条件变了，结论还成立吗？请给反例。</p><div id="oral-practice"></div><a href="/questions?quality=focus">返回重点题单</a></details>`:""}
+        <p>进阶 · 如果最关键的条件变了，结论还成立吗？请给反例。</p><div id="oral-practice"></div><a href="/questions?quality=oral">口述示范题单</a> · <a href="/questions?quality=focus">返回重点题单</a></details>`:""}
         <div class="answer-trust">
           <span>更新：${U.fmtDate(q.updatedAt)}</span>
           ${(q.views || 0) > 0 ? `<span>浏览 ${q.views}</span>` : ""}
@@ -12419,7 +12424,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         oral.dataset.started="1";oral.textContent="准备口述计时…";
         try{
           const api=await U.loadScript("ITIDrills","/js/drills.js");
-          if(oral.isConnected)api.oral(oral,q,rawAnswer);
+          if(oral.isConnected)api.oral(oral,q,rawAnswer,coachingIds.has(q.id),mark=>assess(mark));
         }catch(_){
           delete oral.dataset.started;
           oral.innerHTML='<button type="button" class="btn btn-sm">重试加载计时练习</button>';
@@ -12527,7 +12532,8 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
     const masterBtn = $("#master-btn"), weakBtn = $("#weak-btn");
     let lastMark;
     const assess = async mark => {
-      if (mark === lastMark || masterBtn.disabled) return;
+      if(mark===lastMark)return true;
+      if(masterBtn.disabled||!masterBtn.isConnected||!isCurrent())return false;
       masterBtn.disabled = weakBtn.disabled = true;
       try {
         await recordAssessments({ [q.id]: mark }, routeId);
@@ -12541,7 +12547,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         weakBtn.setAttribute("aria-pressed", String(!ok));
         $("#weak-status")?.remove();
         if (info) weakBtn.insertAdjacentHTML("afterend", `<span class="tag tag-warning" id="weak-status">下次复习 · ${Services.reviewDelay(info.dueAt)}</span>`);
-        U.toast(ok ? "已记录掌握" : "已加入错题重练", ok ? "success" : "warn");
+        U.toast(ok ? "已记录掌握" : "已加入错题重练", ok ? "success" : "warn");return true;
       } catch (err) { U.toast("自评未保存，请重试", "error"); }
       finally { masterBtn.disabled = weakBtn.disabled = false; }
     };
@@ -14364,7 +14370,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         <div class="card">
           <div class="pf-card-head"><h2>先热身再来</h2></div>
           <div class="pf-card-actions">
-            <a class="btn btn-sm" href="/questions?quality=focus">重点 300 题</a><a class="btn btn-sm" href="/questions?quality=curated">精选实战题</a><a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
+            <a class="btn btn-sm" href="/questions?quality=oral">口述示范</a><a class="btn btn-sm" href="/questions?quality=focus">重点 300 题</a><a class="btn btn-sm" href="/questions?quality=curated">精选实战题</a><a class="btn btn-sm" href="/random">${U.icon("dice")} 随机一题</a>
             <a class="btn btn-sm" href="/practice">${U.icon("refresh")} 刷题练习</a>
             <a class="btn btn-sm" href="/roadmap">${U.icon("map")} 刷题计划</a>
           </div>

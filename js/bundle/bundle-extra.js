@@ -1323,7 +1323,8 @@ window.createLearningSync = function (account) {
   }
 
   // 这些值与账号一起切换，但不随学习记录上传。
-  const privateKeys = ["last_question","iti_daily_extra","iti_weekly_log","grade_hist_v1","variant_stats_v1",
+  const privateKeys = ["iti_drills_v1","iti_attempt_v1","iti_drills_last_v1","iti_focus_v1","iti_learn_hub_v1","iti_chosen_topics_v1",
+    "last_question","iti_daily_extra","iti_weekly_log","grade_hist_v1","variant_stats_v1",
     "search_history","iti_saved_filters_v1","local_stats", "iti_answer_view_v1", "iti_feedback_tickets", "iti_plan_budget_v1", "iti_mock_depth_private_v1"];
   async function switchTo(session, includeGuest = false, erase = false) {
     if (switching || clearing || owner !== current()) throw new Error("账号状态已变更，请刷新");
@@ -2273,9 +2274,10 @@ window.createLearningSync = function (account) {
           <div id="acc-out" style="margin-top:12px;color:#DC2626;font-size:13px"></div>
           <p class="muted" style="font-size:12px;margin-top:14px">登录后自动同步学习进度、批注和小测回答。<a href="/privacy">隐私政策</a></p>
         `}
+        <div class="pill-row" style="margin-top:14px"><a href="/learn?section=report" class="btn btn-sm">实战与冲刺 · 跨设备合并</a></div>
         <div id="learning-data" style="margin-top:14px;border-top:1px solid rgba(128,128,128,.25);padding-top:14px">
           <div style="font-weight:600;font-size:14px">${user ? "本机学习记录" : "游客学习记录"}</div>
-          <p class="muted" style="font-size:12px;margin-top:4px">导出文件包含批注和小测回答，未经加密，请妥善保管。</p>
+          <p class="muted" style="font-size:12px;margin-top:4px">题库记录包含批注和小测回答，未经加密，请妥善保管。实战与冲刺使用上方单独入口，切换账号前可先导出。</p>
           <div class="pill-row" style="margin-top:10px">
             <button class="btn btn-sm" id="learning-export">${U.icon("download")} 导出记录</button>
             <button class="btn btn-sm" id="learning-import">${U.icon("upload")} 导入记录</button>
