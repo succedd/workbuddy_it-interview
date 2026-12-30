@@ -1,0 +1,176 @@
+# Isolated interview QA. Only builds and tests local fixtures.
+name: ITI Interview navigation 20261230d
+on:
+  push:
+    branches: ['qa/interview-navigation-20261230d']
+permissions:
+  contents: read
+concurrency:
+  group: iti-nav-readonly-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'succedd/workbuddy_it-interview' && github.ref == 'refs/heads/qa/interview-navigation-20261230d'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/deploy-pages.yml
+            /.github/workflows/interview-navigation-check.yml
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 3cd709f168e913c2b6b29fa405d77f129cc5b4d0
+          path: qa-previous-c
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - name: Build exact publicly deployed C in isolation
+        working-directory: qa-previous-c
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 3cd709f168e913c2b6b29fa405d77f129cc5b4d0
+          test ! -e data/local-backup.json
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          node tools/build-pages.mjs
+          node -e 'const r=require("./tools/public-quality-receipt.json"); if(r.approvedBankSha256!=="1548497bc7d4b882b33aa810dfe5121a5c0e5972c3bf69259cbb237bfc9bbb1a"||r.reviewedCount!==2290) throw Error("Unexpected baseline")'
+          echo "ITI_CI_PREVIOUS_DIST=$PWD/dist" >> "$GITHUB_ENV"
+          echo "ITI_QA_PREVIOUS_RECEIPT=$PWD/tools/public-quality-receipt.json" >> "$GITHUB_ENV"
+          echo "ITI_QA_REAL_PREVIOUS_BANK=1" >> "$GITHUB_ENV"
+          echo "ITI_QA_RELEASE_MODE=site-only" >> "$GITHUB_ENV"
+          echo 'ITI_QA_CHANGED_IDS=[]' >> "$GITHUB_ENV"
+      - name: Install locked build and browser test dependencies
+        run: |
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          pip install -r tools/ci-requirements.txt
+          python -m playwright install chromium
+      - name: Build public candidate and assert unchanged question data
+        run: |
+          set -euo pipefail
+          python tools/bundle-css.py --write
+          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261230c")throw Error("expected source C");const out=d.replace(/("releaseVersion":\s*)"20261230c"/,"$1\"20261230d\"");if(JSON.parse(out).releaseVersion!=="20261230d")throw Error("missing receipt");fs.writeFileSync(f,out)'
+          node tools/quality-artifacts-v2.mjs --write
+          env -u CI ITI_PREPARE_HISTORY=1 node tools/build-pages.mjs
+          node tools/pack-previous-release.mjs "$ITI_CI_PREVIOUS_DIST" dist
+          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261230c/qa/release-manifest.json
+          node tools/build-pages.mjs
+          cmp "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json
+          cmp "$ITI_CI_PREVIOUS_DIST/data/version.json" dist/data/version.json
+          node tools/release-qa-context.cjs
+          node -e 'const b=require("fs").readFileSync("dist/index.html"),z=require("zlib");console.log("STARTUP_BYTES",b.length,z.gzipSync(b).length,z.brotliCompressSync(b).length)'
+          node tools/ci-release-static.mjs
+      - name: Resolve pinned browser
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(headless=True,args=['--no-sandbox']);b.close()
+              print('CHROMIUM_BIN='+p.chromium.executable_path)
+              print('CHROMIUM='+p.chromium.executable_path)
+          PY
+      - name: Collect generated public files for release preparation
+        run: |
+          set -euo pipefail
+          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261230c
+          git diff --cached --stat
+          git diff --cached --name-only -z | tar --null -T - -czf "$RUNNER_TEMP/iti-generated.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-nav-generated
+          path: ${{ runner.temp }}/iti-generated.tar.gz
+          retention-days: 1
+      - name: Interview paths, old clients, weak network and AI lessons
+        run: python tools/ci-release-browser.py
+      - name: Course structure and cross-navigation
+        run: ITI_CI_PORT=4587 python tools/tutorial-flow-browser.py
+      - name: Synthetic accounts and interrupted body
+        env:
+          ITI_QA_DIST: '1'
+          CASES: numeric,mixed-marked,invalid-keyid,local-preserved,local-tombstone,local-only-unknown
+        run: |
+          python tools/weak-sync-browser.py
+          python tools/account-body-sync-browser.py

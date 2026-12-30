@@ -1,8 +1,24 @@
 {
-  "version": "20261230c",
-  "previous": "20261230b",
+  "version": "20261230d",
+  "previous": "20261230c",
   "date": "2026-12-30",
   "records": [
+    {
+      "id": "interview-practice-navigation",
+      "date": "2026-12-30",
+      "version": "20261230d",
+      "category": "interview",
+      "type": "fix",
+      "featured": true,
+      "title": "做完题，回到今日题单",
+      "summary": "从题目返回时直接定位到今日题单，继续上次的练习。",
+      "href": "/interview",
+      "changes": [
+        "面试首页的专项练习新增「动手实验」入口。",
+        "点题目上方的分类名，可以查看对应分类下的题目。",
+        "从题目进入更多练习时，保留当前的动手实验、片段还原或案例辨析模式。"
+      ]
+    },
     {
       "id": "ai-tool-selector",
       "date": "2026-12-30",

@@ -281,13 +281,69 @@ async def tool_journeys(b):
  ok(not errs,'mobile tool journeys, settings and ratio preference without exceptions '+str(errs)[:250])
  await c.close()
 
+async def interview_navigation(b):
+ ctrl('phase=current&fault=&clear=1')
+ c,errs=await context(b)
+ try:
+  p=await page(c,'/interview','#today-set .daily-row')
+  rows=p.locator('#today-set .daily-row')
+  async def check_return(hrefs):
+   await expect(p.locator('#today-set')).to_be_focused(timeout=15000)
+   await expect(p.locator('#today-set')).to_be_in_viewport(timeout=10000)
+   assert urlsplit(p.url).path=='/interview' and 'to=today-set' not in p.url
+   assert await rows.evaluate_all('(links)=>links.map(a=>a.getAttribute("href"))')==hrefs
+  for w,h in [(1280,900),(360,800)]:
+   await p.set_viewport_size(dict(width=w,height=h))
+   await expect(rows).to_have_count(5,timeout=20000)
+   hrefs=await rows.evaluate_all('(links)=>links.map(a=>a.getAttribute("href"))')
+   await rows.first.click()
+   await expect(p.locator('#daily-index')).to_contain_text('1/5',timeout=15000)
+   await p.locator('#next-btn').click()
+   await expect(p.locator('#daily-index')).to_contain_text('2/5',timeout=15000)
+   await p.locator('#daily-index').click()
+   await check_return(hrefs)
+   await rows.last.click()
+   await expect(p.locator('#daily-index')).to_contain_text('5/5',timeout=15000)
+   next_buttons=p.locator('.qd-pager .js-next')
+   await expect(next_buttons).to_have_text(['返回今日题单','返回今日题单'])
+   await next_buttons.nth(int(w==360)).click()
+   await check_return(hrefs)
+   ok(True,'interview '+str(w)+'px: both return paths keep the list and focus')
+  await p.locator('.prep-links a[href="/questions?lab=1"]').click()
+  await p.locator('.bank-row[href*="?lab=1"]').first.wait_for(timeout=20000)
+  await expect(p.locator('[data-mode="1"]')).to_have_attribute('aria-pressed','true')
+  await p.goto(O+'/question/20?lab=code',wait_until='domcontentloaded')
+  await p.locator('#bank-exercise .bp pre').wait_for(timeout=25000)
+  more=p.locator('[data-practice-list]')
+  await expect(more).to_have_attribute('href','/questions?lab=code')
+  await p.locator('[data-practice="1"]').click()
+  await p.locator('#bank-exercise .cw-fields').wait_for(timeout=20000)
+  await expect(more).to_have_attribute('href','/questions?lab=1')
+  await p.locator('[data-practice="case"]').click()
+  await expect(p.locator('.bp:visible .bp-line')).to_have_count(2,timeout=20000)
+  await expect(more).to_have_attribute('href','/questions?lab=case')
+  await more.click()
+  await p.locator('.bank-row[href*="?lab=case"]').first.wait_for(timeout=20000)
+  ok(True,'interactive, code and case exercises lead back to their own bank')
+  await p.goto(O+'/question/789',wait_until='domcontentloaded')
+  cats=p.locator('.breadcrumb a[href^="/category?cat="]')
+  await expect(cats).to_have_count(3,timeout=25000)
+  links=await cats.evaluate_all('(links)=>links.map(a=>a.getAttribute("href"))')
+  assert len(set(links))==3 and all(re.fullmatch(r'/category[?]cat=[1-9][0-9]*',s) for s in links)
+  name=await cats.nth(1).inner_text()
+  await cats.nth(1).click()
+  await expect(p.locator('.cat-layout .section-head h2')).to_have_text(name,timeout=15000)
+  ok(not errs,'distinct ancestor categories, parent list, no errors '+str(errs)[:250])
+ finally:
+  await c.close()
+
 async def main():
  proc=subprocess.Popen(['node','tools/ci-release-ui-server.mjs'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=os.environ.copy())
  try:
   line=await asyncio.to_thread(proc.stdout.readline);assert b'CI_QA_READY' in line,line.decode()[:250]
   async with async_playwright() as pw:
    b=await pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN') or None,headless=True,args=['--no-sandbox','--disable-background-networking','--autoplay-policy=no-user-gesture-required','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'])
-   try:await tool_journeys(b);await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
+   try:await interview_navigation(b);await tool_journeys(b);await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
    finally:await b.close()
   print('CI_BROWSER_GATE_PASS',N,flush=True)
  finally:proc.terminate();proc.wait(timeout=10)
