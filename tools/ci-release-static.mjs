@@ -19,7 +19,12 @@ check(prev.version===m.previous&&prev.version>='20261226c','上一版公开档�
 for(const [p,e] of Object.entries(prev.assets))check(allowed(p)&&integrity(dist,physical(p,e.sha256),e),'previous SHA '+p);
 for(const [p,e] of Object.entries(prev.documents))check(['\/index.html','\/screen-recorder.html'].includes(p)&&integrity(dist,physical(p,e.sha256),e),'previous document SHA '+p);
 for(const p of ['/sw.js','/_worker.js','/release-manifest.json']){
- check(prev.qa?.[p]&&integrity(ar,'qa'+p,prev.qa[p]),'CI-only predecessor replay SHA '+p);
+ // The browser gate already replays the exact parent worktree. Check those
+ // bytes directly so testing does not require a second executable edge worker in Git.
+ const prior=process.env.ITI_CI_PREVIOUS_DIST;
+ if(prior)check(prev.qa?.[p]&&integrity(prior,p,prev.qa[p]),'parent build replay SHA '+p);
+ if(p!=='/_worker.js'||!prior||fs.existsSync(path.join(ar,'qa',p.slice(1))))
+   check(prev.qa?.[p]&&integrity(ar,'qa'+p,prev.qa[p]),'CI-only predecessor replay SHA '+p);
  check(!fs.existsSync(path.join(dist,'release-history',m.previous,'qa',p.slice(1))),'QA replay not deployed '+p);
 }
 const replay=JSON.parse(read(ar,'qa/release-manifest.json'));check(replay.version===prev.version&&replay.documents['/index.html'].sha256===prev.documents['/index.html'].sha256,'上一代正式meta/文档对应');
