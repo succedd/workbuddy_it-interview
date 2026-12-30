@@ -142,6 +142,8 @@ jobs:
           env -u CI ITI_PREPARE_HISTORY=1 node tools/build-pages.mjs
           node tools/pack-previous-release.mjs "$ITI_CI_PREVIOUS_DIST" dist
           cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261230f/qa/release-manifest.json
+          test ! -f release-history/20261230f/public/js/bundle/bundle-core.js
+          test ! -f dist/__iti_release/b1a675984333a14b6b5fb059b6c8100b62a757ce0137bde0de20feb09c9286b1/js/bundle/bundle-core.js
           cmp "$ITI_CI_PREVIOUS_DIST/_worker.js" release-history/20261230f/qa/_worker.js
           mv release-history/20261230f/qa/_worker.js "$RUNNER_TEMP/previous-replay-worker.js"
           node tools/build-pages.mjs
