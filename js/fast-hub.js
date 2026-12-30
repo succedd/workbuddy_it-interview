@@ -128,7 +128,7 @@
       <section class="card" style="margin:12px 0"><p>网络较慢时可先查看少量只读示例，不用等待完整题库。</p><button type="button" class="btn btn-primary" id="fast-example-open">先看3道试题示例</button>
         <div id="fast-example" style="display:none" hidden><p><b>题库试读 · 非完整题库</b>（仅预览参考答案，不计入正式学习记录。）</p><div data-example-list></div><p role="status" data-example-ready>正在准备正式题库，你可继续阅读示例。</p><div class="pill-row"><button type="button" class="btn btn-primary" data-example-enter style="display:none" hidden>进入正式题库</button><button type="button" class="btn" data-example-close>收起示例</button></div></div>
       </section>
-      <section class="card" aria-live="polite"><h2>今日题单</h2><p>真实题目及个人进度在加载完成后显示。</p><a class="btn" href="/practice">自由练习</a> <a class="btn" href="/practice/interviews">面试实录</a> <a class="btn" href="/quiz">限时小测</a></section></div>`);
+      <section class="card" aria-live="polite"><h2>今日题单</h2><p>真实题目及个人进度在加载完成后显示。</p><a class="btn" href="/questions?lab=1">动手实验</a> <a class="btn" href="/practice">自由练习</a> <a class="btn" href="/practice/interviews">面试实录</a> <a class="btn" href="/quiz">限时小测</a></section></div>`);
     bindInterviewPreview();
   }
   async function mount(r){

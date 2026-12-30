@@ -1106,6 +1106,7 @@
     return base;
   }
   const dailyLink = id => `/question/${id}?daily=${dateKey()}`;
+  const dailyOverview = "/interview?to=today-set";
   /* —— 今日5题完成记录：IndexedDB dailyDone 表（随个人数据云同步，换设备不丢） ——
    * 兼容：首次运行时把旧版 localStorage 的当日记录迁移进 IDB。 */
   async function dailyDoneGet(day) {
@@ -1285,7 +1286,7 @@
           <span role="img" aria-label="${ok ? "已完成" : "未完成"}">${ok ? "&#x2705;" : "&#x2B1C;"}</span>
           <span class="daily-title" title="${title}">${title}</span></a>`;
       });
-      fiveHtml = `<section class="card today-set">
+      fiveHtml = `<section class="card today-set" id="today-set" tabindex="-1" aria-label="今日题单">
         <div class="wk-head">
           <span class="daily-icon" aria-hidden="true">&#x1F3AF;</span><h2>今日题单</h2>
           <span class="tag ${fiveLeft.length ? "tag-primary" : "tag-success"}">${completed}/${five.length}</span>
@@ -1599,6 +1600,7 @@
       ${fiveHtml}
       <section class="card prep-links">
         <div class="wk-head">${U.icon("layers")}<h2>专项练习</h2>${plan}</div>
+        <a class="btn btn-ghost" href="/questions?lab=1">${U.icon("play")}动手实验 ${U.icon("chevronRight")}</a>
         <a class="btn btn-ghost" href="/practice/interviews">${U.icon("bookOpen")}面试实录 ${U.icon("chevronRight")}</a>
         <button class="btn btn-ghost" id="jd-start" type="button">${U.icon("fileText")}按招聘 JD 组题 ${U.icon("chevronRight")}</button>
         <a class="btn btn-ghost" href="/quiz${target ? "?posid=" + target.id : ""}">${U.icon("clock")}限时小测 ${U.icon("chevronRight")}</a>
@@ -1661,6 +1663,7 @@
       $("#hero-go").onclick = () => heroGo();
       attachHistory(input, heroGo);
       $$(".home-role a").forEach(a => a.addEventListener("click", () => Stats.recordAction("role_entry", a.getAttribute("aria-label"))));
+      scrollToSection(["today-set"]);
       return;
     }
     /* 深链滚到首页某区块（如页脚「学习周报」→ #/?to=week-report）。
@@ -1951,6 +1954,7 @@
     requestAnimationFrame(() => {
       const el = document.getElementById(to);
       if (!el) return;
+      if (to === "today-set") el.focus({ preventScroll: true });
       const tb = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h"), 10) || 60;
       try { window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - tb - 12, behavior: "smooth" }); } catch (e) { el.scrollIntoView(); }
       /* 短暂高亮，帮用户定位到刚跳过来的区块 */
@@ -3510,10 +3514,11 @@
       }
       return;
     }
+    const mode = modes.find(m => m.kind === requested) || modes[0];
     host.style.cssText="margin:16px 0;scroll-margin-top:86px";
     host.innerHTML=`<div class="pill-row" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
       ${modes.map(({kind,title})=>`<button type="button" class="btn btn-sm" data-practice="${kind}" aria-controls="bank-exercise" aria-expanded="false">${U.icon(kind==="1"?"play":"layers")}${labModes[kind]}${kind==="1"?" · "+U.esc(title):""}</button>`).join("")}
-      <a style="margin-left:auto;font-size:14px" href="/questions?lab=1">实验题库 →</a></div><div id="bank-exercise"></div>`;
+      <a data-practice-list style="margin-left:auto;font-size:14px" href="/questions?lab=${mode.kind}">更多${labModes[mode.kind]} →</a></div><div id="bank-exercise"></div>`;
     const buttons=host.querySelectorAll("[data-practice]"),panel=host.querySelector("#bank-exercise");
     const slots=new Map();
     async function select(btn){
@@ -3524,6 +3529,9 @@
       }
       for(const el of slots.values())el.hidden=true;
       if(!opening)return;
+      const list = host.querySelector("[data-practice-list]");
+      list.href = "/questions?lab=" + kind;
+      list.textContent = "更多" + labModes[kind] + " →";
       if(slots.has(kind)){slots.get(kind).hidden=false;return}
       const slot=document.createElement("div");
       slots.set(kind,slot);panel.appendChild(slot);
@@ -3554,6 +3562,19 @@
     const refs=q?.status==="published"&&Object.hasOwn(questionLabRefs,q.id)?questionLabRefs[q.id]:null;
     if(!refs?.length)return "";
     return '<section class="card" data-ai-related><h3>对应 AI 仿真实验</h3><p class="muted">通过可交互实验理解考点，不必运行真实模型。</p><div class="pill-row">'+refs.slice(0,3).map(([id,title])=>'<a class="btn btn-sm" href="/ai?view=lab&amp;experiment='+id+'">'+U.esc(title)+' →</a>').join("")+(refs.length>3?'<a class="btn btn-sm" href="/ai?view=labs">查看全部实验 →</a>':"")+'</div></section>';
+  }
+  function questionCategoryLinks(q) {
+    const links = [], seen = new Set();
+    let node = Services.getCategory(q.categoryId);
+    while (node && Number.isSafeInteger(node.id) && node.id > 0 && !seen.has(node.id)) {
+      seen.add(node.id);
+      links.unshift(`<a href="/category?cat=${node.id}">${U.esc(node.name)}</a>`);
+      node = Services.getCategory(node.parentId);
+    }
+    if (!links.length && Array.isArray(q.catPath)) {
+      links.push(...q.catPath.map(name => U.esc(name)));
+    }
+    return links.map(link => link + '<span class="sep">/</span>').join("");
   }
   async function pageQuestionDetail(id, params = {}) {
     const originalUrl = location.href;
@@ -3612,8 +3633,7 @@
       return pos ? `<a class="tag tag-outline" href="/position/${pos.id}">${U.esc(Services.posFullName(pos))}</a>` : `<a class="tag tag-outline" href="/questions?pos=${encodeURIComponent(n)}">${U.esc(n)}</a>`;
     }).join("");
     const techTags = (q.tags || []).filter(t => t != null && String(t).trim()).map(t => `<span class="tag">${U.esc(t)}</span>`).join("");
-    const path = (q.catPath && q.catPath.length) ? q.catPath : (q.categoryId != null ? Services.categoryPath(q.categoryId) : []);
-    const pathHtml = path.map((n, i) => `<a href="/category?cat=${i === path.length - 1 ? q.categoryId : ''}">${U.esc(n)}</a>${i < path.length - 1 ? '<span class="sep">/</span>' : ""}`).join("");
+    const pathHtml = questionCategoryLinks(q);
     /* 复习时先看到个人批注，再往下看标准答案。 */
     const myNote = await DB.noteGet(q.id);
     if (!isCurrent()) return;
@@ -3632,8 +3652,8 @@
         <button class="btn js-next"${withId ? ' id="next-btn"' : ""}>下一题 →</button>
       </div>`;
     setMain(`
-      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span>${pathHtml}<span class="sep">/</span><span>#${q.id}</span></div>
-      ${daily ? `<a class="tag tag-primary" id="daily-index" href="/">今日题单 · 第 ${dailyIndex + 1}/${App.dailyList.length} 题</a>` :
+      <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span>${pathHtml}<span>#${q.id}</span></div>
+      ${daily ? `<a class="tag tag-primary" id="daily-index" href="${dailyOverview}">返回今日题单 · 第 ${dailyIndex + 1}/${App.dailyList.length} 题</a>` :
         interview ? `<a class="tag tag-primary" href="${interviewPath}">返回面试实录 · 第 ${interviewIds.indexOf(q.id) + 1}/${interviewIds.length} 题</a>` :
         routeId ? `<a class="tag tag-primary" href="/roadmap/${routeId}">${U.esc(Services.posFullName(sourcePos))} · 返回学习路线</a>` : ""}
       <div class="qd-head">
@@ -4304,7 +4324,7 @@
       const go = delta => {
         saveQdScroll();
         const i = sibIdx + delta;
-        if (daily) App.go(siblings[i] && dateKey() === params.daily ? dailyLink(siblings[i]) : "/");
+        if (daily) App.go(siblings[i] && dateKey() === params.daily ? dailyLink(siblings[i]) : dailyOverview);
         else if (interview) App.go(siblings[i] ? `/question/${siblings[i]}?interview=1` : interviewPath);
         else if (routeId) App.go(siblings[i] ? `/question/${siblings[i]}?roadmap=${routeId}` : `/roadmap/${routeId}`);
         else App.go("/question/" + siblings[(i + siblings.length) % siblings.length]);

@@ -1,8 +1,23 @@
 {
-  "version": "20261230c",
-  "previous": "20261230b",
+  "version": "20261230d",
+  "previous": "20261230c",
   "date": "2026-12-30",
   "records": [
+    {
+      "id": "practice-nav",
+      "date": "2026-12-30",
+      "version": "20261230d",
+      "category": "interview",
+      "type": "improve",
+      "featured": true,
+      "title": "面试练习导航",
+      "summary": "从面试首页进入动手实验。",
+      "href": "/interview",
+      "changes": [
+        "答题后可返回今日题单。",
+        "分类和练习链接直达对应题库。"
+      ]
+    },
     {
       "id": "ai-tool-selector",
       "date": "2026-12-30",
