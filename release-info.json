@@ -8,10 +8,10 @@
       "date": "2026-12-30",
       "version": "20261230d",
       "category": "interview",
-      "type": "fix",
+      "type": "improve",
       "featured": true,
-      "title": "做完题，回到今日题单",
-      "summary": "从题目返回时直接定位到今日题单，继续上次的练习。",
+      "title": "动手实验与题单导航",
+      "summary": "在面试首页直接进入实验，答题中途或做完最后一题都能回到今日题单。",
       "href": "/interview",
       "changes": [
         "面试首页的专项练习新增「动手实验」入口。",
