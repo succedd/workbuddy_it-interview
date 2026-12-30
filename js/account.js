@@ -546,15 +546,15 @@
           <p style="text-align:right;margin:-2px 0 8px"><a href="#" id="acc-forgot" style="font-size:13px">忘记密码？</a></p>
           <label class="field" id="nick-row" style="display:none"><span>昵称（可选）</span><input id="acc-nick" type="text" /></label>
           <div id="acc-ts" style="margin:12px 0"></div>
-          <label id="guest-option" hidden style="font-size:13px"><input type="checkbox" id="acc-guest"> 合并本机游客记录（含批注和回答）</label>
+          <label id="guest-option" hidden style="font-size:13px"><input type="checkbox" id="acc-guest"> 合并本机游客记录（含实战进度、批注和回答）</label>
           <button class="btn btn-primary full" id="acc-go" style="margin-top:8px">注 册</button>
           <div id="acc-out" style="margin-top:12px;color:#DC2626;font-size:13px"></div>
-          <p class="muted" style="font-size:12px;margin-top:14px">登录后自动同步学习进度、批注和小测回答。<a href="/privacy">隐私政策</a></p>
+          <p class="muted" style="font-size:12px;margin-top:14px">登录后自动同步实战与冲刺进度、题库记录、批注和小测回答。<a href="/privacy">隐私政策</a></p>
         `}
-        <div class="pill-row" style="margin-top:14px"><a href="/learn?section=report" class="btn btn-sm">实战与冲刺 · 跨设备合并</a></div>
+        <div class="pill-row" style="margin-top:14px"><a href="/learn?section=report" class="btn btn-sm">实战与冲刺 · 自动同步与备份</a></div>
         <div id="learning-data" style="margin-top:14px;border-top:1px solid rgba(128,128,128,.25);padding-top:14px">
           <div style="font-weight:600;font-size:14px">${user ? "本机学习记录" : "游客学习记录"}</div>
-          <p class="muted" style="font-size:12px;margin-top:4px">题库记录包含批注和小测回答，未经加密，请妥善保管。实战与冲刺使用上方单独入口，切换账号前可先导出。</p>
+          <p class="muted" style="font-size:12px;margin-top:4px">题库记录包含批注和小测回答，未经加密，请妥善保管。登录后实战和冲刺随账号自动同步。需要单独备份时，请使用上方入口。</p>
           <div class="pill-row" style="margin-top:10px">
             <button class="btn btn-sm" id="learning-export">${U.icon("download")} 导出记录</button>
             <button class="btn btn-sm" id="learning-import">${U.icon("upload")} 导入记录</button>
@@ -622,11 +622,12 @@
           const state = await DB.db.learningSync.get(String(user.id));
           const data = LearningData.empty();
           for (const [key, value] of Object.entries(state.base)) data[key.split(":")[0]].push(JSON.parse(value));
-          const payload = { format: "itinterview-learning", version: 1, at: Date.now(), data,
+          const activities=Object.values(state.activityBase||{}).map(v=>JSON.parse(v));
+          const payload = { format: "itinterview-learning", version: 1, at: Date.now(), data, activities,
             account: { email: user.email || "", nick: user.nick || "", role: user.role || "user" } };
           U.download("it-interview-my-data.json", JSON.stringify(payload, null, 2), "application/json");
           out.style.color = "#16A34A";
-          out.textContent = `已导出账号信息和 ${Object.keys(state.base).length} 条学习记录。文件未经加密，请妥善保管。`;
+          out.textContent = `已导出账号信息和 ${Object.keys(state.base).length+activities.length} 条学习记录。文件未经加密，请妥善保管。`;
         } catch (e) {
           out.style.color = "#DC2626"; out.textContent = "导出失败：" + e.message;
         }
@@ -680,7 +681,8 @@
 
     const option = $("#guest-option");
     LearningData.snapshot().then(data => {
-      if (option.isConnected) option.hidden = !Object.values(data).some(rows => rows.length);
+      if (option.isConnected) option.hidden = !Object.values(data).some(rows => rows.length)&&
+        !["iti_drills_v1","iti_learn_hub_v1","iti_focus_v1","iti_attempt_v1"].some(k=>localStorage.getItem(k));
     }).catch(() => {});
     let mode = "reg";
     const nickRow = $("#nick-row"), goBtn = $("#acc-go"), out = $("#acc-out");
@@ -833,7 +835,7 @@
   // 真实已有会话仍在启动后校验身份与权限；没有会话的匿名用户不探测账户服务。
   // 自动同步及登录/统计的真实需求通过 ensureEndpoints 复用缓存配置。
   try {
-    if (A.getToken()) A.refreshMe().then(function (ok) { if (ok && window.App && App.onAccountRefreshed) App.onAccountRefreshed(); }).catch(function () {});
+    if (window.App && A.getToken()) A.refreshMe().then(function (ok) { if (ok && window.App && App.onAccountRefreshed) App.onAccountRefreshed(); }).catch(function () {});
   } catch (_) {}
 
   window.Account = A;
