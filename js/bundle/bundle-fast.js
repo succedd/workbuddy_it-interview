@@ -897,6 +897,7 @@ window.Hub = (() => {
   "use strict";
   const { qs: $, qsa: $$, icon, esc } = U;
   const catalog = [
+    { id: "ai-selector", title: "AI 工具选型助手", description: "按任务、费用和隐私要求比较 AI 工具", group: "AI 工具", icon: "filter", keys: "AI选型 AI工具推荐 选AI 大模型对比 写代码 PPT 视频生成 本地部署 知识库 Copilot Qoder Kimi ChatGPT 即梦 Ollama Dify" },
     { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
     { id: "screen-recorder", title: "在线录屏", description: "录制屏幕、窗口或选区，可带声音", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
@@ -914,7 +915,7 @@ window.Hub = (() => {
   const groups=[
     ["网络与运维","network-toolbox","config-diff"],
     ["开发与转换","html-runner","json","timestamp","base64","url"],
-    ["AI 与文本","prompt-generator","text"],
+    ["AI 与文本","ai-selector","prompt-generator","text"],
     ["录屏与视频","screen-recorder","video-ratio"],
     ["Windows 下载","qingjian"]
   ];
@@ -1007,7 +1008,8 @@ window.Hub = (() => {
   }
 
   const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
-  const ownLabel = t => (t.id==="config-diff"||t.id==="network-toolbox"||t.id==="prompt-generator") ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
+  const isLocalDetail = id => ["config-diff","network-toolbox","prompt-generator","ai-selector"].includes(id);
+  const ownLabel = t => isLocalDetail(t.id) ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
   const newLabel = t => {
     const d=window.ITI_RELEASE?.homeToolDebuts?.[t.id];
     return /^\d{4}-\d{2}-\d{2}$/.test(d||"") ? `<small class="tool-new" data-tool-debut="${d}" aria-label="最近七天新增" hidden>NEW</small>` : "";
@@ -1177,6 +1179,7 @@ window.Hub = (() => {
     const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
     let suggestionIndex=null,suggestionRequest=null;
     const actions=[
+      ['AI选型 AI工具选型 AI工具推荐 选AI 大模型对比','AI 工具选型助手','/tools/ai-selector'],
       ['模拟面试 面试模拟 mock','模拟面试','/mock'],['刷题计划 备考计划','岗位刷题计划','/roadmap'],
       ['错题 复习','错题重练','/review'],['面试题库 题库','面试题库','/questions'],
       ['我的学习 进度','我的学习','/?view=study'],['学习 学习路线 岗位路线 IT学习','岗位学习路线','/learn'],
@@ -1384,11 +1387,16 @@ window.Hub = (() => {
     localDetail(body,"prompt-generator",summary);
   }
   async function localDetail(work,id,summary) {
-    const [file,globalName]=id==="prompt-generator"?["local-prompt","ITLocalPrompt"]:id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
+    const [file,globalName]={
+      "ai-selector":["local-selector","ITLocalSelector"],
+      "prompt-generator":["local-prompt","ITLocalPrompt"],
+      "config-diff":["local-diff","ITLocalDiff"],
+      "network-toolbox":["local-net","ITLocalNet"]
+    }[id];
     const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开本地工具…";work.replaceChildren(status);
     try{
       const uri="/js/"+file+".js";
-      const load=id==="prompt-generator"&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
+      const load=(id==="prompt-generator"||id==="ai-selector")&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
       await Promise.all([toolStyle("/css/"+file+".css"),load]);
       if(!work.isConnected)return false;
       const cleanup=window[globalName].mount(work,summary);
@@ -1426,7 +1434,7 @@ window.Hub = (() => {
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
       <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>${ownLabel(tool)}
-        <span>${id === "qingjian" ? "Windows · 1.6.1 公开测试版" : "浏览器本地处理"}</span>
+        <span>${id === "qingjian" ? "Windows · 1.6.1 公开测试版" : id==="ai-selector" ? "筛选在本机完成" : "浏览器本地处理"}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);
@@ -1436,7 +1444,7 @@ window.Hub = (() => {
       mode.innerHTML=["base64","url"].map(key=>'<a '+(key===id?'aria-current="page" ':'')+'href="/tools/'+key+'">'+(key==="url"?"URL 参数":"Base64 文本")+'</a>').join("");
       work.before(mode);
     }
-    if (id==="config-diff"||id==="network-toolbox"||id==="prompt-generator") return localDetail(work,id);
+    if (isLocalDetail(id)) return localDetail(work,id);
     if (id === "qingjian") window.QingJianGuide(work);
     else if (id === "html-runner") window.HtmlRunner.mount(work);
     else if (id === "video-ratio") window.VideoRatio.mount(work);
@@ -1704,7 +1712,7 @@ window.Hub = (() => {
   if (!["portal","learn","ai","interview","tools","updates","docs"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main||!topbar||!footer) return;
-  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator))?\/?$/;
+  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector))?\/?$/;
   const modules={qingjian:["QingJianGuide","/js/qingjian.js"],"html-runner":["HtmlRunner","/js/html-runner.js"],"video-ratio":["VideoRatio","/js/video-ratio.js"]};
   const labels={qingjian:"清鉴", "html-runner":"HTML 在线运行", "video-ratio":"视频比例转换"};
   const standalone=page!=="interview";
@@ -1885,6 +1893,7 @@ window.Hub = (() => {
       if(g!==generation||url!==current())return false;
       if (!await Hub.tools(r.tool||undefined)) return false;
       if(r.tool==="prompt-generator"&&document.getElementById("pt-output")){remember("/js/local-prompt.js");remember("/css/local-prompt.css");}
+      if(r.tool==="ai-selector"&&document.getElementById("ai-selector")){remember("/js/local-selector.js");remember("/css/local-selector.css");}
     }
     if(g!==generation||url!==current())return false;
     if(!main.querySelector("#hub-content"))return false;

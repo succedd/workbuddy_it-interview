@@ -109,6 +109,7 @@ body.public-site #topbar { box-shadow: none; gap: 32px; }
 .hub-qingjian { color: white; background: #007e71; }
 .hub-json { color: #2459d9; background: #e6eeff; }
 .hub-prompt-generator { color: var(--c-ai); background: var(--c-ai-50); }
+.hub-ai-selector { color: #087f68; background: #dcf6ed; }
 .hub-timestamp { color: #ba5b08; background: #fff0d8; }
 .hub-base64 { color: #8150d6; background: #f1eaff; }
 .hub-url { color: #007b9b; background: #dff4fb; }

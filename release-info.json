@@ -1,8 +1,23 @@
 {
-  "version": "20261230b",
-  "previous": "20261230a",
+  "version": "20261230c",
+  "previous": "20261230b",
   "date": "2026-12-30",
   "records": [
+    {
+      "id": "ai-tool-selector",
+      "date": "2026-12-30",
+      "version": "20261230c",
+      "category": "tools",
+      "type": "feature",
+      "featured": true,
+      "title": "AI 工具选型助手",
+      "summary": "按任务、费用和数据处理方式挑选 AI 工具，对照适用场景与限制。",
+      "href": "/tools/ai-selector",
+      "changes": [
+        "覆盖编程、排障、文档、演示、视频、本地模型和企业知识库。",
+        "列出推荐理由、使用门槛与官方依据，支持复制对比结果。"
+      ]
+    },
     {
       "id": "work-study-path",
       "date": "2026-12-30",

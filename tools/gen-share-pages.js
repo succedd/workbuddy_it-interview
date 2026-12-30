@@ -602,7 +602,7 @@ async function main() {
     const file=path.join(__dirname,'..','js',name==='docs-data'?'':'docs',name+'.js');
     vm.runInContext(fs.readFileSync(file,'utf8'),docCtx,{filename:file});
   }
-  const topics=["/ai","/tools","/interview","/docs","/updates","/mock","/tools/network-toolbox","/tools/prompt-generator","/tools/html-runner","/tools/screen-recorder","/tools/video-ratio"];
+  const topics=["/ai","/tools","/interview","/docs","/updates","/mock","/tools/network-toolbox","/tools/prompt-generator","/tools/ai-selector","/tools/html-runner","/tools/screen-recorder","/tools/video-ratio"];
   for(const d of docCtx.DOCS.dirs)for(const l of d.levels)for(const c of l.chapters){
     if(c.body&&[d.id,l.id,c.id].every(x=>/^[a-z0-9-]+$/.test(x)))topics.push('/docs/'+d.id+'/'+l.id+'/'+c.id);
   }

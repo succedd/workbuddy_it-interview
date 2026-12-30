@@ -1,0 +1,799 @@
+/* IT智汇：总入口和本地工具。只读已发布的面试数据，不保存工具输入。 */
+window.Hub = (() => {
+  "use strict";
+  const { qs: $, qsa: $$, icon, esc } = U;
+  const catalog = [
+    { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
+    { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
+    { id: "screen-recorder", title: "在线录屏", description: "录制屏幕、窗口或选区，可带声音", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
+    { id: "video-ratio", title: "视频比例转换", description: "横屏改竖屏，预览补边和字幕位置", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
+    { id: "prompt-generator", title: "AI 提示词生成器", description: "选择面试、学习或排障模板，修改后复制", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
+    { id: "config-diff", title: "配置文件对比", description: "逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
+    { id: "network-toolbox", title: "网络工具箱", description: "排查网站故障、算网段、查端口与协议", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
+    { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
+    { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
+    { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
+    { id: "url", title: "URL 编解码", description: "网址参数编码与解码", group: "开发工具", icon: "link", keys: "链接 百分号" },
+    { id: "text", title: "字数统计", description: "字符、汉字、行数与字节数", group: "文本处理", icon: "fileText", keys: "文本 长度 统计" }
+  ];
+
+  const groups=[
+    ["网络与运维","network-toolbox","config-diff"],
+    ["开发与转换","html-runner","json","timestamp","base64","url"],
+    ["AI 与文本","prompt-generator","text"],
+    ["录屏与视频","screen-recorder","video-ratio"],
+    ["Windows 下载","qingjian"]
+  ];
+  for(const item of catalog){
+    item.keys+=" "+item.group;
+    item.group=groups.find(([, ...ids])=>ids.includes(item.id))[0];
+  }
+  const featured = [
+    ["prompt-generator","AI 提示词生成器","选面试、运维、开发模板"],
+    ["network-toolbox","网络工具箱","排查故障、算网段、查端口"],
+    ["config-diff","配置文件对比","定位两份配置的差异"],
+    ["html-runner","HTML 在线运行","粘贴代码，预览网页"]
+  ].map(([id,title,description])=>({...catalog.find(t=>t.id===id),title,description}));
+  function updateFeaturedBadges() {
+    const nodes=document.querySelectorAll(".featured-tools [data-tool-debut]");
+    clearTimeout(updateFeaturedBadges.timer);
+    if(!nodes.length)return;
+    let next=Infinity;
+    const now=Date.now(), day=86400000;
+    for(const el of nodes){
+      const first=Date.parse(el.dataset.toolDebut+"T00:00:00+08:00"),end=first+7*day;
+      el.hidden=!(now>=first && now<end);
+      if(now<first)next=Math.min(next,first);else if(now<end)next=Math.min(next,end);
+    }
+    if(next<Infinity)updateFeaturedBadges.timer=setTimeout(updateFeaturedBadges,Math.min(next-now+50,2147483647));
+  }
+  // Dedicated capture never runs in the hub. Warm at most three small public
+  // resources without evaluating them. Only the tools directory may warm on
+  // card visibility, never the homepage / learning / interview or a hidden tab.
+  if (!window.__itiRecorderIntentBound) {
+    window.__itiRecorderIntentBound = true;
+    let warmedVersion = "", observer, idleTimer;
+    const recorderLink = e => {
+      const a=e.target.closest?.('a[href^="/tools/screen-recorder"]');
+      return a && /^\/tools\/screen-recorder\/?(?:[?#]|$)/.test(a.getAttribute("href")) ? a : null;
+    };
+    function warmRecorder(automatic) {
+      const conn=navigator.connection;
+      if (!navigator.onLine || conn?.saveData || document.hidden ||
+        (automatic && /^(slow-2g|2g)$/.test(conn?.effectiveType||""))) return;
+      const v=String(window.PAGE_VER||"");
+      if (!/^\d{8}[a-z]$/.test(v)||warmedVersion===v) return;
+      warmedVersion=v;const query="?v="+encodeURIComponent(v);
+      Promise.allSettled(["/tools/screen-recorder","/css/recorder-runtime.css","/js/recorder-runtime.js"].map(async p=>{
+        const result=await fetch(p==="/tools/screen-recorder"?p+query:(window.itiAsset?window.itiAsset(p):p+query),{credentials:"same-origin", cache:"default", priority:automatic?"low":"auto"});
+        if(!result.ok)throw Error("unavailable");
+        await result.arrayBuffer();
+      })).then(results=>{if(results.some(r=>r.status==="rejected") && warmedVersion===v)warmedVersion="";});
+    }
+    const isInDirectory=a=>a?.isConnected && location.pathname.replace(/\/$/,"")==="/tools" &&
+      a.closest("#hub-content")?.querySelector(".hub-find") && !document.hidden;
+    window.__itiObserveRecorderCard = function(a) {
+      observer?.disconnect();clearTimeout(idleTimer);
+      if (!isInDirectory(a)||!window.IntersectionObserver||navigator.connection?.saveData) return;
+      observer=new IntersectionObserver(entries=>{
+        const visible=entries.some(item=>item.target===a&&item.isIntersecting);
+        clearTimeout(idleTimer);
+        if(visible)idleTimer=setTimeout(()=>{
+          const run=()=>{
+            const box=a.getBoundingClientRect();
+            if(isInDirectory(a) && box.height>0 && box.bottom>0 && box.top<innerHeight)warmRecorder(true);
+          };
+          if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1100});else run();
+        },350);
+      });
+      observer.observe(a);
+    };
+    for (const name of ["pointerover","focusin","touchstart"]) document.addEventListener(name,e=>{
+      if(e.isTrusted && recorderLink(e))warmRecorder(false);
+    },{passive:true});
+    document.addEventListener("click", e=>{
+      const a=recorderLink(e);
+      if (!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==="_blank"||a.hasAttribute("download"))return;
+      const v=String(window.PAGE_VER||"");
+      if (!/^\d{8}[a-z]$/.test(v))return;
+      e.preventDefault();
+      const url="/tools/screen-recorder?v="+encodeURIComponent(v);
+      if(window.App?.go)window.App.go(url);else location.assign(url);
+    });
+  }
+
+  function nav() {
+    return `<nav class="hub-nav" aria-label="主导航">
+      <a href="/" data-nav="portal">首页</a>
+      <a href="/learn" data-nav="learn">IT 学习</a>
+      <a href="/ai" data-nav="ai">AI 学习</a>
+      <a href="/interview" data-nav="interview">IT 面试</a>
+      <a href="/tools" data-nav="tools">IT 工具</a>
+    </nav>`;
+  }
+
+  const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
+  const ownLabel = t => (t.id==="config-diff"||t.id==="network-toolbox"||t.id==="prompt-generator") ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
+  const newLabel = t => {
+    const d=window.ITI_RELEASE?.homeToolDebuts?.[t.id];
+    return /^\d{4}-\d{2}-\d{2}$/.test(d||"") ? `<small class="tool-new" data-tool-debut="${d}" aria-label="最近七天新增" hidden>NEW</small>` : "";
+  };
+  const toolLinks = (tools,staticMode=false,isFeatured=false) => tools.map(t =>
+    `<a class="hub-tool" href="/tools/${t.id}">${badge(t,staticMode)}
+      <span><b>${t.title}${isFeatured ? newLabel(t) : ""}${ownLabel(t)}${t.id === "qingjian" ? `<small>1.6.1 公测下载</small>` : ""}</b>
+      <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
+  const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
+    <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
+  // Names and task synonyms are small, public metadata. No tool module or bank is loaded here.
+  const synonyms={
+    "network-toolbox":"网站打不开 网页打不开 网站打开慢 上不了网 断网 连不上 网络卡顿 网络不通 网页很慢 访问慢 子网掩码 网段计算 IP地址 子网规划 端口查询 查端口 端口连通性 443 日志解读 丢包 HAR 网络诊断 三网测速",
+    "prompt-generator":"面试 模拟面试 面试练习 技术面试 学习计划 故障分析 排障提示词 写提示词",
+    "screen-recorder":"区域录制 屏幕录像 录制视频 录制屏幕 电脑录屏 录声音",
+    "video-ratio":"改成竖屏 横屏转竖屏 横转竖 视频裁剪 视频改比例 16:10",
+    "text":"文字 字数 统计字数 多少字 计算字数 字节数",
+    "timestamp":"时间转换 时间戳转日期 日期转时间戳", "json":"json格式化 json校验 json压缩",
+    "config-diff":"配置对比 对比文件 对比文本 比较文件 差异对比", "qingjian":"电脑慢 清理C盘 C盘满 清理磁盘"
+  };
+  const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+  const matches=(t,term)=>[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
+  const toolURL=(t,q)=>{
+    const term=norm(q);
+    let pane="";
+    if(t.id==="network-toolbox"){
+      if(/掩码|网段计算|^cidr$/.test(term))pane="addr";
+      else if(/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
+      else if(/端口|^443$/.test(term))pane="ports";
+      else if(term==="har")pane="proHar";
+      else if(term==="vlsm")pane="proPlan";
+    }
+    if(t.id==="prompt-generator"&&term.includes("面试"))pane="mock-interview";
+    return "/tools/"+t.id+(pane?"?open="+pane:"");
+  };
+
+  function chromeMarkup(){return '<button class="icon-btn menu-toggle" id="menu-toggle" aria-label="打开菜单" aria-controls="sidebar" hidden></button><a class="brand" href="/" aria-label="IT智汇首页"><span class="logo" aria-hidden="true">IT</span> IT智汇</a>'+nav()+'<div class="topbar-actions"><button class="icon-btn" id="theme-btn" type="button" aria-label="外观主题"></button></div>';}
+  function rolesMarkup(roles){return roles.map(({label,pos,count,icon:ic})=>`<a href="/position/${pos.id}">${icon(ic)}<b>${esc(label)}</b><span>${count} 题</span></a>`).join("");}
+  function homeMarkup(roles=[],staticMode=false) {
+    return `<div id="hub-content"${staticMode?' data-iti-first="1"':''}>
+      <header class="hub-home-title"><h1>学会一项技术，胜任一个岗位</h1><p>选岗位，跟着路线练实战，再用模拟面试检验所学。</p></header>
+      <form id="hub-search" role="search" action="/questions">
+        ${icon("search")}
+        <input type="search" name="q" aria-label="搜岗位、教程、实验、面试题或工具" placeholder="搜岗位、教程、实验、面试题或工具" autocomplete="off" maxlength="100" required>
+        <button type="submit">搜索</button>
+        <div id="hub-results" hidden></div>
+      </form>
+      <div class="hub-entries hub-three">
+        <a class="hub-entry hub-learn" href="/learn"><h2>IT 学习</h2>
+          <p>招聘导向的岗位路线与实战练习</p><span>按岗位学习${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-aistudy" data-ai-home-entry href="/ai"><h2>AI 学习</h2>
+          <p>入门短课、互动实验与实战</p><span>从零学 AI${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-interview" href="/interview"><h2>IT 面试</h2>
+          <p>岗位题单、刷题练习与模拟面试</p><span>准备面试${icon("chevronRight")}</span></a>
+        <a class="hub-entry hub-tools-entry" href="/tools"><h2>IT 工具</h2>
+          <p>网络排查、代码预览与录屏</p><span>打开工具箱${icon("chevronRight")}</span></a>
+      </div>
+      ${staticMode?'<!-- ITI_STATIC_REST_STYLE -->':''}${LearningHub.homePanels(staticMode)}
+      <section>${heading("岗位学习路线", "全部学习路线", "/learn")}
+        <div class="learn-home-paths">${[
+          ["devops","layers","运维 / DevOps"],["java","database","Java 后端"],["frontend","monitor","Web 前端"],
+          ["ai","sparkles","AI 大模型应用"],["dba","database","数据库 / DBA"],["testing","check","测试开发"],
+          ["llm-support","sparkles","大模型技术支持"],["bigdata-support","layers","大数据技术支持"],["ai-annotation","check","AI 数据标注"]
+        ].map(([id,ic,label])=>'<a href="/learn?role='+id+'">'+icon(ic)+label+icon("chevronRight")+'</a>').join("")}</div>
+      </section>
+      <details id="hub-positions"${roles.length?"":" hidden"}><summary>按岗位直接练题</summary><a href="/position">全部岗位题单 →</a>
+        <div class="hub-roles">${rolesMarkup(roles)}</div>
+      </details>
+      <section>${heading("特色工具", "全部工具", "/tools")}
+        <div class="hub-tools featured-tools">${toolLinks(featured,staticMode,true)}</div>
+      </section>
+      ${LearningHub.updates()}
+    </div>`;
+  }
+  function home(getRoles) {
+    const first=$("#hub-content[data-iti-first]");
+    if(first&&document.documentElement.classList.contains("iti-shell-home")){first.removeAttribute("data-iti-first");for(const node of first.querySelectorAll("[data-iti-icon]")){const mark=icon(node.dataset.itiIcon);if(mark)node.outerHTML=mark;}const image=$(".hub-qingjian",first);if(image)image.innerHTML='<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" loading="lazy" alt="">';}
+    else setMain(homeMarkup((window.Services?.fuse||window.ITIHomeData)?getRoles():[]));
+    updateFeaturedBadges();
+    LearningHub.bindUpdateTheme();
+    bindSearch();
+
+    refresh(getRoles);
+  }
+
+  // Only a user's explicit expansion may load the optional region module and its API.
+  function visitEntry() {
+    return `<details id="site-visits" class="card" style="margin-top:16px;padding:12px 16px;scroll-margin-top:calc(var(--topbar-h) + 12px)">
+      <summary style="cursor:pointer;padding-block:8px;color:var(--text);line-height:1.6">
+        <b>全站访问分布</b> <span data-map-action style="color:var(--sub)">· 查看地图</span>
+      </summary>
+      <div data-visit-body><p role="status" style="color:var(--sub)">地图仅在展开时加载。</p></div>
+    </details>`;
+  }
+
+  function visitModule() {
+    if (window.VisitRegions) return Promise.resolve(window.VisitRegions);
+    if (!window.__itiVisitRegionRequest) {
+      window.__itiVisitRegionRequest = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = window.itiAsset?window.itiAsset("/js/visit-regions.js"):"/js/visit-regions.js?v=" + encodeURIComponent(window.PAGE_VER || "1");
+        script.async = true;
+        const finish = err => {
+          clearTimeout(timer);
+          script.remove();
+          if (!err && window.VisitRegions) resolve(window.VisitRegions);
+          else reject(err || new Error("地图模块未就绪"));
+        };
+        const timer = setTimeout(() => finish(new Error("地图模块加载超时")), 15000);
+        script.onload = () => finish();
+        script.onerror = () => finish(new Error("地图模块加载失败"));
+        document.head.append(script);
+      }).finally(() => { window.__itiVisitRegionRequest = null; });
+    }
+    return window.__itiVisitRegionRequest;
+  }
+
+  function bindVisitEntry() {
+    const details = $("#site-visits");
+    if (!details) return;
+    const summary = $("summary", details), body = $("[data-visit-body]", details);
+    const action = $("[data-map-action]", details);
+    let loading = false;
+    async function openMap() {
+      if (!details.open || body.querySelector(".visit-regions") || loading) return;
+      loading = true;
+      body.innerHTML = '<p role="status" style="color:var(--sub)">正在加载全站访问地图…</p>';
+      try {
+        const module = await visitModule();
+        if (details.isConnected && details.open) module.mount(body);
+      } catch (_) {
+        if (!details.isConnected) return;
+        body.innerHTML = '<p role="status" style="color:var(--sub)">地图暂时无法加载。<button type="button" class="btn btn-sm" data-visit-retry>重试</button></p>';
+        $("[data-visit-retry]", body).onclick = openMap;
+      } finally { loading = false; }
+    }
+    details.addEventListener("toggle", () => {
+      action.textContent = details.open ? "· 收起地图" : "· 查看地图";
+      if (details.open) openMap();
+    });
+    // A click in recent updates explicitly requests the same map, without route reload or hash changes.
+    $('a[href="#site-visits"]')?.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      details.open = true;
+      summary.focus({ preventScroll: true });
+      details.scrollIntoView({ block: "start" });
+      openMap();
+    });
+  }
+
+  function refresh(getRoles) {
+    LearningHub.refresh();
+    const section = $("#hub-positions");
+    if (!section || (!window.Services?.fuse&&!window.ITIHomeData)) return;
+    const roles = getRoles();
+    section.hidden = !roles.length;
+    const grid=$(".hub-roles",section),markup=rolesMarkup(roles);if(grid.innerHTML!==markup)grid.innerHTML=markup;
+    const input = $("#hub-search input");
+    if (input === document.activeElement) input.oninput();
+  }
+
+  function bindSearch() {
+    const form = $("#hub-search"), input = $("input", form), box = $("#hub-results");
+    let timer;
+    const close = () => { clearTimeout(timer); box.hidden = true; };
+    const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
+    let suggestionIndex=null,suggestionRequest=null;
+    const actions=[
+      ['模拟面试 面试模拟 mock','模拟面试','/mock'],['刷题计划 备考计划','岗位刷题计划','/roadmap'],
+      ['错题 复习','错题重练','/review'],['面试题库 题库','面试题库','/questions'],
+      ['我的学习 进度','我的学习','/?view=study'],['学习 学习路线 岗位路线 IT学习','岗位学习路线','/learn'],
+      ['教程 技术教程','技术教程','/docs'],['实战练习','实战练习','/learn?section=practice'],
+      ['AI学习 AI入门 零基础AI','AI 入门','/ai'],['AI面试','AI 面试','/ai?view=interview'],
+      ['AI就业指南 就业指南 职业发展 转行 转型','AI 就业指南','/ai?view=career'],
+      ['招聘趋势 招聘数据','国内 AI 招聘趋势','/ai?view=career&tool=market'],
+      ['JD 求职助手','分析招聘要求','/ai?view=career&tool=jd'],['AI实战','AI 项目实战','/ai?view=project'],
+      ['实验室 AI实验室','AI 实验室','/ai?view=labs'],['工具 IT工具 工具箱','全部工具','/tools']
+    ];
+    const labs=[
+      ['RAG 知识库 检索 文档问答','知识库检索与拒答','local-rag'],
+      ['Agent 智能体 MCP 工具调用','智能体与工具调用','agent-mcp'],
+      ['GPU 模型部署 显存 KV缓存','显存与缓存估算','llm-kv'],
+      ['工单 大模型技术支持 API 429 排障','接口故障排查','support-diagnosis'],
+      ['模型评测 准确率 召回率','评测指标','eval-metrics'],
+      ['Docker 容器','新容器启动后无法访问应用','/learn?lab=docker'],
+      ['Linux 磁盘','删除文件后磁盘仍满','/learn?lab=linux'],
+      ['Kubernetes K8s Pod','Pod 一直等待','/learn?lab=k8s'],['SQL MySQL','订单查询突然变慢','/learn?lab=sql']
+    ];
+    const quick=[['rag','ai/mid/ai-rag','RAG 知识库问答'],['docker','devops/basic/devops-basic-1','容器与 Docker 基础'],['大模型技术支持','ai-support/basic/api-ticket','大模型 API 支持']];
+    const exactAction=q=>actions.find(([aliases])=>aliases.split(' ').some(x=>norm(x)===norm(q)));
+    let reading;
+    function discovery(value){
+      const q=norm(value),results=[],seen=new Set();
+      function add(type,path,label){
+        if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
+      }
+      const direct=exactAction(value);
+      if(direct)add('功能',direct[2],direct[1]);
+      for(const p of LearningHub.routes.filter(p=>norm(p.name).includes(q)||norm(p.id)===q||p.skills.some(x=>norm(x)===q)).slice(0,2))
+        add('路线','/learn?role='+p.id,p.name);
+      const docs=window.ITIDocsCatalog?.dirs||window.DOCS?.dirs;
+      for(const [tag,slug,title] of quick)if(tag===q)add('教程','/docs/'+slug,title);
+      if(docs){
+        const hits=[];
+        for(const d of docs)for(const l of d.levels)for(const c of l.chapters){
+          const title=norm(c.title);
+          const score=title===q?4:title.startsWith(q)?3:title.includes(q)?2:c.terms?.some(x=>norm(x)===q)?1:0;
+          if(score&&(c.hasBody||c.body))hits.push({score,path:'/docs/'+d.id+'/'+l.id+'/'+c.id,title:c.title});
+        }
+        for(const c of hits.sort((a,b)=>b.score-a.score).slice(0,3))add('教程',c.path,c.title);
+      }
+      for(const [keys,title,id] of labs.filter(([s])=>norm(s).includes(q)).slice(0,2))
+        add('实战',id.startsWith('/')?id:'/ai?view=lab&experiment='+id,title);
+      for(const [keys,title,url] of actions.filter(([s])=>norm(s).includes(q)).slice(0,2))add('功能',url,title);
+      return results;
+    }
+    function suggestionsData(){
+      if(suggestionIndex)return Promise.resolve(suggestionIndex);
+      if(!suggestionRequest)suggestionRequest=Promise.all([U.loadScript("Fuse","/vendor/fuse.min.js"),U.loadScript("Search","/js/search.js"),U.loadScript("ITISuggestData","/js/docs/lazy-suggest.js")]).then(()=>{
+        const data=window.ITISuggestData;suggestionIndex={positions:data.positions,questions:new Map(data.questions.map(q=>[q.id,q])),fuse:Search.lazy?Search.lazy(data.questions):Search.build(data.questions)};return suggestionIndex;
+      }).finally(()=>{suggestionRequest=null;});
+      return suggestionRequest;
+    }
+    function suggest(allowLoad=true) {
+      const value = input.value.trim(), term = value.toLowerCase();
+      if (!term) return close();
+      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+        .map(t => row("工具", toolURL(t,term), t.title)));
+      if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
+        reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
+          if(input.isConnected&&input.value.trim()&&document.activeElement===input)suggest(false);
+        }).catch(()=>{reading=null;});
+      }
+      if (window.Services?.fuse) {
+        const positions = Services.positions.filter(p => !Services.isHiddenPosition(p) &&
+          Services.posFullName(p).toLowerCase().includes(term)).slice(0, 2);
+        for (const p of positions) list.push(row("岗位", "/position/" + p.id, Services.posFullName(p)));
+        const published = new Map(Services.published().map(q => [q.id, q]));
+        let count = 0;
+        for (const [id] of Search.run(Services.fuse, value)) {
+          const q = published.get(id);
+          if (!q) continue;
+          list.push(row("面试题", "/question/" + q.id, q.title));
+          if (++count === 4) break;
+        }
+      }
+      else if(suggestionIndex){
+        for(const p of suggestionIndex.positions.filter(p=>p.name.toLowerCase().includes(term)).slice(0,2))list.push(row("岗位","/position/"+p.id,p.name));
+        let count=0;for(const [id] of Search.run(suggestionIndex.fuse,value)){const q=suggestionIndex.questions.get(id);if(q)list.push(row("面试题","/question/"+q.id,q.title));if(q&&++count===4)break;}
+      }else if(allowLoad&&window.__ITI_PUBLIC_LIGHT_SHELL__){
+        list.push('<div role="status" class="muted" style="font-size:12px;padding:8px">正在准备公开题目与岗位建议；可直接进入完整搜索。</div>');
+        suggestionsData().then(()=>{if(input.isConnected&&input.value.trim()===value&&document.activeElement===input)suggest(false);}).catch(()=>{if(input.isConnected&&input.value.trim()===value)suggest(false);});
+      }
+      list.push(row("题库", "/questions?q=" + encodeURIComponent(value), `搜索“${value}”的全部面试题`));
+      box.innerHTML = list.join("");
+      box.hidden = false;
+    }
+    input.oninput = input.onfocus = () => {
+      close();
+      if (input.value.trim()) timer = setTimeout(suggest, 150);
+    };
+    form.onfocusout = e => { if (!form.contains(e.relatedTarget)) close(); };
+    form.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === "Escape") { input.focus(); close(); e.preventDefault(); }
+      if (box.hidden || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
+      e.preventDefault();
+      const items = [input, ...$$("a", box)];
+      items[(items.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+    };
+    form.onsubmit = e => {
+      e.preventDefault();
+      if (!input.value.trim()) return input.focus();
+      suggest(true);
+      const results = $$("a", box);
+      clearTimeout(timer);
+      const value=input.value.trim(),q=norm(value);
+      const direct=exactAction(value),tool=catalog.find(t=>norm(t.title)===q||t.id===q);
+      if(direct||tool){
+        const next=direct?direct[2]:toolURL(tool,value);
+        if(window.App?.go)App.go(next);else location.assign(next);
+        return;
+      }
+      if(results.length>1){box.hidden=false;box.scrollTop=0;return;}
+      if(!window.ITIDocsCatalog&&!window.DOCS?.dirs||(!window.Services?.fuse&&!suggestionIndex)){suggest();return;}
+      results[0]?.click();
+    };
+  }
+
+  let lastDirectory=null;
+  function directory() {
+    setMain(`<div id="hub-content">
+      <div class="hub-head"><h1>IT 工具</h1>
+        <label class="hub-find">${icon("search")}<input type="search" placeholder="搜工具或问题，如网站打不开" aria-label="搜索工具"></label>
+      </div>
+      <div class="hub-filters" role="group" aria-label="工具分类">
+        ${["全部", ...groups.slice(0,-1).map(t=>t[0])].map(name =>
+          `<button type="button" aria-pressed="${name === "全部"}">${name}</button>`).join("")}
+      </div>
+      <p class="tool-feedback" role="status" hidden></p><div class="tools-by-task" aria-live="polite"></div>
+    </div>`);
+    const input = $(".hub-find input"), list = $(".tools-by-task"), filters = $$(".hub-filters button");
+    const status=$(".tool-feedback");
+    function draw() {
+      const active=filters.find(b=>b.getAttribute("aria-pressed")==="true"), term=input.value.trim();
+      const found=catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===norm(term))-Number(a.id===norm(term)));
+      const subset=found.filter(t=>active===filters[0]||t.group===active.textContent);
+      const visible=subset.length?subset:found;
+      status.textContent=term&&found.length&&!subset.length?"本分类没有匹配，已显示其他分类的结果。":"";
+      status.hidden=!status.textContent;
+      const renderLink=t=>toolLinks([t]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"');
+      const available=new Map(visible.map(t=>[t.id,t]));
+      list.innerHTML=groups.map(([name,...ids])=>{
+        const rows=ids.filter(id=>available.has(id));
+        if(!rows.length)return "";
+        const items=rows.map(id=>{
+          if(available.has("url")&&available.has("base64")){
+            if(id==="url")return "";
+            if(id==="base64")return '<div class="tool-codecs"><b>文本与网址编解码</b><div><a href="/tools/base64">Base64 编解码</a><a href="/tools/url">URL 编解码</a></div></div>';
+          }
+          return renderLink(available.get(id));
+        });
+        return '<section class="tool-group"><h2>'+name+'</h2><div class="hub-tools">'+items.join("")+'</div></section>';
+      }).join("")||'<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>';
+      if(!visible.length)$("button",list).onclick=()=>{input.value="";filters[0].click();input.focus();};
+      window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
+    }
+    function choose(b){filters.forEach(item=>item.setAttribute("aria-pressed",String(item===b)));draw();}
+    input.oninput=draw;
+    filters.forEach(b=>b.onclick=()=>choose(b));
+    // Use only this tab's history entry for a search, never log data or tool content.
+    list.addEventListener("click",e=>{
+      const link=e.target.closest('a[href]');if(!link||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+      lastDirectory={group:filters.findIndex(b=>b.getAttribute("aria-pressed")==="true"),term:input.value,top:scrollY,path:link.pathname};
+      try{history.replaceState({...history.state,itiToolList:lastDirectory},"");}catch{}
+    },true);
+    const saved=history.state?.itiToolList||lastDirectory;
+    lastDirectory=null;
+    if(saved&&typeof saved.term==="string"&&filters[saved.group]){
+      input.value=saved.term.slice(0,100);choose(filters[saved.group]);
+      requestAnimationFrame(()=>{if(list.isConnected){
+        $$("a",list).find(a=>a.pathname===saved.path)?.focus({preventScroll:true});
+        window.scrollTo(0,Math.max(0,Number(saved.top)||0));
+      }});
+    }else draw();
+  }
+
+  // Only the selected tool requests its own first-party resources. Never prefetch
+  // configuration text, subnet inputs or the tool itself in the directory.
+  const detailStyles=new Map();
+  function toolStyle(path) {
+    const url=window.itiAsset ? window.itiAsset(path) : path;
+    if(!detailStyles.has(url)){
+      detailStyles.set(url,new Promise((resolve,reject)=>{
+        const link=document.createElement("link");link.rel="stylesheet";link.href=url;
+        const sha=window.ITI_RELEASE?.assets?.[path]?.sha256;
+        if(sha){link.integrity="sha256-"+btoa(String.fromCharCode(...sha.match(/../g).map(x=>parseInt(x,16))));link.crossOrigin="anonymous";}
+        const finish=ok=>{clearTimeout(timer);link.onload=link.onerror=null;if(ok){resolve();return;}link.remove();detailStyles.delete(url);reject(Error("工具样式未就绪"));};
+        const timer=setTimeout(()=>finish(false),15000);link.onload=()=>finish(true);link.onerror=()=>finish(false);document.head.append(link);
+      }));
+    }
+    return detailStyles.get(url);
+  }
+  function promptDialog(work,summary){
+    if(typeof summary!=="string"||!summary||work.querySelector("dialog[open]"))return;
+    const box=document.createElement("dialog"),body=document.createElement("div");
+    box.className="tool-prompt-dialog";
+    box.setAttribute("aria-label","编辑排障提示词");
+    box.innerHTML='<header><strong>编辑排障提示词</strong><button type="button" class="btn">关闭</button></header>';
+    box.querySelector("button").onclick=()=>box.close();
+    box.addEventListener("close",()=>box.remove(),{once:true});
+    box.append(body);work.append(box);box.showModal();
+    localDetail(body,"prompt-generator",summary);
+  }
+  async function localDetail(work,id,summary) {
+    const [file,globalName]=id==="prompt-generator"?["local-prompt","ITLocalPrompt"]:id==="config-diff"?["local-diff","ITLocalDiff"]:["local-net","ITLocalNet"];
+    const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开本地工具…";work.replaceChildren(status);
+    try{
+      const uri="/js/"+file+".js";
+      const load=id==="prompt-generator"&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
+      await Promise.all([toolStyle("/css/"+file+".css"),load]);
+      if(!work.isConnected)return false;
+      const cleanup=window[globalName].mount(work,summary);
+      if(id==="network-toolbox")work.addEventListener("iti:network-prompt",e=>promptDialog(work,e.detail));
+      if(typeof cleanup==="function"){
+        const observer=new MutationObserver(()=>{if(!work.isConnected){observer.disconnect();cleanup();}});
+        observer.observe(document.getElementById("main"),{childList:true,subtree:true});
+      }
+      return true;
+    }catch(e){
+      if(!work.isConnected)return false;
+      status.textContent="本地工具暂时没能打开。请检查网络后重试。";
+      const retry=document.createElement("button");retry.type="button";retry.className="btn";retry.textContent="重新打开";
+      retry.onclick=()=>localDetail(work,id,summary);work.replaceChildren(status,retry);return true;
+    }
+  }
+
+  // Keep separate drafts only during a direct switch between the two codec tabs.
+  let codecDraft=Object.create(null);
+  function tools(id) {
+    if(!["base64","url"].includes(id)||!document.querySelector(".codec-switch"))codecDraft=Object.create(null);
+    else{
+      const prev=document.querySelector(".codec-switch [aria-current]");
+      if(prev)codecDraft[prev.pathname.split("/").pop()]=document.querySelector("#tool-input")?.value||"";
+    }
+    if (!id) {
+      document.title = "IT工具 · IT智汇";
+      directory();
+      return true;
+    }
+    const tool = catalog.find(t => t.id === id);
+    if (!tool) return false;
+    document.title = tool.title + " · IT工具 · IT智汇";
+    setMain(`<div id="hub-content" class="hub-detail">
+      <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
+        <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
+      <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>${ownLabel(tool)}
+        <span>${id === "qingjian" ? "Windows · 1.6.1 公开测试版" : "浏览器本地处理"}</span>
+      </div>
+      <div id="hub-work"></div>
+    </div>`);
+    const work = $("#hub-work");
+    if(id==="url"||id==="base64"){
+      const mode=document.createElement("nav");mode.className="codec-switch";mode.setAttribute("aria-label","编解码方式");
+      mode.innerHTML=["base64","url"].map(key=>'<a '+(key===id?'aria-current="page" ':'')+'href="/tools/'+key+'">'+(key==="url"?"URL 参数":"Base64 文本")+'</a>').join("");
+      work.before(mode);
+    }
+    if (id==="config-diff"||id==="network-toolbox"||id==="prompt-generator") return localDetail(work,id);
+    if (id === "qingjian") window.QingJianGuide(work);
+    else if (id === "html-runner") window.HtmlRunner.mount(work);
+    else if (id === "video-ratio") window.VideoRatio.mount(work);
+    else if (id === "timestamp") timestamp(work);
+    else editor(work, id);
+    return true;
+  }
+
+  function duplicateField(text) {
+    // Already validated JSON. Match names within the same object, including escaped keys.
+    const stack=[];
+    for(const m of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)){
+      const piece=m[0];
+      if(piece==="{")stack.push(new Set());
+      else if(piece==="}")stack.pop();
+      else if(piece.endsWith(":")){
+        const key=JSON.parse(piece.slice(0,-1)),keys=stack.at(-1);
+        if(keys.has(key))return true;
+        keys.add(key);
+      }
+    }
+    return false;
+  }
+  function jsonError(text,e){
+    if(e.message.includes("嵌套超过"))return e.message;
+    const match=/position (\d+)/.exec(e.message),end=/end of JSON/i.test(e.message);
+    const pos=match?Number(match[1]):end?text.length:-1;
+    if(pos<0)return "JSON 格式错误，请检查双引号、逗号和括号。";
+    const before=text.slice(0,pos),rows=before.split("\n");
+    const tip=/,\s*$/.test(before)&&/[}\]]/.test(text[pos]||"")?"删除结束括号前多余的逗号。":end?"内容不完整，请检查引号和右括号。":"请检查附近的双引号、逗号和括号。";
+    return "JSON 格式错误，第 "+rows.length+" 行第 "+(rows.at(-1).length+1)+" 列。"+tip;
+  }
+  function formatJson(text, compact) {
+    // 用原生解析器校验，仅调整字符串外的空白，避免损失长整型 ID、精度和重复键。
+    JSON.parse(text);
+    let depth = 0, previous = "";
+    const line = () => compact ? "" : "\n" + "  ".repeat(depth);
+    return text.replace(/"(?:\\.|[^"\\])*"|\s+|[{}[\],:]|[^"{}\s[\],:]+/g, token => {
+      if (!token.trim()) return "";
+      const open = previous === "{" || previous === "[";
+      const closing = token === "}" || token === "]";
+      if (closing) depth--;
+      let prefix = "";
+      if ((closing && !open) || (!closing && open) || previous === ",") prefix = line();
+      else if (previous === ":" && !compact) prefix = " ";
+      if (token === "{" || token === "[") depth++;
+      if (depth > 128) throw new Error("JSON 嵌套超过 128 层。");
+      previous = token;
+      return prefix + token;
+    });
+  }
+
+  function convert(id, value, reverse) {
+    if (id === "json") return formatJson(value, reverse);
+    if (id === "url") return reverse ? decodeURIComponent(value) : encodeURIComponent(value);
+    if (reverse) {
+      const bytes = Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    }
+    const bytes = new TextEncoder().encode(value);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return btoa(binary);
+  }
+
+  function copyButton(button, read) {
+    button.onclick = async () => {
+      const ok = await U.copyText(read());
+      U.toast(ok ? "已复制" : "复制失败，请手动选择内容", ok ? "success" : "warn");
+    };
+  }
+
+  function editor(work, id) {
+    const count = id === "text", json = id === "json";
+    const actions = json ? ["格式化", "压缩"] : ["编码", "解码"];
+    const sample = { json: '{"name":"IT智汇","topics":["开发","面试"],"id":1234567890123456789}',
+      base64: "IT智汇", url: "Java & Python / 面试题", text: "IT智汇\n面试与工具" }[id];
+    work.innerHTML = `<div class="hub-controls">
+      ${count ? "" : `<button class="btn btn-primary" id="convert">${actions[0]}</button>
+        <button class="btn" id="reverse">${actions[1]}</button>`}
+      <button class="btn" id="example">填入示例</button>
+      <button class="icon-btn" title="清空内容" aria-label="清空内容" id="clear-text">${icon("trash")}</button>
+      <span role="status" id="tool-status"></span>
+    </div>
+    <div class="hub-editor">
+      <label><b>输入</b><textarea id="tool-input" autocomplete="off" spellcheck="false"
+        placeholder="${json ? "粘贴 JSON" : "输入或粘贴文本"}" maxlength="1000000"></textarea></label>
+      ${count ? `<dl class="hub-counts"></dl>` : `<div>
+        <div class="hub-output"><label for="tool-output">结果</label>
+          <button class="icon-btn" id="use-result" title="将结果移到输入区" aria-label="将结果移到输入区" disabled>${icon("refresh")}</button>
+          <button class="icon-btn" id="copy-result" title="复制结果" aria-label="复制结果" disabled>${icon("copy")}</button>
+        </div><textarea id="tool-output" readonly spellcheck="false"></textarea>
+      </div>`}
+    </div>`;
+    const input = $("#tool-input"), output = $("#tool-output"), status = $("#tool-status");
+    if(id==="url"||id==="base64"){
+      input.value=codecDraft[id]||"";
+      const draftObserver=new MutationObserver(()=>{
+        if(work.isConnected)return;
+        draftObserver.disconnect();
+        if(!document.querySelector(".codec-switch"))codecDraft=Object.create(null);
+      });
+      draftObserver.observe(document.getElementById("main"),{childList:true,subtree:true});
+      const help=document.createElement("p"); help.className="tool-tip";
+      help.textContent=id==="url"?"按单个参数值编码。例如 q=成都 旅游，只粘贴「成都 旅游」。整条网址的冒号和斜杠也会被编码。":"按 UTF-8 文本进行 Base64 编解码。请勿输入密码或密钥。";
+      work.prepend(help);
+    }
+    if(count){const help=document.createElement("p");help.className="tool-tip";help.textContent="字符按 Unicode 码点统计，含换行和空格。组合表情可能计作多个字符。";work.prepend(help);}
+    function result(value) {
+      output.value = value;
+      $("#copy-result").disabled = $("#use-result").disabled = !value;
+    }
+    function update() {
+      status.textContent = "";
+      status.className = "";
+      if (!count) return result("");
+      const text = input.value;
+      let chars = 0, han = 0, solid = 0;
+      for (const ch of text) {
+        chars++;
+        if (/\p{Script=Han}/u.test(ch)) han++;
+        if (/\S/u.test(ch)) solid++;
+      }
+      const counts = [["汉字", han], ["非空白字符", solid], ["字符（含空白）", chars],
+        ["行数", text ? text.split("\n").length : 0], ["UTF-8 字节", new TextEncoder().encode(text).length]];
+      $(".hub-counts").innerHTML = counts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.toLocaleString()}</dd></div>`).join("");
+    }
+    function run(reverse) {
+      update();
+      if (!input.value) { input.focus(); status.textContent = "请输入内容"; return; }
+      try {
+        result(convert(id, input.value, reverse));
+        status.textContent = json ? (duplicateField(input.value)?"语法正确，发现同一对象内有重复字段。已原样保留，请检查。":"JSON 语法正确") :
+          id==="url"&&!reverse&&/^https?:\/\//i.test(input.value)?"已按参数值编码整条网址，请核对范围。":actions[+reverse] + "完成";
+      } catch (e) {
+        status.className = "hub-error";
+        status.textContent = json ? jsonError(input.value,e) :
+          id === "url" ? "URL 百分号编码无效" : "无效的 Base64 编码或非 UTF-8 文本";
+      }
+    }
+    input.oninput = update;
+    $("#clear-text").onclick = () => { input.value = ""; update(); input.focus(); };
+    $("#example").onclick = () => { input.value = sample; count ? update() : run(false); };
+    if (count) return update();
+    $("#convert").onclick = () => run(false);
+    $("#reverse").onclick = () => run(true);
+    $("#use-result").onclick = () => { input.value = output.value; update(); input.focus(); };
+    copyButton($("#copy-result"), () => output.value);
+  }
+
+  function timestamp(work) {
+    work.innerHTML = `<div class="hub-time">
+      <div><label for="epoch">Unix 时间戳</label>
+        <div class="hub-controls"><input id="epoch" inputmode="numeric" autocomplete="off" maxlength="18">
+          <select id="epoch-unit" aria-label="时间戳单位"><option value="auto">自动识别</option><option value="1000">秒</option><option value="1">毫秒</option></select>
+          <button class="btn" id="time-now">当前时间</button>
+          <button class="icon-btn" id="copy-epoch" title="复制时间戳" aria-label="复制时间戳">${icon("copy")}</button></div>
+      </div>
+      <div><label for="local-date">本地日期与时间 · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</label>
+        <div class="hub-controls"><input type="datetime-local" id="local-date" step="0.001"><button class="icon-btn" id="copy-local" aria-label="复制本地时间" title="复制本地时间">${icon("copy")}</button></div>
+      </div>
+      <div><b>UTC</b><div class="hub-controls"><output id="utc-date"></output>
+        <button class="icon-btn" id="copy-utc" title="复制 UTC 时间" aria-label="复制 UTC 时间">${icon("copy")}</button></div></div>
+      <span role="status" id="unit-note"></span><span role="status" class="hub-error"></span>
+    </div>`;
+    const epoch = $("#epoch"), unit = $("#epoch-unit"), local = $("#local-date"), utc = $("#utc-date");
+    let instant,automatic=1000;
+    const scale=()=>unit.value==="auto"?automatic:Number(unit.value);
+    function display(ms, source) {
+      const date = new Date(ms);
+      const valid = Number.isFinite(date.getTime()) && date.getFullYear() > 0 && date.getFullYear() < 10000;
+      instant = valid ? ms : NaN;
+      $(".hub-error", work).textContent = valid ? "" : "时间无效，请检查输入和单位。";
+      $("#copy-local").disabled = $("#copy-epoch").disabled = $("#copy-utc").disabled = !valid;
+      $("#unit-note").textContent=unit.value==="auto"&&valid?"已按"+(automatic===1?"毫秒":"秒")+"换算，可手动选择单位。":"";
+      if (source !== epoch) epoch.value = valid ? String(ms / scale()) : "";
+      if (source !== local) local.value = valid ? new Date(ms - date.getTimezoneOffset() * 60000).toISOString().slice(0, -1) : "";
+      utc.textContent = valid ? date.toISOString() : "";
+    }
+    epoch.oninput = () => {
+      const value = epoch.value.trim();
+      if(unit.value==="auto")automatic=/^-?\d{13}$/.test(value)?1:1000;
+      const valid = scale() === 1000 ? /^-?\d+(\.\d{1,3})?$/.test(value) : /^-?\d+$/.test(value);
+      display(valid ? Math.round(Number(value) * scale()) : NaN, epoch);
+    };
+    local.oninput = () => display(Date.parse(local.value), local);
+    unit.onchange = () => epoch.oninput();
+    copyButton($("#copy-local"),()=>local.value.replace("T"," "));
+    $("#time-now").onclick = () => {automatic=1000;display(Date.now());};
+    copyButton($("#copy-epoch"), () => epoch.value);
+    copyButton($("#copy-utc"), () => utc.textContent);
+    display(Math.floor(Date.now() / 1000) * 1000);
+  }
+
+  // The AI centre is not a home/learning/interview dependency. Load only its
+  // two verified release resources when the user opens /ai; modules and any
+  // heavier experiments are delegated to AICenter after it mounts.
+  const aiJS="/js/docs/ai-center.js",aiCSS="/css/ai-center.css";
+  let aiRequest=null;
+  function aiScript(){
+    if(window.AICenter?.mount)return Promise.resolve(window.AICenter);
+    if(aiRequest)return aiRequest;
+    const sha=window.ITI_RELEASE?.assets?.[aiJS]?.sha256;
+    if(!/^[a-f0-9]{64}$/.test(sha||"")||!window.itiAsset)return Promise.reject(Error("AI 学习发布资源未登记"));
+    aiRequest=new Promise((resolve,reject)=>{
+      const script=document.createElement("script");let done=false;
+      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);script.onload=script.onerror=null;if(ok&&window.AICenter?.mount){resolve(window.AICenter);return;}script.remove();reject(Error("AI 学习脚本未就绪"));};
+      const timer=setTimeout(()=>finish(false),12000);
+      script.src=window.itiAsset(aiJS);script.integrity="sha256-"+btoa(String.fromCharCode(...sha.match(/../g).map(h=>parseInt(h,16))));
+      script.crossOrigin="anonymous";script.async=true;script.onload=()=>finish(true);script.onerror=()=>finish(false);document.head.append(script);
+    });
+    aiRequest.catch(()=>{aiRequest=null;});
+    return aiRequest;
+  }
+  async function ai(query={}){
+    document.title="AI 学习 · IT智汇";
+    setMain('<div id="hub-content"><div id="ai-center-root" aria-busy="true"><div class="hub-head"><h1>AI 学习</h1></div><p role="status">正在打开课程与实验…</p><a href="/">返回首页</a> · <a href="/learn">IT 学习</a></div></div>');
+    const work=document.getElementById("ai-center-root");let attempt=0;
+    if(!work)return false;
+    const open=async()=>{
+      if(!work.isConnected)return false;
+      const g=++attempt,active=()=>work.isConnected&&g===attempt;
+      work.setAttribute("aria-busy","true");
+      const h=document.createElement("h1");h.textContent="AI 学习";
+      const status=document.createElement("p");status.setAttribute("role","status");status.textContent="正在打开课程与实验…";
+      const home=document.createElement("a");home.href="/";home.textContent="返回首页";
+      work.replaceChildren(h,status,home);
+      try{
+        if(!/^[a-f0-9]{64}$/.test(window.ITI_RELEASE?.assets?.[aiCSS]?.sha256||""))throw Error("AI 学习样式未登记");
+        const [module]=await Promise.all([aiScript(),toolStyle(aiCSS)]);
+        if(!active())return false;
+        work.replaceChildren();const cleanup=await module.mount(work,{...query});
+        if(!active()){if(typeof cleanup==="function")cleanup();return false;}
+        if(typeof cleanup==="function"){
+          const observer=new MutationObserver(()=>{if(!work.isConnected){observer.disconnect();cleanup();}});
+          observer.observe(document.getElementById("main"),{childList:true,subtree:true});
+        }
+        work.dataset.aiReady="1";work.removeAttribute("aria-busy");return true;
+      }catch(_){
+        if(!active())return false;
+        work.removeAttribute("aria-busy");status.setAttribute("role","alert");status.dataset.aiLoadError="1";status.textContent="AI 学习暂时未能打开，请检查网络后重试。";
+        const retry=document.createElement("button");retry.type="button";retry.className="btn btn-primary";retry.dataset.aiRetry="1";retry.textContent="重试打开";
+        retry.onclick=()=>{open().then(ok=>{if(ok&&work.dataset.aiReady)window.dispatchEvent(new Event("iti:app-ready"));});};
+        work.replaceChildren(h,status,retry,home);
+        // A visible bounded failure is a usable shell, not a trigger for the
+        // heavyweight interview app or a permanent loading spinner.
+        return true;
+      }
+    };
+    return open();
+  }
+
+  return { visitEntry, bindVisitEntry, nav, chromeMarkup, homeMarkup, home, refresh, tools, ai };
+})();

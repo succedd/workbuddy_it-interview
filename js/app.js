@@ -56,7 +56,7 @@
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
   const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
-  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator))?\/?(?:[?#]|$)/.test(path);
+  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector))?\/?(?:[?#]|$)/.test(path);
   const videoActive = () => isVideoTool(parseHash());
   function mayLeaveVideo() {
     const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");
@@ -863,16 +863,17 @@
     const [label, cls] = studyStates[state];
     return `<span class="tag ${cls}" data-study="${state}">${label}</span>`;
   }
-  function qCard(q, matches, state) {
+  function qCard(q, matches, state, practice) {
     if(q._qualityWithdrawn)return `<a class="card card-hover q-card" href="/question/${q.id}"><div class="q-title">${U.esc(q.title)}</div><p class="muted">原有学习记录保留，已暂停练习</p><span class="tag tag-warning">已下线</span></a>`;
     const hl = (t, k) => matches ? Search.highlight(t, matches, k) : U.esc(t);
     const diffCls = "diff-" + q.difficulty;
     const ansHit = (matches || []).some(m => m.key === "answer") && (q.answer || "").trim();
     if (state) {
-      return `<a class="card card-hover q-card bank-row" href="/question/${q.id}">
+      return `<a class="card card-hover q-card bank-row" href="/question/${q.id}${practice?"?lab="+practice.kind:""}">
         <div class="q-title">${hl(q.title, "title")}</div>
         ${ansHit ? `<div class="q-answer-hit">答案中命中：${Search.excerpt(q.answer, matches)}</div>` : ""}
         <div class="q-meta">${studyTag(state)}<span class="tag ${diffCls}">${U.esc(q.difficulty)}</span>
+          ${practice?`<span class="tag tag-success">${U.esc(practice.title)}</span>`:""}
           <span class="tag">${U.esc(q.type)}</span>
         ${q._qualityPending?'<span class="tag tag-warning">已校订 · 待读取新版</span>':(q._qualityLocal?'<span class="tag tag-outline">本机独立题</span>':"")}
         ${MockDepth.rubric(q)?'<span class="tag tag-success">精选实战 · 含追问</span>':""}
@@ -2736,8 +2737,24 @@
 
   /* ============================ 题目列表页 ============================ */
   const focusQuestions=new Set([1, 5, 12, 20, 34, 35, 36, 44, 49, 56, 59, 70, 71, 77, 79, 86, 87, 106, 133, 142, 143, 160, 186, 199, 200, 201, 202, 205, 206, 208, 225, 226, 366, 367, 370, 372, 375, 380, 381, 382, 404, 415, 419, 432, 434, 439, 442, 443, 448, 463, 502, 507, 511, 515, 521, 531, 553, 562, 566, 572, 583, 586, 589, 590, 603, 619, 623, 629, 636, 654, 656, 657, 680, 749, 760, 788, 791, 817, 819, 822, 825, 826, 828, 829, 836, 837, 883, 884, 885, 888, 890, 962, 965, 970, 972, 1030, 1045, 1065, 1067, 1079, 1130, 1132, 1133, 1145, 1154, 1155, 1176, 1179, 1180, 1195, 1207, 1227, 1234, 1250, 1252, 1253, 1268, 1273, 1282, 1289, 1292, 1297, 1299, 1347, 1406, 1434, 1531, 1543, 1544, 1550, 1555, 1557, 1570, 1573, 1584, 1585, 1586, 1591, 1599, 1601, 1604, 1605, 1614, 1619, 1627, 1629, 1634, 1635, 1643, 1646, 1669, 1672, 1677, 1684, 1686, 1687, 1693, 1702, 1705, 1710, 1725, 1735, 1743, 1752, 1755, 1758, 1759, 1761, 1767, 1769, 1771, 1772, 1777, 1781, 1783, 1803, 1807, 1814, 1819, 1831, 1836, 1838, 1840, 1845, 1851, 1854, 1855, 1873, 1882, 1886, 1890, 1904, 1907, 1914, 1915, 1934, 1939, 1947, 1993, 1996, 2000, 2007, 2008, 2016, 2021, 2024, 2027, 2031, 2039, 2043, 2056, 2064, 2076, 2077, 2078, 2079, 2081, 2082, 2087, 2092, 2093, 2095, 2096, 2099, 2108, 2109, 2110, 2116, 2117, 2124, 2127, 2128, 2134, 2135, 2136, 2137, 2138, 2141, 2160, 2170, 2174, 2178, 2179, 2184, 2187, 2188, 2190, 2198, 2202, 2206, 2208, 2209, 2211, 2213, 2216, 2218, 2221, 2222, 2228, 2242, 2249, 2254, 2264, 2265, 2270, 2280, 2282, 2284, 2285, 2289, 2295, 2296, 2297, 2298, 2299, 2300, 2301, 2303, 2305, 2306, 2307, 2308, 2309, 2311, 2312, 2313, 2314, 2315, 2316, 2317, 2318, 2321, 2322, 2324, 2326, 2327, 2328, 2329, 2331, 2332]);
+  const labModes={"1":"动手实验",code:"片段还原",case:"案例辨析"};
+  const bankCatalog=()=>U.loadScript("BankCatalog","/js/bank-catalog.js");
+  function availablePractice(q,catalog,kind){
+    if(!catalog||q.status!=="published"||q._qualityWithdrawn||q._qualitySeed||q._qualityLocal||q._qualityImported||q._qualityAdminDraft)return null;
+    const title=kind==="1"?catalog.models.get(q.id):kind==="code"?catalog.codes.has(q.id)&&labModes.code:catalog.pairs[q.id]&&labModes.case;
+    return title?{kind,title}:null;
+  }
   async function pageQuestions(q) {
     document.title = "题目列表 · IT面试题库";
+    const mode=Object.hasOwn(labModes,q.lab)?q.lab:"";
+    const originalUrl=location.href;
+    const catalog=mode?await bankCatalog().catch(()=>null):null;
+    if(location.href!==originalUrl)return;
+    if(mode&&!catalog){
+      setMain('<p class="empty">练习目录加载失败。<button class="btn" id="lab-retry">重试</button> <a href="/questions">全部题库</a></p>');
+      $("#lab-retry").onclick=()=>pageQuestions(q);
+      return;
+    }
     const diffs = ["初级", "中级", "高级", "专家"];
     const types = Search.questionTypes;
     const sourceOptions = { manual: "手动", ai: "AI", import: "导入", submission: "用户投稿",
@@ -2745,6 +2762,7 @@
     const source = q.source || "";
     if (source && !Object.hasOwn(sourceOptions, source)) sourceOptions[source] = source === "web" ? "网络整理" : source;
     let base = Services.browsableQuestions();
+    if(mode)base=base.filter(x=>availablePractice(x,catalog,mode));
     if (q.quality==="focus") base=base.filter(x=>x.status==="published"&&focusQuestions.has(x.id));
     if (q.quality==="curated") base=base.filter(x=>x.status==="published"&&MockDepth.rubric(x));
     if (q.cat) { const id = parseInt(q.cat); const ids = [id].concat(Services.descendantIds(id)); base = base.filter(x => ids.indexOf(x.categoryId) >= 0); }
@@ -2805,7 +2823,7 @@
       } catch (e) { return []; }
     };
     const hasAnyFilter = () => !!(filters.q || filters.difficulty.length || filters.type.length || filters.source.length
-      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill || q.nocat || q.quality);
+      || filters.status.length || stateMode || filters.catFilter || filters.posFilter || q.cat || q.posid || q.pos || q.skill || q.nocat || q.quality || mode);
     const currentFilterQuery = () => {
       const sp = new URLSearchParams();
       const put = (k, v) => { if (v !== null && v !== undefined && v !== "") sp.set(k, String(v)); };
@@ -2815,6 +2833,7 @@
       if (filters.source.length === 1) put("source", filters.source[0]);
       if (filters.status.length === 1) put("status", filters.status[0]);
       put("state", stateMode);
+      put("lab",mode);
       put("cat", q.cat); put("posid", q.posid); put("pos", q.pos);
       put("role", q.role); put("skill", q.skill); put("nocat", q.nocat); put("quality", q.quality);
       put("fcat", filters.catFilter); put("fpos", filters.posFilter);
@@ -2931,7 +2950,7 @@
       $("#q-count").textContent = arr.length;
       totalPages = Math.max(1, Math.ceil(arr.length / PAGE_SIZE));
       if (page > totalPages) page = totalPages;    /* 数据变少时夹住页码，避免停在空页 */
-      grid.innerHTML = arr.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(x => qCard(x, fuseMap ? fuseMap.get(x.id) : null, status(x.id))).join("");
+      grid.innerHTML = arr.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(x => qCard(x, fuseMap ? fuseMap.get(x.id) : null, status(x.id),availablePractice(x,catalog,mode))).join("");
       renderPager();
     };
 
@@ -3015,6 +3034,9 @@
     setMain(`
       <div class="breadcrumb"><a href="/">首页</a><span class="sep">/</span><span>题目列表</span>${q.cat ? `<span class="sep">/</span><span>${U.esc(Services.catName(parseInt(q.cat)))}</span>` : ""}${q.pos ? `<span class="sep">/</span><span>${U.esc(q.pos)}</span>` : ""}${role ? `<span class="sep">/</span><a href="/position/${role.id}">${U.esc(Services.posFullName(role))}</a>` : ""}${skill ? `<span class="sep">/</span><span>${U.esc(skill.techName)} · ${q.posid ? "本岗位" : "全站"}</span><a id="skill-scope" href="${U.esc(skillUrl(skill, !q.posid))}">${q.posid ? "查看全站" : "仅看本岗位"}</a>` : ""}<span id="q-keyword" style="max-width:100%;overflow-wrap:anywhere"></span></div>
       <h1 class="bank-heading">面试题库 <span class="muted" id="q-count"></span></h1>
+      <div id="lab-modes" class="pill-row" style="margin:10px 0;display:flex;flex-wrap:wrap;gap:6px">
+        ${[["","全部题目"],...Object.entries(labModes)].map(([key,label])=>`<button type="button" class="btn btn-sm ${key===mode?"btn-primary":""}" aria-pressed="${key===mode}" data-mode="${key}">${key==="1"?U.icon("play"):""}${label}</button>`).join("")}
+      </div>
       <p class="secondary">${q.quality==="focus"?'<b>重点练习 300 题</b> · 从已发布题目按岗位覆盖和题型筛选，含专用追问题与场景练习。<a href="/questions">全部题库</a>':q.quality==="curated"?'<b>精选实战题</b> · 参考公开岗位技能与官方技术资料原创整理，含本题专用追问。<a href="/questions"> 查看全部题库 →</a>':'<a class="btn btn-sm" href="/questions?quality=curated">专用追问实战题</a> <a class="btn btn-sm" href="/questions?quality=focus">重点练习 300 题</a>'}</p>
       <div class="list-tools bank-tools">
         <div class="bank-search"><input id="q-search" type="search" autocomplete="off" aria-label="搜索题目、技术或题号" placeholder="搜索题目" value="${U.esc(q.q || "")}" /></div>
@@ -3050,6 +3072,11 @@
       <div class="pager" id="q-pager"></div>
     `);
     $("#clear-filters").onclick = () => App.go("/questions");
+    $$("#lab-modes button").forEach(btn=>btn.onclick=()=>{
+      const sp=new URLSearchParams(currentFilterQuery());
+      if(btn.dataset.mode)sp.set("lab",btn.dataset.mode);else sp.delete("lab");
+      App.go("/questions"+(sp.size?"?"+sp.toString().replace(/\+/g,"%20"):""));
+    });
     const ftBtn = $("#filter-toggle");
     if (ftBtn) ftBtn.onclick = () => {
       const opened = ftBtn.getAttribute("aria-expanded") === "true";
@@ -3472,6 +3499,57 @@
 
   // Links are limited to the published, individually verified question IDs.
   const questionLabRefs=Object.freeze({"85":[["self-attention","Transformer：自注意力的 Q / K / V"]],"86":[["local-rag","RAG：先查资料，再回答"]],"88":[["llm-sft-lora","微调：SFT 与 LoRA 小实验"]],"89":[["embedding-cosine","词向量：余弦相似度"]],"592":[["foundation-overfit","训练集与测试集：过度拟合"]],"594":[["foundation-gradient","梯度下降：模型如何降低误差"]],"785":[["neuron-activation","单神经元：权重如何影响激活"]],"791":[["foundation-classification","分类阈值、漏报与误报"],["eval-metrics","AI 评测：准确率高就一定可靠吗？"]],"792":[["vision-pixels","让机器“看见”：像素、亮度与颜色通道"]],"793":[["foundation-rule-learning","程序规则与学习规则"],["foundation-kmeans","无监督学习：K-means 聚类"],["foundation-reward","强化学习：行动、奖励与Q值"]],"796":[["cnn-filter","CNN：卷积核与池化"]],"973":[["prompt-injection","提示注入与最小权限"]],"1177":[["llm-quant","量化：INT8 / INT4 的真实误差"]],"1180":[["llm-kv","KV Cache：上下文长度与显存"]],"1181":[["support-diagnosis","大模型服务排障：401、429、显存与首Token延迟"]],"1183":[["deployment-queue","部署压测原理：并发、排队与 P95"]],"1265":[["toy-tokenizer","分词：文本怎样成为 Token"],["llm-context","上下文窗口：Token 预算和截断"]],"1266":[["llm-sampling","推理采样：温度 / Top-k / Top-p"]],"1270":[["agent-mcp","Agent 与 MCP：工具怎样被安全调用"]],"2210":[["llm-pretrain","预训练：猜下一个词"]]});
+  async function bankWorkbench(host,q,requested){
+    const catalog=await bankCatalog().catch(()=>null);
+    if(!host.isConnected)return;
+    const modes=Object.keys(labModes).map(k=>availablePractice(q,catalog,k)).filter(Boolean);
+    if(!modes.length){
+      if(!catalog&&requested){
+        host.innerHTML='<button class="btn">重新加载练习目录</button>';
+        host.firstChild.onclick=()=>bankWorkbench(host,q,requested);
+      }
+      return;
+    }
+    host.style.cssText="margin:16px 0;scroll-margin-top:86px";
+    host.innerHTML=`<div class="pill-row" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+      ${modes.map(({kind,title})=>`<button type="button" class="btn btn-sm" data-practice="${kind}" aria-controls="bank-exercise" aria-expanded="false">${U.icon(kind==="1"?"play":"layers")}${labModes[kind]}${kind==="1"?" · "+U.esc(title):""}</button>`).join("")}
+      <a style="margin-left:auto;font-size:14px" href="/questions?lab=1">实验题库 →</a></div><div id="bank-exercise"></div>`;
+    const buttons=host.querySelectorAll("[data-practice]"),panel=host.querySelector("#bank-exercise");
+    const slots=new Map();
+    async function select(btn){
+      const kind=btn.dataset.practice,opening=btn.getAttribute("aria-expanded")!=="true";
+      for(const b of buttons){
+        b.classList.toggle("btn-primary",opening&&b===btn);
+        b.setAttribute("aria-expanded",String(opening&&b===btn));
+      }
+      for(const el of slots.values())el.hidden=true;
+      if(!opening)return;
+      if(slots.has(kind)){slots.get(kind).hidden=false;return}
+      const slot=document.createElement("div");
+      slots.set(kind,slot);panel.appendChild(slot);
+      slot.style.scrollMarginTop="86px";
+      slot.textContent="练习加载中…";
+      try{
+        if(kind==="1"){
+          const [engine,bank]=await Promise.all([U.loadScript("CloudWorkshop","/js/cloud-workshop.js"),U.loadScript("BankLabs","/js/bank-labs.js")]);
+          const lab=bank.byId.get(q.id);
+          await engine.mount(slot,lab.cloud,lab.cloud?null:lab);
+        }else{
+          const practice=await U.loadScript("BankPractice","/js/bank-practice.js");
+          await practice.mount(slot,q.id,kind==="case"?catalog.pairs[q.id]:null);
+        }
+      }catch(_){
+        slot.innerHTML='<p>当前练习材料未能加载。<button class="btn btn-sm">重试</button></p>';
+        slot.querySelector("button").onclick=()=>{slots.delete(kind);slot.remove();btn.setAttribute("aria-expanded","false");select(btn)};
+      }
+    }
+    buttons.forEach(btn=>btn.onclick=()=>select(btn));
+    const active=Array.from(buttons).find(b=>b.dataset.practice===requested);
+    if(active){
+      await select(active);
+      if(host.isConnected&&active.getAttribute("aria-expanded")==="true")host.scrollIntoView({block:"start"});
+    }
+  }
   function questionLabLinks(q){
     const refs=q?.status==="published"&&Object.hasOwn(questionLabRefs,q.id)?questionLabRefs[q.id]:null;
     if(!refs?.length)return "";
@@ -3605,6 +3683,7 @@
           ${weakInfo ? `<span class="tag tag-warning" id="weak-status" title="该题在错题重练中，按记忆曲线第 ${weakInfo.box + 1}/8 阶段循环">📅 复习中 · ${Services.reviewDelay(weakInfo.dueAt)}</span>` : ""}
         </div>
       </div>
+      <div id="bank-workbench"></div>
       ${questionLabLinks(q)}
       <div class="note-card${myNote && myNote.text ? "" : " is-empty"}" id="note-card">
         <div class="note-head"><b>✍️ 我的批注</b><span class="muted" id="note-saved"></span><span class="note-toggle-hint">点击展开</span></div>
@@ -3664,7 +3743,9 @@
       job.then(full=>{if(!full&&revisionLoad===job)revisionLoad=null;});
       return job;
     };
-    if(q._qualityPending)refreshRevision();
+    const labHost=$("#bank-workbench");
+    if(q._qualityPending)refreshRevision().then(full=>{if(full)bankWorkbench(labHost,full,params.lab)});
+    else bankWorkbench(labHost,q,params.lab);
     const loadAnswer = async () => {
       answerContent.textContent = "答案加载中…";
       if (!(q.answer || "").trim()) {
@@ -4741,8 +4822,25 @@
   async function pageInterviews() {
     document.title = "云运维面试实录 · IT面试题库";
     setCanonical(interviewPath);
+    const params=parseHash().q;
+    if(params.set==="aliyun-support"){
+      document.title="阿里云一线售后技术支持 · 云运维面试实录";
+      setMain(`<div class="breadcrumb"><a href="${interviewPath}">云运维面试实录</a><span class="sep">/</span>阿里云一线售后技术支持</div>
+        <div id="cloud-notes" role="region" aria-label="面试题与参考答案">正在载入图文实录…</div>`);
+      const slot=$("#cloud-notes");
+      try{
+        const notes=await U.loadScript("CloudSupportNotes","/js/cloud-support.js");
+        if(slot.isConnected)notes.mount(slot,params.n);
+      }catch{
+        if(slot.isConnected){
+          slot.innerHTML='<button type="button" class="btn">重新加载实录</button>';
+          slot.firstChild.onclick=pageInterviews;
+        }
+      }
+      return;
+    }
     const [status, favorites] = await Promise.all([studyStatus(), Services.getFavorites()]);
-    if (parseHash().parts.join("/") !== "practice/interviews") return;
+    if (parseHash().parts.join("/") !== "practice/interviews"||parseHash().q.set==="aliyun-support") return;
     const byId = new Map(Services.published().map(q => [q.id, q]));
     const fav = new Set(favorites.map(q => q.id));
     const ids = interviewIds.filter(id => byId.has(id));
@@ -4777,6 +4875,12 @@
     const recent = sessions[0];
     setMain(`<div class="breadcrumb"><a href="/practice">刷题练习</a><span class="sep">/</span><span>面试实录</span></div>
       <h1>云运维面试实录</h1>
+      <section class="card interview-group" style="margin:16px 0 24px">
+        <div class="pf-card-head"><h2><a href="${interviewPath}?set=aliyun-support">阿里云一线售后技术支持</a></h2>
+          <a class="btn btn-sm" href="${interviewPath}?set=aliyun-support">图文实录 · 13 题 ${U.icon("chevronRight")}</a></div>
+        <p class="secondary">数据库连表与授权、COS 上传、Linux 三剑客、Kubernetes、Nginx、服务器、大数据与存储</p>
+      </section>
+      <h2>往期分组练习</h2>
       ${ids.length < interviewIds.length ? `<p class="secondary">部分题目暂不可用，当前题库有 ${ids.length}/${interviewIds.length} 题。<button class="btn btn-sm" id="interview-retry">${U.icon("refresh")} 重新加载</button></p>` : ""}
       ${ids.length ? `<p class="secondary">共 ${ids.length} 题 · 已掌握 ${subset("mastered").length} · 待加强 ${weak.length} · 未作答 ${fresh.length}${done.length ? " · 已练习 " + done.length : ""}</p>
         <div class="pill-row" style="align-items:center">

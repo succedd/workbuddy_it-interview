@@ -232,9 +232,15 @@ async def tool_journeys(b):
  ctrl('phase=current&fault=&clear=1');c,errs=await context(b,media=True)
  p=await page(c,'/tools','.tools-by-task a')
  directory=p.locator('.tools-by-task a')
- ids={'network-toolbox','config-diff','json','timestamp','base64','url','html-runner','prompt-generator','text','screen-recorder','video-ratio','qingjian'}
+ ids={'network-toolbox','config-diff','json','timestamp','base64','url','html-runner','prompt-generator','ai-selector','text','screen-recorder','video-ratio','qingjian'}
  paths=await directory.evaluate_all("a=>a.map(e=>e.pathname.split('/').pop())")
- ok(len(paths)==12 and set(paths)==ids,'all twelve tool destinations retained exactly once')
+ ok(len(paths)==len(ids) and set(paths)==ids,'all tool destinations retained exactly once')
+ await p.locator('.tools-by-task a[href="/tools/ai-selector"]').click()
+ await p.locator('#ai-selector').wait_for()
+ await p.get_by_role('button',name='制作 PPT').click()
+ await p.get_by_label('仅离线运行').check()
+ await expect(p.locator('#ais-results article')).to_have_count(0)
+ await p.go_back();await directory.first.wait_for()
  for width in [360,390]:
   await p.set_viewport_size({'width':width,'height':820})
   ok(await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),'directory fits '+str(width))
