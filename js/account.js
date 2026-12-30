@@ -551,9 +551,10 @@
           <div id="acc-out" style="margin-top:12px;color:#DC2626;font-size:13px"></div>
           <p class="muted" style="font-size:12px;margin-top:14px">登录后自动同步学习进度、批注和小测回答。<a href="/privacy">隐私政策</a></p>
         `}
+        <div class="pill-row" style="margin-top:14px"><a href="/learn?section=report" class="btn btn-sm">实战与冲刺 · 跨设备合并</a></div>
         <div id="learning-data" style="margin-top:14px;border-top:1px solid rgba(128,128,128,.25);padding-top:14px">
           <div style="font-weight:600;font-size:14px">${user ? "本机学习记录" : "游客学习记录"}</div>
-          <p class="muted" style="font-size:12px;margin-top:4px">导出文件包含批注和小测回答，未经加密，请妥善保管。</p>
+          <p class="muted" style="font-size:12px;margin-top:4px">题库记录包含批注和小测回答，未经加密，请妥善保管。实战与冲刺使用上方单独入口，切换账号前可先导出。</p>
           <div class="pill-row" style="margin-top:10px">
             <button class="btn btn-sm" id="learning-export">${U.icon("download")} 导出记录</button>
             <button class="btn btn-sm" id="learning-import">${U.icon("upload")} 导入记录</button>

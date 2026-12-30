@@ -1,8 +1,23 @@
 {
-  "version": "20261230e",
-  "previous": "20261230d",
+  "version": "20261230f",
+  "previous": "20261230e",
   "date": "2026-12-30",
   "records": [
+    {
+      "id": "oral",
+      "date": "2026-12-30",
+      "version": "20261230f",
+      "category": "interview",
+      "type": "improve",
+      "featured": true,
+      "title": "面试实战",
+      "summary": "练口述，换设备。",
+      "href": "/interview",
+      "changes": [
+        "新增口述示范和专项实验。",
+        "练习报告支持跨设备合并进度。"
+      ]
+    },
     {
       "id": "drills",
       "date": "2026-12-30",
