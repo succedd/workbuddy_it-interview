@@ -337,13 +337,67 @@ async def interview_navigation(b):
  finally:
   await c.close()
 
+async def learning_journeys(b):
+ ctrl('phase=current&fault=&clear=1')
+ c,errors=await context(b)
+ try:
+  p=await page(c,'/','#hub-search')
+  await p.set_viewport_size(dict(width=360,height=800))
+  await wait(p,"typeof document.querySelector('#hub-search')?.onsubmit==='function'")
+  field=p.locator('#hub-search input')
+  for term,url in [('网站访问不了','/tools/network-toolbox?open=guide'),('443端口不通','/tools/network-toolbox?open=guide'),('DNS解析失败','/tools/network-toolbox?open=logs'),('Nginx 502','/learn?section=workshop&item=nginx'),('Pod Pending','/learn?section=workshop&item=pod'),('动手实验','/questions?lab=1'),('云运维面试实录','/practice/interviews'),('显存不足','/learn?section=workshop&item=gpu')]:
+   await field.fill(term)
+   await expect(p.locator('#hub-results a').first).to_have_attribute("href",url,timeout=10000)
+  await p.locator('#hub-results a').first.click()
+  await p.locator('[data-pick]').first.wait_for(timeout=20000)
+  assert '显存不足' in await p.locator("#journey").inner_text()
+  assert '显存不足' not in (await p.evaluate("localStorage.getItem('iti_chosen_topics_v1')") or '')
+  for i,term in enumerate(['对照并发','限制同时','符合，可以']):
+   await p.locator('[data-pick]').filter(has_text=term).click()
+   await p.locator('[data-act=next]').click()
+   if i==0:await p.reload(wait_until='domcontentloaded')
+  async with p.expect_download() as dl:await p.locator('[data-act=export]').click()
+  assert '显存不足' in (await (await dl.value).path()).read_text(encoding='utf8')
+  await p.goto(O+'/learn?section=projects&item=rag',wait_until='domcontentloaded')
+  for i in [0,1]:await p.locator('[data-act=run'+str(i)+']').click()
+  await expect(p.locator('[data-count]')).to_contain_text('验收通过')
+  assert await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+  await p.goto(O+'/learn?section=sprint',wait_until='domcontentloaded')
+  await p.locator('[data-duration="7"]').click()
+  await p.locator('[data-task="0"]').click()
+  await p.reload(wait_until='domcontentloaded')
+  await expect(p.locator('[data-task="0"]')).to_be_checked(timeout=20000)
+  await p.goto(O+'/learn?section=report',wait_until='domcontentloaded')
+  await expect(p.locator('#journey')).to_contain_text('1 / 15',timeout=20000)
+  await expect(p.locator('#journey')).to_contain_text('1 / 6')
+  await p.goto(O+'/tools/network-toolbox?open=guide',wait_until='domcontentloaded')
+  await p.locator('button[data-walk=slow]').click()
+  await expect(p.locator('[data-addon-result=guide]')).to_contain_text('怎么确认恢复')
+  await p.goto(O+'/learn?role=devops',wait_until='domcontentloaded')
+  await p.locator('#set-focus').click()
+  await p.goto(O+'/interview',wait_until='domcontentloaded')
+  await expect(p.locator('#today-set [data-daily-route]')).to_contain_text('DevOps',timeout=40000)
+  await p.locator('#today-set .daily-row').first.click()
+  await wait(p,"!!JSON.parse(localStorage.getItem('last_question')||'{}').daily")
+  await p.goto(O+'/',wait_until='domcontentloaded')
+  await expect(p.locator('#learn-resume')).to_have_attribute('href',re.compile(r'/question/[0-9]+[?]daily='),timeout=30000)
+  await p.goto(O+'/question/1',wait_until='domcontentloaded')
+  await p.locator('#focus-practice summary').first.click(timeout=40000)
+  await p.locator('#oral-practice [data-act=short]').click()
+  await expect(p.locator('#oral-practice [data-clock]')).to_contain_text('剩余')
+  await p.goto(O+'/?view=study',wait_until='domcontentloaded')
+  await expect(p.locator('#goal-evidence')).to_contain_text('DevOps',timeout=40000)
+  ok(not errors,'mobile search, case, export, AI samples, sprint, network, goal, resume, timed practice and review '+str(errors[:2]))
+ finally:
+  await c.close()
+
 async def main():
  proc=subprocess.Popen(['node','tools/ci-release-ui-server.mjs'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=os.environ.copy())
  try:
   line=await asyncio.to_thread(proc.stdout.readline);assert b'CI_QA_READY' in line,line.decode()[:250]
   async with async_playwright() as pw:
    b=await pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN') or None,headless=True,args=['--no-sandbox','--disable-background-networking','--autoplay-policy=no-user-gesture-required','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'])
-   try:await interview_navigation(b);await tool_journeys(b);await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
+   try:await learning_journeys(b);await interview_navigation(b);await tool_journeys(b);await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
    finally:await b.close()
   print('CI_BROWSER_GATE_PASS',N,flush=True)
  finally:proc.terminate();proc.wait(timeout=10)

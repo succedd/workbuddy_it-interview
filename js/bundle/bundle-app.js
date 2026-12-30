@@ -3102,7 +3102,8 @@ window.LearningHub = (() => {
   const scene={devops:"/learn?lab=docker",frontend:"/tools/html-runner",dba:"/learn?lab=sql",testing:"/question/573",java:"/question/1",ai:"/ai?view=lab&experiment=local-rag"};
   function focusRole(){
     const choice=docLocal(focusKey,null),profile=docLocal("iti_profile",{});
-    return paths.find(p=>p.id===choice?.id)||(!choice&&paths.find(p=>!p.related&&p.pos&&p.pos===Number(profile?.posid)));
+    if(choice&&Number(choice.at)>=Number(profile?.savedAt||0))return paths.find(p=>p.id===choice.id);
+    return paths.find(p=>!p.related&&p.pos&&p.pos===Number(profile?.posid));
   }
   function startAt(p){
     const done=read().done;
@@ -3122,6 +3123,15 @@ window.LearningHub = (() => {
     ];
     return '<div class="learn-card-top"><span class="learn-chip">今日任务 · 约 35 分钟</span>'+link('/learn','换目标')+'</div><h3>'+esc(p.name)+'</h3><div class="it-tasks">'+items.map(([href,title,time])=>link(href,'<span>'+esc(title)+'</span><small>'+time+'</small>')).join('')+'</div>';
   }
+  function resumePath(last) {
+    const d=new Date(),today=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+    const args=new URLSearchParams();
+    if(last.daily===today)args.set("daily",today);
+    else if(Number.isSafeInteger(last.roadmap)&&last.roadmap>0)args.set("roadmap",last.roadmap);
+    if(last.interview===true&&!args.size)args.set("interview","1");
+    if(["1","case","code"].includes(last.lab))args.set("lab",last.lab);
+    return "/question/"+Number(last.id)+(args.toString()?"?"+args:"");
+  }
   function nextStudy(){
     const p=focusRole(),seen=docLocal("iti_doc_last_v1",null),last=docLocal("last_question",null);
     const options=[],add=(at,title,href,action)=>options.push({at:Number(at)||0,title,href,action});
@@ -3139,7 +3149,10 @@ window.LearningHub = (() => {
       }
     }catch(_){}
     if(Number.isSafeInteger(last?.id)&&typeof last.title==="string"&&(window.Services?.fuse?Services.published().some(q=>q.id===last.id):window.ITIHomeData?.publishedIds?.includes(last.id)))
-      add(last.at,last.title,"/question/"+last.id,"继续上次练习");
+      add(last.at,last.title,resumePath(last),"继续上次练习");
+    const recent=docLocal("iti_drills_last_v1",null);
+    if(["workshop","projects","sprint"].includes(recent?.section)&&/^[a-z-]{1,24}$/.test(recent.item)&&typeof recent.title==="string")
+      add(recent.at,recent.title,"/learn?section="+recent.section+"&item="+recent.item,"继续实战与冲刺");
     return options.sort((a,b)=>b.at-a.at)[0];
   }
   function progressHtml(staticMode=false){
@@ -3160,7 +3173,7 @@ window.LearningHub = (() => {
     const noteRows=Object.entries(notes && typeof notes==="object" ? notes : {}).filter(([href,value])=>docPath(href)&&typeof value==="string"&&value.trim()).slice(-12).reverse();
     const total=Object.keys(progress && typeof progress==="object" ? progress : {}).filter(k=>docPath("/docs/"+k)&&progress[k]).length;
     const p=focusRole();
-    return (p?'<section class="learn-card">'+daily(p)+'</section>':'')+'<section class="learn-card study-desk"><h2>技术学习档案</h2><p>已标记学完 '+total+' 章 · 教程阅读、收藏、笔记及岗位练习记录暂保存在本浏览器。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
+    return (p?'<section class="learn-card">'+daily(p)+'</section>':'')+'<section class="learn-card study-desk"><h2>技术学习档案</h2><div class="wj-short"><a href="/learn?section=report">实战练习报告</a><a href="/learn?section=sprint">面试冲刺</a></div><p>已标记学完 '+total+' 章 · 教程阅读、收藏、笔记及岗位练习记录暂保存在本浏览器。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
   }
   function homePanels(staticMode=false) {
     const flag=staticMode?' data-iti-start="1"':'';
@@ -3273,9 +3286,23 @@ window.LearningHub = (() => {
     return '<article class="learn-lab"><div class="learn-card-top"><span class="learn-chip">'+l.tag+' · 模拟</span><a href="/learn?section=practice">全部情景</a></div><h3>'+l.name+'</h3><p>'+l.prompt+'</p><pre>'+esc(l.evidence)+'</pre><fieldset><legend>你会怎样处理？</legend>'+l.options.map((opt,i)=>'<button class="learn-choice" type="button" data-answer="'+i+'">'+(i+1)+'. '+opt+'</button>').join("")+'</fieldset><p class="learn-lab-result" id="learn-lab-result" role="status">请选择一个判断。此练习仅使用模拟数据，不执行任何命令。</p><div class="learn-actions">'+link(l.href,"阅读关联教程")+link("/questions?quality=curated","更多实战题")+'</div></article>';
   }
   function mount(query={}) {
+    if(["workshop","projects","sprint","report"].includes(query.section)){
+      document.title="实战与冲刺 · IT智汇";
+      setMain('<div id="hub-content" class="learn-center"><div id="journey" aria-live="polite">正在载入练习…</div></div>');
+      const node=$("#journey");
+      async function start(){
+        try{
+          const api=await U.loadScript("ITIDrills","/js/drills.js");
+          if(node.isConnected)api.mount(node,query);
+        }catch(_){
+          if(node.isConnected){node.innerHTML='<p>暂时打不开练习，请检查网络。</p><button class="btn">重新加载</button> <a href="/learn">回到岗位路线</a>';node.querySelector("button").onclick=start}
+        }
+      }
+      start();return;
+    }
     const p=paths.find(x=>x.id===query.role), l=labs.find(x=>x.id===query.lab);
     document.title=(p?p.name+" · 学习路线":l?l.name+" · 模拟练习":"IT学习 · 岗位成长路线")+" · IT智汇";
-    setMain('<div id="hub-content" class="learn-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<a href="/learn">IT 学习</a></nav><header class="learn-hero"><span class="learn-chip">岗位能力路线 · 从学到会</span><h1>从真实岗位要求出发，学会实际工作</h1><p>选择目标岗位，循序渐进学习知识、完成项目、练习面试。</p><div class="learn-actions">'+link("/learn","选择岗位","learn-action")+link("/docs/it-foundation","零基础入门")+link("/docs","全部技术教程")+link("/?view=study","我的学习")+'</div></header>'+
+    setMain('<div id="hub-content" class="learn-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<a href="/learn">IT 学习</a></nav><header class="learn-hero"><span class="learn-chip">岗位能力路线 · 从学到会</span><h1>从真实岗位要求出发，学会实际工作</h1><p>选择目标岗位，循序渐进学习知识、完成项目、练习面试。</p><div class="learn-actions">'+link("/learn","选择岗位","learn-action")+link("/docs/it-foundation","零基础入门")+link("/docs","全部技术教程")+link("/?view=study","我的学习")+'</div><div class="wj-short"><a href="/learn?section=workshop">故障演练</a><a href="/learn?section=projects">AI 项目实操</a><a href="/learn?section=sprint">面试冲刺</a><a href="/learn?section=report">练习报告</a></div></header>'+
       '<div class="learn-card learn-compact" id="learn-progress">'+progressHtml()+'</div><section id="learn-routes">'+section("岗位学习路线","岗位题库","/position")+(p?roleView(p):'<p class="learn-intro">九大岗位方向。技能来自招聘样本，路线和验收任务由本站整理；不是对学历或录用结果的承诺。</p>'+routeCards())+'</section>'+
       '<section id="learn-practice">'+section("实战情景练习","精选实战题","/questions?quality=curated")+'<p class="learn-intro">根据模拟现场证据选择合理操作，得到解释与关联教程。真实系统实践须在自己的测试环境进行。</p>'+(l?labView(l):labCards())+'</section>'+
       '<section>'+section("更多学习资源","全部技术教程","/docs")+listLinks()+'</section></div>');
@@ -3286,7 +3313,7 @@ window.LearningHub = (() => {
         try{
           localStorage.setItem(focusKey,JSON.stringify({id:on?"":p.id,at:Date.now()}));
           btn.textContent=on?"设为学习目标":"取消学习目标";btn.setAttribute("aria-pressed",String(!on));
-          $("#focus-msg").textContent=on?"已取消本机目标":"已生成任务，回首页或我的学习查看";
+          $("#focus-msg").textContent=on?"已取消本机目标":"首页任务和今日题单已按岗位调整，原计划保留";
           refresh();
         }catch(_){$("#focus-msg").textContent="本机无法保存，仍可继续学习。";}
       };
@@ -3315,7 +3342,7 @@ window.LearningHub = (() => {
       (target||$("#learn-routes"))?.scrollIntoView({block:"start"});
     });
   }
-  return { routes:paths, focusRole, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
+  return { routes:paths, focusRole, resumePath, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
 })();
 
 ;/* ===== << js/learn-hub.js ===== */
@@ -3460,13 +3487,14 @@ window.Hub = (() => {
     "config-diff":"配置对比 对比文件 对比文本 比较文件 差异对比", "qingjian":"电脑慢 清理C盘 C盘满 清理磁盘"
   };
   const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
-  const matches=(t,term)=>[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
+  const netIssue=q=>/^(网站|网页|页面|站点|网址|网络|服务).*(进不去|访问不了|无法访问|不能访问|打不开|连不上|不通|很慢|太慢|加载慢|超时|一直转圈)$|^(?:tcp)?(?:端口)?\d{0,5}(?:端口)?(?:不通|没通|连不上|无法连接|连接失败|连接超时)$|^(?:dns|域名)(?:解析)?(?:异常|失败|不通|超时|错误|不了)$|^(?:nginx)?(?:502|504)(?:错误)?$/.test(q);
+  const matches=(t,term)=>t.id==="network-toolbox"&&netIssue(norm(term))||[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
   const toolURL=(t,q)=>{
     const term=norm(q);
     let pane="";
     if(t.id==="network-toolbox"){
       if(/掩码|网段计算|^cidr$/.test(term))pane="addr";
-      else if(/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
+      else if(netIssue(term)||/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
       else if(/端口|^443$/.test(term))pane="ports";
       else if(term==="har")pane="proHar";
       else if(term==="vlsm")pane="proPlan";
@@ -3520,6 +3548,8 @@ window.Hub = (() => {
     updateFeaturedBadges();
     LearningHub.bindUpdateTheme();
     bindSearch();
+    const lead=$("#hub-content .hub-home-title p");
+    if(lead)lead.innerHTML='<span class="wj-short"><a href="/learn">选岗位</a><a href="/learn?section=sprint">面试冲刺</a><a href="/ai">从零学 AI</a><a href="/learn?section=workshop">排查故障</a></span>';
 
     refresh(getRoles);
   }
@@ -3608,6 +3638,14 @@ window.Hub = (() => {
     const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
     let suggestionIndex=null,suggestionRequest=null;
     const actions=[
+      ['动手实验 实验题 实操题','动手实验','/questions?lab=1'],
+      ['片段还原 代码填空','片段还原','/questions?lab=code'],
+      ['案例辨析 案例对比','案例辨析','/questions?lab=case'],
+      ['面试实录 云运维面试实录 运维实录','云运维面试实录','/practice/interviews'],
+      ['故障演练 企业故障 排查故障','故障演练','/learn?section=workshop'],
+      ['冲刺 面试冲刺 明天面试 临时抱佛脚','面试冲刺','/learn?section=sprint'],
+      ['项目实操 AI项目实战','AI 项目实操','/learn?section=projects'],
+      ['能力报告 练习报告','练习报告','/learn?section=report'],
       ['AI选型 AI工具选型 AI工具推荐 选AI 大模型对比','AI 工具选型助手','/tools/ai-selector'],
       ['模拟面试 面试模拟 mock','模拟面试','/mock'],['刷题计划 备考计划','岗位刷题计划','/roadmap'],
       ['错题 复习','错题重练','/review'],['面试题库 题库','面试题库','/questions'],
@@ -3632,12 +3670,39 @@ window.Hub = (() => {
     const quick=[['rag','ai/mid/ai-rag','RAG 知识库问答'],['docker','devops/basic/devops-basic-1','容器与 Docker 基础'],['大模型技术支持','ai-support/basic/api-ticket','大模型 API 支持']];
     const exactAction=q=>actions.find(([aliases])=>aliases.split(' ').some(x=>norm(x)===norm(q)));
     let reading;
+    const incidents=[
+      [/nginx.*(502|报错)|^502$|网关错误/,'nginx','网关返回 502'],
+      [/pod.*(pending|等待|调度失败)|k8s调度/,'pod','Pod 一直 Pending'],
+      [/磁盘.*(满|空间不足)|磁盘告警|diskfull/,'disk','磁盘空间耗尽'],
+      [/显存.*(不足|满|溢出)|gpuoom|cudaoutofmemory/,'gpu','显存不足'],
+      [/cpu.*(高|满|飙升)/,'cpu','CPU 使用率突增'],
+      [/内存.*(高|不足|泄漏|满)/,'memory','服务内存持续增长'],
+      [/慢sql|sql.*慢|慢查询/,'sql','慢查询'],
+      [/redis.*(慢|超时)/,'redis','缓存延迟'],
+      [/接口.*限流|(?:api)?429/,'limit','API 限流'],
+      [/rag.*(幻觉|答错|引用)/,'rag','知识库引用错误']
+    ];
+    const recentKey="iti_chosen_topics_v1";
+    const topics=new Map([...actions.map(([,t,p])=>[p,t]),...incidents.map(([,id,t])=>["/learn?section=workshop&item="+id,t]),...LearningHub.routes.map(p=>["/learn?role="+p.id,p.name]),...catalog.map(t=>["/tools/"+t.id,t.title])]);
+    function recent(){try{return JSON.parse(localStorage.getItem(recentKey)||"[]").filter(k=>topics.has(k)).slice(0,4)}catch(_){return []}}
+    box.addEventListener("click",e=>{
+      if(e.target.closest("[data-forget]")){try{localStorage.removeItem(recentKey)}catch(_){}close();input.focus();return}
+      const url=e.target.closest("a")?.getAttribute("href");
+      if(!url)return;
+      const key=topics.has(url)?url:url.split("?")[0];
+      if(topics.has(key))try{localStorage.setItem(recentKey,JSON.stringify([key,...recent().filter(x=>x!==key)].slice(0,4)))}catch(_){}
+    });
     function discovery(value){
       const q=norm(value),results=[],seen=new Set();
       function add(type,path,label){
         if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
       }
       const direct=exactAction(value);
+      for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
+      if(netIssue(q)){
+        const logs=/dns|域名/.test(q);
+        add("工具","/tools/network-toolbox?open="+(logs?"logs":"guide"),logs?"解读域名解析结果":"按现象排查网络故障");
+      }
       if(direct)add('功能',direct[2],direct[1]);
       for(const p of LearningHub.routes.filter(p=>norm(p.name).includes(q)||norm(p.id)===q||p.skills.some(x=>norm(x)===q)).slice(0,2))
         add('路线','/learn?role='+p.id,p.name);
@@ -3667,7 +3732,7 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
         .map(t => row("工具", toolURL(t,term), t.title)));
       if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
         reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
@@ -3701,6 +3766,10 @@ window.Hub = (() => {
     input.oninput = input.onfocus = () => {
       close();
       if (input.value.trim()) timer = setTimeout(suggest, 150);
+      else if(recent().length){
+        box.innerHTML=recent().map(k=>row("最近",k,topics.get(k))).join("")+'<button type="button" class="btn btn-sm" data-forget>清除本机最近选择</button>';
+        box.hidden=false;
+      }
     };
     form.onfocusout = e => { if (!form.contains(e.relatedTarget)) close(); };
     form.onkeydown = e => {
@@ -3708,7 +3777,7 @@ window.Hub = (() => {
       if (e.key === "Escape") { input.focus(); close(); e.preventDefault(); }
       if (box.hidden || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
       e.preventDefault();
-      const items = [input, ...$$("a", box)];
+      const items = [input, ...$$("a,button", box)];
       items[(items.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
     };
     form.onsubmit = e => {
@@ -8408,7 +8477,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20261230d","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"0588ecea2c0c757c9a7e46b7a06bd37f6177e3d0a8a6bf6f8247346135f176fe","manifestSha":"01be036b45fe781c91f787fc880b97333059bafb440cc1ab6b457cf312a6f0da","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20261230e","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"187b5fa9f99ff7645c06d4e55884a4a10a891b18ce0d1c07dc4bb96461b43f33","manifestSha":"7a9842f330306c0180ca1e0ce7ff637c0651a124c5b758454b6cc1bdd4d41c44","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 
@@ -9503,7 +9572,14 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
   function dateKey(d) { d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function getProfile() {
-    try { return JSON.parse(localStorage.getItem("iti_profile") || "{}"); } catch (e) { return {}; }
+    try {
+      const base=JSON.parse(localStorage.getItem("iti_profile")||"{}")||{};
+      const picked=JSON.parse(localStorage.getItem("iti_focus_v1")||"null");
+      const goal=window.LearningHub?.focusRole();
+      if(!goal||!picked?.id||picked.id!==goal.id||!(picked.at>=Number(base.savedAt||0)))return base;
+      const posid=goal.pos||0;
+      return {...base,posid,route:goal.id,start:posid&&posid===Number(base.posid)&&base.start||dateKey(new Date(picked.at))};
+    } catch (_) { return {}; }
   }
   function saveProfile(p) {
     try { localStorage.setItem("iti_profile", JSON.stringify(p || {})); window.Account?.learningChanged(); return true; }
@@ -9520,6 +9596,10 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
   function planPool(profile) {
     const pos = Services.getPosition(Number(profile.posid));
     let pool = pos ? Services.positionPool(pos) : Services.published();
+    if(profile.route==="ai-annotation"){
+      const related=new Set([315,471,791,972,1003,1278,1528,1545,1833,1834,1895,2215]);
+      pool=pool.filter(q=>related.has(q.id));
+    }
     const unfiltered = pool;
     if (profile.years === "0-1年") pool = pool.filter(q => q.difficulty === "初级" || q.difficulty === "中级");
     else if (profile.years === "1-3年") pool = pool.filter(q => q.difficulty !== "专家");
@@ -9564,12 +9644,14 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
      （设置开关 review_stale，默认关；候选按「最久未看优先」，同日内稳定） */
   async function buildDailyList() {
     const day = dateKey();
-    const base = await dailyQuestions(getProfile(), day);
+    const currentProfile = getProfile();
+    const base = await dailyQuestions(currentProfile, day);
+    App.dailyGoal=JSON.stringify(currentProfile);
     App.dailyDay = day;
     try {
       if (localStorage.getItem("review_stale") === "1" && DB.db) {
         const pos = Services.getPosition(Number(getProfile().posid));
-        const allowed = new Set((pos ? Services.positionPool(pos) : Services.published()).map(q => q.id));
+        const allowed = new Set(planPool(currentProfile).map(q => q.id));
         const key = [App.dailyDay, pos && pos.id, ...base].join(",");
         const cached = JSON.parse(localStorage.getItem("iti_daily_extra") || "null");
         if (cached && cached.key === key && cached.ids.every(id => allowed.has(id))) return cached.ids.concat(base);
@@ -9714,7 +9796,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
   }
 
   async function dailyProgress() {
-    if (App.dailyDay !== dateKey()) App.dailyList = await buildDailyList();
+    if (App.dailyDay !== dateKey() || App.dailyGoal !== JSON.stringify(getProfile())) App.dailyList = await buildDailyList();
     const byId = new Map(Services.published().map(q => [q.id, q]));
     const five = App.dailyList.filter(id => byId.has(id));
     const doneSet = new Set(await dailyDoneGet());
@@ -9780,6 +9862,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
           ${fiveLeft.length ? `<a class="btn btn-primary btn-sm" href="${dailyLink(fiveLeft[0])}">${completed ? "继续练习" : "开始刷题"} →</a>`
                             : `<a class="btn btn-sm" href="/practice">自由练习 →</a>`}</div>
         ${fiveLeft.length ? "" : `<div class="note">今日 ${five.length} 题已完成，明天见！</div>`}
+        ${profile.route?`<p class="muted" data-daily-route>${U.esc(LearningHub.focusRole()?.name||"岗位")} · ${LearningHub.focusRole()?.related||!target?"相关题目":"岗位题单"} · <a href="/learn">更换目标</a></p>`:""}
         <div class="daily-list">${rows.slice(0, 5).join("")}
           ${rows.length > 5 ? `<details class="wk-sec"><summary>其余 ${rows.length - 5} 题</summary>${rows.slice(5).join("")}</details>` : ""}
         </div>
@@ -9802,8 +9885,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
       const practice = unfinishedSessions(byId).find(s => s.at > (last?.at || 0));
       const lq = practice ? byId.get(practice.ids[practice.i]) : last && byId.get(Number(last.id));
       if (lq) {
-        const link = practice ? practice.url : last.daily === dateKey() && five.includes(lq.id) ? dailyLink(lq.id) :
-          `/question/${lq.id}${last.roadmap ? "?roadmap=" + Number(last.roadmap) : ""}`;
+        const link = practice ? practice.url : LearningHub.resumePath({...last,id:lq.id,daily:five.includes(lq.id)?last.daily:""});
         resumeHtml = `<a class="card card-hover home-resume" href="${U.esc(link)}">
           <span class="resume-icon" aria-hidden="true">&#x1F4D6;</span>
           <span class="resume-info"><b>继续上次${practice ? ` · ${practice.i + 1}/${practice.ids.length}` : ""}</b>
@@ -10093,6 +10175,21 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         <a class="btn btn-ghost" href="/quiz${target ? "?posid=" + target.id : ""}">${U.icon("clock")}限时小测 ${U.icon("chevronRight")}</a>
         <a class="btn btn-ghost" href="/mock${target ? "?pos=" + target.id : ""}">${U.icon("play")}模拟面试 ${U.icon("chevronRight")}</a>
       </section></div>`;
+    let goalsHtml="";
+    if(study){
+      try{
+        const status=await studyStatus(),pool=planPool(profile);
+        const weak=pool.filter(q=>status(q.id)==="weak"),done=pool.filter(q=>status(q.id)==="mastered");
+        const groups=new Map();
+        for(const q of weak){
+          const group=Services.categories?.find(c=>c.id===q.categoryId)?.name||"其他";
+          groups.set(group,(groups.get(group)||0)+1);
+        }
+        const top=[...groups].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([label,count])=>U.esc(label)+" "+count+" 题").join(" · ");
+        goalsHtml=`<section class="learn-card" id="goal-evidence"><h2>${U.esc(LearningHub.focusRole()?.name||(target?Services.posFullName(target):"全部岗位"))} · 复习建议</h2><p>当前范围 ${pool.length} 题，已标记掌握 ${done.length} 题，错题 ${weak.length} 题。仅按学习记录统计。</p>${weak.length?`<p>建议优先复习 ${top}</p><a href="/question/${weak[0].id}">重练 · ${U.esc(weak[0].title)}</a>`:'<a href="/interview?to=today-set">完成今日题单，找出薄弱点 →</a>'}</section>`;
+      }catch(_){}
+      if(!isStudyView(parseHash()))return;
+    }
     setMain(study ? `
       <div class="section-head study-head"><h1>我的学习</h1>${plan}</div>
       <p class="study-progress">${progress}</p>
@@ -10101,7 +10198,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         <a class="btn btn-sm" href="/review">${U.icon("alert")}错题重练</a><a class="btn btn-sm" href="/roadmap">${U.icon("map")}刷题计划</a>
         <a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a>
       </nav>
-      ${LearningHub.studyPanel()}
+      ${goalsHtml}${LearningHub.studyPanel()}
       ${aiSessionStudy()}
       <section class="home-learning">
         ${resumeHtml}
@@ -12014,6 +12111,10 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         b.classList.toggle("btn-primary",opening&&b===btn);
         b.setAttribute("aria-expanded",String(opening&&b===btn));
       }
+      try{
+        const last=JSON.parse(localStorage.getItem("last_question")||"null");
+        if(host.isConnected&&last?.id===q.id)localStorage.setItem("last_question",JSON.stringify({...last,lab:opening?kind:"",at:Date.now()}));
+      }catch(_){}
       for(const el of slots.values())el.hidden=true;
       if(!opening)return;
       const list = host.querySelector("[data-practice-list]");
@@ -12022,6 +12123,15 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
       if(slots.has(kind)){slots.get(kind).hidden=false;return}
       const slot=document.createElement("div");
       slots.set(kind,slot);panel.appendChild(slot);
+      slot.addEventListener("iti-attempt",ev=>{
+        if(!slot.isConnected||!ev.detail||q._qualityLocal)return;
+        try{
+          const id=q.id+":"+kind;
+          const all=JSON.parse(localStorage.getItem("iti_attempt_v1")||"{}");
+          all[id]={passed:!!ev.detail.ok,at:Date.now(),count:(Number(all[id]?.count)||0)+1};
+          localStorage.setItem("iti_attempt_v1",JSON.stringify(all));
+        }catch(_){}
+      });
       slot.style.scrollMarginTop="86px";
       slot.textContent="练习加载中…";
       try{
@@ -12029,6 +12139,12 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
           const [engine,bank]=await Promise.all([U.loadScript("CloudWorkshop","/js/cloud-workshop.js"),U.loadScript("BankLabs","/js/bank-labs.js")]);
           const lab=bank.byId.get(q.id);
           await engine.mount(slot,lab.cloud,lab.cloud?null:lab);
+          const title=catalog.models.get(q.id);
+          const related=[...catalog.models].filter(([,model])=>model===title).map(([id])=>id);
+          const bridge=document.createElement("details");
+          bridge.className="wk-sec";
+          bridge.innerHTML=`<summary>把实验用到本题${related.length>1?" · "+related.length+" 题共用这一模型":""}</summary><p>${U.esc(q.title)}</p><p>${U.esc((q.body||"").slice(0,240))}</p><p>先预测「${U.esc(title)}」的结果。只改一个条件再运行，对照两次输出，指出哪些观察能支持本题的回答，哪些还需要补充证据。</p><a href="/learn?section=report">查看练习记录</a>`;
+          slot.prepend(bridge);
         }else{
           const practice=await U.loadScript("BankPractice","/js/bank-practice.js");
           await practice.mount(slot,q.id,kind==="case"?catalog.pairs[q.id]:null);
@@ -12092,6 +12208,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
       <a class="btn" href="/questions">浏览当前题库</a><a class="btn" href="/favorites">我的收藏</a>${Auth.isAdmin()?`<a class="btn" href="/admin/question/${q.id}">后台题目管理</a>`:""}</div></section>`);
       return;
     }
+    if(params.daily===dateKey()&&(App.dailyDay!==params.daily||App.dailyGoal!==JSON.stringify(getProfile())))await dailyProgress();
     const daily = params.daily === dateKey() && App.dailyDay === params.daily && App.dailyList.includes(q.id);
     const sourcePos = Services.getPosition(Number(daily ? getProfile().posid : params.roadmap));
     const routeId = sourcePos && Services.matchPosition(q, sourcePos) ? sourcePos.id : undefined;
@@ -12108,7 +12225,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
     await Services.incViews(q.id); // View counters update the corresponding in-memory question; no full reload/index rebuild.
     await Services.addHistory(q.id);   // 必须用数字 id：路由里的字符串 id 写进 IndexedDB 后类型不匹配，读取永远查不到
     Stats.recordView(id);
-    try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title, daily: daily ? params.daily : "", roadmap: daily ? undefined : routeId, at: Date.now() })); } catch (e) {}
+    try { localStorage.setItem("last_question", JSON.stringify({ id: q.id, title: q.title, daily: daily ? params.daily : "", roadmap: daily ? undefined : routeId, interview, lab:Object.hasOwn(labModes,params.lab)?params.lab:"", at: Date.now() })); } catch (e) {}
     const fav = await Services.isFavorite(q.id);
     const weakInfo = await Services.weakInfo(q.id);
     await Roadmap.load();
@@ -12157,7 +12274,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
         ${focusQuestions.has(q.id)?`<details class="topic-details" id="focus-practice"><summary>重点练习 · 用 30 秒和 2 分钟各答一遍</summary>
         <p>30 秒 · 用一句话回答“${U.esc(q.title)}”，再说一个成立条件。</p>
         <p>2 分钟 · ${({"故障排查题":"从影响面讲到证据、止损与恢复验证。","系统设计题":"明确容量和延迟要求，再讲核心组件、瓶颈与降级。","编程题":"讲清数据结构、复杂度和边界测试。","场景题":"先列出已知条件和待核实信息，再说决策依据与验收方法。"}[q.type]||"结合一个具体例子说明原理，并指出一个常见误区。")}</p>
-        <p>进阶 · 如果最关键的条件变了，结论还成立吗？请给反例。</p><a href="/questions?quality=focus">返回重点题单</a></details>`:""}
+        <p>进阶 · 如果最关键的条件变了，结论还成立吗？请给反例。</p><div id="oral-practice"></div><a href="/questions?quality=focus">返回重点题单</a></details>`:""}
         <div class="answer-trust">
           <span>更新：${U.fmtDate(q.updatedAt)}</span>
           ${(q.views || 0) > 0 ? `<span>浏览 ${q.views}</span>` : ""}
@@ -12295,6 +12412,22 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
     const ansBox = $("#answer-box");
     loadAnswer();
     const rawAnswer = () => (q.answer || "").trim();
+    const focusBox=$("#focus-practice"),oral=$("#oral-practice");
+    if(focusBox&&oral){
+      async function open(){
+        if(!focusBox.open||oral.dataset.started)return;
+        oral.dataset.started="1";oral.textContent="准备口述计时…";
+        try{
+          const api=await U.loadScript("ITIDrills","/js/drills.js");
+          if(oral.isConnected)api.oral(oral,q,rawAnswer);
+        }catch(_){
+          delete oral.dataset.started;
+          oral.innerHTML='<button type="button" class="btn btn-sm">重试加载计时练习</button>';
+          oral.firstChild.onclick=open;
+        }
+      }
+      focusBox.ontoggle=open;open();
+    }
     const copyAns = $("#copy-answer");
     if (copyAns) copyAns.onclick = async () => {
       const txt = rawAnswer();

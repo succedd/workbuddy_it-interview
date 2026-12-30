@@ -673,7 +673,8 @@ window.LearningHub = (() => {
   const scene={devops:"/learn?lab=docker",frontend:"/tools/html-runner",dba:"/learn?lab=sql",testing:"/question/573",java:"/question/1",ai:"/ai?view=lab&experiment=local-rag"};
   function focusRole(){
     const choice=docLocal(focusKey,null),profile=docLocal("iti_profile",{});
-    return paths.find(p=>p.id===choice?.id)||(!choice&&paths.find(p=>!p.related&&p.pos&&p.pos===Number(profile?.posid)));
+    if(choice&&Number(choice.at)>=Number(profile?.savedAt||0))return paths.find(p=>p.id===choice.id);
+    return paths.find(p=>!p.related&&p.pos&&p.pos===Number(profile?.posid));
   }
   function startAt(p){
     const done=read().done;
@@ -693,6 +694,15 @@ window.LearningHub = (() => {
     ];
     return '<div class="learn-card-top"><span class="learn-chip">今日任务 · 约 35 分钟</span>'+link('/learn','换目标')+'</div><h3>'+esc(p.name)+'</h3><div class="it-tasks">'+items.map(([href,title,time])=>link(href,'<span>'+esc(title)+'</span><small>'+time+'</small>')).join('')+'</div>';
   }
+  function resumePath(last) {
+    const d=new Date(),today=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+    const args=new URLSearchParams();
+    if(last.daily===today)args.set("daily",today);
+    else if(Number.isSafeInteger(last.roadmap)&&last.roadmap>0)args.set("roadmap",last.roadmap);
+    if(last.interview===true&&!args.size)args.set("interview","1");
+    if(["1","case","code"].includes(last.lab))args.set("lab",last.lab);
+    return "/question/"+Number(last.id)+(args.toString()?"?"+args:"");
+  }
   function nextStudy(){
     const p=focusRole(),seen=docLocal("iti_doc_last_v1",null),last=docLocal("last_question",null);
     const options=[],add=(at,title,href,action)=>options.push({at:Number(at)||0,title,href,action});
@@ -710,7 +720,10 @@ window.LearningHub = (() => {
       }
     }catch(_){}
     if(Number.isSafeInteger(last?.id)&&typeof last.title==="string"&&(window.Services?.fuse?Services.published().some(q=>q.id===last.id):window.ITIHomeData?.publishedIds?.includes(last.id)))
-      add(last.at,last.title,"/question/"+last.id,"继续上次练习");
+      add(last.at,last.title,resumePath(last),"继续上次练习");
+    const recent=docLocal("iti_drills_last_v1",null);
+    if(["workshop","projects","sprint"].includes(recent?.section)&&/^[a-z-]{1,24}$/.test(recent.item)&&typeof recent.title==="string")
+      add(recent.at,recent.title,"/learn?section="+recent.section+"&item="+recent.item,"继续实战与冲刺");
     return options.sort((a,b)=>b.at-a.at)[0];
   }
   function progressHtml(staticMode=false){
@@ -731,7 +744,7 @@ window.LearningHub = (() => {
     const noteRows=Object.entries(notes && typeof notes==="object" ? notes : {}).filter(([href,value])=>docPath(href)&&typeof value==="string"&&value.trim()).slice(-12).reverse();
     const total=Object.keys(progress && typeof progress==="object" ? progress : {}).filter(k=>docPath("/docs/"+k)&&progress[k]).length;
     const p=focusRole();
-    return (p?'<section class="learn-card">'+daily(p)+'</section>':'')+'<section class="learn-card study-desk"><h2>技术学习档案</h2><p>已标记学完 '+total+' 章 · 教程阅读、收藏、笔记及岗位练习记录暂保存在本浏览器。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
+    return (p?'<section class="learn-card">'+daily(p)+'</section>':'')+'<section class="learn-card study-desk"><h2>技术学习档案</h2><div class="wj-short"><a href="/learn?section=report">实战练习报告</a><a href="/learn?section=sprint">面试冲刺</a></div><p>已标记学完 '+total+' 章 · 教程阅读、收藏、笔记及岗位练习记录暂保存在本浏览器。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
   }
   function homePanels(staticMode=false) {
     const flag=staticMode?' data-iti-start="1"':'';
@@ -844,9 +857,23 @@ window.LearningHub = (() => {
     return '<article class="learn-lab"><div class="learn-card-top"><span class="learn-chip">'+l.tag+' · 模拟</span><a href="/learn?section=practice">全部情景</a></div><h3>'+l.name+'</h3><p>'+l.prompt+'</p><pre>'+esc(l.evidence)+'</pre><fieldset><legend>你会怎样处理？</legend>'+l.options.map((opt,i)=>'<button class="learn-choice" type="button" data-answer="'+i+'">'+(i+1)+'. '+opt+'</button>').join("")+'</fieldset><p class="learn-lab-result" id="learn-lab-result" role="status">请选择一个判断。此练习仅使用模拟数据，不执行任何命令。</p><div class="learn-actions">'+link(l.href,"阅读关联教程")+link("/questions?quality=curated","更多实战题")+'</div></article>';
   }
   function mount(query={}) {
+    if(["workshop","projects","sprint","report"].includes(query.section)){
+      document.title="实战与冲刺 · IT智汇";
+      setMain('<div id="hub-content" class="learn-center"><div id="journey" aria-live="polite">正在载入练习…</div></div>');
+      const node=$("#journey");
+      async function start(){
+        try{
+          const api=await U.loadScript("ITIDrills","/js/drills.js");
+          if(node.isConnected)api.mount(node,query);
+        }catch(_){
+          if(node.isConnected){node.innerHTML='<p>暂时打不开练习，请检查网络。</p><button class="btn">重新加载</button> <a href="/learn">回到岗位路线</a>';node.querySelector("button").onclick=start}
+        }
+      }
+      start();return;
+    }
     const p=paths.find(x=>x.id===query.role), l=labs.find(x=>x.id===query.lab);
     document.title=(p?p.name+" · 学习路线":l?l.name+" · 模拟练习":"IT学习 · 岗位成长路线")+" · IT智汇";
-    setMain('<div id="hub-content" class="learn-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<a href="/learn">IT 学习</a></nav><header class="learn-hero"><span class="learn-chip">岗位能力路线 · 从学到会</span><h1>从真实岗位要求出发，学会实际工作</h1><p>选择目标岗位，循序渐进学习知识、完成项目、练习面试。</p><div class="learn-actions">'+link("/learn","选择岗位","learn-action")+link("/docs/it-foundation","零基础入门")+link("/docs","全部技术教程")+link("/?view=study","我的学习")+'</div></header>'+
+    setMain('<div id="hub-content" class="learn-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<a href="/learn">IT 学习</a></nav><header class="learn-hero"><span class="learn-chip">岗位能力路线 · 从学到会</span><h1>从真实岗位要求出发，学会实际工作</h1><p>选择目标岗位，循序渐进学习知识、完成项目、练习面试。</p><div class="learn-actions">'+link("/learn","选择岗位","learn-action")+link("/docs/it-foundation","零基础入门")+link("/docs","全部技术教程")+link("/?view=study","我的学习")+'</div><div class="wj-short"><a href="/learn?section=workshop">故障演练</a><a href="/learn?section=projects">AI 项目实操</a><a href="/learn?section=sprint">面试冲刺</a><a href="/learn?section=report">练习报告</a></div></header>'+
       '<div class="learn-card learn-compact" id="learn-progress">'+progressHtml()+'</div><section id="learn-routes">'+section("岗位学习路线","岗位题库","/position")+(p?roleView(p):'<p class="learn-intro">九大岗位方向。技能来自招聘样本，路线和验收任务由本站整理；不是对学历或录用结果的承诺。</p>'+routeCards())+'</section>'+
       '<section id="learn-practice">'+section("实战情景练习","精选实战题","/questions?quality=curated")+'<p class="learn-intro">根据模拟现场证据选择合理操作，得到解释与关联教程。真实系统实践须在自己的测试环境进行。</p>'+(l?labView(l):labCards())+'</section>'+
       '<section>'+section("更多学习资源","全部技术教程","/docs")+listLinks()+'</section></div>');
@@ -857,7 +884,7 @@ window.LearningHub = (() => {
         try{
           localStorage.setItem(focusKey,JSON.stringify({id:on?"":p.id,at:Date.now()}));
           btn.textContent=on?"设为学习目标":"取消学习目标";btn.setAttribute("aria-pressed",String(!on));
-          $("#focus-msg").textContent=on?"已取消本机目标":"已生成任务，回首页或我的学习查看";
+          $("#focus-msg").textContent=on?"已取消本机目标":"首页任务和今日题单已按岗位调整，原计划保留";
           refresh();
         }catch(_){$("#focus-msg").textContent="本机无法保存，仍可继续学习。";}
       };
@@ -886,7 +913,7 @@ window.LearningHub = (() => {
       (target||$("#learn-routes"))?.scrollIntoView({block:"start"});
     });
   }
-  return { routes:paths, focusRole, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
+  return { routes:paths, focusRole, resumePath, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
 })();
 
 ;/* ===== << js/learn-hub.js ===== */
@@ -1031,13 +1058,14 @@ window.Hub = (() => {
     "config-diff":"配置对比 对比文件 对比文本 比较文件 差异对比", "qingjian":"电脑慢 清理C盘 C盘满 清理磁盘"
   };
   const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
-  const matches=(t,term)=>[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
+  const netIssue=q=>/^(网站|网页|页面|站点|网址|网络|服务).*(进不去|访问不了|无法访问|不能访问|打不开|连不上|不通|很慢|太慢|加载慢|超时|一直转圈)$|^(?:tcp)?(?:端口)?\d{0,5}(?:端口)?(?:不通|没通|连不上|无法连接|连接失败|连接超时)$|^(?:dns|域名)(?:解析)?(?:异常|失败|不通|超时|错误|不了)$|^(?:nginx)?(?:502|504)(?:错误)?$/.test(q);
+  const matches=(t,term)=>t.id==="network-toolbox"&&netIssue(norm(term))||[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
   const toolURL=(t,q)=>{
     const term=norm(q);
     let pane="";
     if(t.id==="network-toolbox"){
       if(/掩码|网段计算|^cidr$/.test(term))pane="addr";
-      else if(/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
+      else if(netIssue(term)||/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
       else if(/端口|^443$/.test(term))pane="ports";
       else if(term==="har")pane="proHar";
       else if(term==="vlsm")pane="proPlan";
@@ -1091,6 +1119,8 @@ window.Hub = (() => {
     updateFeaturedBadges();
     LearningHub.bindUpdateTheme();
     bindSearch();
+    const lead=$("#hub-content .hub-home-title p");
+    if(lead)lead.innerHTML='<span class="wj-short"><a href="/learn">选岗位</a><a href="/learn?section=sprint">面试冲刺</a><a href="/ai">从零学 AI</a><a href="/learn?section=workshop">排查故障</a></span>';
 
     refresh(getRoles);
   }
@@ -1179,6 +1209,14 @@ window.Hub = (() => {
     const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
     let suggestionIndex=null,suggestionRequest=null;
     const actions=[
+      ['动手实验 实验题 实操题','动手实验','/questions?lab=1'],
+      ['片段还原 代码填空','片段还原','/questions?lab=code'],
+      ['案例辨析 案例对比','案例辨析','/questions?lab=case'],
+      ['面试实录 云运维面试实录 运维实录','云运维面试实录','/practice/interviews'],
+      ['故障演练 企业故障 排查故障','故障演练','/learn?section=workshop'],
+      ['冲刺 面试冲刺 明天面试 临时抱佛脚','面试冲刺','/learn?section=sprint'],
+      ['项目实操 AI项目实战','AI 项目实操','/learn?section=projects'],
+      ['能力报告 练习报告','练习报告','/learn?section=report'],
       ['AI选型 AI工具选型 AI工具推荐 选AI 大模型对比','AI 工具选型助手','/tools/ai-selector'],
       ['模拟面试 面试模拟 mock','模拟面试','/mock'],['刷题计划 备考计划','岗位刷题计划','/roadmap'],
       ['错题 复习','错题重练','/review'],['面试题库 题库','面试题库','/questions'],
@@ -1203,12 +1241,39 @@ window.Hub = (() => {
     const quick=[['rag','ai/mid/ai-rag','RAG 知识库问答'],['docker','devops/basic/devops-basic-1','容器与 Docker 基础'],['大模型技术支持','ai-support/basic/api-ticket','大模型 API 支持']];
     const exactAction=q=>actions.find(([aliases])=>aliases.split(' ').some(x=>norm(x)===norm(q)));
     let reading;
+    const incidents=[
+      [/nginx.*(502|报错)|^502$|网关错误/,'nginx','网关返回 502'],
+      [/pod.*(pending|等待|调度失败)|k8s调度/,'pod','Pod 一直 Pending'],
+      [/磁盘.*(满|空间不足)|磁盘告警|diskfull/,'disk','磁盘空间耗尽'],
+      [/显存.*(不足|满|溢出)|gpuoom|cudaoutofmemory/,'gpu','显存不足'],
+      [/cpu.*(高|满|飙升)/,'cpu','CPU 使用率突增'],
+      [/内存.*(高|不足|泄漏|满)/,'memory','服务内存持续增长'],
+      [/慢sql|sql.*慢|慢查询/,'sql','慢查询'],
+      [/redis.*(慢|超时)/,'redis','缓存延迟'],
+      [/接口.*限流|(?:api)?429/,'limit','API 限流'],
+      [/rag.*(幻觉|答错|引用)/,'rag','知识库引用错误']
+    ];
+    const recentKey="iti_chosen_topics_v1";
+    const topics=new Map([...actions.map(([,t,p])=>[p,t]),...incidents.map(([,id,t])=>["/learn?section=workshop&item="+id,t]),...LearningHub.routes.map(p=>["/learn?role="+p.id,p.name]),...catalog.map(t=>["/tools/"+t.id,t.title])]);
+    function recent(){try{return JSON.parse(localStorage.getItem(recentKey)||"[]").filter(k=>topics.has(k)).slice(0,4)}catch(_){return []}}
+    box.addEventListener("click",e=>{
+      if(e.target.closest("[data-forget]")){try{localStorage.removeItem(recentKey)}catch(_){}close();input.focus();return}
+      const url=e.target.closest("a")?.getAttribute("href");
+      if(!url)return;
+      const key=topics.has(url)?url:url.split("?")[0];
+      if(topics.has(key))try{localStorage.setItem(recentKey,JSON.stringify([key,...recent().filter(x=>x!==key)].slice(0,4)))}catch(_){}
+    });
     function discovery(value){
       const q=norm(value),results=[],seen=new Set();
       function add(type,path,label){
         if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
       }
       const direct=exactAction(value);
+      for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
+      if(netIssue(q)){
+        const logs=/dns|域名/.test(q);
+        add("工具","/tools/network-toolbox?open="+(logs?"logs":"guide"),logs?"解读域名解析结果":"按现象排查网络故障");
+      }
       if(direct)add('功能',direct[2],direct[1]);
       for(const p of LearningHub.routes.filter(p=>norm(p.name).includes(q)||norm(p.id)===q||p.skills.some(x=>norm(x)===q)).slice(0,2))
         add('路线','/learn?role='+p.id,p.name);
@@ -1238,7 +1303,7 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
         .map(t => row("工具", toolURL(t,term), t.title)));
       if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
         reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
@@ -1272,6 +1337,10 @@ window.Hub = (() => {
     input.oninput = input.onfocus = () => {
       close();
       if (input.value.trim()) timer = setTimeout(suggest, 150);
+      else if(recent().length){
+        box.innerHTML=recent().map(k=>row("最近",k,topics.get(k))).join("")+'<button type="button" class="btn btn-sm" data-forget>清除本机最近选择</button>';
+        box.hidden=false;
+      }
     };
     form.onfocusout = e => { if (!form.contains(e.relatedTarget)) close(); };
     form.onkeydown = e => {
@@ -1279,7 +1348,7 @@ window.Hub = (() => {
       if (e.key === "Escape") { input.focus(); close(); e.preventDefault(); }
       if (box.hidden || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
       e.preventDefault();
-      const items = [input, ...$$("a", box)];
+      const items = [input, ...$$("a,button", box)];
       items[(items.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
     };
     form.onsubmit = e => {

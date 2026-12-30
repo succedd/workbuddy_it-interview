@@ -137,13 +137,14 @@ window.Hub = (() => {
     "config-diff":"配置对比 对比文件 对比文本 比较文件 差异对比", "qingjian":"电脑慢 清理C盘 C盘满 清理磁盘"
   };
   const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
-  const matches=(t,term)=>[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
+  const netIssue=q=>/^(网站|网页|页面|站点|网址|网络|服务).*(进不去|访问不了|无法访问|不能访问|打不开|连不上|不通|很慢|太慢|加载慢|超时|一直转圈)$|^(?:tcp)?(?:端口)?\d{0,5}(?:端口)?(?:不通|没通|连不上|无法连接|连接失败|连接超时)$|^(?:dns|域名)(?:解析)?(?:异常|失败|不通|超时|错误|不了)$|^(?:nginx)?(?:502|504)(?:错误)?$/.test(q);
+  const matches=(t,term)=>t.id==="network-toolbox"&&netIssue(norm(term))||[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
   const toolURL=(t,q)=>{
     const term=norm(q);
     let pane="";
     if(t.id==="network-toolbox"){
       if(/掩码|网段计算|^cidr$/.test(term))pane="addr";
-      else if(/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
+      else if(netIssue(term)||/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
       else if(/端口|^443$/.test(term))pane="ports";
       else if(term==="har")pane="proHar";
       else if(term==="vlsm")pane="proPlan";
@@ -197,6 +198,8 @@ window.Hub = (() => {
     updateFeaturedBadges();
     LearningHub.bindUpdateTheme();
     bindSearch();
+    const lead=$("#hub-content .hub-home-title p");
+    if(lead)lead.innerHTML='<span class="wj-short"><a href="/learn">选岗位</a><a href="/learn?section=sprint">面试冲刺</a><a href="/ai">从零学 AI</a><a href="/learn?section=workshop">排查故障</a></span>';
 
     refresh(getRoles);
   }
@@ -285,6 +288,14 @@ window.Hub = (() => {
     const row = (kind, href, label) => `<a href="${href}"><small>${kind}</small><span>${esc(label)}</span></a>`;
     let suggestionIndex=null,suggestionRequest=null;
     const actions=[
+      ['动手实验 实验题 实操题','动手实验','/questions?lab=1'],
+      ['片段还原 代码填空','片段还原','/questions?lab=code'],
+      ['案例辨析 案例对比','案例辨析','/questions?lab=case'],
+      ['面试实录 云运维面试实录 运维实录','云运维面试实录','/practice/interviews'],
+      ['故障演练 企业故障 排查故障','故障演练','/learn?section=workshop'],
+      ['冲刺 面试冲刺 明天面试 临时抱佛脚','面试冲刺','/learn?section=sprint'],
+      ['项目实操 AI项目实战','AI 项目实操','/learn?section=projects'],
+      ['能力报告 练习报告','练习报告','/learn?section=report'],
       ['AI选型 AI工具选型 AI工具推荐 选AI 大模型对比','AI 工具选型助手','/tools/ai-selector'],
       ['模拟面试 面试模拟 mock','模拟面试','/mock'],['刷题计划 备考计划','岗位刷题计划','/roadmap'],
       ['错题 复习','错题重练','/review'],['面试题库 题库','面试题库','/questions'],
@@ -309,12 +320,39 @@ window.Hub = (() => {
     const quick=[['rag','ai/mid/ai-rag','RAG 知识库问答'],['docker','devops/basic/devops-basic-1','容器与 Docker 基础'],['大模型技术支持','ai-support/basic/api-ticket','大模型 API 支持']];
     const exactAction=q=>actions.find(([aliases])=>aliases.split(' ').some(x=>norm(x)===norm(q)));
     let reading;
+    const incidents=[
+      [/nginx.*(502|报错)|^502$|网关错误/,'nginx','网关返回 502'],
+      [/pod.*(pending|等待|调度失败)|k8s调度/,'pod','Pod 一直 Pending'],
+      [/磁盘.*(满|空间不足)|磁盘告警|diskfull/,'disk','磁盘空间耗尽'],
+      [/显存.*(不足|满|溢出)|gpuoom|cudaoutofmemory/,'gpu','显存不足'],
+      [/cpu.*(高|满|飙升)/,'cpu','CPU 使用率突增'],
+      [/内存.*(高|不足|泄漏|满)/,'memory','服务内存持续增长'],
+      [/慢sql|sql.*慢|慢查询/,'sql','慢查询'],
+      [/redis.*(慢|超时)/,'redis','缓存延迟'],
+      [/接口.*限流|(?:api)?429/,'limit','API 限流'],
+      [/rag.*(幻觉|答错|引用)/,'rag','知识库引用错误']
+    ];
+    const recentKey="iti_chosen_topics_v1";
+    const topics=new Map([...actions.map(([,t,p])=>[p,t]),...incidents.map(([,id,t])=>["/learn?section=workshop&item="+id,t]),...LearningHub.routes.map(p=>["/learn?role="+p.id,p.name]),...catalog.map(t=>["/tools/"+t.id,t.title])]);
+    function recent(){try{return JSON.parse(localStorage.getItem(recentKey)||"[]").filter(k=>topics.has(k)).slice(0,4)}catch(_){return []}}
+    box.addEventListener("click",e=>{
+      if(e.target.closest("[data-forget]")){try{localStorage.removeItem(recentKey)}catch(_){}close();input.focus();return}
+      const url=e.target.closest("a")?.getAttribute("href");
+      if(!url)return;
+      const key=topics.has(url)?url:url.split("?")[0];
+      if(topics.has(key))try{localStorage.setItem(recentKey,JSON.stringify([key,...recent().filter(x=>x!==key)].slice(0,4)))}catch(_){}
+    });
     function discovery(value){
       const q=norm(value),results=[],seen=new Set();
       function add(type,path,label){
         if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
       }
       const direct=exactAction(value);
+      for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
+      if(netIssue(q)){
+        const logs=/dns|域名/.test(q);
+        add("工具","/tools/network-toolbox?open="+(logs?"logs":"guide"),logs?"解读域名解析结果":"按现象排查网络故障");
+      }
       if(direct)add('功能',direct[2],direct[1]);
       for(const p of LearningHub.routes.filter(p=>norm(p.name).includes(q)||norm(p.id)===q||p.skills.some(x=>norm(x)===q)).slice(0,2))
         add('路线','/learn?role='+p.id,p.name);
@@ -344,7 +382,7 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
         .map(t => row("工具", toolURL(t,term), t.title)));
       if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
         reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
@@ -378,6 +416,10 @@ window.Hub = (() => {
     input.oninput = input.onfocus = () => {
       close();
       if (input.value.trim()) timer = setTimeout(suggest, 150);
+      else if(recent().length){
+        box.innerHTML=recent().map(k=>row("最近",k,topics.get(k))).join("")+'<button type="button" class="btn btn-sm" data-forget>清除本机最近选择</button>';
+        box.hidden=false;
+      }
     };
     form.onfocusout = e => { if (!form.contains(e.relatedTarget)) close(); };
     form.onkeydown = e => {
@@ -385,7 +427,7 @@ window.Hub = (() => {
       if (e.key === "Escape") { input.focus(); close(); e.preventDefault(); }
       if (box.hidden || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
       e.preventDefault();
-      const items = [input, ...$$("a", box)];
+      const items = [input, ...$$("a,button", box)];
       items[(items.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
     };
     form.onsubmit = e => {

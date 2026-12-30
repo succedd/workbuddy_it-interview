@@ -99,7 +99,7 @@ export function emitRelease(dist,root){
   const a=html.match(new RegExp('href="'+p.replace(/[.]/g,"\\.")+'(?:\\?v=[^"]+)?"'));
   if(!a)throw Error("missing HTML asset "+p);html=html.replace(a[0],'href="'+hashURL(p)+'"');
  }
- html=html.replace(/<!--[\s\S]*?-->/g,"");
+ html=html.replace(/<!--[\s\S]*?-->/g,"").replace(/\n[ \t]*/g,"\n").replace(/\n{2,}/g,"\n");
  write(dist,"/index.html",html);
  let recorder=insert(sourceRecorder,"<!-- ITI_RECORDER_ASSETS -->",'<meta name="iti-recorder-trim" content="'+hashURL("/js/recorder-trim.js")+'">');
  for(const p of ["/css/recorder-runtime.css","/js/recorder-runtime.js"]){

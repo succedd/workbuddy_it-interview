@@ -1,8 +1,24 @@
 {
-  "version": "20261230d",
-  "previous": "20261230c",
+  "version": "20261230e",
+  "previous": "20261230d",
   "date": "2026-12-30",
   "records": [
+    {
+      "id": "drills",
+      "date": "2026-12-30",
+      "version": "20261230e",
+      "category": "learn",
+      "type": "feature",
+      "featured": true,
+      "title": "实战与冲刺",
+      "summary": "排查故障，按岗位练习。",
+      "href": "/learn",
+      "changes": [
+        "首页支持按故障现象搜索，续练保留题单和练习模式。",
+        "新增模拟故障、AI 项目与冲刺计划，支持本机复盘。",
+        "重点题可计时口述，网络向导可试用示例。"
+      ]
+    },
     {
       "id": "practice-nav",
       "date": "2026-12-30",

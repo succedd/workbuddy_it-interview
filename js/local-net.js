@@ -186,6 +186,7 @@
     if(symptom==='slow')steps.push(['区分等待与下载','如果本站已经打开，可查看「本次网页耗时」。如果其它公开站点在部分地区慢，可对比第三方三网拨测。']);
     if(symptom==='drop')steps.push(['记录复现条件','记录断开时段、是否换设备仍发生；可用系统有限次数的 ping 测试作辅助，但回应与否不能单独证明网页状态。']);
     steps.push(['仍未恢复？','不要为了测试关闭防火墙、忽略证书警告或修改路由配置。把现象、错误提示和已尝试方法告诉网站维护者或网络服务商。']);
+    steps.push(["怎么确认恢复", "用原设备、原网络再试相同页面，记录时间和结果。仍失败时，向支持人员说明影响范围、换网对比和错误码。请隐去账号、令牌和内网地址。"]);
     return steps;
   }
   // Only use timestamps actually exposed by Navigation Timing. Zero/invalid
@@ -286,7 +287,7 @@
   }
   const addonResult=key=>'<section class="ln-answer ln-addon-answer" data-addon-result="'+key+'" hidden><div class="ln-answer-head"><b>结果 / 说明</b><button type="button" class="ln-copy" data-addon-copy="'+key+'">复制摘要</button></div><div data-addon-body></div><span class="ln-status" role="status"></span></section>';
   function addonPanel(id){
-    if(id==='guide')return '<form autocomplete="off" data-addon="guide"><div class="ln-fields ln-diagnostic-fields">'+select('symptom','遇到的问题',symptomList,'')+select('scope','影响范围',scopeList,'unknown')+select('other','换过网络了吗?',otherList,'unknown')+'</div>'+run('给我排查步骤','')+'</form>'+addonResult(id);
+    if(id==='guide')return '<form autocomplete="off" data-addon="guide"><div class="ln-actions"><button type="button" data-walk="open">试一试 · 单个网站打不开</button><button type="button" data-walk="slow">试一试 · 多个网页慢</button></div><p class="ln-hint" data-walk-note hidden>当前为示例，可修改下方选项重新判断。</p><div class="ln-fields ln-diagnostic-fields">'+select('symptom','遇到的问题',symptomList,'')+select('scope','影响范围',scopeList,'unknown')+select('other','换过网络了吗?',otherList,'unknown')+'</div>'+run('给我排查步骤','')+'</form>'+addonResult(id);
     if(id==='timing')return '<p class="ln-hint">显示本浏览器打开本站文档的已有记录。站内切换不重新请求文档；缓存、连接复用、服务工作线程（离线缓存）也会改变记录。</p><div class="ln-actions"><button class="ln-primary" type="button" data-timing>查看本次访问记录</button></div>'+addonResult(id);
     if(id==='commands')return '<div data-command-fields class="ln-fields">'+select('os','操作系统',Object.entries(sysNames),'win')+select('purpose','我想做什么',commandUses,'config')+'</div><p class="ln-hint">只复制、不自动执行。示例域名 example.com 可在你自己的终端改成自己有权测试的目标，不复制陌生命令。Windows 在终端/CMD 粘贴；Linux/macOS 打开终端。</p>'+addonResult(id);
     if(id==='logs')return '<form autocomplete="off" data-addon="logs">'+select('kind','日志类型',[['auto','自动识别'],['ip','Windows ipconfig'],['dns','nslookup'],['ping','ping']],'auto')+'<label class="ln-field ln-log-field"><span>网络命令文本（最多 16,000 字符，500 行）</span><textarea name="log" maxlength="16000" rows="7" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="这里只处理文本；请先移除不想暴露的内容"></textarea></label><p class="ln-hint">不上传、不保存；只显示静态判断与统计，不会复制原始日志。无法识别时明确提示，不猜测。离开工具页面会清空。</p>'+run('本地解读', '<button type="button" class="ln-example" data-log-example="ip">IP 示例</button><button type="button" class="ln-example" data-log-example="dns">DNS 示例</button><button type="button" class="ln-example" data-log-example="ping">Ping 示例</button><button type="button" class="ln-example" data-log-clear>清空</button>')+'</form>'+addonResult(id);
@@ -607,6 +608,14 @@
     listen('submit',e=>{if(e.target.closest('[data-pro-pane]'))return;const f=e.target.closest('form');if(!f)return;e.preventDefault();if(f.dataset.tool)render(f.dataset.tool);else if(f.dataset.addon)renderAddon(f.dataset.addon);});
     listen('click',async e=>{
       const b=e.target.closest('button');if(!b||b.disabled)return;
+      if(b.dataset.walk){
+        const form=b.closest("form"),single=b.dataset.walk==="open";
+        form.elements.symptom.value=single?"open":"slow";
+        form.elements.scope.value=single?"single":"many";
+        form.elements.other.value=single?"same":"better";
+        find("[data-walk-note]",form).hidden=false;
+        renderAddon("guide");return;
+      }
       if(b.dataset.proRetry){mountProfessional(b.dataset.proRetry,b.closest('[data-pro-pane]'));return;}
       if(b.closest('[data-pro-pane]'))return;
       if(b.hasAttribute('data-family')){openTool(sections[Number(b.dataset.family)][2][0]);return;}
