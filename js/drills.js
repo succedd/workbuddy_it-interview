@@ -8,7 +8,7 @@ function read(k=key){
  try{const v=JSON.parse(localStorage.getItem(k)||"{}");return v&&typeof v==="object"&&!Array.isArray(v)?v:{}}catch(_){return {}}
 }
 function save(k,d){
- try{localStorage.setItem(k,JSON.stringify(d));return true}
+ try{localStorage.setItem(k,JSON.stringify(d));if(k===key)window.Account?.learningChanged();return true}
  catch(_){return false}
 }
 function update(k,value){
@@ -174,6 +174,7 @@ function project(root,row){
  find("[data-act=copy]").onclick=async e=>{const b=e.currentTarget;try{b.textContent=await U.copyText(sample)?"已复制":"请长按代码复制"}catch(_){b.textContent="请手动复制"}};
  for(const i of [0,1])find("[data-act=run"+i+"]").onclick=()=>{
    const out=fn(inputs[i]),ok=out===outputs[i];
+   tested=union(tested,read()[k]?.tested||[]);
    if(ok&&!tested.includes(i))tested.push(i);
    find("[data-test]").innerHTML=code("输入  "+JSON.stringify(inputs[i])+"\n预期  "+outputs[i]+"\n实测  "+out);
    const saved=update(k,{tested,at:Date.now()})&&remember("projects",id,title);
@@ -227,7 +228,9 @@ function sprint(root,p){
    };
    panel.querySelector("[data-day]").onchange=e=>{day=Number(e.target.value);draw(false)};
    for(const c of panel.querySelectorAll("[data-task]"))c.onchange=()=>{
-     const idx=day*4+Number(c.dataset.task);if(c.checked)done.add(idx);else done.delete(idx);
+     const idx=day*4+Number(c.dataset.task);
+     done.clear();for(const prior of current())done.add(prior);
+     if(c.checked)done.add(idx);else done.delete(idx);
      if(!persist()){state(panel,"无法保存，请检查本机存储。");c.checked=!c.checked;return}
      draw(false);panel.querySelector('[data-task="'+c.dataset.task+'"]').focus({preventScroll:true});
    };
@@ -346,7 +349,7 @@ function transfers(root,desk){
  };
  host.querySelector("[data-act=export-progress]").onclick=()=>{
    if(!visible()){msg("账号已改变，请刷新本页。");return}
-   try{downloadFile(snapshotProgress());msg("已生成进度文件。请在另一台设备的练习报告中选择这个文件。")}
+   try{downloadFile(snapshotProgress());msg("已生成进度备份文件，请妥善保管。")}
    catch(_){msg("无法读取本机进度，未导出。请检查浏览器存储。")}
  };
  host.querySelector("[data-act=import-progress]").onclick=()=>input.click();
@@ -389,10 +392,10 @@ function transfers(root,desk){
            }catch(e){await stream.abort().catch(()=>{});throw e}
          }
          if(!unchanged())throw Error("changed");
-         storeProgress(merged,choice);
+         storeProgress(merged,choice);window.Account?.learningChanged();
          report(root,LearningHub.focusRole());
          const target=root.querySelector("[data-notice]");
-         target.textContent=wrote?"本机与所选文件已合并。":"进度已合并到本机。另一台设备需要最新记录时，请再次导出。";
+         target.textContent=wrote?"本机与所选文件已合并。":"进度已合并到本机。登录后将自动同步。";
          target.scrollIntoView({block:"center"});
        }catch(_){preview.replaceChildren();msg(wrote?"文件已更新，本机未完成合并。请重新导入该文件。":"进度、文件或权限发生变化，未完成合并。请重新选择文件。")}
      };
@@ -407,8 +410,8 @@ function transfers(root,desk){
  };
 }
 function transferHtml(){
- return card("跨设备同步",'<div data-progress-file><p><b>账号同步</b>　同一账号开启同步后，可同步备考计划、错题、已掌握和打卡记录。口述自评需点「加入错题重练」或「标记题库已掌握」才能记入题库。'+a("/account","查看账号同步状态")+'</p>'+
- '<p><b>实战进度</b>　在原设备导出文件，传到新设备后导入并预览。支持文件回写的浏览器还可手动合并同一份云盘文件。</p>'+
+ return card("跨设备同步",'<div data-progress-file><p><b>自动同步</b>　登录同一账号即可接着练。离线时先保存在本机，恢复联网后自动合并。口述自评会同步，只有主动记入题库才改变掌握或错题状态。'+a("/account","查看账号同步状态")+'</p>'+
+ '<p><b>文件备份（可选）</b>　未登录时可导出，在另一台设备上导入并预览。支持文件回写的浏览器还可手动合并同一份云盘文件。</p>'+
  '<p>包含学习方向、路线、情景、故障演练、项目、冲刺、自评和题目练习进度。文件未经加密，请自行保管。无账号信息、草稿或搜索原文。</p>'+
  '<div class="wj-short">'+button("export-progress","导出实战进度")+button("import-progress","导入并预览")+button("link-file","双向合并文件")+'</div><input type="file" hidden accept=".json,application/json"><p role="status" data-notice></p><div data-preview></div></div>');
 }
@@ -427,11 +430,13 @@ function report(root,p){
  const oral=completed.filter(k=>data[k].review);
  const desk=root.querySelector("[data-work]");
  desk.innerHTML=card("建议下一步",'<p>'+(weak.length?"先重做最近未通过的练习。":worst.length?"从本轮出现过误判的场景再练一次。":next?"按目标岗位试一题，留下判断依据。":"试一次完整模拟面试。")+'</p><div class="wj-short">'+(weak.length?weak.slice(0,3).map(path).join(""):next?a(href("workshop",next[0]),next[2]):a("/mock","模拟面试"))+'</div>')+
- card("本机实战记录",'<p>故障演练 '+passed.length+' / '+cases.length+' · 项目样本验收 '+done.length+' / '+projects.length+'</p><p>各步本轮出现过误判的场景数，同一场景每步最多计一次。</p>'+misses.map((v,i)=>'<p>'+["定位原因","选择处置","验证恢复"][i]+' · '+v.length+' 个</p><progress max="'+cases.length+'" value="'+v.length+'"></progress>').join("")+
+ card("实战记录",'<p>故障演练 '+passed.length+' / '+cases.length+' · 项目样本验收 '+done.length+' / '+projects.length+'</p><p>各步本轮出现过误判的场景数，同一场景每步最多计一次。</p>'+misses.map((v,i)=>'<p>'+["定位原因","选择处置","验证恢复"][i]+' · '+v.length+' 个</p><progress max="'+cases.length+'" value="'+v.length+'"></progress>').join("")+
  '<p>按题号和模式统计，最近通过 '+(tries.length-weak.length)+' 项，待重练 '+weak.length+' 项。</p><p>口述已自评 '+completed.length+' 题，待巩固 '+oral.length+' 题。</p><div class="wj-short">'+oral.slice(-4).map(k=>a("/question/"+k.slice(5),"再答第 "+k.slice(5)+" 题")).join("")+'</div><div class="wj-short">'+a("/?view=study","岗位薄弱点与周报")+a("/review","错题重练")+a(href("sprint"),"继续冲刺")+'</div>')+
- transferHtml()+card("数据范围","<p>本报告统计本机完成和导入的练习。口述自评仅在你选择记入题库后影响掌握状态。清除后将移除本页记录及冲刺进度，保留原有题库、错题与收藏。</p>"+button("clear","清除本机实战记录")+status);
+ transferHtml()+card("数据范围","<p>多设备同时练习时合并完成项，口述自评按较新记录保留，尝试次数取较大值。实战草稿、代码和复盘文字不上传。清除本机记录不会清空云端。</p>"+button("clear","清除本机实战记录")+status);
  transfers(root,desk);
- desk.querySelector("[data-act=clear]").onclick=()=>{
+ const clear=desk.querySelector("[data-act=clear]");
+ if(ownerNow()!=="guest"){clear.replaceWith(Object.assign(document.createElement("a"),{href:"/account",textContent:"在账号页管理数据"}));return}
+ clear.onclick=()=>{
    if(!window.confirm("清除实战记录、口述自评和冲刺进度？"))return;
    try{for(const name of [key,last,"iti_attempt_v1"])localStorage.removeItem(name);report(root,p)}catch(_){state(desk,"当前无法清除浏览器记录。")}
  };
@@ -489,7 +494,7 @@ function oral(root,q,raw,hasCard,assess){
    for(const id of ["again","pass"])find(id).onclick=()=>{
      const retry=id==="again";
      const wrote=update(k,{review:retry,at:Date.now()});
-     state(root,wrote?"自评已保存在当前浏览器。":"当前浏览器无法保存自评。");
+     state(root,wrote?"自评已保存，登录后自动同步。":"当前浏览器无法保存自评。");
      const sync=body.querySelector("[data-link]");
      sync.innerHTML='<p>可选 · 同时记入题库并打卡。登录并启用账号同步后，记录可在其他设备查看。口述草稿不会上传。</p>'+button("grade",retry?"加入错题重练":"标记题库已掌握");
      const b=find("grade");
@@ -512,7 +517,27 @@ function mount(root,query){
  const header={workshop:"先看证据，再决定如何处置。每题三步，约 3 分钟，全部为本地模拟。",projects:"6 个可运行的小例子，练习 AI 应用中的判断逻辑。所有样本在浏览器里运行。",sprint:"从今天开始，选一个周期，把复习、实战和模拟面试排到每天。",report:"查看练习记录、复盘建议和跨设备同步。"};
  document.title=(item&&["projects","workshop"].includes(section)?item[section==="projects"?1:2]+" · ":"")+title+" · IT智汇";
  root.removeAttribute("aria-live");
- root.innerHTML='<nav class="hub-crumb" aria-label="当前位置">'+a("/","首页")+' / '+a("/learn","IT 学习")+'</nav><div class="wj-title"><h1>'+title+'</h1><p>'+header[section]+'</p><nav class="wj-short" aria-label="实战导航">'+Object.entries(groups).map(([v,t])=>'<a href="'+href(v)+'" '+(v===section?'aria-current="page"':'')+'>'+t+'</a>').join("")+'</nav></div><div data-work></div>';
+ root.innerHTML='<nav class="hub-crumb" aria-label="当前位置">'+a("/","首页")+' / '+a("/learn","IT 学习")+'</nav><div class="wj-title"><h1>'+title+'</h1><p>'+header[section]+'</p><p class="muted">'+LearningHub.syncHint()+'</p><nav class="wj-short" aria-label="实战导航">'+Object.entries(groups).map(([v,t])=>'<a href="'+href(v)+'" '+(v===section?'aria-current="page"':'')+'>'+t+'</a>').join("")+'</nav></div><div data-work></div>';
+ root.cloudRefresh=()=>{
+   if(!root.isConnected)return;
+   const blocked=root.querySelector("[data-act=apply],[data-act=next],.wj-wrong")||
+     Array.from(root.querySelectorAll("textarea")).some(e=>e.value)||root.contains(document.activeElement)&&document.activeElement.matches("textarea,input[type=file]");
+   if(blocked){
+     const work=root.querySelector("[data-work]");
+     if(!work.querySelector("[data-cloud-note]")){
+       const note=document.createElement("p");note.dataset.cloudNote="1";
+       note.textContent="已收到其他设备的进度。保留当前作答，重新打开可查看更新。";work.prepend(note);
+     }
+     return;
+   }
+   const old=root.querySelector("[data-day]")?.value;
+   if(section==="report")report(root,LearningHub.focusRole());
+   else if(section==="sprint"){
+     sprint(root,LearningHub.focusRole());
+     const sel=root.querySelector("[data-day]");
+     if(old&&sel?.options[+old]){sel.value=old;sel.dispatchEvent(new Event("change"))}
+   }else mount(root,query);
+ };
  if(section==="report")return report(root,p);
  if(section==="sprint")return sprint(root,p);
  const isCase=section==="workshop";
@@ -527,5 +552,126 @@ function mount(root,query){
  if(isCase&&p)ordered.sort((a,b)=>Number(!!priorities[p.id]?.includes(b[0]))-Number(!!priorities[p.id]?.includes(a[0])));
  root.querySelector("[data-work]").innerHTML=(item===undefined&&query.item?"<p>此练习暂不可用，请重新选择。</p>":"")+(isCase&&p?"<p>优先显示与 "+esc(p.name)+" 相关的场景</p>":"")+'<div class="wj-grid">'+ordered.map(tile).join("")+'</div>';
 }
-return {mount,oral};
+
+// Existing authenticated /me/learning practice records, one per activity URL.
+// Only validated task marks enter these rows. Never serialize the page URL,
+// browser storage wholesale, review text, snippets, file contents or credentials.
+const prefix="practices:";
+const owns=k=>typeof k==="string"&&/^practices:\/(?:learn(?:\?|$)|question\/)/.test(k);
+const routeURL="/learn?section=practice", goalURL="/learn";
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const live=key=>localStorage.getItem(key);
+const fromPrivate=d=>name=>d?.[name]??null;
+function capture(get=live){
+ const readAt=(i,d)=>JSON.parse(get(progressNames[i])||"null")??d;
+ const p=validateProgress({format:family,version:1,at:0,goal:"",practice:readAt(0,{}),attempts:readAt(1,{}),routes:readAt(2,{done:[],labs:[]})});
+ const focus=readAt(3,null);
+ if(focus!==null){
+   only(focus,["id","at"]);check(stamp(focus.at)&&(focus.id===""||LearningHub.routes.some(t=>t.id===focus.id)));
+   p.focus={id:focus.id,at:focus.at};
+ }
+ return p;
+}
+function asRows(p){
+ const rows=new Map();
+ const add=(url,marks)=>rows.set(prefix+url,{url,marks});
+ for(const [id,marks] of Object.entries(p.practice)){
+   const i=id.indexOf("-"),kind=id.slice(0,i),name=id.slice(i+1);
+   if(kind==="oral")add("/question/"+name+"?practice=oral",marks);
+   if(kind==="case")add(href("workshop",name),marks);
+   if(kind==="project")add(href("projects",name),marks);
+   if(kind==="sprint")add(href("sprint")+"&role="+name,marks);
+ }
+ for(const [id,marks] of Object.entries(p.attempts)){
+   const [q,mode]=id.split(":");add("/question/"+q+"?lab="+mode,marks);
+ }
+ if(p.routes.done.length||p.routes.labs.length||p.explicitRoutes)add(routeURL,p.routes);
+ if(p.focus)add(goalURL,p.focus);
+ return rows;
+}
+function fromRows(rows){
+ const p={practice:{},attempts:{},routes:{done:[],labs:[]}};
+ for(const [key,row] of rows){
+   only(row,["url","marks"]);check(owns(key)&&prefix+row.url===key&&record(row.marks));
+   const {url,marks}=row;
+   let m;
+   if(url===routeURL)p.routes=marks;
+   else if(url===goalURL)p.focus=marks;
+   else if((m=/^\/question\/([1-9]\d{0,7})\?practice=oral$/.exec(url)))p.practice["oral-"+m[1]]=marks;
+   else if((m=/^\/question\/([1-9]\d{0,7})\?lab=(1|case|code)$/.exec(url)))p.attempts[m[1]+":"+m[2]]=marks;
+   else if((m=/^\/learn\?section=(workshop|projects)&item=([a-z0-9-]+)$/.exec(url)))p.practice[(m[1]==="projects"?"project-":"case-")+m[2]]=marks;
+   else if((m=/^\/learn\?section=sprint&role=([a-z0-9-]+)$/.exec(url)))p.practice["sprint-"+m[1]]=marks;
+   else throw Error("unknown practice");
+ }
+ const values=[p.practice,p.attempts,p.routes,p.focus];
+ const clean=capture(n=>JSON.stringify(values[progressNames.indexOf(n)]));
+ clean.explicitRoutes=rows.has(prefix+routeURL);
+ return clean;
+}
+function reconcileMarks(url,local,remote,was){
+ if(!remote||!local||same(local,was)||same(local,remote))return remote;
+ if(same(remote,was))return local;
+ const a=local.marks,b=remote.marks,c=was?.marks;
+ // Three-way set merge keeps independent ticks and intentional unticks.
+ const changedSet=(x=[],y=[],z=[])=>union(x,y).filter(i=>!z.includes(i)||(x.includes(i)&&y.includes(i)));
+ const latest=a.at>b.at?a:b;
+ let marks=latest;
+ if(url===routeURL)marks={done:changedSet(a.done,b.done,c?.done),labs:union(a.labs,b.labs)};
+ else if(url.startsWith(href("sprint")+"&")){
+   marks={total:!c||c.total===a.total?b.total:a.total};
+   for(const key of ["d1","d3","d7","d30"])if(a[key]||b[key])marks[key]=changedSet(a[key],b[key],c?.[key]);
+ }else if(url.startsWith(href("projects")+"&"))marks={...latest,tested:union(a.tested,b.tested)};
+ else if(url.startsWith(href("workshop")+"&")){
+   const ahead=a.step===b.step?latest:a.step>b.step?a:b;
+   marks={...ahead,misses:union(a.misses,b.misses),complete:a.complete||b.complete};
+ }else if(url.startsWith("/question/")&&url.includes("?lab="))marks={...latest,count:Math.max(a.count,b.count)};
+ return {url,marks};
+}
+const snapshotKeys=get=>progressNames.map(get);
+function updatesFor(dest,origin){
+ const pairs=[dest.practice,dest.attempts,dest.routes,dest.focus];
+ return pairs.map((x,i)=>same(x,[origin.practice,origin.attempts,origin.routes,origin.focus][i])?undefined:x===undefined?null:JSON.stringify(x));
+}
+function mergeGuest(guest,dest){
+ const before=capture(fromPrivate(dest)),a=asRows(before),b=asRows(capture(fromPrivate(guest)));
+ for(const [k,v] of b)a.set(k,reconcileMarks(v.url,a.get(k),v));
+ const result={...dest};
+ updatesFor(fromRows(a),before).forEach((v,i)=>{if(v!==undefined)result[progressNames[i]]=v});
+ return result;
+}
+function changes(state){
+ const p=capture(),base=state.activityBase||{},diff=[];
+ p.explicitRoutes=Object.hasOwn(base,prefix+routeURL)&&live(progressNames[2])!==null;
+ for(const [key,value] of asRows(p))if(JSON.stringify(value)!==base[key])diff.push({key,value});
+ // Missing local data is not a request to erase the other devices' records.
+ return diff;
+}
+function stage(state,incoming){
+ const baseline={...state.activityBase},remote=new Map();
+ for(const [k,v] of incoming)if(owns(k)){remote.set(k,v);incoming.delete(k)}
+ if(!remote.size)return null;
+ const raw=snapshotKeys(live),before=capture(),rows=asRows({...before,explicitRoutes:!!baseline[prefix+routeURL]&&raw[2]!==null});
+ // Normalize the whole batch before touching storage or the acknowledged cursor.
+ const checked=asRows(fromRows(new Map([...remote].filter(([,v])=>v!==null))));
+ for(const [k,v] of remote){
+   const r=checked.get(k),prev=baseline[k]&&JSON.parse(baseline[k]);
+   check(v===null||!!r);
+   const text=r?JSON.stringify(r):null;
+   if(state.pending?.[k]!==text){
+     const next=reconcileMarks(k.slice(prefix.length),rows.get(k),r,prev);
+     if(next)rows.set(k,next);else rows.delete(k);
+   }
+   if(r)baseline[k]=text;else delete baseline[k];
+ }
+ const next=fromRows(rows),edits=updatesFor(next,before);
+ state.activityBase=baseline;
+ return {changed:edits.some(v=>v!==undefined),apply(write){
+   check(same(raw,snapshotKeys(live)));
+   edits.forEach((value,i)=>{if(value!==undefined)write(progressNames[i],value)});
+ }};
+}
+const cloud={owns,changes,stage,mergeGuest};
+
+
+return {mount,oral,cloud};
 })();

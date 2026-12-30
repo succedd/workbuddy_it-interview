@@ -3578,7 +3578,7 @@
           const id=q.id+":"+kind;
           const all=JSON.parse(localStorage.getItem("iti_attempt_v1")||"{}");
           all[id]={passed:!!ev.detail.ok,at:Date.now(),count:(Number(all[id]?.count)||0)+1};
-          localStorage.setItem("iti_attempt_v1",JSON.stringify(all));
+          localStorage.setItem("iti_attempt_v1",JSON.stringify(all));window.Account?.learningChanged();
         }catch(_){}
       });
       slot.style.scrollMarginTop="86px";

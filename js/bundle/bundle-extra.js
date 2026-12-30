@@ -1269,7 +1269,7 @@ window.createLearningSync = function (account) {
     if (!nat(value.questionId) || value.questionId === 0) weakError("ID");
     if (!nat(value.createdAt) || value.createdAt === 0) weakError("CREATED");
     if (value.marked != null && (typeof value.marked !== "string" || value.marked.length > 32)) weakError("MARKED");
-    if (value.box != null && (!nat(value.box) || value.box >= Services.EBBS.length)) weakError("BOX");
+    if (value.box != null && (!nat(value.box) || value.box >= (window.Services?.EBBS?.length ?? 8))) weakError("BOX");
     for (const [name,issue] of [["dueAt","DUE"],["updatedAt","UPDATED"],["lastOkAt","LASTOK"]])
       if (value[name] != null && !nat(value[name])) weakError(issue);
     if (value.title != null && typeof value.title !== "string") weakError("TITLE");
@@ -1286,7 +1286,14 @@ window.createLearningSync = function (account) {
   const fail = code => { const error = new Error("同步未获确认"); error.syncCode = code; throw error; };
   const kinds = new Set(Object.keys(data.empty()));
   const kindCode = kind => kinds.has(kind) ? kind.toUpperCase() : "UNKNOWN";
-  const app = App._internals;
+  // Signed-in learning pages share the same database, lock and sync protocol
+  // without loading the question bank or constructing a full router.
+  const app = window.App?._internals || { pendingWrites:new Map(),stopLearning(){},
+    async refreshLearning(){await window.LearningHub?.refresh()} };
+  let cloud;
+  async function practice(){
+    return cloud ||= (await U.loadScript("ITIDrills","/js/drills.js")).cloud;
+  }
   let owner = current(), timer, running, runningToken, retry = 0, dirty = false, paused = false, switching = false, clearing = false;
   let message = owner === "guest" ? "仅保存在本机" : "等待同步";
 
@@ -1322,7 +1329,7 @@ window.createLearningSync = function (account) {
     db[table].hook("deleting", (key, row, tx) => { watch(key, tx); });
   }
 
-  // 这些值与账号一起切换，但不随学习记录上传。
+  // 切换时隔离浏览器原始值。仅白名单内的练习标记参与同步，其他值只在本机存储。
   const privateKeys = ["iti_drills_v1","iti_attempt_v1","iti_drills_last_v1","iti_focus_v1","iti_learn_hub_v1","iti_chosen_topics_v1",
     "last_question","iti_daily_extra","iti_weekly_log","grade_hist_v1","variant_stats_v1",
     "search_history","iti_saved_filters_v1","local_stats", "iti_answer_view_v1", "iti_feedback_tickets", "iti_plan_budget_v1", "iti_mock_depth_private_v1"];
@@ -1345,12 +1352,14 @@ window.createLearningSync = function (account) {
       const privateData = Object.fromEntries([...keys].map(k => [k, localStorage.getItem(k)]));
       let result = next === owner ? local : destination.archive || data.empty();
       if (includeGuest && owner === "guest" && session) result = data.merge(result, local, false).result;
+      const mergePractice=next!==owner&&includeGuest&&owner==="guest"&&session;
+      const targetPrivate=mergePractice?(await practice()).mergeGuest(privateData,destination.privateData):destination.privateData;
       await data.replace(local, result, async write => {
         if (owner !== current() || account.getToken() !== previousToken) throw new Error("账号已切换");
         if (next !== owner) {
           if (erase) await store.delete(owner);
           else await store.put({ ...source, archive: local, privateData });
-          for (const key of keys) write(key, destination.privateData?.[key] ?? null);
+          for (const key of keys) write(key, targetPrivate?.[key] ?? null);
           if (result.summaries.length) {
             const stats = JSON.parse(destination.privateData?.local_stats || "null") || { total: 0, daily: {}, views: {} };
             write("local_stats", JSON.stringify({ ...stats, quizzes: result.summaries }));
@@ -1448,6 +1457,7 @@ window.createLearningSync = function (account) {
     if (!updates.size && state.epoch === epoch && state.cursor === cursor && !state.pending) return true;
     const local = await data.snapshot();
     guard(token);
+    const activity=cloud.stage(state,updates);
     const result = { ...local }, groups = new Map();
     const changedKeys = new Set();
     for (const [key, value] of updates) {
@@ -1495,17 +1505,20 @@ window.createLearningSync = function (account) {
       JSON.stringify(oldQuarantine) !== JSON.stringify(weakQuarantine);
     Object.assign(state, { cursor, epoch, weakQuarantine });
     delete state.pending;
-    if (changed) {
-      data.order(result);
+    if (changed || activity?.changed) {
+      if(changed)data.order(result);
       for (const kind of ["quizzes","mocks"]) {
         const kept = new Set(result[kind].map(r => keyOf(kind, r)));
         for (const row of local[kind]) if (!kept.has(keyOf(kind, row))) changedKeys.add(keyOf(kind, row));
       }
-      await data.replace(local, result, async () => {
+      await data.replace(local, result, async write => {
         guard(token);
+        activity?.apply(write);
         await store.put(state);
+        guard(token);
       });
-      await app.refreshLearning(true, [...groups.keys()], changedKeys);
+      if(activity?.changed)window.dispatchEvent(new Event("iti:practice-merged"));
+      if(changed)await app.refreshLearning(true, [...groups.keys()], changedKeys);
     } else if (advance) await store.put(state);
     return true;
   }
@@ -1557,6 +1570,7 @@ window.createLearningSync = function (account) {
     }
     // 无法完整解析本机快照时，不能推断未找到的云端条目已被用户删除。
     if (!incomplete) for (const key of remaining) if (!held.has(key)) changes.push({ key, value: null });
+    changes.push(...cloud.changes(state));
     const encoder = new TextEncoder();
     for (let i = 0; i < changes.length;) {
       const batch = [];
@@ -1580,8 +1594,9 @@ window.createLearningSync = function (account) {
           uint(reply.cursor) <= state.cursor) fail("WRITE-VERSION");
       state.cursor = uint(reply.cursor);
       for (const [key, value] of Object.entries(state.pending)) {
-        if (value == null) delete state.base[key];
-        else state.base[key] = value;
+        const base=cloud.owns(key)?(state.activityBase||={}):state.base;
+        if (value == null) delete base[key];
+        else base[key] = value;
       }
       delete state.pending;
       await store.put(state);
@@ -1604,6 +1619,8 @@ window.createLearningSync = function (account) {
       status("云端已清空，同步已暂停");
       return false;
     }
+    await practice();
+    guard(token);
     for (let n = 0; n < 3; n++) {
       if (!await pull(state, token)) return false;
       try { await push(state, token); return true; }
@@ -1699,6 +1716,10 @@ window.createLearningSync = function (account) {
     return sync();
   }
   window.addEventListener("storage", event => {
+    if(!switching&&["iti_drills_v1","iti_learn_hub_v1","iti_focus_v1","iti_attempt_v1"].includes(event.key)&&owner===current()){
+      window.dispatchEvent(new Event("iti:practice-merged"));
+      schedule();
+    }
     if (!switching && (event.key === "acc_token" || event.key === null ||
         (event.key === "acc_user" && owner !== current()))) {
       clearTimeout(timer);
@@ -1708,6 +1729,7 @@ window.createLearningSync = function (account) {
     }
   });
   window.addEventListener("online", sync);
+  window.addEventListener("pageshow",e=>{if(e.persisted&&matches(account.getToken()))sync()});
   window.addEventListener("offline", () => { if (matches(account.getToken()) && !paused) status("离线，联网后自动同步"); });
   window.addEventListener("focus", sync);
   document.addEventListener("visibilitychange", () => {
@@ -2269,15 +2291,15 @@ window.createLearningSync = function (account) {
           <p style="text-align:right;margin:-2px 0 8px"><a href="#" id="acc-forgot" style="font-size:13px">忘记密码？</a></p>
           <label class="field" id="nick-row" style="display:none"><span>昵称（可选）</span><input id="acc-nick" type="text" /></label>
           <div id="acc-ts" style="margin:12px 0"></div>
-          <label id="guest-option" hidden style="font-size:13px"><input type="checkbox" id="acc-guest"> 合并本机游客记录（含批注和回答）</label>
+          <label id="guest-option" hidden style="font-size:13px"><input type="checkbox" id="acc-guest"> 合并本机游客记录（含实战进度、批注和回答）</label>
           <button class="btn btn-primary full" id="acc-go" style="margin-top:8px">注 册</button>
           <div id="acc-out" style="margin-top:12px;color:#DC2626;font-size:13px"></div>
-          <p class="muted" style="font-size:12px;margin-top:14px">登录后自动同步学习进度、批注和小测回答。<a href="/privacy">隐私政策</a></p>
+          <p class="muted" style="font-size:12px;margin-top:14px">登录后自动同步实战与冲刺进度、题库记录、批注和小测回答。<a href="/privacy">隐私政策</a></p>
         `}
-        <div class="pill-row" style="margin-top:14px"><a href="/learn?section=report" class="btn btn-sm">实战与冲刺 · 跨设备合并</a></div>
+        <div class="pill-row" style="margin-top:14px"><a href="/learn?section=report" class="btn btn-sm">实战与冲刺 · 自动同步与备份</a></div>
         <div id="learning-data" style="margin-top:14px;border-top:1px solid rgba(128,128,128,.25);padding-top:14px">
           <div style="font-weight:600;font-size:14px">${user ? "本机学习记录" : "游客学习记录"}</div>
-          <p class="muted" style="font-size:12px;margin-top:4px">题库记录包含批注和小测回答，未经加密，请妥善保管。实战与冲刺使用上方单独入口，切换账号前可先导出。</p>
+          <p class="muted" style="font-size:12px;margin-top:4px">题库记录包含批注和小测回答，未经加密，请妥善保管。登录后实战和冲刺随账号自动同步。需要单独备份时，请使用上方入口。</p>
           <div class="pill-row" style="margin-top:10px">
             <button class="btn btn-sm" id="learning-export">${U.icon("download")} 导出记录</button>
             <button class="btn btn-sm" id="learning-import">${U.icon("upload")} 导入记录</button>
@@ -2345,11 +2367,12 @@ window.createLearningSync = function (account) {
           const state = await DB.db.learningSync.get(String(user.id));
           const data = LearningData.empty();
           for (const [key, value] of Object.entries(state.base)) data[key.split(":")[0]].push(JSON.parse(value));
-          const payload = { format: "itinterview-learning", version: 1, at: Date.now(), data,
+          const activities=Object.values(state.activityBase||{}).map(v=>JSON.parse(v));
+          const payload = { format: "itinterview-learning", version: 1, at: Date.now(), data, activities,
             account: { email: user.email || "", nick: user.nick || "", role: user.role || "user" } };
           U.download("it-interview-my-data.json", JSON.stringify(payload, null, 2), "application/json");
           out.style.color = "#16A34A";
-          out.textContent = `已导出账号信息和 ${Object.keys(state.base).length} 条学习记录。文件未经加密，请妥善保管。`;
+          out.textContent = `已导出账号信息和 ${Object.keys(state.base).length+activities.length} 条学习记录。文件未经加密，请妥善保管。`;
         } catch (e) {
           out.style.color = "#DC2626"; out.textContent = "导出失败：" + e.message;
         }
@@ -2403,7 +2426,8 @@ window.createLearningSync = function (account) {
 
     const option = $("#guest-option");
     LearningData.snapshot().then(data => {
-      if (option.isConnected) option.hidden = !Object.values(data).some(rows => rows.length);
+      if (option.isConnected) option.hidden = !Object.values(data).some(rows => rows.length)&&
+        !["iti_drills_v1","iti_learn_hub_v1","iti_focus_v1","iti_attempt_v1"].some(k=>localStorage.getItem(k));
     }).catch(() => {});
     let mode = "reg";
     const nickRow = $("#nick-row"), goBtn = $("#acc-go"), out = $("#acc-out");
@@ -2556,7 +2580,7 @@ window.createLearningSync = function (account) {
   // 真实已有会话仍在启动后校验身份与权限；没有会话的匿名用户不探测账户服务。
   // 自动同步及登录/统计的真实需求通过 ensureEndpoints 复用缓存配置。
   try {
-    if (A.getToken()) A.refreshMe().then(function (ok) { if (ok && window.App && App.onAccountRefreshed) App.onAccountRefreshed(); }).catch(function () {});
+    if (window.App && A.getToken()) A.refreshMe().then(function (ok) { if (ok && window.App && App.onAccountRefreshed) App.onAccountRefreshed(); }).catch(function () {});
   } catch (_) {}
 
   window.Account = A;

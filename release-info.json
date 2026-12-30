@@ -1,8 +1,23 @@
 {
-  "version": "20261230f",
-  "previous": "20261230e",
-  "date": "2026-12-30",
+  "version": "20261231a",
+  "previous": "20261230f",
+  "date": "2026-12-31",
   "records": [
+    {
+      "id": "practice-sync",
+      "date": "2026-12-31",
+      "version": "20261231a",
+      "category": "learn",
+      "type": "feature",
+      "featured": true,
+      "title": "实战云同步",
+      "summary": "登录后换设备接着练。",
+      "href": "/learn",
+      "changes": [
+        "实战进度随账号自动同步。",
+        "离线练习，联网后自动合并。"
+      ]
+    },
     {
       "id": "oral",
       "date": "2026-12-30",

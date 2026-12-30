@@ -455,6 +455,8 @@ asyncio.run(main())
 # The advanced local network suite is deliberately isolated from the whole-site
 # fixture and makes no external probes or account requests.
 import sys
+# Replay two independent synthetic devices on every production deployment.
+subprocess.run([sys.executable,"tools/practice-sync-browser.py"],cwd=ROOT,check=True,env=os.environ.copy())
 subprocess.run([sys.executable,"tools/network-pro-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4578"})
 subprocess.run([sys.executable,"tools/navigation-recovery-browser.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4579"})
 subprocess.run([sys.executable,"tools/navigation-recovery-roundtrip.py"],cwd=ROOT,check=True,env={**os.environ,"ITI_CI_PORT":"4580"})
