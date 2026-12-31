@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="iti-recorder-version" content="20261231a">
+<meta name="iti-recorder-version" content="20261231b">
 <meta name="description" content="免费的浏览器在线录屏，录制屏幕、窗口或标签页，可选系统声音与麦克风，本地保存，无需上传。">
 <title>在线录屏 · IT工具 · IT智汇</title>
 <!-- ITI_RECORDER_ASSETS -->
 <link rel="canonical" href="https://itinterview.com.cn/tools/screen-recorder">
-<link rel="stylesheet" href="/css/recorder-runtime.css?v=20261231a">
-<script src="/js/recorder-runtime.js?v=20261231a" defer></script>
+<link rel="stylesheet" href="/css/recorder-runtime.css?v=20261231b">
+<script src="/js/recorder-runtime.js?v=20261231b" defer></script>
 </head>
 <body>
 <header class="sr-nav">
@@ -37,7 +37,7 @@
       </div>
       <div class="sr-audio">
         <h3>录制声音</h3>
-        <label class="sr-check"><input id="sr-system" type="checkbox" checked><span>系统 / 标签页声音<small>浏览器共享窗口中仍需允许共享音频。</small></span></label>
+        <label class="sr-check"><input id="sr-system" type="checkbox" checked><span>系统 / 标签页声音<small>建议先试录，回放确认声音。浏览器共享窗口中仍需允许共享音频。</small></span></label>
         <label class="sr-check"><input id="sr-mic" type="checkbox"><span>麦克风<small>用于讲解，默认关闭。</small></span></label>
       </div>
       <div class="sr-field"><label for="sr-quality">画面质量</label><select id="sr-quality"><option value="720">720P · 轻量</option><option value="1080" selected>1080P · 推荐</option><option value="native">原始尺寸 · 更大文件</option></select><small>根据共享窗口与浏览器实际能力调整，不强制放大画面。</small></div>
@@ -59,6 +59,7 @@
       <div class="sr-studio-head"><h2 id="sr-studio-title">录制预览</h2><span class="sr-state" data-phase="idle" id="sr-state">准备就绪</span></div>
       <div class="sr-control-bar" id="sr-control-bar">      <div class="sr-actions" aria-label="录制控制">
         <button type="button" class="sr-primary" id="sr-start"><span class="sr-dot" aria-hidden="true"></span> 开始录制</button>
+        <button id="sr-test" class="sr-button" type="button" title="按当前设置录制五秒，然后试听和检查画面">试录 5 秒</button>
         <button type="button" class="sr-button" id="sr-cancel" hidden>取消请求</button>
         <button type="button" class="sr-button" id="sr-pause" hidden>暂停</button>
         <button type="button" class="sr-button" id="sr-resume" hidden>继续</button>

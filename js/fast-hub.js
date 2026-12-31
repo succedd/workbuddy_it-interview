@@ -7,7 +7,7 @@
   if (!["portal","learn","ai","interview","tools","updates","docs"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main||!topbar||!footer) return;
-  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector))?\/?$/;
+  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?$/;
   const modules={qingjian:["QingJianGuide","/js/qingjian.js"],"html-runner":["HtmlRunner","/js/html-runner.js"],"video-ratio":["VideoRatio","/js/video-ratio.js"]};
   const labels={qingjian:"清鉴", "html-runner":"HTML 在线运行", "video-ratio":"视频比例转换"};
   const standalone=page!=="interview";

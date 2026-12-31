@@ -1,8 +1,23 @@
 {
-  "version": "20261231a",
-  "previous": "20261230f",
+  "version": "20261231b",
+  "previous": "20261231a",
   "date": "2026-12-31",
   "records": [
+    {
+      "id": "tool-tasks",
+      "date": "2026-12-31",
+      "version": "20261231b",
+      "category": "tools",
+      "type": "feature",
+      "featured": true,
+      "title": "工具与通用提示词",
+      "summary": "按问题直达工具。",
+      "href": "/tools",
+      "changes": [
+        "新增日志脱敏、时间线和估算工具。",
+        "支持通用写作、总结与方案比较。"
+      ]
+    },
     {
       "id": "practice-sync",
       "date": "2026-12-31",

@@ -557,11 +557,19 @@ function mount(root,query){
 // Only validated task marks enter these rows. Never serialize the page URL,
 // browser storage wholesale, review text, snippets, file contents or credentials.
 const prefix="practices:";
-const owns=k=>typeof k==="string"&&/^practices:\/(?:learn(?:\?|$)|question\/)/.test(k);
+const owns=k=>k==="practices:/tools"||typeof k==="string"&&/^practices:\/(?:learn(?:\?|$)|question\/)/.test(k);
 const routeURL="/learn?section=practice", goalURL="/learn";
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const live=key=>localStorage.getItem(key);
 const fromPrivate=d=>name=>d?.[name]??null;
+// Preference rows contain only catalog ids and an enumerated aspect ratio.
+const syncNames=[...progressNames,"iti_tool_pins_v1","iti_video_default_ratio_v1"];
+const allowedTools=new Set("log-redact timeline vram capacity cron ai-selector prompt-generator config-diff network-toolbox screen-recorder video-ratio html-runner json text base64 url timestamp qingjian".split(" "));
+const allowedRatios=new Set(["","9:16","16:9","16:10","3:4","4:5","1:1","6:7","4:3","21:9"]);
+function prefs(pins,ratio){
+ check(Array.isArray(pins)&&pins.length<=allowedTools.size&&pins.every(s=>allowedTools.has(s))&&allowedRatios.has(ratio));
+ return {pins:[...new Set(pins)],ratio};
+}
 function capture(get=live){
  const readAt=(i,d)=>JSON.parse(get(progressNames[i])||"null")??d;
  const p=validateProgress({format:family,version:1,at:0,goal:"",practice:readAt(0,{}),attempts:readAt(1,{}),routes:readAt(2,{done:[],labs:[]})});
@@ -569,6 +577,10 @@ function capture(get=live){
  if(focus!==null){
    only(focus,["id","at"]);check(stamp(focus.at)&&(focus.id===""||LearningHub.routes.some(t=>t.id===focus.id)));
    p.focus={id:focus.id,at:focus.at};
+ }
+ const pins=get(syncNames[4]),ratio=get(syncNames[5]);
+ if(pins!=null||ratio!=null){
+   try{p.tools=prefs(JSON.parse(pins??"[]"),ratio??"")}catch{/* Invalid local preferences cannot prevent study sync. */}
  }
  return p;
 }
@@ -587,6 +599,7 @@ function asRows(p){
  }
  if(p.routes.done.length||p.routes.labs.length||p.explicitRoutes)add(routeURL,p.routes);
  if(p.focus)add(goalURL,p.focus);
+ if(p.tools)add("/tools",p.tools);
  return rows;
 }
 function fromRows(rows){
@@ -595,7 +608,8 @@ function fromRows(rows){
    only(row,["url","marks"]);check(owns(key)&&prefix+row.url===key&&record(row.marks));
    const {url,marks}=row;
    let m;
-   if(url===routeURL)p.routes=marks;
+   if(url==="/tools"){only(marks,["pins","ratio"]);p.tools=prefs(marks.pins,marks.ratio)}
+   else if(url===routeURL)p.routes=marks;
    else if(url===goalURL)p.focus=marks;
    else if((m=/^\/question\/([1-9]\d{0,7})\?practice=oral$/.exec(url)))p.practice["oral-"+m[1]]=marks;
    else if((m=/^\/question\/([1-9]\d{0,7})\?lab=(1|case|code)$/.exec(url)))p.attempts[m[1]+":"+m[2]]=marks;
@@ -605,7 +619,7 @@ function fromRows(rows){
  }
  const values=[p.practice,p.attempts,p.routes,p.focus];
  const clean=capture(n=>JSON.stringify(values[progressNames.indexOf(n)]));
- clean.explicitRoutes=rows.has(prefix+routeURL);
+ clean.explicitRoutes=rows.has(prefix+routeURL);if(p.tools)clean.tools=p.tools;
  return clean;
 }
 function reconcileMarks(url,local,remote,was){
@@ -616,7 +630,8 @@ function reconcileMarks(url,local,remote,was){
  const changedSet=(x=[],y=[],z=[])=>union(x,y).filter(i=>!z.includes(i)||(x.includes(i)&&y.includes(i)));
  const latest=a.at>b.at?a:b;
  let marks=latest;
- if(url===routeURL)marks={done:changedSet(a.done,b.done,c?.done),labs:union(a.labs,b.labs)};
+ if(url==="/tools")marks=prefs(changedSet(a.pins,b.pins,c?.pins),c&&a.ratio===c.ratio?b.ratio:(!c&&!a.ratio?b.ratio:a.ratio));
+ else if(url===routeURL)marks={done:changedSet(a.done,b.done,c?.done),labs:union(a.labs,b.labs)};
  else if(url.startsWith(href("sprint")+"&")){
    marks={total:!c||c.total===a.total?b.total:a.total};
    for(const key of ["d1","d3","d7","d30"])if(a[key]||b[key])marks[key]=changedSet(a[key],b[key],c?.[key]);
@@ -627,16 +642,18 @@ function reconcileMarks(url,local,remote,was){
  }else if(url.startsWith("/question/")&&url.includes("?lab="))marks={...latest,count:Math.max(a.count,b.count)};
  return {url,marks};
 }
-const snapshotKeys=get=>progressNames.map(get);
+const snapshotKeys=get=>syncNames.map(get);
 function updatesFor(dest,origin){
  const pairs=[dest.practice,dest.attempts,dest.routes,dest.focus];
- return pairs.map((x,i)=>same(x,[origin.practice,origin.attempts,origin.routes,origin.focus][i])?undefined:x===undefined?null:JSON.stringify(x));
+ const edits=pairs.map((x,i)=>same(x,[origin.practice,origin.attempts,origin.routes,origin.focus][i])?undefined:x===undefined?null:JSON.stringify(x));
+ if(!same(dest.tools,origin.tools))edits.push(dest.tools?JSON.stringify(dest.tools.pins):null,dest.tools?.ratio??null);
+ return edits;
 }
 function mergeGuest(guest,dest){
  const before=capture(fromPrivate(dest)),a=asRows(before),b=asRows(capture(fromPrivate(guest)));
  for(const [k,v] of b)a.set(k,reconcileMarks(v.url,a.get(k),v));
  const result={...dest};
- updatesFor(fromRows(a),before).forEach((v,i)=>{if(v!==undefined)result[progressNames[i]]=v});
+ updatesFor(fromRows(a),before).forEach((v,i)=>{if(v!==undefined)result[syncNames[i]]=v});
  return result;
 }
 function changes(state){
@@ -667,7 +684,7 @@ function stage(state,incoming){
  state.activityBase=baseline;
  return {changed:edits.some(v=>v!==undefined),apply(write){
    check(same(raw,snapshotKeys(live)));
-   edits.forEach((value,i)=>{if(value!==undefined)write(progressNames[i],value)});
+   edits.forEach((value,i)=>{if(value!==undefined)write(syncNames[i],value)});
  }};
 }
 const cloud={owns,changes,stage,mergeGuest};

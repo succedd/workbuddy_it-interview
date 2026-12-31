@@ -9,7 +9,7 @@ const fields=[
  ["rules","约束条件","边界、风险、权限、禁止事项、未知如何处理",1800],
  ["format","输出格式","例如：分点、表格、JSON 字段、验收清单",1500]
 ];
-const categories=["运维排障","开发与代码","测试与质量","网络与安全","数据库","学习与面试","AI 应用","办公与文档"];
+const categories=["通用问答","通用写作","客户与工单","运维排障","开发与代码","测试与质量","网络与安全","数据库","学习与面试","AI 应用","办公与文档"];
 const sources=[
  ["OpenAI · 提示词工程","https://developers.openai.com/api/docs/guides/prompt-engineering","明确分节、提供上下文与示例，按代表性输入验证"],
  ["Anthropic · 提示词工程","https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview","先确定成功标准，再用实际样本评价结果"],
@@ -137,6 +137,17 @@ const templates=[
  "不虚构页面按钮或截图；注明适用版本；危险命令只给授权/隔离场景说明；未知项明确标记。",
  "用途与适用人群｜准备事项｜逐步操作及期望结果｜异常排查｜限制与隐私")
 ];
+templates.push(
+ make("general","通用问答","通用问答","把一个想法变成有条理、能落地的提问。","熟悉这一主题的顾问","我想弄清一个问题并作出判断","先给直接答案，再解释理由，最后列出我能马上做的事","写下你的问题、现状、目标和限制","缺少关键信息时先问最多三个问题。区分事实和推测，无法核实的内容请说明。","简短结论｜原因｜例子｜下一步"),
+ make("compare","通用问答","方案比较","按相同标准分析选择与取舍。","独立评估者","我有多个备选方案，担心遗漏隐性成本","按同一组标准比较，给出适用条件和推荐","候选方案、预算、时间、最看重的三个标准","不要编造价格和参数。说明什么条件会改变建议。","对比表｜主要取舍｜推荐与理由｜待确认项"),
+ make("plain","通用问答","通俗讲解","用生活例子解释复杂概念。","耐心的老师","我对这个领域没有基础","先讲解决什么问题，再讲原理，用一个反例解释误区","概念、使用场景、已有知识","首次出现术语时解释，说明类比不成立的地方","一句话概括｜例子｜原理｜练习和答案"),
+ make("rewrite","通用写作","改写与润色","保留原意，调整语气与篇幅。","中文编辑","文字需要发给特定读者","精简重复表达，调整语气，保留关键信息","原文、目标读者、语气、字数","不得改动数字、事实与承诺，不添加未提供的经历","改写成稿｜需要核对的内容"),
+ make("summary","通用写作","摘要与行动清单","从长文或会议记录提取要点。","记录整理人员","我需要快速把握材料的主要内容","按重要程度整理结论、分歧和行动项","粘贴已脱敏的材料","只根据原文，缺失的负责人和日期注明未定","摘要｜要点｜行动项｜待确认"),
+ make("translate","通用写作","翻译与校对","保留术语和格式，注明歧义。","双语编辑","为指定场景翻译材料","按目标语言自然表达，并核对专业术语","原文、目标语言、受众、术语表","保留数字、专有名词和段落结构，对歧义注明备选","译文｜歧义说明"),
+ make("reply","客户与工单","客户回复","写清影响范围和下一次沟通安排。","技术支持工程师","客户反馈异常，正在跟进","写一段可直接发给客户的进展说明","已核实现象、范围、进展、后续安排","不猜测根因、不承诺未经确认的恢复时间，不透露内部信息","当前影响｜已做工作｜下一步｜下次沟通"),
+ make("ticket","客户与工单","工单整理与交接","补齐问题描述和交接事项。","值班工程师","需要将处理中的工单交给下一班","说明已做过的检查、证据、未解决问题和负责人","已脱敏的时间线、报错和操作结果","未知信息标记待确认，区分假设与事实","现象｜影响｜证据｜处理记录｜待办"),
+ make("postmortem","客户与工单","故障复盘","根据证据整理时间线、恢复验证和改进项。","故障复盘主持人","故障已处理，需整理复盘材料","按时间还原事实并列出预防措施和验收方式","处理过程、监控、恢复时间和验证结果","不因时间相邻断定因果，未核实信息明确列出","影响范围｜时间线｜根因证据｜验证｜改进项")
+);
 const templateMap=new Map(templates.map(t=>[t.id,t]));
 const clean=v=>String(v??"").replace(/\r\n?/g,"\n").trim();
 function buildPrompt(values={}){
@@ -148,7 +159,7 @@ function searchTemplates(category="",query=""){
 }
 function mount(work,summary){
  work.innerHTML=`
- <section class="pt-workbench" aria-label="企业级提示词生成器">
+ <section class="pt-workbench" aria-label="通用与工作提示词生成器">
   <p class="pt-privacy">选模板或从空白开始，修改后复制到常用 AI。本页不调用模型，不上传或保存输入。请先移除密钥和隐私信息。</p>
   <section class="pt-panel pt-templates" aria-labelledby="pt-template-title">
    <div class="pt-section-head"><h3 id="pt-template-title">场景模板库 <small id="pt-total"></small></h3><span class="muted"><button type="button" class="btn" id="pt-blank">从空白开始</button></span></div>
@@ -212,7 +223,7 @@ function mount(work,summary){
  function cards(){
   if(!cardBox)return;
   cardBox.replaceChildren();
-  const order=["mock-interview","linux-performance","code-review","beginner-roadmap"];
+  const order=["general","rewrite","mock-interview","linux-performance"];
   const rank=t=>order.includes(t.id)?order.indexOf(t.id):99;
   const rows=clean(search.value)?results:results.slice().sort((a,b)=>rank(a)-rank(b));
   more.hidden=rows.length<=4;more.textContent=allCards?"收起模板":"查看全部 "+rows.length+" 个模板";
@@ -290,8 +301,9 @@ function mount(work,summary){
   replace({...t.values,background:"依据下方脱敏记录排查，未提供的环境和现象请先询问。",data},"",true);
   message("已带入脱敏摘要。请核对后再复制，关闭后不保留修改。");return;
  }
- const init=typeof location!=="undefined"&&new URLSearchParams(location.search).get("open")==="mock-interview"?templateMap.get("mock-interview"):templates[0];
- updateName(init.title);cat.value="";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");
+ const openId=typeof location!=="undefined"?new URLSearchParams(location.search).get("open"):"";
+ const init=templateMap.get(openId)||templates[0];
+ updateName(init.title);cat.value=templateMap.has(openId)&&openId!=="mock-interview"?init.category:"";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");
 }
 const service=Object.freeze({fields,categories,templates,sources,buildPrompt,searchTemplates,mount});
 if(typeof module!=="undefined"&&module.exports)module.exports=service;else root.ITLocalPrompt=service;

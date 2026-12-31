@@ -29,7 +29,7 @@ class Cloud:
   u=urlsplit(q.url)
   if u.netloc=='localhost:18602':
    name=u.path.lstrip('/')
-   f=D/('index.html' if name in ('','learn','account','question/2332','question/1') else name)
+   f=D/('index.html' if name.startswith('tools/') or name in ('','learn','account','question/2332','question/1') else name)
    if f.is_file() and D in f.resolve().parents:
     return r.fulfill(path=str(f),content_type=mimetypes.guess_type(f.name)[0] or "application/octet-stream")
    return r.fulfill(status=404,body="missing")
@@ -110,6 +110,17 @@ with sync_playwright() as w:
  assert a.evaluate('JSON.parse(localStorage.iti_drills_v1)["project-rag"].tested')==[0,1]
  assert 'do-not-upload' not in json.dumps(cloud.batches)
  print("PASS automatic multi-device project updates and draft isolation",flush=True)
+ a.goto(O+"/tools/log-redact")
+ a.locator("#wb-entry textarea").first.fill("do-not-upload")
+ ready(a)
+ a.locator(".tool-pin").click()
+ a.wait_for_function("window.Account.learningStatus()==='已同步' && localStorage.iti_tool_pins_v1")
+ ready(a)
+ assert cloud.rows['practices:/tools'][1]['marks']['pins']==['log-redact']
+ assert 'do-not-upload' not in json.dumps(cloud.batches)
+ b.goto(O+"/tools/log-redact")
+ expect(b.locator(".tool-pin")).to_have_attribute("aria-pressed","true",timeout=25000)
+ print("PASS catalog-only favorites across signed-in browsers",flush=True)
  visit(a,"/learn?section=sprint")
  a.locator('[data-duration="7"]').click()
  a.locator('[data-task="0"]').click()

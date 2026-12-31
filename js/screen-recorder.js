@@ -56,6 +56,7 @@ function view(next){
  const shown={idle:["start"],asking:["cancel"],selecting:["cancel"],countdown:["cancel"],recording:["pause","stop"],paused:["resume","stop"],stopping:[],ready:result?.url?["start","download"]:["start"]}[phase];
  for(const id of buttons)$(id).hidden=!shown.includes(id);
  $("start").disabled=!!unsupported||choosingFile;
+ if($("test")){$("test").hidden=!(phase==="idle"||phase==="ready")||!!staged;$("test").disabled=!!unsupported||choosingFile}
  $("start").innerHTML=phase==="ready"?"录下一段":'<span class="sr-dot" aria-hidden="true"></span> 开始录制';
  $("trim-open").hidden=phase!=="ready"||!result?.blob;
  if($("ratio"))$("ratio").hidden=phase!=="ready";
@@ -171,10 +172,10 @@ async function doCountdown(s){
  if(!$("countdown").checked)return true;
  view("countdown");for(let i=3;i>0;i--){if(!isActive(s))return false;$("control-clock").textContent=i+" 秒";text("共享已授权，"+i+" 秒后开始录制 · 可切换到演示窗口。");await wait(1000);}return isActive(s);
 }
-async function start(){
+async function start(trial=false){
  if(unsupported||!["idle","ready"].includes(phase)||choosingFile)return;
  if((result&&!result.downloaded||trimResult&&!trimResult.downloaded||trimUI?.busy())&&!confirm("当前原片/裁剪结果尚未保存，录下一段会清除当前预览，确定继续？"))return;
- let limit;try{limit=limitSeconds();}catch(e){text(e.message);return;}
+ let limit;try{limit=trial===true?5:limitSeconds();}catch(e){text(e.message);return;}
  dropResult();clearWarnings();resetUI();
  const s={generation:++generation,abort:new AbortController(),tracks:new Set(),meters:[],audio:null,crop:null,chunks:[],bytes:0,since:null,elapsed:0,limit,writer:staged,writeError:null,error:"",reason:"",finished:false,mime:"",trackInfo:"",soundInfo:"",warned:false,presetMime:F.choose(fmt.value,types)};
  staged=null;active=s;view("asking");text("请选择要共享的屏幕、窗口或标签页。");
@@ -333,7 +334,7 @@ $("trim-open").onclick=async()=>{
 $("trim-close").onclick=()=>releaseTrim();
 $("trim-download").onclick=e=>{if(!trimResult){e.preventDefault();return;}trimResult.downloaded=true;handleUnload();};
 $("download").onclick=e=>{if(!result?.url){e.preventDefault();return;}result.downloaded=true;handleUnload();text("已发起本段下载，请在浏览器下载记录中确认。");};
-$("start").onclick=start;$("cancel").onclick=()=>cancel();$("stop").onclick=()=>stop();
+$("start").onclick=()=>start();if($("test"))$("test").onclick=()=>start(true);$("cancel").onclick=()=>cancel();$("stop").onclick=()=>stop();
 $("pause").onclick=()=>{try{if(phase==="recording"&&active?.rec?.state==="recording")active.rec.pause();}catch(_){warn("无法暂停，请停止保存。");}};
 $("resume").onclick=()=>{try{if(phase==="paused"&&active?.rec?.state==="paused")active.rec.resume();}catch(_){warn("无法继续，请停止保存。");}};
 video.addEventListener("error",()=>{if(phase==="ready")warn("预览无法播放。请下载并用本机播放器验证。");});

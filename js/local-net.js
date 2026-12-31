@@ -438,7 +438,7 @@
       externalCard()+'<details class="ln-foot"><summary>计算依据与数据说明</summary>IANA 服务端口及特殊地址登记表、RFC 3021 / 4291 / 5952。输入和日志在离开页面后清除。</details></div>';
     const box=el.firstElementChild, find=(q,base=box)=>base.querySelector(q), all=(q,base=box)=>Array.from(base.querySelectorAll(q)), listeners=[];
     const listen=(name,fn)=>{box.addEventListener(name,fn);listeners.push([name,fn]);};
-    let active='',pager=null,disposed=false,favorites=[],pendingPort=false;
+    let active='',pager=null,disposed=false,favorites=[],pendingPort=false,pendingNumber=0;
     const proDisposers=new Map();
     try{favorites=safeFavoriteIds(JSON.parse(root.localStorage.getItem(favoriteKey)||'[]'));}catch{}
     const getButton=id=>find('[data-cat="'+id+'"],[data-pro-cat="'+id+'"]');
@@ -481,7 +481,7 @@
     function applyPort(){
       if(!pendingPort||active!=='proDiag')return;
       const purpose=find('#ln-pro-diag-purpose');
-      if(purpose){purpose.value='port';purpose.dispatchEvent(new Event('input',{bubbles:true}));pendingPort=false;}
+      if(purpose){if(pendingNumber){find('#ln-pro-diag-port').value=pendingNumber;pendingNumber=0}purpose.value='port';purpose.dispatchEvent(new Event('input',{bubbles:true}));pendingPort=false;}
     }
     function mountProfessional(id,section){
       if(disposed||!section.isConnected||section.dataset.proState==='loading'||section.dataset.proState==='ready')return;
@@ -588,6 +588,10 @@
       if(/^(子网掩码|掩码|网段计算|ip计算|cidr)$/.test(q))ids=['addr'];
       if(/^(丢包|延迟|ping|dns)$/.test(q))ids=['commands','logs','proDiag'];
       if(/^\d{1,5}$/.test(q)&&Number(q)<=65535)ids=['ports'];
+      if(/^(?:tcp)?\d{1,5}(?:端口)?(?:不通|没通|连不上|无法连接|连接失败|超时)$/.test(q)){
+        const number=Number(q.match(/\d+/)[0]);
+        if(number>0&&number<=65535){pendingNumber=number;openTool('proDiag',true);return;}
+      }
       if(q==='端口连通性'||q==='端口连不上？看排查步骤'){openTool('proDiag',true);return;}
       menu(ids,'搜索结果');
       find('.ln-external').hidden=!ext;find('.ln-nohits').hidden=!!ids.length||ext;
@@ -653,7 +657,7 @@
         if(ex){Object.entries(ex).forEach(([k,v])=>f.elements[k].value=v);render(f.dataset.tool);}}
     });
     const target=new URLSearchParams(root.location?.search||'').get('open');
-    if(Object.hasOwn(toolById,target))openTool(target);else search();
+    if(target==='carrier'){find('[data-search]').value='三网测速';search()}else if(Object.hasOwn(toolById,target))openTool(target);else search();
     function dispose(){disposed=true;proDisposers.forEach(fn=>{try{fn();}catch{}});proDisposers.clear();listeners.forEach(([n,f])=>box.removeEventListener(n,f));box.replaceChildren();if(box.parentNode===el)box.remove();if(el.__lnDispose===dispose)delete el.__lnDispose;}
     el.__lnDispose=dispose;return dispose;
   }

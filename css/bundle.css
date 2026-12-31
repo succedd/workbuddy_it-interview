@@ -3717,6 +3717,27 @@ html[data-theme=dark] .hub-site .iti-origin-self,html[data-theme=dark] .hub-site
 #journey .wj-tile{padding:14px;gap:4px}
 }
 
+
+/* Tool directory and task shortcuts */
+#hub-content:has(.tools-by-task) .hub-find{width:min(100%,480px);border-radius:12px;min-height:48px}
+#tool-shelf>div{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-block:9px}
+#tool-shelf .ts-hint{font-size:13px;color:var(--sub);margin-bottom:16px}
+#tool-shelf b{font-size:14px;margin-right:6px}
+#tool-shelf a,.tool-pin,.tool-other a,#tool-shelf button,.tool-paths a{background:var(--bg-elevated);border:1px solid var(--border);border-radius:9px;padding:7px 12px;font:inherit;font-size:14px;cursor:pointer;color:var(--primary-ink,var(--c-primary));line-height:1.55}
+#tool-shelf button{font-size:13px;padding:4px 9px}
+.tool-pin[aria-pressed=true]{background:var(--c-primary-50);border-color:var(--c-primary)}
+.tool-other{grid-column:1/-1}.tool-other a{display:inline-block}
+.tools-by-task .tool-group .hub-tool{height:auto;min-height:104px;gap:7px}
+.tools-by-task .hub-tool.hub-network-toolbox,.tools-by-task .hub-tool:has(.hub-network-toolbox){border-color:var(--c-primary);background:linear-gradient(120deg,var(--c-primary-50),var(--bg-elevated))}
+.tools-by-task .hub-tool:has(.hub-capacity){grid-column:1/-1}
+.tools-by-task .tool-group:has(.hub-json):has(.hub-html-runner){grid-row:auto}
+@media(min-width:1041px){.tools-by-task .tool-group:has(.hub-screen-recorder):has(.hub-video-ratio){grid-column:auto}.tools-by-task .tool-group:has(.hub-screen-recorder):has(.hub-video-ratio) .hub-tools{grid-template-columns:1fr}}
+.hub-time textarea{display:block;background:var(--bg-subtle);color:var(--text);width:100%;border-radius:8px;margin:10px 0;padding:10px;border:1px solid var(--border)}
+.hub-time textarea[hidden]{display:none}.hub-time summary{cursor:pointer}.hub-time output{overflow-wrap:anywhere}
+.tool-paths{display:flex;gap:8px;flex-wrap:wrap;margin:14px auto}
+.tool-paths a{font-size:13px}.tool-pin{margin-left:auto}
+@media(max-width:640px){.tool-pin{margin:0}.hub-head:has(.tool-pin){flex-wrap:wrap}.tools-by-task .tool-group .hub-tool{min-height:74px}.hub-time .hub-controls{flex-wrap:wrap}}
+
 /* ===== html-runner.css ===== */
 /* HTML runner: only loaded UI inside tool route; editor engine is lazy-loaded. */
 .hub-html-runner { color:#075b50; background:#d9f6ef; font:800 17px/1 var(--font-mono, monospace); }
@@ -3886,6 +3907,8 @@ html[data-theme=dark] .hub-video-ratio{background:#412966;color:#e2c8ff}
 .vr-ai-recommend.safe{color:#076750;background:#e2f6ef}
 #vr-ai-overlay{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #vr-ai-overlay[hidden]{display:none!important}
+
+.vr-multi{padding-block:14px}.vr-multi summary{font-weight:600;cursor:pointer}.vr-targets{display:flex;flex-wrap:wrap;gap:10px;margin-block:14px}.vr-targets label{display:flex;flex-direction:column;justify-content:end;align-items:center;border:1px solid var(--border);border-radius:10px;gap:6px;padding:6px;cursor:pointer}.vr-targets canvas{width:90px;height:95px;object-fit:contain;background:#182337}.vr-targets label:has(:checked){border-color:var(--c-primary)}#vr-saves a{display:block;margin-top:10px}#vr-short{margin-block:8px}
 
 /* ===== qingjian.css ===== */
 .qj {

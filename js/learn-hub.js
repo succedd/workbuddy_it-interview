@@ -333,9 +333,9 @@ window.LearningHub = (() => {
     }finally{loading=false}
   }
   if(typeof window.addEventListener==="function"){
-    window.addEventListener("online",()=>{if(!window.Account&&document.querySelector("#journey,#learn-routes,#learn-daily"))startSync()});
+    window.addEventListener("online",()=>{if(!window.Account&&document.querySelector("#journey,#learn-routes,#learn-daily,#hub-work,#tool-shelf"))startSync()});
     window.addEventListener("storage",e=>{
-      if(!window.Account&&(e.key==="acc_token"||e.key===null)&&document.querySelector("#journey,#learn-routes,#learn-daily"))location.reload();
+      if(!window.Account&&(e.key==="acc_token"||e.key===null)&&document.querySelector("#journey,#learn-routes,#learn-daily,#hub-work,#tool-shelf"))location.reload();
     });
     // A returning learner may only visit the homepage. Fetch after the first
     // paint so pending offline edits are also delivered on that visit.
@@ -417,5 +417,5 @@ window.LearningHub = (() => {
       (target||$("#learn-routes"))?.scrollIntoView({block:"start"});
     });
   }
-  return { syncHint, routes:paths, labIds:labs.map(l=>l.id), focusRole, resumePath, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
+  return { startSync, syncHint, routes:paths, labIds:labs.map(l=>l.id), focusRole, resumePath, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
 })();

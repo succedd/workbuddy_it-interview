@@ -89,7 +89,7 @@ async def prompt_generator(b):
  for k,v in values.items():await expect(p.locator('#pt-'+k)).to_have_value(v)
  expected='\n\n'.join('【'+label+'】\n'+v for label,v in zip(['角色','业务背景','任务目标','已知数据','约束条件','输出格式'],values.values()))
  await expect(p.locator('#pt-output')).to_have_value(expected);ok(True,'actual tool entry exact six-field owner example and preview')
- await expect(p.locator('#pt-total')).to_have_text('8 类 · 24 个')
+ await expect(p.locator('#pt-total')).to_have_text('11 类 · 33 个')
  await expect(p.locator('#pt-role')).to_be_hidden();await p.locator('#pt-advanced').click();await expect(p.locator('#pt-role')).to_be_visible()
  await p.locator('#pt-search').fill('模拟面试');await p.locator('[data-pt-id="mock-interview"]').click()
  await expect(p.locator('#pt-role')).to_have_value(re.compile('面试官'));await expect(p.locator('#pt-output')).to_have_value(re.compile('面试官'))
@@ -232,7 +232,7 @@ async def tool_journeys(b):
  ctrl('phase=current&fault=&clear=1');c,errs=await context(b,media=True)
  p=await page(c,'/tools','.tools-by-task a')
  directory=p.locator('.tools-by-task a')
- ids={'network-toolbox','config-diff','json','timestamp','base64','url','html-runner','prompt-generator','ai-selector','text','screen-recorder','video-ratio','qingjian'}
+ ids={'timeline','log-redact','vram','capacity','cron','network-toolbox','config-diff','json','timestamp','base64','url','html-runner','prompt-generator','ai-selector','text','screen-recorder','video-ratio','qingjian'}
  paths=await directory.evaluate_all("a=>a.map(e=>e.pathname.split('/').pop())")
  ok(len(paths)==len(ids) and set(paths)==ids,'all tool destinations retained exactly once')
  await p.locator('.tools-by-task a[href="/tools/ai-selector"]').click()
@@ -345,7 +345,7 @@ async def learning_journeys(b):
   await p.set_viewport_size(dict(width=360,height=800))
   await wait(p,"typeof document.querySelector('#hub-search')?.onsubmit==='function'")
   field=p.locator('#hub-search input')
-  for term,url in [('网站访问不了','/tools/network-toolbox?open=guide'),('443端口不通','/tools/network-toolbox?open=guide'),('DNS解析失败','/tools/network-toolbox?open=logs'),('Nginx 502','/learn?section=workshop&item=nginx'),('Pod Pending','/learn?section=workshop&item=pod'),('动手实验','/questions?lab=1'),('云运维面试实录','/practice/interviews'),('显存不足','/learn?section=workshop&item=gpu')]:
+  for term,url in [('网站访问不了','/tools/network-toolbox?open=guide'),('443端口不通','/tools/network-toolbox?open=proDiag&kind=port&port=443'),('DNS解析失败','/tools/network-toolbox?open=logs'),('Nginx 502','/learn?section=workshop&item=nginx'),('Pod Pending','/learn?section=workshop&item=pod'),('动手实验','/questions?lab=1'),('云运维面试实录','/practice/interviews'),('显存不足','/learn?section=workshop&item=gpu')]:
    await field.fill(term)
    await expect(p.locator('#hub-results a').first).to_have_attribute("href",url,timeout=10000)
   await p.locator('#hub-results a').first.click()
