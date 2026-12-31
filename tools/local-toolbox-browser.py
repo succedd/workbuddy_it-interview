@@ -202,8 +202,9 @@ def diff(p, size):
     expect(root.locator(".ld-view")).not_to_contain_text(MARKERS[0])
     root.get_by_role("button", name="下一处").click()
     expect(root.locator(".ld-current").first).to_be_visible()
+    p.once("dialog",lambda dialog: dialog.accept())
     with p.expect_download() as dl:
-        root.get_by_role("button", name="导出 .diff").click()
+        root.get_by_role("button", name="导出原始差异 .diff").click()
     d = dl.value
     patch = Path(d.path()).read_text()
     check(d.suggested_filename.endswith(".diff") and all(x in patch for x in

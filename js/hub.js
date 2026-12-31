@@ -2,15 +2,21 @@
 window.Hub = (() => {
   "use strict";
   const { qs: $, qsa: $$, icon, esc } = U;
+  const extraTools=["log-redact","timeline","vram","capacity","cron"];
   const catalog = [
+    {id:"log-redact",title:"日志脱敏",description:"遮盖账号、地址、令牌和自定义内容",group:"文本处理",icon:"shield",keys:"日志脱敏 隐私 打码 掩码 打星 敏感信息 数据脱敏 密码隐藏 过滤密钥"},
+    {id:"timeline",title:"多日志时间线",description:"合并多份日志，按时间查异常、写复盘",group:"日志分析",icon:"clock",keys:"故障复盘 工单 事故报告 日志合并 日志分析 排查日志 Linux 日志时间线"},
+    {id:"vram",title:"大模型显存估算",description:"估算模型权重、KV 缓存与推理余量",group:"AI",icon:"layers",keys:"推理 部署模型 量化 GPU 显存计算 显存估算 显存不足 显存占用 参数量 大模型部署 显存需求"},
+    {id:"capacity",title:"容量与带宽规划",description:"算磁盘还能用多久，估算备份带宽",group:"运维",icon:"layers",keys:"容量规划 磁盘空间 服务器容量 日志增长 备份多久 带宽计算 硬盘"},
+    {id:"cron",title:"Cron 表达式",description:"解释五段式定时任务，预览执行时间",group:"开发",icon:"clock",keys:"定时任务 计划任务 cron表达式 crontab 调度"},
     { id: "ai-selector", title: "AI 工具选型助手", description: "按任务、费用和隐私要求比较 AI 工具", group: "AI 工具", icon: "filter", keys: "AI选型 AI工具推荐 选AI 大模型对比 写代码 PPT 视频生成 本地部署 知识库 Copilot Qoder Kimi ChatGPT 即梦 Ollama Dify" },
     { id: "qingjian", title: "清鉴", description: "C 盘满、卡顿、开机慢、安全检查与复查", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
     { id: "screen-recorder", title: "在线录屏", description: "录制屏幕、窗口或选区，可带声音", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
     { id: "video-ratio", title: "视频比例转换", description: "横屏改竖屏，预览补边和字幕位置", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
-    { id: "prompt-generator", title: "AI 提示词生成器", description: "选择面试、学习或排障模板，修改后复制", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
-    { id: "config-diff", title: "配置文件对比", description: "逐行对照，定位改动并导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
-    { id: "network-toolbox", title: "网络工具箱", description: "排查网站故障、算网段、查端口与协议", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
+    { id: "prompt-generator", title: "AI 提示词生成器", description: "通用写作、面试、排障与客户回复", group: "AI 工具", icon: "sparkles", keys: "AI Prompt 提示词 提示语 生成器 模板 角色 大模型 prompt generator 企业级 RAG" },
+    { id: "config-diff", title: "配置文件对比", description: "对照变更、检查风险、导出差异", group: "开发工具", icon: "layers", keys: "配置比较 文本对比 代码差异 文件 diff 比较 YAML nginx conf JSON INI patch" },
+    { id: "network-toolbox", title: "网络工具箱", description: "定位网络异常、解析 HAR、出诊断报告", group: "网络运维", icon: "link", keys: "IP IPv4 IPv6 CIDR 子网划分 规划 掩码 广播 范围 地址转换 进制 TCP UDP 常用端口 网络单位 Mbps MiB/s 网速 运维 带宽 打不开 网络慢 加载耗时 故障 日志 命令 Ping nslookup DNS ipconfig HTTP TLS VLSM MTR MTU MSS BDP curl 证书 路由 工作台" },
     { id: "json", title: "JSON 格式化", description: "格式化、压缩与语法校验", group: "开发工具", icon: "{}", keys: "校验 美化" },
     { id: "timestamp", title: "时间戳转换", description: "Unix 时间戳与日期互转", group: "开发工具", icon: "clock", keys: "timestamp 时间 秒 毫秒" },
     { id: "base64", title: "Base64 编解码", description: "UTF-8 文本与 Base64 互转", group: "开发工具", icon: "layers", keys: "编码 解码" },
@@ -19,9 +25,9 @@ window.Hub = (() => {
   ];
 
   const groups=[
-    ["网络与运维","network-toolbox","config-diff"],
-    ["开发与转换","html-runner","json","timestamp","base64","url"],
-    ["AI 与文本","ai-selector","prompt-generator","text"],
+    ["网络与运维","network-toolbox","config-diff","timeline","log-redact","capacity"],
+    ["开发与转换","html-runner","json","timestamp","base64","url","cron"],
+    ["AI 与文本","prompt-generator","ai-selector","vram","text"],
     ["录屏与视频","screen-recorder","video-ratio"],
     ["Windows 下载","qingjian"]
   ];
@@ -114,7 +120,7 @@ window.Hub = (() => {
   }
 
   const badge = (t,staticMode=false) => `<span aria-hidden="true" class="hub-icon hub-${t.id}">${t.id === "qingjian" && !staticMode ? '<img class="qj-brand" src="/assets/hub/qingjian-1.6.1/brand.png" width="44" height="44" alt="">' : (icon(t.icon) || t.icon)}</span>`;
-  const isLocalDetail = id => ["config-diff","network-toolbox","prompt-generator","ai-selector"].includes(id);
+  const isLocalDetail = id => extraTools.includes(id)||["config-diff","network-toolbox","prompt-generator","ai-selector"].includes(id);
   const ownLabel = t => isLocalDetail(t.id) ? '<small class="iti-origin-self"><i aria-hidden="true">‹/›</i>自研</small>' : "";
   const newLabel = t => {
     const d=window.ITI_RELEASE?.homeToolDebuts?.[t.id];
@@ -138,18 +144,50 @@ window.Hub = (() => {
   };
   const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
   const netIssue=q=>/^(网站|网页|页面|站点|网址|网络|服务).*(进不去|访问不了|无法访问|不能访问|打不开|连不上|不通|很慢|太慢|加载慢|超时|一直转圈)$|^(?:tcp)?(?:端口)?\d{0,5}(?:端口)?(?:不通|没通|连不上|无法连接|连接失败|连接超时)$|^(?:dns|域名)(?:解析)?(?:异常|失败|不通|超时|错误|不了)$|^(?:nginx)?(?:502|504)(?:错误)?$/.test(q);
-  const matches=(t,term)=>t.id==="network-toolbox"&&netIssue(norm(term))||[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].some(s=>norm(s).includes(norm(term)));
+  // Only allow fixed routes. Never pass user text, hosts or pasted logs into a URL.
+  const tasks=[
+    [/三网|多地测速|全国拨测|itdog/,"network-toolbox","carrier","全国三网拨测 · 第三方 ITDOG"],
+    [/证书|ssl|tls/,"network-toolbox","proDiag&kind=tls","TLS 证书排查"],
+    [/mtr|路由追踪|tracert|traceroute/,"network-toolbox","proDiag&kind=route","路由与 MTR 分析"],
+    [/(?:端口|tcp|\d{2,5}).*(不通|没通|失败|拒绝|连不上|超时|无法连接|连通性)/,"network-toolbox","proDiag&kind=port","端口连通性排查"],
+    [/502|504|网关错误/,"network-toolbox","proDiag&kind=http","HTTP 网关故障分析","/learn?section=workshop&item=nginx","进入 Nginx 502 故障演练"],
+    [/^har$|har分析|慢请求|请求瀑布/,"network-toolbox","proHar","HAR 慢请求分析"],
+    [/dns解析失败|域名解析失败/,"network-toolbox","logs","DNS 日志解读"],
+    [/网页慢|网站慢|网页很慢|访问慢/,"network-toolbox","guide","网页访问慢"],
+    [/脱敏|隐藏密钥|去除敏感/,"log-redact","","日志脱敏"],
+    [/配置.*(对比|比较|变更|差异|检查)|(对比|比较|检查).*配置|yaml检查/,"config-diff","","配置文件对比"],
+    [/时间戳|北京时间|时区转换|unix时间/,"timestamp","","时间戳与北京时间"],
+    [/^(?:b站|哔哩哔哩|bilibili)$/,"video-ratio","bili","B站横屏 · 16:9"],
+    [/16:10|9:16|16:9|3:4|1:1/,"video-ratio","ratio","视频比例转换"],
+    [/录.*(声音|音频|系统声|屏幕)|录屏.*(声|音|麦克风)|试录/,"screen-recorder","","在线录屏 · 录制声音"],
+    [/c盘.*(红|满|清理|不足)|电脑.*卡|开机.*慢/,"qingjian","","清鉴 · Windows 维护"],
+    [/模拟面试/,"prompt-generator","mock-interview","模拟面试提示词","/mock","开始模拟面试"],
+    [/通用|润色|改写|总结|翻译|方案比较|写作|客户回复|工单整理/,"prompt-generator","general","通用与工作提示词"]
+  ];
+  const intent=term=>tasks.find(r=>r[0].test(norm(term)));
+  const taskName=(t,q)=>intent(q)?.[1]===t.id?intent(q)[3]:t.title;
+  const matches=(t,term)=>{
+    const q=norm(term),hit=intent(q);
+    if(hit)return hit[1]===t.id;
+    const parts=[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].map(norm);
+    return (t.id==="network-toolbox"&&netIssue(q))||parts.some(v=>v.includes(q))||
+      (/\s/.test(term.trim())&&term.trim().split(/\s+/).every(k=>parts.some(v=>v.includes(norm(k)))));
+  };
   const toolURL=(t,q)=>{
-    const term=norm(q);
-    let pane="";
-    if(t.id==="network-toolbox"){
+    const term=norm(q),hit=intent(q);
+    let pane=hit?.[1]===t.id?hit[2]:"";
+    if(pane==="ratio")pane=term.match(/16:10|9:16|16:9|3:4|1:1/)[0];
+    if(pane==="general")pane=/客户|工单/.test(term)?"reply":/翻译/.test(term)?"translate":/润色|改写/.test(term)?"rewrite":/总结/.test(term)?"summary":/比较/.test(term)?"compare":"general";
+    if(pane.endsWith("kind=port")){
+      const n=Number(term.match(/\d{1,5}/)?.[0]);if(n>0&&n<65536)pane+="&port="+n;
+    }
+    if(t.id==="network-toolbox"&&!pane){
       if(/掩码|网段计算|^cidr$/.test(term))pane="addr";
       else if(netIssue(term)||/打不开|上不了网|断网|网站打开慢|不通|连不上/.test(term))pane="guide";
       else if(/端口|^443$/.test(term))pane="ports";
-      else if(term==="har")pane="proHar";
       else if(term==="vlsm")pane="proPlan";
     }
-    if(t.id==="prompt-generator"&&term.includes("面试"))pane="mock-interview";
+    if(!pane&&t.id==="prompt-generator"&&term.includes("面试"))pane="mock-interview";
     return "/tools/"+t.id+(pane?"?open="+pane:"");
   };
 
@@ -351,7 +389,7 @@ window.Hub = (() => {
       for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
       if(netIssue(q)){
         const logs=/dns|域名/.test(q);
-        add("工具","/tools/network-toolbox?open="+(logs?"logs":"guide"),logs?"解读域名解析结果":"按现象排查网络故障");
+        add("工具",toolURL({id:"network-toolbox"},q),logs?"解读域名解析结果":intent(q)?.[3]||"按现象排查网络故障");
       }
       if(direct)add('功能',direct[2],direct[1]);
       for(const p of LearningHub.routes.filter(p=>norm(p.name).includes(q)||norm(p.id)===q||p.skills.some(x=>norm(x)===q)).slice(0,2))
@@ -383,7 +421,7 @@ window.Hub = (() => {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
       const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
-        .map(t => row("工具", toolURL(t,term), t.title)));
+        .map(t => row("工具", toolURL(t,term), taskName(t,term))));
       if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
         reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
           if(input.isConnected&&input.value.trim()&&document.activeElement===input)suggest(false);
@@ -450,19 +488,47 @@ window.Hub = (() => {
   }
 
   let lastDirectory=null;
+    const pinKey="iti_tool_pins_v1",recentKey="iti_tools_recent_v1";
+  const validIds=(items)=>Array.isArray(items)?[...new Set(items.filter(id=>catalog.some(t=>t.id===id)))]:[];
+  function readIds(k){try{return validIds(JSON.parse(localStorage.getItem(k)))}catch{return []}}
+  function saveIds(k,a){try{localStorage.setItem(k,JSON.stringify(validIds(a)));if(k===pinKey)window.Account?.learningChanged();return true}catch{return false}}
+  function bindPin(id,work){
+    const b=document.createElement("button");b.className="tool-pin";b.type="button";work.previousElementSibling.append(b);
+    function paint(){const yes=readIds(pinKey).includes(id);b.setAttribute("aria-pressed",String(yes));b.textContent=yes?"★ 已收藏":"☆ 收藏工具"}
+    b.onclick=()=>{const ids=readIds(pinKey);if(saveIds(pinKey,ids.includes(id)?ids.filter(i=>i!==id):[id,...ids]))paint();else b.textContent="未能保存收藏"};
+    paint();b.redraw=paint;
+    try{if(localStorage.getItem("iti_tools_history_off")!=="1")saveIds(recentKey,validIds([id,...readIds(recentKey)]).slice(0,4))}catch{}
+  }
+  function bindShelf(){
+    const shelf=$("#tool-shelf");
+    const row=(title,ids)=>ids.length?'<div><b>'+title+'</b>'+ids.map(i=>'<a href="/tools/'+i+'">'+catalog.find(t=>t.id===i).title+'</a>').join("")+'</div>':"";
+    function paint(){
+      let off=false;try{off=localStorage.getItem("iti_tools_history_off")==="1"}catch{}
+      const recent=readIds(recentKey),pins=readIds(pinKey);
+      shelf.innerHTML=row("我的收藏",pins)+(!off?row("最近打开",recent):"")+
+        '<div class="ts-hint">收藏与常用比例登录后同步 · 最近打开仅在本机记录工具名 <button type="button">'+(off?"开启记录":"清除并关闭")+'</button></div>';
+      $("button",shelf).onclick=()=>{try{localStorage.removeItem(recentKey);localStorage.setItem("iti_tools_history_off",off?"0":"1");paint()}catch{$("button",shelf).textContent="本机不允许保存"}};
+    }
+    shelf.redraw=paint;paint();
+  }
+  if(window.addEventListener)for(const ev of ["iti:practice-merged","storage","pageshow"])window.addEventListener(ev,()=>{
+    $("#tool-shelf")?.redraw?.();$(".tool-pin")?.redraw?.();
+  });
+
   function directory() {
     setMain(`<div id="hub-content">
       <div class="hub-head"><h1>IT 工具</h1>
-        <label class="hub-find">${icon("search")}<input type="search" placeholder="搜工具或问题，如网站打不开" aria-label="搜索工具"></label>
+        <label class="hub-find">${icon("search")}<input type="search" placeholder="输入问题，如 443 端口不通、对比配置" maxlength="100" aria-label="搜索工具"></label>
       </div>
       <div class="hub-filters" role="group" aria-label="工具分类">
-        ${["全部", ...groups.slice(0,-1).map(t=>t[0])].map(name =>
+        ${["全部", ...groups.map(t=>t[0])].map(name =>
           `<button type="button" aria-pressed="${name === "全部"}">${name}</button>`).join("")}
       </div>
-      <p class="tool-feedback" role="status" hidden></p><div class="tools-by-task" aria-live="polite"></div>
+      <div id="tool-shelf"></div><p class="tool-feedback" role="status" hidden></p><div class="tools-by-task" aria-live="polite"></div>
     </div>`);
     const input = $(".hub-find input"), list = $(".tools-by-task"), filters = $$(".hub-filters button");
     const status=$(".tool-feedback");
+    bindShelf();
     function draw() {
       const active=filters.find(b=>b.getAttribute("aria-pressed")==="true"), term=input.value.trim();
       const found=catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===norm(term))-Number(a.id===norm(term)));
@@ -470,7 +536,7 @@ window.Hub = (() => {
       const visible=subset.length?subset:found;
       status.textContent=term&&found.length&&!subset.length?"本分类没有匹配，已显示其他分类的结果。":"";
       status.hidden=!status.textContent;
-      const renderLink=t=>toolLinks([t]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"');
+      const renderLink=t=>toolLinks([{...t,title:taskName(t,term)}]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"');
       const available=new Map(visible.map(t=>[t.id,t]));
       list.innerHTML=groups.map(([name,...ids])=>{
         const rows=ids.filter(id=>available.has(id));
@@ -483,8 +549,11 @@ window.Hub = (() => {
           return renderLink(available.get(id));
         });
         return '<section class="tool-group"><h2>'+name+'</h2><div class="hub-tools">'+items.join("")+'</div></section>';
-      }).join("")||'<p>没有匹配的工具。<button type="button" class="btn btn-sm">重置筛选</button></p>';
+      }).join("")||'<p>没有匹配的工具。试试“日志脱敏”“网页慢”或“通用写作”。<button type="button" class="btn btn-sm">重置筛选</button></p>';
       if(!visible.length)$("button",list).onclick=()=>{input.value="";filters[0].click();input.focus();};
+      const act=intent(term);
+      if(act?.[4])list.insertAdjacentHTML("afterbegin",'<div class="tool-other"><a href="'+act[4]+'">'+act[5]+' →</a></div>');
+      $("#tool-shelf").hidden=!!term||active!==filters[0];
       window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
     }
     function choose(b){filters.forEach(item=>item.setAttribute("aria-pressed",String(item===b)));draw();}
@@ -535,7 +604,7 @@ window.Hub = (() => {
     localDetail(body,"prompt-generator",summary);
   }
   async function localDetail(work,id,summary) {
-    const [file,globalName]={
+    const [file,globalName]=extraTools.includes(id)?["local-workbench","ITWorkBench"]:{
       "ai-selector":["local-selector","ITLocalSelector"],
       "prompt-generator":["local-prompt","ITLocalPrompt"],
       "config-diff":["local-diff","ITLocalDiff"],
@@ -547,7 +616,7 @@ window.Hub = (() => {
       const load=(id==="prompt-generator"||id==="ai-selector")&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
       await Promise.all([toolStyle("/css/"+file+".css"),load]);
       if(!work.isConnected)return false;
-      const cleanup=window[globalName].mount(work,summary);
+      const cleanup=window[globalName].mount(work,extraTools.includes(id)?id:summary);
       if(id==="network-toolbox")work.addEventListener("iti:network-prompt",e=>promptDialog(work,e.detail));
       if(typeof cleanup==="function"){
         const observer=new MutationObserver(()=>{if(!work.isConnected){observer.disconnect();cleanup();}});
@@ -570,6 +639,7 @@ window.Hub = (() => {
       const prev=document.querySelector(".codec-switch [aria-current]");
       if(prev)codecDraft[prev.pathname.split("/").pop()]=document.querySelector("#tool-input")?.value||"";
     }
+    setTimeout(()=>window.LearningHub?.startSync?.(),0);
     if (!id) {
       document.title = "IT工具 · IT智汇";
       directory();
@@ -587,6 +657,7 @@ window.Hub = (() => {
       <div id="hub-work"></div>
     </div>`);
     const work = $("#hub-work");
+    bindPin(id,work);
     if(id==="url"||id==="base64"){
       const mode=document.createElement("nav");mode.className="codec-switch";mode.setAttribute("aria-label","编解码方式");
       mode.innerHTML=["base64","url"].map(key=>'<a '+(key===id?'aria-current="page" ':'')+'href="/tools/'+key+'">'+(key==="url"?"URL 参数":"Base64 文本")+'</a>').join("");
@@ -705,7 +776,7 @@ window.Hub = (() => {
       output.value = value;
       $("#copy-result").disabled = $("#use-result").disabled = !value;
     }
-    function update() {
+    function update() { const hits=$(".hub-lookup pre",work);if(hits)hits.textContent="";
       status.textContent = "";
       status.className = "";
       if (!count) return result("");
@@ -733,6 +804,30 @@ window.Hub = (() => {
           id === "url" ? "URL 百分号编码无效" : "无效的 Base64 编码或非 UTF-8 文本";
       }
     }
+    if(json){
+      work.insertAdjacentHTML("beforeend",'<details class="hub-lookup"><summary>查找字段 · 显示 JSON 路径</summary><input placeholder="输入字段名，如 id" maxlength="90" aria-label="字段名"><button type="button" class="btn">查找路径</button><pre></pre></details>');
+      const box=$(".hub-lookup",work),out=$("pre",box);
+      $("button",box).onclick=()=>{
+        const key=$("input",box).value.trim();
+        if(!key){out.textContent="请填写字段名。";return}
+        try{
+          if(input.value.length>500000){out.textContent="请将查找范围缩小到 50 万字符。";return}
+          const obj=JSON.parse(input.value),queue=[[obj,"$"]],hits=[];
+          if(duplicateField(input.value)){out.textContent="存在重复字段，请先确认后再查找路径。";return}
+          while(queue.length&&hits.length<50){
+            const [v,p]=queue.pop();
+            if(p.length>1500)throw Error();
+            if(v&&typeof v==="object")for(const k of Object.keys(v)){
+              const path=p+"["+(Array.isArray(v)?k:JSON.stringify(k))+"]";
+              if(k===key)hits.push(path);
+              if(v[k]&&typeof v[k]==="object")queue.push([v[k],path]);
+            }
+          }
+          out.textContent=hits.length?hits.slice(0,50).join("\n")+(hits.length>=50?"\n最多显示 50 条":""):"未找到该字段。";
+        }catch{out.textContent="请检查 JSON 格式和嵌套深度。"}
+      };
+      box.oninput=()=>out.textContent="";
+    }
     input.oninput = update;
     $("#clear-text").onclick = () => { input.value = ""; update(); input.focus(); };
     $("#example").onclick = () => { input.value = sample; count ? update() : run(false); };
@@ -758,6 +853,19 @@ window.Hub = (() => {
         <button class="icon-btn" id="copy-utc" title="复制 UTC 时间" aria-label="复制 UTC 时间">${icon("copy")}</button></div></div>
       <span role="status" id="unit-note"></span><span role="status" class="hub-error"></span>
     </div>`;
+    const autoScale=v=>/^-?\d{11,15}$/.test(v)?1:1000;
+    const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+    const bj=d=>fmt.format(d)+"."+String(d.getUTCMilliseconds()).padStart(3,"0");
+    $(".hub-time",work).insertAdjacentHTML("beforeend",'<div><b>北京时间 · Asia/Shanghai</b><div class="hub-controls"><output id="bj-time"></output><button class="btn" id="copy-bj">复制北京时间</button></div></div><small id="time-alt"></small><details><summary>批量换算 · 每行一个时间戳</summary><textarea aria-label="批量时间戳" rows="5" maxlength="30000"></textarea><button type="button" class="btn" id="times-run">按所选单位转换</button><textarea readonly aria-label="批量北京时间" rows="6" hidden></textarea></details>');
+    copyButton($("#copy-bj"),()=>$("#bj-time").textContent);
+    $("#times-run").onclick=()=>{
+      const [src,dst]=$$(".hub-time textarea",work);dst.hidden=false;
+      dst.value=src.value.trim().split(/\r?\n/).map(s=>{
+        const t=s.trim(),k=unit.value==="auto"?autoScale(t):Number(unit.value),d=new Date(Math.round(Number(t)*k));
+        return t+"  "+((k===1?/^-?\d+$/:/^-?\d+(\.\d{1,3})?$/).test(t)&&d.getUTCFullYear()>0&&d.getUTCFullYear()<10000?(k===1?"毫秒":"秒")+"  "+bj(d):"请检查时间戳");
+      }).join("\n");
+    };
+
     const epoch = $("#epoch"), unit = $("#epoch-unit"), local = $("#local-date"), utc = $("#utc-date");
     let instant,automatic=1000;
     const scale=()=>unit.value==="auto"?automatic:Number(unit.value);
@@ -771,10 +879,16 @@ window.Hub = (() => {
       if (source !== epoch) epoch.value = valid ? String(ms / scale()) : "";
       if (source !== local) local.value = valid ? new Date(ms - date.getTimezoneOffset() * 60000).toISOString().slice(0, -1) : "";
       utc.textContent = valid ? date.toISOString() : "";
+      $("#bj-time").textContent=valid?bj(date):"";
+      $("#time-alt").textContent="";
+      if(valid&&unit.value==="auto"&&source===epoch&&/^-?\d{9,13}$/.test(epoch.value.trim())){
+        const d=new Date(Number(epoch.value)*(automatic===1?1000:1));
+        if(d.getUTCFullYear()>0&&d.getUTCFullYear()<10000)$("#time-alt").textContent="若按"+(automatic===1?"秒":"毫秒")+"理解，北京时间为 "+bj(d)+"。可切换单位。";
+      }
     }
     epoch.oninput = () => {
       const value = epoch.value.trim();
-      if(unit.value==="auto")automatic=/^-?\d{13}$/.test(value)?1:1000;
+      if(unit.value==="auto")automatic=autoScale(value);
       const valid = scale() === 1000 ? /^-?\d+(\.\d{1,3})?$/.test(value) : /^-?\d+$/.test(value);
       display(valid ? Math.round(Number(value) * scale()) : NaN, epoch);
     };

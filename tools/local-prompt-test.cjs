@@ -4,7 +4,7 @@ const file=path.join(__dirname,"../js/local-prompt.js"),source=fs.readFileSync(f
 let n=0;const ok=(x,label)=>{assert.ok(x,label);n++;console.log("PASS",label);};
 const keys=["role","background","task","data","rules","format"];
 ok(P.fields.map(x=>x[0]).join()===keys.join(),"six fields stable order");
-ok(P.templates.length===24&&P.categories.length===8&&new Set(P.templates.map(t=>t.id)).size===24,"24 distinct templates / 8 categories");
+ok(P.templates.length===33&&P.categories.length===11&&new Set(P.templates.map(t=>t.id)).size===33,"33 distinct templates / 11 categories");
 for(const c of P.categories)ok(P.searchTemplates(c,"").length===3,"exact category coverage "+c);
 for(const t of P.templates){
  ok(Object.keys(t.values).join()===keys.join()&&P.fields.every(([k,,,max])=>typeof t.values[k]==="string"&&t.values[k].trim()&&t.values[k].length<=max),"complete bounded template "+t.id);

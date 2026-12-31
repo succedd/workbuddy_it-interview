@@ -420,6 +420,16 @@ function mount(host){
  const reference=el('pre',Object.values(sources).join('\n'),'ln-command');sourceDetails.append(reference);
  const copySources=button('复制官方文档地址','ln-copy');sourceDetails.append(copySources);listen(copySources,'click',()=>copy(reference.textContent,reportStatus));
  append(host,head,fields,cmdOut,evidenceHead,field('日志类型',kind),field('原始日志输入（仅本机）',raw),append(el('div',null,'ln-actions'),addBtn,exampleBtn,clearRaw),logStatus,results,sourceDetails);
+ const q=new URLSearchParams(doc.defaultView.location.search),preset=q.get("kind");
+ if(q.get("open")==="proDiag"&&["route","port","http","tls"].includes(preset)){
+  purpose.value=preset;kind.value=preset;
+  if(preset==="port"&&/^[1-9]\\d{0,4}$/.test(q.get("port"))&&+q.get("port")<65536)port.value=q.get("port");
+ }
+ const next=el('div',null,'tool-paths');
+ for(const [href,title] of [['/tools/timeline','合并日志写复盘'],['/tools/log-redact','分享前脱敏'],['/learn?section=workshop&item=nginx','练习 Nginx 502 排障']]){
+   const a=el('a',title);a.href=href;a.target='_blank';a.rel='noopener';next.append(a);
+ }
+ host.append(next);
  update();draw();return()=>{active=false;listeners.forEach(([n,t,f])=>n.removeEventListener(t,f));items.splice(0);raw.value='';host.replaceChildren();};
 }
 const api={mount,command,validateHost,validatePort,analyzeEvidence,report,samples,sources};

@@ -1,0 +1,252 @@
+# Isolated interview QA. Only builds and tests local fixtures.
+name: ITI Tools 20261231b
+on:
+  push:
+    branches: ['qa/iti-tools-20261231b']
+permissions:
+  contents: read
+concurrency:
+  group: iti-nav-readonly-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'succedd/workbuddy_it-interview' && github.ref == 'refs/heads/qa/iti-tools-20261231b'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/deploy-pages.yml
+            /.github/workflows/interview-navigation-check.yml
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: c0d4a901ed2b4fa63fef4bd23d1cb5469e8cc5c8
+          path: qa-previous-c
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /index.html
+            /screen-recorder.html
+            /manifest.json
+            /sw.js
+            /robots.txt
+            /sitemap.xml
+            /llms.txt
+            /api-endpoints.json
+            /release-info.json
+            /quality-proof-metadata.json
+            /404.html
+            /offline.html
+            /privacy.html
+            /terms.html
+            /assets/
+            /css/
+            /js/
+            /q/
+            /c/
+            /p/
+            /vendor/
+            /tools/
+            /release-history/
+            /cloudflare/pages/_worker.js
+            /cloudflare/worker.js
+            /cloudflare/ai-revision-worker-v2.mjs
+            /cloudflare/ai-migration-k.mjs
+            /cloudflare/worker-dashboard.mjs
+            /data/published.json
+            /data/manifest.json
+            /data/version.json
+            /data/seed.js
+            /data/tech-maps.json
+            /data/shards/
+            /data/ai-revision-publication.json
+            /data/ai-revision-index/
+      - name: Build exact publicly deployed G in isolation
+        working-directory: qa-previous-c
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c0d4a901ed2b4fa63fef4bd23d1cb5469e8cc5c8
+          test ! -e data/local-backup.json
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          node tools/build-pages.mjs
+          node -e 'const r=require("./tools/public-quality-receipt.json"); if(r.approvedBankSha256!=="1548497bc7d4b882b33aa810dfe5121a5c0e5972c3bf69259cbb237bfc9bbb1a"||r.reviewedCount!==2290) throw Error("Unexpected baseline")'
+          echo "ITI_CI_PREVIOUS_DIST=$PWD/dist" >> "$GITHUB_ENV"
+          echo "ITI_QA_PREVIOUS_RECEIPT=$PWD/tools/public-quality-receipt.json" >> "$GITHUB_ENV"
+          echo "ITI_QA_REAL_PREVIOUS_BANK=1" >> "$GITHUB_ENV"
+          echo "ITI_QA_RELEASE_MODE=site-only" >> "$GITHUB_ENV"
+          echo 'ITI_QA_CHANGED_IDS=[]' >> "$GITHUB_ENV"
+      - name: Enable public question cards with CJK text
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk ffmpeg
+          python -m pip install --only-binary=:all: Pillow==11.3.0
+      - name: Install locked build and browser test dependencies
+        run: |
+          npm ci --prefix tools/minify --ignore-scripts --no-audit --no-fund
+          pip install -r tools/ci-requirements.txt
+          python -m playwright install chromium
+      - name: Build public candidate and assert unchanged question data
+        run: |
+          set -euo pipefail
+          python tools/bundle-css.py --write
+          node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261231a")throw Error("expected source G");const out=d.replace(/("releaseVersion":\s*)"20261231a"/,"$1\"20261231b\"");if(JSON.parse(out).releaseVersion!=="20261231b")throw Error("missing receipt");fs.writeFileSync(f,out)'
+          node tools/quality-artifacts-v2.mjs --write
+          env -u CI ITI_PREPARE_HISTORY=1 node tools/build-pages.mjs
+          node tools/pack-previous-release.mjs "$ITI_CI_PREVIOUS_DIST" dist
+          cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261231a/qa/release-manifest.json
+          test ! -f release-history/20261231a/public/js/bundle/bundle-core.js
+          test ! -f dist/__iti_release/b1a675984333a14b6b5fb059b6c8100b62a757ce0137bde0de20feb09c9286b1/js/bundle/bundle-core.js
+          cmp "$ITI_CI_PREVIOUS_DIST/_worker.js" release-history/20261231a/qa/_worker.js
+          mv release-history/20261231a/qa/_worker.js "$RUNNER_TEMP/previous-replay-worker.js"
+          node tools/build-pages.mjs
+          cmp "$ITI_CI_PREVIOUS_DIST/data/published.json" dist/data/published.json
+          cmp "$ITI_CI_PREVIOUS_DIST/data/version.json" dist/data/version.json
+          node tools/release-qa-context.cjs
+          node -e 'const b=require("fs").readFileSync("dist/index.html"),z=require("zlib");console.log("STARTUP_BYTES",b.length,z.gzipSync(b).length,z.brotliCompressSync(b).length)'
+          node tools/ci-release-static.mjs
+      - name: Resolve pinned browser
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(headless=True,args=['--no-sandbox']);b.close()
+              print('CHROMIUM_BIN='+p.chromium.executable_path)
+              print('CHROMIUM='+p.chromium.executable_path)
+          PY
+      - name: Collect generated public files for release preparation
+        run: |
+          set -euo pipefail
+          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261231a
+          git diff --cached --stat
+          git diff --cached --name-only -z | tar --null -T - -czf "$RUNNER_TEMP/iti-generated.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-nav-generated
+          path: ${{ runner.temp }}/iti-generated.tar.gz
+          retention-days: 1
+      - name: Unified tools, local analysis and search on desktop and mobile
+        run: python tools/tools-journey.py
+      - name: Account practice progress on isolated browsers
+        run: python tools/practice-sync-browser.py
+      - name: All case decisions and project samples in an isolated browser
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          from pathlib import Path
+          import json,sys
+          base=Path(".")
+          with sync_playwright() as w:
+           b=w.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+           p=b.new_page(viewport={"width":360,"height":800})
+           errors=[]
+           p.on('pageerror',lambda err:errors.append(err.message))
+           p.route("**/*",lambda r:r.fulfill(status=200,body="""<!doctype html><html><head><meta charset=utf-8><style>*{box-sizing:border-box}body{font-family:sans-serif;--text:#141c31;--sub:#687595;--border:#e7edf4;--border-strong:#bbc4cf;--bg-subtle:#f4f6fb;--bg-elevated:white;--primary-ink:#0759b9;--c-primary:#2563eb}.btn{padding:8px;border-radius:8px;border:1px solid var(--border-strong);background:white}</style></head><body><main id=hub-content><div id=journey></div></main></body></html>""",content_type='text/html;charset=utf-8'))
+           p.goto('http://localhost/')
+           p.set_default_timeout(6000)
+           p.add_style_tag(path=base/'css/hub.css')
+           for f in ['utils.js','learn-hub.js','hub.js']:p.add_script_tag(path=base/'js'/f)
+           p.add_script_tag(content=(base/'js/drills.js').read_text().replace('return {mount,oral,cloud};','return {mount,oral,cloud,cases,projects};'))
+           assert not errors,errors
+           def show(section,item=""):
+            p.evaluate("([section,item])=>ITIDrills.mount(document.querySelector('#journey'),{section,item})",[section,item])
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),[section,item]
+           show('workshop')
+           assert p.locator(".wj-tile").count()==15
+           for c in p.evaluate("ITIDrills.cases"):
+            show("workshop",c[0])
+            for i,good in enumerate([c[4],c[6],"符合，可以进入观察期" if c[10] else "未达标，继续跟踪"]):
+             l=p.locator('[data-pick]')
+             assert l.count()==2 and good in l.all_text_contents(),[c[0],good,l.all_text_contents()]
+             j=l.all_text_contents().index(good)
+             l.nth(1-j).click()
+             assert '再想' in p.locator('[data-status]').inner_text()
+             l.nth(j).click()
+             p.locator('[data-act=next]').click()
+             if i==0:show('workshop',c[0])
+            assert p.locator('[data-act=export]').is_visible()
+           print('pass: 15 incident exercises with recovery after interruption and 90 decisions',flush=True)
+           show("projects")
+           for k in p.evaluate("ITIDrills.projects.map(t=>t[0])"):
+            show('projects',k)
+            for n in range(2):
+             p.locator(f'[data-act=run{n}]').click()
+             assert ' 通过' in p.locator('[data-status]').inner_text()
+            show('projects',k)
+            assert '验收通过' in p.locator('[data-count]').inner_text()
+           print('pass: 6 projects, all 12 runnable examples',flush=True)
+           for id in p.evaluate("LearningHub.routes.map(t=>t.id)"):
+            p.evaluate("id=>localStorage.setItem('iti_focus_v1',JSON.stringify({id,at:Date.now()}))",id)
+            show("sprint")
+            for n in [1,3,7,30]:
+             p.locator(f'[data-duration="{n}"]').click()
+             assert p.locator('[data-day] option').count()==n
+             p.locator('[data-task="0"]').click()
+             show('sprint')
+             assert p.locator('[data-task="0"]').is_checked()
+           print('pass: all nine routes, four sprint lengths and local progress',flush=True)
+           show('report')
+           assert '15 / 15' in p.locator("#journey").inner_text()
+           assert '6 / 6' in p.locator("#journey").inner_text()
+           assert not errors,errors
+           print("pass: practice report totals")
+           b.close()
+          PY
+      - name: Interview paths, old clients, weak network and AI lessons
+        run: python tools/ci-release-browser.py
+      - name: Course structure and cross-navigation
+        run: ITI_CI_PORT=4587 python tools/tutorial-flow-browser.py
+      - name: Synthetic accounts and interrupted body
+        env:
+          ITI_QA_DIST: '1'
+          CASES: numeric,mixed-marked,invalid-keyid,local-preserved,local-tombstone,local-only-unknown
+        run: |
+          python tools/weak-sync-browser.py
+          python tools/account-body-sync-browser.py

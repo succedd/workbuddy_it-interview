@@ -1,0 +1,12 @@
+.wb{max-width:1000px;margin:auto;padding:clamp(14px,3vw,32px);border:1px solid var(--border);border-radius:18px;background:var(--bg-elevated);line-height:1.65;overflow-wrap:anywhere}
+.wb p{margin:0 0 16px}.wb small,.wb legend,.wb p{color:var(--sub)}
+.wb label{display:block;font-weight:600;margin-block:10px}
+.wb input:not([type=checkbox]),.wb textarea,.wb select,.wb button{font:inherit;font-weight:400;max-width:100%;background:var(--bg-subtle);border:1px solid var(--border-strong,var(--border));border-radius:9px;padding:10px;color:var(--text);min-width:0}
+.wb textarea,.wb input:not([type=checkbox]){display:block;width:100%;margin-block:5px}
+.wb textarea,#wb-result pre{font:14px/1.65 ui-monospace,monospace;resize:vertical}
+.wb .wb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:0 18px}
+.wb fieldset{min-width:0;margin:0 0 10px;border:1px solid var(--border);padding:14px;border-radius:12px}
+.wb button{cursor:pointer;margin:4px 6px 8px 0;font-weight:600}.wb button:hover{border-color:var(--c-primary)}
+.wb #wb-do{color:white;background:#1955c4}.wb small{display:block;margin-top:12px}
+#wb-note{margin:8px 0}#wb-result pre{background:var(--bg-subtle);padding:18px;border-radius:12px;white-space:pre-wrap;overflow:auto;max-height:52vh}
+

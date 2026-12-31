@@ -157,6 +157,46 @@
   }
   const SAMPLE=['service: order-api\nreplicas: 2\nlimits:\n  memory: 256Mi\nlogging:\n  level: info\n',
                 'service: order-api\nreplicas: 3\nlimits:\n  memory: 512Mi\nlogging:\n  level: info\n  format: json\n'];
+  // Accept only known single-line directives. Do not infer effective config across scopes/includes.
+  function review(left,right){
+    const rules={
+      proxy_read_timeout:"上游读取超时变短，检查长请求。",
+      worker_connections:"单进程连接上限降低，检查高峰并发。",
+      client_max_body_size:"请求体上限降低，检查文件上传。",
+      keepalive_timeout:"长连接时间变短，检查连接复用。",
+      max_connections:"连接数降低，核对连接池与高峰连接数。",
+      maxclients:"客户端上限降低，核对并发连接。",
+      replicas:"副本减少，检查可用性与滚动发布。"
+    };
+    const parse=s=>{
+      const map=new Map();
+      for(const l of s.split(/\r?\n/)){
+        const m=l.match(/^\s*([a-zA-Z_]+)(?:\s*[:=]\s*|\s+)(\d+)(ms|s|m|h|d|k|g)?\s*;?\s*(?:#.*)?$/i);
+        if(!m||!Object.hasOwn(rules,m[1]))continue;
+        const key=m[1],u=(m[3]||"").toLowerCase(),value=Number(m[2]);
+        const units=key.endsWith("_timeout")?{"":1,ms:0.001,s:1,m:60,h:3600,d:86400}:key==="client_max_body_size"?{"":1,k:1024,m:1048576,g:1073741824}:{"":1};
+        if(!Object.hasOwn(units,u))continue;
+        map.set(key,map.has(key)?null:{raw:m[2]+u,n:value*units[u]});
+      }
+      return map;
+    };
+    const a=parse(left),b=parse(right),facts=[],notes=[];
+    for(const key of Object.keys(rules)){
+      if(!a.has(key)&&!b.has(key))continue;
+      const x=a.get(key),y=b.get(key);
+      if(!x||!y){notes.push(key+" 出现多处或一侧未识别，请按配置块核对。");continue}
+      if(x.n===y.n)continue;
+      facts.push(key+"  "+x.raw+" → "+y.raw);
+      if(key==="client_max_body_size"&&y.n===0)notes.push("请求体大小限制设为 0，请核实是否允许取消上限。");
+      else if(y.n<x.n||key==="client_max_body_size"&&!x.n)notes.push(rules[key]);
+    }
+    if(/^\s*image:\s*\S*:latest\s*$/mi.test(right))notes.push("镜像使用 latest，请确认发布和回滚版本可复现。");
+    if(/^\s*privileged:\s*true\s*$/mi.test(right))notes.push("配置包含特权模式，请复核权限范围。");
+    if(/^\s*kind:\s*Deployment\b/m.test(right)&&!/\breadinessProbe\s*:/.test(right))notes.push("未见就绪探针，请核对完整工作负载。");
+    if(/^\s*kind:\s*Deployment\b/m.test(right)&&!/\bresources\s*:/.test(right))notes.push("未见资源配置，请核对 requests 和 limits。");
+    return [...facts,...notes].join("\n")||"未识别到规则覆盖的变化，仍需核对原文。";
+  }
+
   function mount(host) {
     if(!host || !host.ownerDocument)throw new Error('需要有效的工具容器。');
     const doc=host.ownerDocument,win=doc.defaultView;
@@ -211,6 +251,7 @@
     }), exp=button('导出原始差异 .diff',()=>{
       if(!d)return;const patch=unifiedPatch(fields[0].value,fields[1].value);
       if(!patch){notify('两份文本一致，没有可导出的差异。');return;}
+      if(!win.confirm("原始差异包含配置原文和上下文，可能含口令、令牌、内网地址。只需分享变更说明时，请取消并复制脱敏检查单。仍要导出原文吗？"))return;
       const url=win.URL.createObjectURL(new Blob([patch],{type:'text/x-diff;charset=utf-8'})),link=el('a');
       link.href=url;link.download='config-changes.diff';link.hidden=true;root.append(link);
       try{link.click();}finally{link.remove();win.setTimeout(()=>win.URL.revokeObjectURL(url),1500);}
@@ -218,7 +259,14 @@
     });
     exp.title='按实际内容导出，统一使用 LF，含上下各 3 行；不受视图或忽略空格开关影响。';
     const manual=el('textarea','ld-manual');manual.readOnly=true;manual.hidden=true;manual.setAttribute('aria-label','可手动复制的摘要');
-    resultHead.append(resTitle,copy,exp);result.append(resultHead,sum,manual);
+    const report=el("section","ld-check"),notes=el("pre"),hint=el("p","","仅检查常见单行指令和部分 YAML 字段。无法解析继承、模板或多文件结构，仍需在目标环境验证。");
+    const safe=button("复制脱敏检查单",async()=>{
+      const text="配置变更检查（不含原文）\n"+sum.textContent+"\n"+notes.textContent+"\n发布前核对生效范围和回滚版本，发布后验证业务与告警。";
+      try{await win.navigator.clipboard.writeText(text);notify("已复制脱敏检查单，仅包含数量和规则识别的配置项。")}
+      catch{manual.hidden=false;manual.value=text;manual.focus();manual.select();notify("请手动复制已选中的检查单。")}
+    });
+    report.append(el("strong","","变更风险提示"),notes,hint,safe);
+    resultHead.append(resTitle,copy,exp);result.append(resultHead,sum,report,manual);
     const two=button('并排',()=>{mode='two';draw();}),one=button('单栏',()=>{mode='one';draw();});
     const [onlyLabel,only]=check('只看差异',()=>{page=0;active=-1;draw();});
     const prev=button('上一处',()=>jump(-1)),next=button('下一处',()=>jump(1)),count=el('span','ld-count');count.setAttribute('aria-live','polite');
@@ -229,12 +277,12 @@
     const cap=el('small','ld-cap','支持 UTF-8 纯文本文件，每个不超过 1 MiB、15,000 行；可直接粘贴配置、日志或文本。');root.append(cap);
     host.replaceChildren(root);
     function setAll(values,titles){for(let k=0;k<2;k++){seq[k]++;loading[k]=false;fields[k].value=values[k];names[k].textContent=titles[k];files[k].value='';}}
-    function invalidate(s){d=null;filtered=[];view.replaceChildren();result.hidden=true;manual.hidden=true;manual.value='';sum.textContent='';notify(s||'内容已修改，点击「开始对比」查看最新结果。');}
+    function invalidate(s){notes.textContent='';d=null;filtered=[];view.replaceChildren();result.hidden=true;manual.hidden=true;manual.value='';sum.textContent='';notify(s||'内容已修改，点击「开始对比」查看最新结果。');}
     function run(){if(loading.some(Boolean)){notify('文件正在读取，请稍候。');return;}
       if(!fields[0].value && !fields[1].value){invalidate('先粘贴或选择至少一侧文本，也可以试用示例。');return;}
       try{d=compare(fields[0].value,fields[1].value,space.checked);}
       catch(e){invalidate(e.message);return;}
-      page=0;active=-1;manual.hidden=true;manual.value='';sum.textContent=summary(d);result.hidden=false;
+      page=0;active=-1;manual.hidden=true;manual.value='';sum.textContent=summary(d);notes.textContent=review(fields[0].value,fields[1].value);result.hidden=false;
       exp.disabled=!d.groups.length && (!space.checked || fields[0].value===fields[1].value);
       notify(d.coarse?'对比完成。大段缺少可靠对齐点的内容按块对齐，可能不是最少改动；可缩小范围复核。':d.groups.length?'对比完成。':'按当前规则，两侧内容一致。');draw();
     }
