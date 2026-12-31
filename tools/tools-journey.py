@@ -1,5 +1,5 @@
 """Isolated test against the candidate build. Only fixtures, no external hosts."""
-import os,mimetypes,subprocess,tempfile
+import ast,os,mimetypes,subprocess,tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
@@ -95,6 +95,13 @@ with sync_playwright() as w:
     p.click("#vr-many")
     expect(p.locator('#vr-saves a')).to_have_count(2,timeout=120000)
     print("PASS synthetic 5-second video and batch output",flush=True)
+   fixture=next(ast.literal_eval(n.value) for n in ast.parse((R/'tools/screen-recorder-upgrade-test.py').read_text()).body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='INIT' for t in n.targets))
+   p.add_init_script(fixture)
+   go("/screen-recorder","#sr-test")
+   p.click("#sr-test")
+   expect(p.locator("#sr-download")).to_be_visible(timeout=22000)
+   expect(p.locator("#sr-state")).to_have_attribute("data-phase","ready")
+   print("PASS trial capture with synthetic screen and local download",flush=True)
   assert not errors,errors
   print("PASS local checks, outputs and narrow screens",width,flush=True)
   c.close()
