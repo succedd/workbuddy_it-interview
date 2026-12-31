@@ -259,7 +259,7 @@
     });
     exp.title='按实际内容导出，统一使用 LF，含上下各 3 行；不受视图或忽略空格开关影响。';
     const manual=el('textarea','ld-manual');manual.readOnly=true;manual.hidden=true;manual.setAttribute('aria-label','可手动复制的摘要');
-    const report=el("section","ld-check"),notes=el("pre"),hint=el("p","","仅检查常见单行指令和部分 YAML 字段。无法解析继承、模板或多文件结构，仍需在目标环境验证。");
+    const report=el("section","ld-review"),notes=el("pre"),hint=el("p","","仅检查常见单行指令和部分 YAML 字段。无法解析继承、模板或多文件结构，仍需在目标环境验证。");
     const safe=button("复制脱敏检查单",async()=>{
       const text="配置变更检查（不含原文）\n"+sum.textContent+"\n"+notes.textContent+"\n发布前核对生效范围和回滚版本，发布后验证业务与告警。";
       try{await win.navigator.clipboard.writeText(text);notify("已复制脱敏检查单，仅包含数量和规则识别的配置项。")}

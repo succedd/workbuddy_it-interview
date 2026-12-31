@@ -27,7 +27,7 @@ with sync_playwright() as w:
   p.on("pageerror",lambda e:errors.append(str(e)+str(e.stack)[:210]))
   def go(path,selector):
    p.goto(O+"/tools"+path,wait_until="domcontentloaded")
-   try:p.locator(selector).first.wait_for()
+   try:p.locator(selector).first.wait_for(state="attached" if selector=="#vr-canvas" else "visible")
    except Exception:
     print(path,p.locator('body').inner_text()[:230],errors,flush=True);raise
   def fits():
@@ -54,8 +54,8 @@ with sync_playwright() as w:
   p.get_by_label("原稿文本").fill("proxy_read_timeout 60s;\nAPI_TOKEN=DEMO_ONLY")
   p.get_by_label("新稿文本").fill("proxy_read_timeout 10s;\nAPI_TOKEN=DEMO_CHANGED")
   p.get_by_role("button",name="开始对比").click()
-  expect(p.locator(".ld-check")).to_contain_text("超时变短")
-  assert "DEMO" not in p.locator(".ld-check").inner_text()
+  expect(p.locator(".ld-review")).to_contain_text("超时变短")
+  assert "DEMO" not in p.locator(".ld-review").inner_text()
   p.once("dialog",lambda d:d.dismiss())
   p.get_by_role("button",name="导出原始差异 .diff").click()
   fits()

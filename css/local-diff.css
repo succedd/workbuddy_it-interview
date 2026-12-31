@@ -46,4 +46,4 @@ html[data-theme=dark] .ld-tool,html[data-palette=contrast] .ld-tool{--ld-del:#ff
 .ld-tool .ld-cap{display:block;margin-top:.35rem}
 @media(max-width:640px){.ld-tool .ld-editors{grid-template-columns:minmax(0,1fr);gap:.55rem}.ld-tool .ld-input{height:6.25rem}.ld-tool .ld-result{padding:.5rem}.ld-tool .ld-head{padding:.3rem .55rem}.ld-tool .ld-btn{min-height:38px;padding:.4rem .6rem}.ld-tool .ld-split .ld-number{min-width:2.1rem;padding:0 .15rem}.ld-tool .ld-split .ld-sign{width:.85rem}.ld-tool .ld-scroll{max-height:18rem}.ld-tool .ld-options{align-items:flex-start;flex-direction:column}}
 
-.ld-check{border:1px solid var(--border);background:var(--bg-subtle);border-radius:12px;padding:14px;margin-block:12px;line-height:1.7}.ld-check pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}.ld-check p{font-size:13px;color:var(--sub)}
+.ld-review{border:1px solid var(--border);background:var(--bg-subtle);border-radius:12px;padding:14px;margin-block:12px;line-height:1.7}.ld-review pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}.ld-review p{font-size:13px;color:var(--sub)}
