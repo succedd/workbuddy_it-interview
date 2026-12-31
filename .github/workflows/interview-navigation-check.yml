@@ -139,10 +139,23 @@ jobs:
           python tools/bundle-css.py --write
           node -e 'const fs=require("fs"),f="tools/public-quality-receipt.json",d=fs.readFileSync(f,"utf8"),q=JSON.parse(d);if(q.releaseVersion!=="20261231a")throw Error("expected source G");const out=d.replace(/("releaseVersion":\s*)"20261231a"/,"$1\"20261231b\"");if(JSON.parse(out).releaseVersion!=="20261231b")throw Error("missing receipt");fs.writeFileSync(f,out)'
           node tools/quality-artifacts-v2.mjs --write
+          # Keep retired editor bundles out of retained public assets, using only metadata from the pinned clean build.
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const prev=JSON.parse(fs.readFileSync(process.env.ITI_CI_PREVIOUS_DIST+'/release-manifest.json','utf8'));
+          const p='/js/bundle/bundle-core.js',e=prev.assets[p],file='tools/retired-public-assets.mjs';
+          if(prev.version!=='20261231a'||!/^[a-f0-9]{64}$/.test(e.sha256)||!(e.bytes>0&&e.bytes<=204800))throw Error('unexpected prior metadata');
+          const src=fs.readFileSync(file,'utf8'),marker="export const retiredPublicAssets={";
+          const entry=JSON.stringify({[prev.version]:{[p]:{sha256:e.sha256,bytes:e.bytes}}},null,2).slice(1,-2);
+          fs.writeFileSync(file,src.replace(marker,marker+entry+','));
+          console.log("RETIRED_PREVIOUS_CORE",e.sha256,e.bytes);
+          JS
           env -u CI ITI_PREPARE_HISTORY=1 node tools/build-pages.mjs
           node tools/pack-previous-release.mjs "$ITI_CI_PREVIOUS_DIST" dist
           cmp "$ITI_CI_PREVIOUS_DIST/release-manifest.json" release-history/20261231a/qa/release-manifest.json
           test ! -f release-history/20261231a/public/js/bundle/bundle-core.js
+          prior_core=$(node -p 'require(process.env.ITI_CI_PREVIOUS_DIST+"/release-manifest.json").assets["/js/bundle/bundle-core.js"].sha256')
+          test ! -f "dist/__iti_release/$prior_core/js/bundle/bundle-core.js"
           test ! -f dist/__iti_release/b1a675984333a14b6b5fb059b6c8100b62a757ce0137bde0de20feb09c9286b1/js/bundle/bundle-core.js
           cmp "$ITI_CI_PREVIOUS_DIST/_worker.js" release-history/20261231a/qa/_worker.js
           mv release-history/20261231a/qa/_worker.js "$RUNNER_TEMP/previous-replay-worker.js"
@@ -164,7 +177,7 @@ jobs:
       - name: Collect generated public files for release preparation
         run: |
           set -euo pipefail
-          git add -f -- tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261231a
+          git add -f -- tools/retired-public-assets.mjs tools/public-quality-receipt.json css/bundle.css data/manifest.json data/shards/*.json data/ai-revision-publication.json js/services.js js/bundle/bundle-*.js release-history/20261231a
           git diff --cached --stat
           git diff --cached --name-only -z | tar --null -T - -czf "$RUNNER_TEMP/iti-generated.tar.gz"
       - uses: actions/upload-artifact@v4
