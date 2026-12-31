@@ -1,8 +1,23 @@
 {
-  "version": "20261231b",
-  "previous": "20261231a",
-  "date": "2026-12-31",
+  "version": "20270101a",
+  "previous": "20261231b",
+  "date": "2027-01-01",
   "records": [
+    {
+      "id": "templates",
+      "date": "2027-01-01",
+      "version": "20270101a",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "提示词模板库",
+      "summary": "按任务选模板。",
+      "href": "/tools/prompt-generator",
+      "changes": [
+        "支持模板收藏与自定义。",
+        "改进工具搜索和日志脱敏。"
+      ]
+    },
     {
       "id": "tool-tasks",
       "date": "2026-12-31",

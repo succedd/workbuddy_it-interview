@@ -211,8 +211,8 @@
   function mount(host, core) {
     core=coreFor(core); if(!host || typeof host.querySelector!=="function" || !root?.document) err("无法打开地址规划面板。");
     const doc=host.ownerDocument, el=doc.createElement("div"); el.className="ln-pro-plan";
-    el.innerHTML=`<header class="ln-workhead"><small>本地计算 · PROFESSIONAL IP</small><h3>专业 IP 规划</h3><p>VLSM 按需求分配、批量重叠检查、无额外覆盖的精确汇总和地址范围转换。数据仅在本页计算。</p></header>
-<div class="ln-actions ln-pro-tabs" role="group" aria-label="专业 IP 规划工具">
+    el.innerHTML=`<header class="ln-workhead"><small>本地计算 · VLSM / CIDR</small><h3>批量 IP 规划</h3><p>VLSM 按需求分配、批量重叠检查、无额外覆盖的精确汇总和地址范围转换。数据仅在本页计算。</p></header>
+<div class="ln-actions ln-pro-tabs" role="group" aria-label="批量 IP 规划工具">
   <button type="button" class="ln-primary" data-plan-tab="vlsm" aria-pressed="true">VLSM 需求分配</button>
   <button type="button" data-plan-tab="conflict" aria-pressed="false">批量网段检查</button>
   <button type="button" data-plan-tab="aggregate" aria-pressed="false">精确 CIDR 汇总</button>

@@ -25,18 +25,19 @@ window.Hub = (() => {
   ];
 
   const groups=[
-    ["网络与运维","network-toolbox","config-diff","timeline","log-redact","capacity"],
-    ["开发与转换","html-runner","json","timestamp","base64","url","cron"],
-    ["AI 与文本","prompt-generator","ai-selector","vram","text"],
+    ["网络与诊断","network-toolbox"],
+    ["AI 与办公","prompt-generator","ai-selector","vram","text"],
     ["录屏与视频","screen-recorder","video-ratio"],
-    ["Windows 下载","qingjian"]
+    ["开发与数据","html-runner","json","timestamp","base64","url"],
+    ["运维与日志","config-diff","timeline","log-redact","capacity","cron"],
+    ["电脑与系统","qingjian"]
   ];
   for(const item of catalog){
     item.keys+=" "+item.group;
     item.group=groups.find(([, ...ids])=>ids.includes(item.id))[0];
   }
   const featured = [
-    ["prompt-generator","AI 提示词生成器","选面试、运维、开发模板"],
+    ["prompt-generator","AI 提示词生成器","写作、办公、面试与排障"],
     ["network-toolbox","网络工具箱","排查故障、算网段、查端口"],
     ["config-diff","配置文件对比","定位两份配置的差异"],
     ["html-runner","HTML 在线运行","粘贴代码，预览网页"]
@@ -146,10 +147,28 @@ window.Hub = (() => {
   const netIssue=q=>/^(网站|网页|页面|站点|网址|网络|服务).*(进不去|访问不了|无法访问|不能访问|打不开|连不上|不通|很慢|太慢|加载慢|超时|一直转圈)$|^(?:tcp)?(?:端口)?\d{0,5}(?:端口)?(?:不通|没通|连不上|无法连接|连接失败|连接超时)$|^(?:dns|域名)(?:解析)?(?:异常|失败|不通|超时|错误|不了)$|^(?:nginx)?(?:502|504)(?:错误)?$/.test(q);
   // Only allow fixed routes. Never pass user text, hosts or pasted logs into a URL.
   const tasks=[
+    [/工单整理|整理工单|工单交接|交接工单|工单交班/,"prompt-generator","ticket","工单整理与交接"],
+    [/客户回复|回复客户/,"prompt-generator","reply","客户回复"],
+    [/故障复盘|事故复盘/,"prompt-generator","postmortem","故障复盘","/tools/timeline","合并多份日志"],
+    [/周报/,"prompt-generator","weekly","写周报"],
+    [/月报/,"prompt-generator","monthly","写月报"],
+    [/会议纪要|会议记录|会议总结|huiyijiyao/,"prompt-generator","minutes","会议纪要"],
+    [/邮件|写信/,"prompt-generator","email","撰写邮件"],
+    [/学习计划|学习安排/,"prompt-generator","beginner-roadmap","制定学习计划"],
+    [/简历.*(优化|修改)|优化简历/,"prompt-generator","resume","简历优化"],
+    [/自我介绍/,"prompt-generator","introduce","面试自我介绍"],
+    [/短视频脚本|视频号脚本/,"prompt-generator","short","短视频脚本"],
+    [/比较方案|对比方案|方案对比/,"prompt-generator","compare","方案比较"],
+    [/写.*总结|生成.*总结|总结.*故障/,"prompt-generator","summary","摘要与行动清单"],
+    [/网页.*打不开|网站.*打不开|上不了网|无法上网|wangzhandabukai/,"network-toolbox","guide","网站打不开"],
+    [/^(视频转竖屏|竖屏视频|视频改竖屏|转竖屏|横屏转竖屏|横转竖)$/,"video-ratio","9:16","转为 9:16 竖屏"],
+    [/^(视频转横屏|转横屏|竖屏转横屏|竖转横)$/,"video-ratio","16:9","转为 16:9 横屏"],
+    [/电脑空间不够|磁盘空间不足|空间不够|系统盘满/,"qingjian","","清鉴 · Windows 维护"],
+    [/^录屏$/,"screen-recorder","","在线录屏"],
     [/三网|多地测速|全国拨测|itdog/,"network-toolbox","carrier","全国三网拨测 · 第三方 ITDOG"],
     [/证书|ssl|tls/,"network-toolbox","proDiag&kind=tls","TLS 证书排查"],
     [/mtr|路由追踪|tracert|traceroute/,"network-toolbox","proDiag&kind=route","路由与 MTR 分析"],
-    [/(?:端口|tcp|\d{2,5}).*(不通|没通|失败|拒绝|连不上|超时|无法连接|连通性)/,"network-toolbox","proDiag&kind=port","端口连通性排查"],
+    [/(?:端口|tcp|:\d{1,5}|^(?!50[24])\d{2,5}).*(不通|没通|失败|拒绝|连不上|超时|无法连接|连通性)/,"network-toolbox","proDiag&kind=port","端口连通性排查"],
     [/502|504|网关错误/,"network-toolbox","proDiag&kind=http","HTTP 网关故障分析","/learn?section=workshop&item=nginx","进入 Nginx 502 故障演练"],
     [/^har$|har分析|慢请求|请求瀑布/,"network-toolbox","proHar","HAR 慢请求分析"],
     [/dns解析失败|域名解析失败/,"network-toolbox","logs","DNS 日志解读"],
@@ -164,22 +183,31 @@ window.Hub = (() => {
     [/模拟面试/,"prompt-generator","mock-interview","模拟面试提示词","/mock","开始模拟面试"],
     [/通用|润色|改写|总结|翻译|方案比较|写作|客户回复|工单整理/,"prompt-generator","general","通用与工作提示词"]
   ];
-  const intent=term=>tasks.find(r=>r[0].test(norm(term)));
+  const alias={luping:"录屏",pingmuluzhi:"录屏",tishici:"提示词",aitishici:"提示词",rizhituomin:"日志脱敏",shijianchuo:"时间戳",shipinbili:"视频比例",shipinzhuanshuping:"视频转竖屏",peizhiduibi:"配置对比",wangluo:"网络",dingshirenwu:"定时任务",duankou:"端口",jianli:"简历优化",gongdan:"工单整理",wangluogongju:"网络工具",zishu:"字数",rizhi:"日志",tuomin:"脱敏",wangye:"网页",shipin:"视频",zhoubao:"周报",xieyoujian:"写邮件"};
+  const lookup=term=>{const q=norm(term);return Object.hasOwn(alias,q)?alias[q]:q};
+  const intent=term=>{const q=lookup(term);return tasks.find(r=>r[0].test(q))};
+  function portOf(raw){
+    const q=String(raw).normalize("NFKC").toLowerCase();
+    const stripped=q.replace(/\[[\da-f:.]+\]/g," ").replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g," ").replace(/\bipv[46]\b/g," ");
+    if(/::|(?:[\da-f]+:){2}/.test(stripped))return 0;
+    const hits=[...stripped.matchAll(/(?:^|[^\d.])(\d+)(?![\d.])/g)].map(m=>Number(m[1]));
+    return hits.length===1&&hits[0]>0&&hits[0]<65536?hits[0]:0;
+  }
   const taskName=(t,q)=>intent(q)?.[1]===t.id?intent(q)[3]:t.title;
   const matches=(t,term)=>{
-    const q=norm(term),hit=intent(q);
+    const q=lookup(term),hit=intent(q);
     if(hit)return hit[1]===t.id;
     const parts=[t.id,t.title,t.description,t.keys,t.group,synonyms[t.id]].map(norm);
     return (t.id==="network-toolbox"&&netIssue(q))||parts.some(v=>v.includes(q))||
       (/\s/.test(term.trim())&&term.trim().split(/\s+/).every(k=>parts.some(v=>v.includes(norm(k)))));
   };
   const toolURL=(t,q)=>{
-    const term=norm(q),hit=intent(q);
+    const term=lookup(q),hit=intent(q);
     let pane=hit?.[1]===t.id?hit[2]:"";
     if(pane==="ratio")pane=term.match(/16:10|9:16|16:9|3:4|1:1/)[0];
     if(pane==="general")pane=/客户|工单/.test(term)?"reply":/翻译/.test(term)?"translate":/润色|改写/.test(term)?"rewrite":/总结/.test(term)?"summary":/比较/.test(term)?"compare":"general";
     if(pane.endsWith("kind=port")){
-      const n=Number(term.match(/\d{1,5}/)?.[0]);if(n>0&&n<65536)pane+="&port="+n;
+      const n=portOf(q);if(n>0&&n<65536)pane+="&port="+n;
     }
     if(t.id==="network-toolbox"&&!pane){
       if(/掩码|网段计算|^cidr$/.test(term))pane="addr";
@@ -386,10 +414,11 @@ window.Hub = (() => {
         if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
       }
       const direct=exactAction(value);
+      if(intent(q)?.[1]==="prompt-generator"&&intent(q)?.[2])add("工具",toolURL({id:"prompt-generator"},value),intent(q)[3]);
       for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
       if(netIssue(q)){
         const logs=/dns|域名/.test(q);
-        add("工具",toolURL({id:"network-toolbox"},q),logs?"解读域名解析结果":intent(q)?.[3]||"按现象排查网络故障");
+        add("工具",toolURL({id:"network-toolbox"},value),logs?"解读域名解析结果":intent(q)?.[3]||"按现象排查网络故障");
       }
       if(direct)add('功能',direct[2],direct[1]);
       for(const p of LearningHub.routes.filter(p=>norm(p.name).includes(q)||norm(p.id)===q||p.skills.some(x=>norm(x)===q)).slice(0,2))
@@ -506,7 +535,7 @@ window.Hub = (() => {
       let off=false;try{off=localStorage.getItem("iti_tools_history_off")==="1"}catch{}
       const recent=readIds(recentKey),pins=readIds(pinKey);
       shelf.innerHTML=row("我的收藏",pins)+(!off?row("最近打开",recent):"")+
-        '<div class="ts-hint">收藏与常用比例登录后同步 · 最近打开仅在本机记录工具名 <button type="button">'+(off?"开启记录":"清除并关闭")+'</button></div>';
+        '<div class="ts-hint">工具、模板收藏与常用比例登录后同步 · 最近打开仅在本机记录工具名 <button type="button">'+(off?"开启记录":"清除并关闭最近记录")+'</button></div>';
       $("button",shelf).onclick=()=>{try{localStorage.removeItem(recentKey);localStorage.setItem("iti_tools_history_off",off?"0":"1");paint()}catch{$("button",shelf).textContent="本机不允许保存"}};
     }
     shelf.redraw=paint;paint();
@@ -518,20 +547,33 @@ window.Hub = (() => {
   function directory() {
     setMain(`<div id="hub-content">
       <div class="hub-head"><h1>IT 工具</h1>
-        <label class="hub-find">${icon("search")}<input type="search" placeholder="输入问题，如 443 端口不通、对比配置" maxlength="100" aria-label="搜索工具"></label>
+        <label class="hub-find">${icon("search")}<input type="search" placeholder="搜工具或问题，如会议纪要、端口不通" maxlength="100" aria-label="搜索工具"></label>
       </div>
       <div class="hub-filters" role="group" aria-label="工具分类">
         ${["全部", ...groups.map(t=>t[0])].map(name =>
           `<button type="button" aria-pressed="${name === "全部"}">${name}</button>`).join("")}
       </div>
-      <div id="tool-shelf"></div><p class="tool-feedback" role="status" hidden></p><div class="tools-by-task" aria-live="polite"></div>
+      <div id="tool-shelf"></div><div class="ti-quick" aria-label="常用搜索"></div><p class="tool-feedback" role="status" hidden></p><div class="tools-by-task" aria-live="polite"></div>
     </div>`);
     const input = $(".hub-find input"), list = $(".tools-by-task"), filters = $$(".hub-filters button");
     const status=$(".tool-feedback");
     bindShelf();
+    const quick=$(".ti-quick");
+    function hints(term,found){
+      quick.replaceChildren();
+      const list=term&&found?[]:term?["日志脱敏","视频转竖屏","网站打不开","通用提示词"]:["会议纪要","端口不通","日志脱敏","视频转竖屏"];
+      quick.hidden=!list.length||(!term&&filters[0].getAttribute("aria-pressed")!=="true");
+      if(quick.hidden)return;
+      quick.append(term?"试试":"常用");
+      for(const q of list){
+        const b=document.createElement("button");b.type="button";b.textContent=q;
+        b.onclick=()=>{input.value=q;choose(filters[0]);input.focus()};quick.append(b);
+      }
+    }
     function draw() {
       const active=filters.find(b=>b.getAttribute("aria-pressed")==="true"), term=input.value.trim();
       const found=catalog.filter(t=>matches(t,term)).sort((a,b)=>Number(b.id===norm(term))-Number(a.id===norm(term)));
+      hints(term,found.length);
       const subset=found.filter(t=>active===filters[0]||t.group===active.textContent);
       const visible=subset.length?subset:found;
       status.textContent=term&&found.length&&!subset.length?"本分类没有匹配，已显示其他分类的结果。":"";
@@ -549,7 +591,7 @@ window.Hub = (() => {
           return renderLink(available.get(id));
         });
         return '<section class="tool-group"><h2>'+name+'</h2><div class="hub-tools">'+items.join("")+'</div></section>';
-      }).join("")||'<p>没有匹配的工具。试试“日志脱敏”“网页慢”或“通用写作”。<button type="button" class="btn btn-sm">重置筛选</button></p>';
+      }).join("")||'<p>没有匹配的工具。换个关键词，或<button type="button" class="btn btn-sm">重置筛选</button></p>';
       if(!visible.length)$("button",list).onclick=()=>{input.value="";filters[0].click();input.focus();};
       const act=intent(term);
       if(act?.[4])list.insertAdjacentHTML("afterbegin",'<div class="tool-other"><a href="'+act[4]+'">'+act[5]+' →</a></div>');
@@ -558,6 +600,15 @@ window.Hub = (() => {
     }
     function choose(b){filters.forEach(item=>item.setAttribute("aria-pressed",String(item===b)));draw();}
     input.oninput=draw;
+    input.onkeydown=e=>{
+      if(e.isComposing||e.keyCode===229)return;
+      if(e.key==="Escape"){input.value="";choose(filters[0]);return}
+      if(e.key==="Enter"&&input.value.trim()){
+        const rows=$$(".tool-group a",list);
+        if(rows.length===1){e.preventDefault();rows[0].click()}
+        else if(rows.length)rows[0].focus();
+      }
+    };
     filters.forEach(b=>b.onclick=()=>choose(b));
     // Use only this tab's history entry for a search, never log data or tool content.
     list.addEventListener("click",e=>{
@@ -614,7 +665,8 @@ window.Hub = (() => {
     try{
       const uri="/js/"+file+".js";
       const load=(id==="prompt-generator"||id==="ai-selector")&&window.itiPublicDocScript?window.itiPublicDocScript(uri,()=>!!window[globalName]).then(ok=>{if(!ok)throw Error("工具脚本未就绪");}):U.loadScript(globalName,uri);
-      await Promise.all([toolStyle("/css/"+file+".css"),load]);
+      const lib=id==="prompt-generator"?U.loadScript("ITPromptLibrary","/js/prompt-library.js"):null;
+      await Promise.all([toolStyle("/css/"+file+".css"),load,lib]);
       if(!work.isConnected)return false;
       const cleanup=window[globalName].mount(work,extraTools.includes(id)?id:summary);
       if(id==="network-toolbox")work.addEventListener("iti:network-prompt",e=>promptDialog(work,e.detail));

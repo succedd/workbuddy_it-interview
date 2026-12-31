@@ -609,3 +609,8 @@ html[data-theme=dark] .hub-site .iti-origin-self,html[data-theme=dark] .hub-site
 .tool-paths a{font-size:13px}.tool-pin{margin-left:auto}
 @media(max-width:640px){.tool-pin{margin:0}.hub-head:has(.tool-pin){flex-wrap:wrap}.tools-by-task .tool-group .hub-tool{min-height:74px}.hub-time .hub-controls{flex-wrap:wrap}}
 
+
+.ti-quick:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 18px;color:var(--text-secondary);font-size:13px}
+.ti-quick button{font:inherit;background:var(--bg-subtle);border:1px solid var(--border);color:var(--primary-ink);min-height:36px;border-radius:18px;padding:5px 12px;cursor:pointer}
+.ti-quick button:hover,.ti-quick button:focus-visible{border-color:var(--c-primary)}
+@media(max-width:540px){#hub-content .hub-filters{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}#hub-content .hub-filters button{padding:7px 10px;min-height:38px}.ti-quick button{padding:6px 9px}}

@@ -557,13 +557,32 @@ function mount(root,query){
 // Only validated task marks enter these rows. Never serialize the page URL,
 // browser storage wholesale, review text, snippets, file contents or credentials.
 const prefix="practices:";
-const owns=k=>k==="practices:/tools"||typeof k==="string"&&/^practices:\/(?:learn(?:\?|$)|question\/)/.test(k);
+const netPath="/tools/network-toolbox",starPath="/tools/prompt-generator",customPath=starPath+"?template=";
+const owns=k=>k==="practices:/tools"||k===prefix+netPath||k===prefix+starPath||typeof k==="string"&&k.startsWith(prefix+customPath)||typeof k==="string"&&/^practices:\/(?:learn(?:\?|$)|question\/)/.test(k);
 const routeURL="/learn?section=practice", goalURL="/learn";
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const live=key=>localStorage.getItem(key);
 const fromPrivate=d=>name=>d?.[name]??null;
 // Preference rows contain only catalog ids and an enumerated aspect ratio.
-const syncNames=[...progressNames,"iti_tool_pins_v1","iti_video_default_ratio_v1"];
+const syncNames=[...progressNames,"iti_tool_pins_v1","iti_video_default_ratio_v1","iti_network_favorites_v1","iti_pt_fav_v1","iti_pt_cloud_v1"];
+const netIds="addr plan convert ports speed guide timing commands logs proDiag proPlan proRef proHar".split(" ");
+const ptIds="linux-performance log-diagnosis release-check code-review feature-plan api-design test-cases api-test regression network-check tls-check security-triage slow-query backup-restore schema-change beginner-roadmap mock-interview explain-topic rag-grounded json-output agent-boundary incident-report project-plan technical-doc general compare plain rewrite summary translate reply ticket postmortem decision shopping travel week move event minutes email weekly monthly notice slides resume fit introduce star salary review short wechat xiaohongshu headline series voice poster product cover scene character illustration shots camera imagevideo drama subtitle editplan excel clean trend dashboard pivot feedback lesson quiz mistakes flashcard reading practice".split(" ");
+function picks(a,options){
+ check(Array.isArray(a)&&a.length<=options.length&&a.every(i=>options.includes(i)));return [...new Set(a)];
+}
+// Only the explicit account-save button writes to this separate collection.
+function savedPrompt(x){
+ check(record(x)&&typeof x.id==="string"&&/^[a-f0-9]{24}$/.test(x.id)&&stamp(x.at));
+ if(x.gone===true){only(x,["id","gone","at"]);return {id:x.id,at:x.at,gone:true}}
+ only(x,["id","title","at","v"]);
+ check(typeof x.title==="string"&&x.title.trim()&&x.title.length<=36);
+ const caps={role:300,background:1500,task:1500,data:6000,rules:1800,format:1500};
+ only(x.v,Object.keys(caps));
+ const v={};
+ for(const [k,n] of Object.entries(caps)){check(typeof x.v[k]==="string"&&x.v[k].length<=n);v[k]=x.v[k]}
+ check(v.task.trim()&&Object.values(v).join("").length<=3500);
+ return {id:x.id,title:x.title,v,at:x.at}
+}
 const allowedTools=new Set("log-redact timeline vram capacity cron ai-selector prompt-generator config-diff network-toolbox screen-recorder video-ratio html-runner json text base64 url timestamp qingjian".split(" "));
 const allowedRatios=new Set(["","9:16","16:9","16:10","3:4","4:5","1:1","6:7","4:3","21:9"]);
 function prefs(pins,ratio){
@@ -581,6 +600,10 @@ function capture(get=live){
  const pins=get(syncNames[4]),ratio=get(syncNames[5]);
  if(pins!=null||ratio!=null){
    try{p.tools=prefs(JSON.parse(pins??"[]"),ratio??"")}catch{/* Invalid local preferences cannot prevent study sync. */}
+ }
+ for(const [i,k,ids] of [[6,"net",netIds],[7,"star",ptIds],[8,"saved",null]]){
+   const raw=get(syncNames[i]);if(raw==null)continue;
+   try{const v=JSON.parse(raw);p[k]=ids?picks(v,ids):v.map(savedPrompt)}catch{/* Never enqueue malformed preferences. */}
  }
  return p;
 }
@@ -600,6 +623,9 @@ function asRows(p){
  if(p.routes.done.length||p.routes.labs.length||p.explicitRoutes)add(routeURL,p.routes);
  if(p.focus)add(goalURL,p.focus);
  if(p.tools)add("/tools",p.tools);
+ if(p.net)add(netPath,{ids:p.net});
+ if(p.star)add(starPath,{ids:p.star});
+ for(const x of p.saved||[])add(customPath+x.id,x);
  return rows;
 }
 function fromRows(rows){
@@ -609,6 +635,12 @@ function fromRows(rows){
    const {url,marks}=row;
    let m;
    if(url==="/tools"){only(marks,["pins","ratio"]);p.tools=prefs(marks.pins,marks.ratio)}
+   else if(url===netPath||url===starPath){
+     only(marks,["ids"]);p[url===netPath?"net":"star"]=picks(marks.ids,url===netPath?netIds:ptIds);
+   }
+   else if(url.startsWith(customPath)){
+     const x=savedPrompt(marks);check(url===customPath+x.id);(p.saved??=[]).push(x);
+   }
    else if(url===routeURL)p.routes=marks;
    else if(url===goalURL)p.focus=marks;
    else if((m=/^\/question\/([1-9]\d{0,7})\?practice=oral$/.exec(url)))p.practice["oral-"+m[1]]=marks;
@@ -619,7 +651,7 @@ function fromRows(rows){
  }
  const values=[p.practice,p.attempts,p.routes,p.focus];
  const clean=capture(n=>JSON.stringify(values[progressNames.indexOf(n)]));
- clean.explicitRoutes=rows.has(prefix+routeURL);if(p.tools)clean.tools=p.tools;
+ clean.explicitRoutes=rows.has(prefix+routeURL);if(p.tools)clean.tools=p.tools;for(const k of ["net","star","saved"])if(p[k])clean[k]=p[k];
  return clean;
 }
 function reconcileMarks(url,local,remote,was){
@@ -631,6 +663,8 @@ function reconcileMarks(url,local,remote,was){
  const latest=a.at>b.at?a:b;
  let marks=latest;
  if(url==="/tools")marks=prefs(changedSet(a.pins,b.pins,c?.pins),c&&a.ratio===c.ratio?b.ratio:(!c&&!a.ratio?b.ratio:a.ratio));
+ else if(url===netPath||url===starPath)marks={ids:changedSet(a.ids,b.ids,c?.ids)};
+ else if(url.startsWith(customPath))marks=a.gone?a:b.gone?b:latest;
  else if(url===routeURL)marks={done:changedSet(a.done,b.done,c?.done),labs:union(a.labs,b.labs)};
  else if(url.startsWith(href("sprint")+"&")){
    marks={total:!c||c.total===a.total?b.total:a.total};
@@ -647,6 +681,7 @@ function updatesFor(dest,origin){
  const pairs=[dest.practice,dest.attempts,dest.routes,dest.focus];
  const edits=pairs.map((x,i)=>same(x,[origin.practice,origin.attempts,origin.routes,origin.focus][i])?undefined:x===undefined?null:JSON.stringify(x));
  if(!same(dest.tools,origin.tools))edits.push(dest.tools?JSON.stringify(dest.tools.pins):null,dest.tools?.ratio??null);
+ for(const [i,k] of [[6,"net"],[7,"star"],[8,"saved"]])if(!same(dest[k],origin[k]))edits[i]=dest[k]?JSON.stringify(dest[k]):null;
  return edits;
 }
 function mergeGuest(guest,dest){

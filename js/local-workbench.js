@@ -7,13 +7,13 @@ function redact(value,custom=[]){
  let s=value.replace(/\r\n?/g,"\n");
  s=mask(s,/-----BEGIN [^\n-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^\n-]*PRIVATE KEY-----|$)/gi,()=>"[私钥已隐藏]");
  s=mask(s,/\b(?:authorization|proxy-authorization|set-cookie|cookie|x-api-key)\s*:[^\n]*/gi,()=>"[认证信息已隐藏]");
- s=mask(s,/((?:[\w.-]{0,60}(?:password|passwd|pwd|secret|token|api[-_]?key|access[-_]?key|sessionid|credential|private[-_]?key)|密码|密钥|口令)["']?\s*(?::|=)\s*)(?:"(?:[^"\\\n]|\\.)*"|'[^'\n]*'|[^\n,;&}]*)/gi,(_,a)=>a+"[已隐藏]");
+ s=mask(s,/((?:[\w.-]{0,60}(?:password|passwd|pwd|secret|token|api[-_]?key|access[-_]?key|sessionid|credential|private[-_]?key)|密码|密钥|口令)["']?\s*(?::|=|：)\s*)(?:"(?:[^"\\\n]|\\.)*"|'[^'\n]*'|[^\n,，;；&}]*)/gi,(v,a)=>a+(v.slice(a.length).startsWith('"')?'"[已隐藏]"':"[已隐藏]"));
  s=mask(s,/\b(?:Bearer|Basic)\s+\S+|\b(?:sk-|ghp_|github_pat_)[\w-]{8,}|\beyJ[\w-]+\.[\w-]+\.[\w-]*/gi,()=>"[令牌]");
  s=mask(s,/(?:https?|redis|mysql|mongodb(?:\+srv)?|postgres(?:ql)?):\/\/[^\s"'<>()]+/gi,()=>"[链接]");
  s=mask(s,/[a-z0-9._%+-]{1,70}@[a-z0-9.-]{1,255}\.[a-z]{2,}/gi,()=>"[邮箱]");
  s=mask(s,/\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[\da-f]{1,4}:){2,}[\da-f:]*|::[\da-f:]+/gi,m=>/^\d\d:\d\d:\d\d$/.test(m)?(n--,m):"[地址]");
  s=mask(s,/(?:\+?86[ -]?)?\b1[3-9]\d{9}\b|\b\d{17}[\dxX]\b/g,()=>"[号码]");
- s=mask(s,/((?:user(?:name)?|login|账号|姓名|用户名)["']?\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi,(_,a)=>a+"[账号]");
+ s=mask(s,/((?:\b(?:user(?:name)?|login|account|real_?name|full_?name|name)\b|账号|帐号|姓名|用户名|用户|联系人|客户名|工号|收件人|负责人)["']?\s*[:=：]\s*)("(?:[^"\\\n]|\\.)*"|'[^'\n]*'|[^\s,，;；、|&}\]]+)/gi,(_,a,v)=>a+(v.startsWith('"')?'"[账号]"':v.startsWith("'")?"'[账号]'":"[账号]"));
  const words=[...new Set(custom.filter(Boolean).slice(0,30))].sort((a,b)=>b.length-a.length);
  if(words.length){
    const escaped=words.map(word=>word.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
@@ -27,11 +27,11 @@ function timestamp(line,tz){
  if(!m){
    const unix=s.match(/^(\d{10}|\d{13})(?=\s|\]|$)/);
    if(unix)return [+unix[1]*(unix[1].length===10?1000:1),s.slice(unix[0].length)];
-   const web=s.match(/\[(\d\d)\/([A-Za-z]{3})\/(\d{4}):(\d\d:\d\d:\d\d) ([+-]\d{4})\]/);
+   const web=line.match(/\[(\d\d)\/([A-Za-z]{3})\/(\d{4}):(\d\d:\d\d:\d\d) ([+-]\d{4})\]/);
    if(!web)return;
    const i="Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ").indexOf(web[2]);
    if(i<0)return;
-   return timestamp(web[3]+"-"+String(i+1).padStart(2,"0")+"-"+web[1]+"T"+web[4]+web[5]+" "+s.replace(web[0],""),tz);
+   return timestamp(web[3]+"-"+String(i+1).padStart(2,"0")+"-"+web[1]+"T"+web[4]+web[5]+" "+line.replace(web[0],""),tz);
  }
  const [,y,mo,d,h,mi,sec,ms="",zone=tz]=m;
  const day=y+"-"+mo+"-"+d;
@@ -48,8 +48,11 @@ function timeline(sources){
      const parsed=timestamp(line,x.tz);
      if(!parsed){skipped++;continue}
      const [time,body]=parsed;
-     const warn=/\b(?:error|failed|fatal|panic|timeout|warn(?:ing)?|5\d\d|oom)\b|错误|失败|超时|告警/i.test(body);
-     rows.push({i,index,time,warn,body:body.slice(0,500)});
+     const http=body.match(/"(?:[A-Z]+)\s+[^"\r\n]*?\s+HTTP\/[\d.]+"\s+(\d{3})\b/i);
+     const warn=http?Number(http[1])>=500&&Number(http[1])<600:
+       /\b(?:error|failed|fatal|panic|timeout|warn(?:ing)?|oom)\b|错误|失败|超时|告警/i.test(body)||
+       /(?:\b(?:http(?:\/[\d.]+)?|(?:http_)?status(?:_code)?|code)\b["']?[\s:：="']+|^)5\d\d\b|\b5\d\d\s+(?:bad gateway|gateway timeout|internal server error)/i.test(body);
+     rows.push({i,index,time,warn,body});
    }
  }
  rows.sort((a,b)=>a.time-b.time);return {rows,skipped};
@@ -139,6 +142,7 @@ function mount(work,id){
  }
  if(id==="timeline")$("#wb-more").onclick=()=>{const count=areas().length;$("#wb-sources").insertAdjacentHTML("beforeend",source(count+1));if(count>=5)$("#wb-more").disabled=true;reset()};
  entry.oninput=reset;
+ if($("#wb-filter"))$("#wb-filter").onchange=()=>run.click();
  run.onclick=()=>{
   reset();
   try{
@@ -154,7 +158,7 @@ function mount(work,id){
      const shown=rows.filter(x=>!$("#wb-filter").checked||x.warn);
      note.textContent="识别 "+rows.length+" 行，未识别 "+skipped+" 行，显示 "+shown.length+" 行。时间相邻不代表因果关系。";
      if(!shown.length)return;
-     out.textContent="事件时间线 · UTC+8（自动遮盖常见敏感字段）\n"+shown.map(x=>new Date(x.time+28800000).toISOString().slice(0,23).replace("T"," ")+" 来源"+(x.i+1)+" #"+x.index+" "+(x.warn?"⚠ ":"")+redact(x.body).s).join("\n")+"\n\n每行最多显示 500 字。请结合原始记录核实。";
+     out.textContent="事件时间线 · UTC+8（自动遮盖常见敏感字段）\n"+shown.map(x=>new Date(x.time+28800000).toISOString().slice(0,23).replace("T"," ")+" 来源"+(x.i+1)+" #"+x.index+" "+(x.warn?"⚠ ":"")+redact(x.body).s.slice(0,500)).join("\n")+"\n\n每行最多显示 500 字。请结合原始记录核实。";
    }else if(id==="cron")out.textContent=cron($("#wb-cron").value,+$("select").value);
    else{
     const ns=all("input");if(ns.some(e=>!e.value||!e.checkValidity()))throw Error("请按字段要求填写有效的正数或允许的零值。");
@@ -164,8 +168,11 @@ function mount(work,id){
   }catch(e){note.textContent=e.message}
  };
  function report(){const extra=$("#wb-result textarea")?.value.trim();return out.textContent+(extra?"\n\n复盘补充\n"+redact(extra).s:"")}
- $("#wb-copy").onclick=async()=>{try{await navigator.clipboard.writeText(report());note.textContent="已复制，请再次复核。"}catch{note.textContent="无法写入剪贴板，请手动选择结果。"}};
- $("#wb-down").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([report()],{type:"text/plain;charset=utf-8"}));a.download=id+".txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+ function approve(){
+   return !data||confirm("请先核对结果中的姓名、账号、业务数据与自定义字段。自动遮盖可能有遗漏，确认继续？");
+ }
+ $("#wb-copy").onclick=async()=>{if(!approve())return;try{await navigator.clipboard.writeText(report());note.textContent="已复制，请再次复核。"}catch{note.textContent="无法写入剪贴板，请手动选择结果。"}};
+ $("#wb-down").onclick=()=>{if(!approve())return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([report()],{type:"text/plain;charset=utf-8"}));a.download=id+".txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
  if(!data)run.click();
 }
 const api={mount,redact,timeline,cron,estimate};

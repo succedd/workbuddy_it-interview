@@ -374,8 +374,8 @@
     return '<aside class="ln-external"><span class="ln-origin ln-origin-external">第三方 <span aria-hidden="true">↗</span></span><h3>全国三网拨测（ITDOG 提供）</h3><p>想知道同一网站在电信、移动、联通访问快不快？打开第三方页面后，手动输入你要测试的网站。检测由 ITDOG 处理，免费次数以对方为准。请勿提交内网或敏感地址。本页不会传递任何输入。</p><a href="'+esc(MULTINODE_WEB_TEST_URL)+'" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank">打开全国三网拨测 ↗</a></aside>';
   }
   const proCategories = [
-    ['proDiag','专业诊断台','命令 → 证据 → 报告','DNS HTTP HTTPS SSL TLS curl dig nslookup Resolve-DnsName ipconfig ip addr ifconfig ping delay 延迟 抖动 丢包 tracert traceroute MTR 路由 Test-NetConnection TCP 单端口 网络 不通 拒绝 超时 证书 日志 命令 网页 状态 重定向 诊断 排障 报告'],
-    ['proPlan','专业 IP 规划','VLSM · 批量 · 精确汇总','IP IPv4 IPv6 CIDR VLSM 子网 网段 规划 主机数 变长 掩码 包含 冲突 重叠 聚合 汇总 范围 route 地址 range CSV'],
+    ['proDiag','诊断报告','命令 → 证据 → 报告','DNS HTTP HTTPS SSL TLS curl dig nslookup Resolve-DnsName ipconfig ip addr ifconfig ping delay 延迟 抖动 丢包 tracert traceroute MTR 路由 Test-NetConnection TCP 单端口 网络 不通 拒绝 超时 证书 日志 命令 网页 状态 重定向 诊断 排障 报告'],
+    ['proPlan','批量 IP 规划','VLSM · 批量 · 精确汇总','IP IPv4 IPv6 CIDR VLSM 子网 网段 规划 主机数 变长 掩码 包含 冲突 重叠 聚合 汇总 范围 route 地址 range CSV'],
     ['proRef','协议与工程计算','端口 · HTTP · MTU/MSS/BDP','协议 端口 HTTP 状态码 IANA TCP UDP SCTP 服务 K8s Kubernetes etcd Kafka PostgreSQL MySQL SSH Redis 6443 9092 MTU MSS BDP 带宽 时延 RTT 传输 负载'],
     ['proHar','HTTP 访问记录','HAR · 瀑布 · 慢请求','HTTP HTTPS API HAR 浏览器 Network 瀑布图 请求 耗时 加载 慢 状态码 重定向 资源 分析 隐私 证据']
   ];
@@ -397,11 +397,11 @@
     if(proLoads.has(id))return proLoads.get(id);
     const p=new Promise((resolve,reject)=>{
       const document=root.document, script=document.createElement('script'), meta=root.ITI_RELEASE?.assets?.[path];
-      if(root.ITI_RELEASE&&!meta){reject(Error('当前版本缺少专业模块'));return;}
+      if(root.ITI_RELEASE&&!meta){reject(Error('当前版本缺少工具模块'));return;}
       let finished=false;
       const done=(ok)=>{
         if(finished)return;finished=true;clearTimeout(timer);script.onload=script.onerror=null;
-        if(ok&&root[name]?.mount){resolve(root[name]);}else{script.remove();reject(Error('专业模块暂未加载'));}
+        if(ok&&root[name]?.mount){resolve(root[name]);}else{script.remove();reject(Error('工具模块暂未加载'));}
       };
       const timer=setTimeout(()=>done(false),12000);
       script.src=root.itiAsset?root.itiAsset(path):path;
@@ -419,7 +419,7 @@
     ['查端口和协议','服务、HTTP 状态码、带宽',['ports','proRef','speed']],
     ['分析网页速度','本站耗时、HAR 慢请求',['timing','proHar']]
   ];
-  const displayNames={ports:'查端口对应的服务',guide:'排查向导',timing:'本站打开耗时',logs:'分析报错日志',commands:'命令助手',proDiag:'诊断报告',proPlan:'高级 IP 规划',proHar:'导入 HAR',proRef:'协议与工程计算'};
+  const displayNames={ports:'查端口对应的服务',guide:'排查向导',timing:'本站打开耗时',logs:'分析报错日志',commands:'命令助手',proDiag:'诊断报告',proPlan:'批量 IP 规划',proHar:'导入 HAR',proRef:'协议与工程计算'};
   const label=id=>displayNames[id]||toolById[id][1];
   const tabs=sections.map(([title,desc],i)=>'<button type="button" data-family="'+i+'" aria-pressed="false"><b>'+title+'</b><span>'+desc+'</span></button>').join('');
   const buttons=sections.flatMap(([, ,ids])=>ids).map(id=>'<button type="button" '+(proModules[id]?'data-pro-cat':'data-cat')+'="'+id+'" aria-pressed="false">'+label(id)+'</button>').join('');
@@ -442,6 +442,12 @@
     const proDisposers=new Map();
     try{favorites=safeFavoriteIds(JSON.parse(root.localStorage.getItem(favoriteKey)||'[]'));}catch{}
     const getButton=id=>find('[data-cat="'+id+'"],[data-pro-cat="'+id+'"]');
+    const refreshFavorites=()=>{
+      try{favorites=safeFavoriteIds(JSON.parse(root.localStorage.getItem(favoriteKey)||'[]'));renderFavorites()}catch{}
+    };
+    const updatePins=e=>{if(e.key===favoriteKey)refreshFavorites()};
+    root.addEventListener("iti:practice-merged",refreshFavorites);
+    root.addEventListener("storage",updatePins);
     const favoriteStatus=message=>{find('[data-favorite-status]').textContent=message||'';};
     function renderFavorites(){
       const container=find('[data-favorite-list]');
@@ -458,7 +464,8 @@
       const exists=favorites.includes(active);
       favorites=exists?favorites.filter(id=>id!==active):safeFavoriteIds(favorites.concat(active));
       let kept=true;try{root.localStorage.setItem(favoriteKey,JSON.stringify(favorites));}catch{kept=false;}
-      renderFavorites();favoriteStatus(exists?'已取消收藏':kept?'已收藏（本机）':'浏览器存储受限，本次会话已收藏');
+      if(kept)root.Account?.learningChanged?.();
+      renderFavorites();favoriteStatus(exists?'已取消收藏':kept?(root.Account?.isLoggedIn?.()?'已收藏，随账号同步':'已收藏（本机）'):'浏览器存储受限，本次会话已收藏');
     }
     const familyOf=id=>sections.findIndex(x=>x[2].includes(id));
     function menu(ids,title,group=-1){
@@ -486,7 +493,7 @@
     function mountProfessional(id,section){
       if(disposed||!section.isConnected||section.dataset.proState==='loading'||section.dataset.proState==='ready')return;
       section.dataset.proState='loading';section.replaceChildren();
-      const loading=document.createElement('p');loading.setAttribute('role','status');loading.textContent='正在打开专业模块…';section.append(loading);
+      const loading=document.createElement('p');loading.setAttribute('role','status');loading.textContent='正在打开工具模块…';section.append(loading);
       loadPro(id).then(mod=>{
         if(disposed||!section.isConnected)return;
         section.replaceChildren();
@@ -497,7 +504,7 @@
       }).catch(()=>{
         if(disposed||!section.isConnected)return;
         section.dataset.proState='error';section.replaceChildren();
-        const error=document.createElement('p');error.setAttribute('role','alert');error.textContent='此专业模块未能打开。基础工具仍可使用。';
+        const error=document.createElement('p');error.setAttribute('role','alert');error.textContent='此工具模块未能打开。可继续使用其他工具。';
         const retry=document.createElement('button');retry.type='button';retry.className='ln-primary';retry.dataset.proRetry=id;retry.textContent='重试打开';
         section.append(error,retry);
       });
@@ -658,7 +665,7 @@
     });
     const target=new URLSearchParams(root.location?.search||'').get('open');
     if(target==='carrier'){find('[data-search]').value='三网测速';search()}else if(Object.hasOwn(toolById,target))openTool(target);else search();
-    function dispose(){disposed=true;proDisposers.forEach(fn=>{try{fn();}catch{}});proDisposers.clear();listeners.forEach(([n,f])=>box.removeEventListener(n,f));box.replaceChildren();if(box.parentNode===el)box.remove();if(el.__lnDispose===dispose)delete el.__lnDispose;}
+    function dispose(){disposed=true;root.removeEventListener("iti:practice-merged",refreshFavorites);root.removeEventListener("storage",updatePins);proDisposers.forEach(fn=>{try{fn();}catch{}});proDisposers.clear();listeners.forEach(([n,f])=>box.removeEventListener(n,f));box.replaceChildren();if(box.parentNode===el)box.remove();if(el.__lnDispose===dispose)delete el.__lnDispose;}
     el.__lnDispose=dispose;return dispose;
   }
   const core=Object.freeze({network,fmt,fmt4,fmt6,hostInfo,plan,compare,convert,transfer,tag,lookup,duration,ports,guideAdvice,timingStats,analyzeLog,commandLists});
