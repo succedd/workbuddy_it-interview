@@ -148,6 +148,13 @@ templates.push(
  make("ticket","客户与工单","工单整理与交接","补齐问题描述和交接事项。","值班工程师","需要将处理中的工单交给下一班","说明已做过的检查、证据、未解决问题和负责人","已脱敏的时间线、报错和操作结果","未知信息标记待确认，区分假设与事实","现象｜影响｜证据｜处理记录｜待办"),
  make("postmortem","客户与工单","故障复盘","根据证据整理时间线、恢复验证和改进项。","故障复盘主持人","故障已处理，需整理复盘材料","按时间还原事实并列出预防措施和验收方式","处理过程、监控、恢复时间和验证结果","不因时间相邻断定因果，未核实信息明确列出","影响范围｜时间线｜根因证据｜验证｜改进项")
 );
+let extension;
+function extend(lib){
+ if(!lib||extension)return;
+ extension=lib;
+ for(const args of lib.rows){const t=make(...args);templates.push(t);if(!categories.includes(t.category))categories.push(t.category)}
+}
+if(typeof require==="function"&&typeof module==="object")extend(require("./prompt-library.js"));
 const templateMap=new Map(templates.map(t=>[t.id,t]));
 const clean=v=>String(v??"").replace(/\r\n?/g,"\n").trim();
 function buildPrompt(values={}){
@@ -158,14 +165,17 @@ function searchTemplates(category="",query=""){
  return templates.filter(t=>(!category||t.category===category)&&terms.every(word=>([t.title,t.category,t.summary,...Object.values(t.values)].join(" ").normalize("NFKC").toLowerCase()).includes(word)));
 }
 function mount(work,summary){
+ extend(root.ITPromptLibrary);
+ for(const t of templates)templateMap.set(t.id,t);
+ let shelf;
  work.innerHTML=`
  <section class="pt-workbench" aria-label="通用与工作提示词生成器">
-  <p class="pt-privacy">选模板或从空白开始，修改后复制到常用 AI。本页不调用模型，不上传或保存输入。请先移除密钥和隐私信息。</p>
+  <p class="pt-privacy">选模板或从空白开始，修改后复制到常用 AI。不调用模型。输入默认不保存，只有主动选择账号保存才会上传模板内容。请先脱敏。</p>
   <section class="pt-panel pt-templates" aria-labelledby="pt-template-title">
    <div class="pt-section-head"><h3 id="pt-template-title">场景模板库 <small id="pt-total"></small></h3><span class="muted"><button type="button" class="btn" id="pt-blank">从空白开始</button></span></div>
    <div class="pt-template-controls">
     <label for="pt-category">分类<select id="pt-category"></select></label>
-    <label for="pt-search">搜索模板<input id="pt-search" type="search" placeholder="如：日志、SQL、RAG、面试" maxlength="100" autocomplete="off"></label>
+    <label for="pt-search">搜索模板<input id="pt-search" type="search" placeholder="如 会议纪要、短视频、SQL、面试" maxlength="100" autocomplete="off"></label>
     <label for="pt-template" hidden>模板<select id="pt-template"></select></label>
     <button type="button" hidden class="btn btn-primary" id="pt-apply">套用模板</button>
    </div>
@@ -219,7 +229,7 @@ function mount(work,summary){
   for(const k of ["role","background","rules"])if(inputs[k].parentElement)inputs[k].parentElement.hidden=!expanded;
   if(adv){adv.setAttribute("aria-expanded",String(value));adv.textContent=value?"收起角色、背景和约束":"展开角色、背景和约束";}
  }
- function updateName(name){editing=name;if(current)current.textContent="正在编辑 · "+name;}
+ function updateName(name){editing=name;shelf?.paint();if(current)current.textContent="正在编辑 · "+name;}
  function cards(){
   if(!cardBox)return;
   cardBox.replaceChildren();
@@ -245,10 +255,10 @@ function mount(work,summary){
  const values=()=>Object.fromEntries(fields.map(([k])=>[k,inputs[k].value]));
  function message(s,err=false){status.textContent=s;status.classList.toggle("pt-error",err);}
  function render(){
-  const v=values();out.value=buildPrompt(v);const n=fields.filter(([k])=>!!clean(v[k])).length;
+  const v=values();out.value=buildPrompt(shelf?shelf.expand(v):v);const n=fields.filter(([k])=>!!clean(v[k])).length;
   $("#pt-filled").textContent=n+" / 6 已填写";$("#pt-chars").textContent=Array.from(out.value).length+" 字符";
   const available=!!out.value;copy.disabled=!available||!clean(v.task);select.disabled=!available;
-  $("#pt-output-hint").textContent=!clean(v.task)?"先填写任务目标，再复制完整提示词。":"只组合你填写的内容，不补造信息。";
+  $("#pt-output-hint").textContent=/\{\{[^{}]+\}\}/.test(out.value)?"请填写下方变量或将占位内容替换成实际资料。":!clean(v.task)?"先填写任务目标，再复制完整提示词。":"只组合你填写的内容，不补造信息。";
   changed=fields.some(([k])=>v[k]!==baseline[k]);return v;
  }
  function showSelected(n){
@@ -267,8 +277,8 @@ function mount(work,summary){
   results=list;allCards=false;showSelected(list.length);cards();
  }
  function replace(v,why,force=false){
-  if(!force&&changed&&fields.some(([k])=>clean(inputs[k].value))&&!window.confirm("当前有自己填写的内容。"+why+"将替换六项信息，是否继续？"))return false;
-  for(const [k] of fields)inputs[k].value=String(v[k]??"");
+  if(!force&&(changed||shelf?.dirty())&&fields.some(([k])=>clean(inputs[k].value))&&!window.confirm("当前有自己填写的内容。"+why+"将替换六项信息，是否继续？"))return false;
+  shelf?.reset();for(const [k] of fields)inputs[k].value=String(v[k]??"");
   baseline=values();render();return true;
  }
  form.addEventListener("submit",e=>e.preventDefault());form.addEventListener("input",()=>{render();message("");});
@@ -302,8 +312,9 @@ function mount(work,summary){
   message("已带入脱敏摘要。请核对后再复制，关闭后不保留修改。");return;
  }
  const openId=typeof location!=="undefined"?new URLSearchParams(location.search).get("open"):"";
- const init=templateMap.get(openId)||templates[0];
- updateName(init.title);cat.value=templateMap.has(openId)&&openId!=="mock-interview"?init.category:"";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");
+ if(extension&&cardBox)shelf=extension.attach(work,{templates,fields,values,render,current:()=>editing,load:t=>{if(applyTemplate(t)){cards();inputs.task.focus()}}});
+ const init=templateMap.get(openId)||templateMap.get("general");
+ updateName(init.title);cat.value=templateMap.has(openId)&&openId!=="mock-interview"?init.category:"";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");return ()=>shelf?.destroy();
 }
 const service=Object.freeze({fields,categories,templates,sources,buildPrompt,searchTemplates,mount});
 if(typeof module!=="undefined"&&module.exports)module.exports=service;else root.ITLocalPrompt=service;

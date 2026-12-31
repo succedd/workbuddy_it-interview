@@ -1,5 +1,11 @@
 /* Exact approved withdrawal; never provide old payload or alias to new content. */
 export const retiredPublicAssets={
+  "20261231b": {
+    "/js/bundle/bundle-core.js": {
+      "sha256": "a0a2d5868bbf534f4aa8496bb0635199fd9c93e7266fcebb23daa21fdc02dd48",
+      "bytes": 192032
+    }
+  },
   "20261231a": {
     "/js/bundle/bundle-core.js": {
       "sha256": "88f4a3b57678ef41b9320581644402ebaae6ef122899041e7af5fb3f11939d60",

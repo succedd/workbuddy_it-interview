@@ -1330,7 +1330,7 @@ window.createLearningSync = function (account) {
   }
 
   // 切换时隔离浏览器原始值。仅白名单内的练习标记参与同步，其他值只在本机存储。
-  const privateKeys = ["iti_tool_pins_v1","iti_video_default_ratio_v1","iti_network_favorites_v1","iti_tools_recent_v1","iti_drills_v1","iti_attempt_v1","iti_drills_last_v1","iti_focus_v1","iti_learn_hub_v1","iti_chosen_topics_v1",
+  const privateKeys = ["iti_pt_local_v1","iti_pt_cloud_v1","iti_pt_fav_v1","iti_tool_pins_v1","iti_video_default_ratio_v1","iti_network_favorites_v1","iti_tools_recent_v1","iti_drills_v1","iti_attempt_v1","iti_drills_last_v1","iti_focus_v1","iti_learn_hub_v1","iti_chosen_topics_v1",
     "last_question","iti_daily_extra","iti_weekly_log","grade_hist_v1","variant_stats_v1",
     "search_history","iti_saved_filters_v1","local_stats", "iti_answer_view_v1", "iti_feedback_tickets", "iti_plan_budget_v1", "iti_mock_depth_private_v1"];
   async function switchTo(session, includeGuest = false, erase = false) {
@@ -1716,7 +1716,7 @@ window.createLearningSync = function (account) {
     return sync();
   }
   window.addEventListener("storage", event => {
-    if(!switching&&["iti_drills_v1","iti_learn_hub_v1","iti_focus_v1","iti_attempt_v1","iti_tool_pins_v1","iti_video_default_ratio_v1"].includes(event.key)&&owner===current()){
+    if(!switching&&["iti_drills_v1","iti_learn_hub_v1","iti_focus_v1","iti_attempt_v1","iti_tool_pins_v1","iti_video_default_ratio_v1","iti_network_favorites_v1","iti_pt_fav_v1","iti_pt_cloud_v1"].includes(event.key)&&owner===current()){
       window.dispatchEvent(new Event("iti:practice-merged"));
       schedule();
     }

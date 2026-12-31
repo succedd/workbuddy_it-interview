@@ -4,8 +4,8 @@ const file=path.join(__dirname,"../js/local-prompt.js"),source=fs.readFileSync(f
 let n=0;const ok=(x,label)=>{assert.ok(x,label);n++;console.log("PASS",label);};
 const keys=["role","background","task","data","rules","format"];
 ok(P.fields.map(x=>x[0]).join()===keys.join(),"six fields stable order");
-ok(P.templates.length===33&&P.categories.length===11&&new Set(P.templates.map(t=>t.id)).size===33,"33 distinct templates / 11 categories");
-for(const c of P.categories)ok(P.searchTemplates(c,"").length===3,"exact category coverage "+c);
+ok(P.templates.length===81&&P.categories.length===19&&new Set(P.templates.map(t=>t.id)).size===81,"81 distinct templates / 19 categories");
+for(const c of P.categories)ok(P.searchTemplates(c,"").length===(P.categories.indexOf(c)<11?3:6),"exact category coverage "+c);
 for(const t of P.templates){
  ok(Object.keys(t.values).join()===keys.join()&&P.fields.every(([k,,,max])=>typeof t.values[k]==="string"&&t.values[k].trim()&&t.values[k].length<=max),"complete bounded template "+t.id);
  const v=P.buildPrompt(t.values);assert.equal((v.match(/【(?:角色|业务背景|任务目标|已知数据|约束条件|输出格式)】/g)||[]).length,6);
@@ -37,7 +37,7 @@ const context=vm.createContext({window:{confirm:()=>confirm},document:doc,naviga
 vm.runInContext(source,context);const S=context.module.exports;S.mount(root);
 const get=x=>elements.get("#pt-"+x),inputs=Object.fromEntries(get("form").children.map(x=>[x.children[1].name,x.children[1]]));
 (async()=>{
- ok(Object.keys(inputs).join()===keys.join()&&get("output").value===P.buildPrompt(ex),"real mount fixture starts with active six fields and exact preview");
+ ok(Object.keys(inputs).join()===keys.join()&&get("output").value===P.buildPrompt(P.templates.find(t=>t.id==="general").values),"real mount starts with general questions and exact preview");
  get("category").value="AI 应用";get("category").fire("change");ok(get("template").options.length===3,"category selector updates available templates");
  get("search").value="RAG";get("search").fire("input");ok(get("template").options.some(x=>x.value==="rag-grounded"),"search filters template picker");
  get("template").value="rag-grounded";get("apply").fire("click");ok(get("output").value.includes("证据不足")&&inputs.role.value.includes("知识库"),"actual apply handler updates six fields and preview");

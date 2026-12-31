@@ -359,7 +359,7 @@ function mount(host){
  const input=(id,type,value)=>{const a=el('input');a.id=id;a.type=type;a.value=value;a.autocomplete='off';a.spellcheck=false;return a;};
  const button=(txt,cls='ln-primary')=>{const b=el('button',txt,cls);b.type='button';return b;};
  const listen=(n,type,fn)=>{n.addEventListener(type,fn);listeners.push([n,type,fn]);};
- const head=el('div',null,'ln-workhead');append(head,el('small','证据工作台 · LOCAL'),el('h3','专业网络诊断'),el('p','选择目标与用途 → 在自己有权限的终端运行只读命令 → 粘贴实际输出 → 形成脱敏证据报告。网页不联网、不执行命令。'));
+ const head=el('div',null,'ln-workhead');append(head,el('small','证据工作台 · LOCAL'),el('h3','网络诊断报告'),el('p','选择目标与用途 → 在自己有权限的终端运行只读命令 → 粘贴实际输出 → 形成脱敏证据报告。网页不联网、不执行命令。'));
  const fields=el('div',null,'ln-fields');
  const os=opt(osNames,'win'),purpose=opt(purposeNames,'dns'),target=input('ln-pro-diag-target','text','example.com'),port=input('ln-pro-diag-port','number','443'),rr=opt(Object.fromEntries(records.map(k=>[k,k])),'A'),scheme=opt({https:'HTTPS',http:'HTTP'},'https'),path=input('ln-pro-diag-path','text','/');
  target.maxLength=253;path.maxLength=250;port.min='1';port.max='65535';
