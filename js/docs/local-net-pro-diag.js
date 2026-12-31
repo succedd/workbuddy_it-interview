@@ -423,7 +423,7 @@ function mount(host){
  const q=new URLSearchParams(doc.defaultView.location.search),preset=q.get("kind");
  if(q.get("open")==="proDiag"&&["route","port","http","tls"].includes(preset)){
   purpose.value=preset;kind.value=preset;
-  if(preset==="port"&&/^[1-9]\\d{0,4}$/.test(q.get("port"))&&+q.get("port")<65536)port.value=q.get("port");
+  if(preset==="port"&&/^[1-9]\d{0,4}$/.test(q.get("port"))&&+q.get("port")<65536)port.value=q.get("port");
  }
  const next=el('div',null,'tool-paths');
  for(const [href,title] of [['/tools/timeline','合并日志写复盘'],['/tools/log-redact','分享前脱敏'],['/learn?section=workshop&item=nginx','练习 Nginx 502 排障']]){

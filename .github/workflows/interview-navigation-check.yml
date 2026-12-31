@@ -186,10 +186,13 @@ jobs:
           path: ${{ runner.temp }}/iti-generated.tar.gz
           retention-days: 1
       - name: Unified tools, local analysis and search on desktop and mobile
+        id: toolsbrowser
         run: python tools/tools-journey.py
       - name: Account practice progress on isolated browsers
+        if: ${{ !cancelled() && (steps.toolsbrowser.outcome == 'success' || steps.toolsbrowser.outcome == 'failure') }}
         run: python tools/practice-sync-browser.py
       - name: All case decisions and project samples in an isolated browser
+        if: ${{ !cancelled() && (steps.toolsbrowser.outcome == 'success' || steps.toolsbrowser.outcome == 'failure') }}
         run: |
           python - <<'PY'
           from playwright.sync_api import sync_playwright,expect
@@ -253,10 +256,13 @@ jobs:
            b.close()
           PY
       - name: Interview paths, old clients, weak network and AI lessons
+        if: ${{ !cancelled() && (steps.toolsbrowser.outcome == 'success' || steps.toolsbrowser.outcome == 'failure') }}
         run: python tools/ci-release-browser.py
       - name: Course structure and cross-navigation
+        if: ${{ !cancelled() && (steps.toolsbrowser.outcome == 'success' || steps.toolsbrowser.outcome == 'failure') }}
         run: ITI_CI_PORT=4587 python tools/tutorial-flow-browser.py
       - name: Synthetic accounts and interrupted body
+        if: ${{ !cancelled() && (steps.toolsbrowser.outcome == 'success' || steps.toolsbrowser.outcome == 'failure') }}
         env:
           ITI_QA_DIST: '1'
           CASES: numeric,mixed-marked,invalid-keyid,local-preserved,local-tombstone,local-only-unknown
