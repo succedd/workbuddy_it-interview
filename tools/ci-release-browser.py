@@ -80,7 +80,10 @@ async def prompt_generator(b):
  await p.go_back();await expect(search).to_have_value('JSON')
  await expect(p.get_by_role('button',name='开发与数据',exact=True)).to_have_attribute('aria-pressed','true')
  await search.fill('')
+ await expect(search).to_have_value('')
+ await expect(search).to_be_focused()
  await p.get_by_role('button',name='AI 与办公',exact=True).click()
+ await expect(p.locator('.tool-group h2')).to_have_text(['AI 与办公'])
  card=p.locator('.hub-tool[href="/tools/prompt-generator"]')
  await expect(card).to_have_count(1);await expect(card.locator('.iti-origin-self')).to_contain_text('自研')
  await p.get_by_role('searchbox',name='搜索工具').fill('Prompt')
@@ -108,7 +111,7 @@ async def prompt_generator(b):
  except Exception:permission_granted=False
  if permission_granted:
   await p.locator('#pt-copy').click();await expect(p.locator('#pt-status')).to_have_text('已复制提示词。')
-  ok(await p.evaluate("navigator.clipboard.readText().then(x=>x===document.querySelector('#pt-output').value)"),'actual clipboard copies plain prompt')
+  ok(await p.evaluate("navigator.clipboard.readText().then(x=>x.replace(/\\r\\n/g,'\\n')===document.querySelector('#pt-output').value)"),'actual clipboard copies plain prompt')
  else:print('INFO actual clipboard permission unavailable, forced denial fallback below is still mandatory')
  # Explicit forced-denial regression independent of granted clipboard.
  await p.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}});document.execCommand=()=>false")

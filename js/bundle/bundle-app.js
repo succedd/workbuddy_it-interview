@@ -176,7 +176,7 @@ function guarded(){
  const p=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
  if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  const query=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.split("?").slice(1).join("?"):location.search;
- if(p==="/learn"&&(query.includes("lab=")||query.includes("practice")))return true;
+ if(p==="/learn"&&(query.includes("lab=")||query.includes("practice")||/section=(workshop|projects|sprint|report)\b/.test(query)))return true;
  if(["study","week-report"].some(s=>query.includes(s)))return true;
  if(document.querySelector('.modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,#doc-note[data-iti-dirty="1"],[contenteditable=true]:focus'))return true;
  if(window.ITIUpdateSyncBusy?.())return true;
@@ -286,21 +286,50 @@ function offer(m,force=false){
  target=m;prepared=false;autoPrepared=false;clearTimeout(controllerTimer);controllerTimer=0;
  panel("发现新版本",m,"只准备需要的资源，不自动刷新或删除学习记录。",[["立即更新",prepare,true],["稍后",defer,false]]);
 }
+// A short interruption must not throw away a verified partial download.
+async function retryRead(read,automatic){
+ for(let attempt=0;;attempt++){
+  try{return await read(attempt);}
+  catch(error){
+   if(attempt || navigator.onLine===false || error?.name==="AbortError" ||
+      !(error instanceof TypeError || error?.retryable))throw error;
+   await new Promise(resolve=>setTimeout(resolve,automatic?800:350));
+   if(navigator.onLine===false || automatic&&autoPreparing&&!automaticSafe(0))throw error;
+  }
+ }
+}
+function transient(r){
+ if([408,502,503,504,500].includes(r.status))throw Object.assign(Error("网络暂时不可用"),{retryable:true});
+ return r;
+}
+async function manifest(force){
+ return retryRead(async()=>{
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
+  try{
+   const res=transient(await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",signal:ctrl.signal,priority:force?"auto":"low"}));
+   if(!res.ok)throw Error("发布信息不可用");
+   return await res.json();
+  }catch(err){if(ctrl.signal.aborted)throw Object.assign(Error("检查超时"),{retryable:true});throw err;}
+  finally{clearTimeout(timer);}
+ },!force);
+}
 async function check(force=false){
  if(force&&busy&&autoPreparing){
   autoRevealed=true;const p=lastProgress||{done:0,total:1,msg:"准备变动资源"};
   panel("正在准备更新",target,p.msg+" · 已校验 "+p.done+"/"+p.total+" 项",[],{done:p.done,total:Math.max(1,p.total)});return;
  }
- if(!current||busy||checking||navigator.onLine===false)return;
+ if(!current||busy||checking)return;
+ if(navigator.onLine===false){
+  if(force)panel("暂时无法检查更新",null,"设备处于离线状态，联网后可继续。",[["重试",()=>check(true),true],["关闭",hide,false]]);
+  return;
+ }
  if(!force&&(!automaticSafe(IDLE_PREPARE)||box?.dataset.success==="true"||Date.now()<nextAuto||Date.now()-lastCheck<120000)){
   if(!force&&initOK&&safeNetwork()&&safeAutoRoute()&&Date.now()-lastInteraction<IDLE_PREPARE)scheduleAutomatic(IDLE_PREPARE);
   return;
  }
  checking=true;lastCheck=Date.now();
  try{
-  const res=await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",priority:force?"auto":"low"});
-  if(!res.ok)throw Error("发布信息不可用");
-  const m=await res.json();if(!valid(m))throw Error("发布信息校验失败");
+  const m=await manifest(force);if(!valid(m))throw Error("发布信息校验失败");
   // When the origin temporarily reports an older safe release, keep this
   // already confirmed tab on its current document until explicit rollback.
   if(m.version<version&&await alreadyApplied(version)){
@@ -376,25 +405,33 @@ async function verifiedCarrierHTML(r,v,e,u){
  }catch(_){return null;}finally{try{reader.releaseLock();}catch(_){}}
 }
 async function network(path,e,documentPath=false,automatic=false){
- const ctrl=new AbortController();if(automatic)autoAbort=ctrl;const t=setTimeout(()=>ctrl.abort(),30000);
+ return retryRead(async attempt=>{
+ let timedOut=false;
+ const ctrl=new AbortController();if(automatic)autoAbort=ctrl;
+ const t=setTimeout(()=>{timedOut=true;ctrl.abort();},attempt?30000:18000);
  try{
-   const options={cache:documentPath?"no-store":"default",credentials:"same-origin",signal:ctrl.signal,priority:automatic?"low":"auto"};
+   const options={cache:documentPath||attempt?"no-store":"default",credentials:"same-origin",signal:ctrl.signal,priority:automatic?"low":"auto"};
    let good=null;
    if(documentPath){
     const v=new URL(path,location.origin).searchParams.get("iti_prepare");
     if(!isVersion(v)||!entry(e)||e.bytes>=2*1024*1024)throw Error("更新文档参数不正确");
     const raw="/?iti_prepare="+encodeURIComponent(v)+"&iti_doc="+e.sha256+"&iti_format=bytes";
-    const r=await fetch(raw,{...options,redirect:"error"});
+    const r=transient(await fetch(raw,{...options,redirect:"error"}));
     good=await verifiedCarrierHTML(r,v,e,raw);
     // A previously published server may not implement raw bytes yet.
     // The older exact HTML path remains strict; do not strip injected markup.
     if(!good&&r.status===404)good=await checked(await fetch(path,{...options,redirect:"error"}),e,"/index.html");
-   }else good=await checked(await fetch(path,options),e,path.split("?")[0]);
+   }else good=await checked(transient(await fetch(path,options)),e,path.split("?")[0]);
    if(!good)throw Error("更新资源未通过完整性校验："+path.split("?")[0]);
    return good;
+ }catch(err){
+  if(timedOut)throw Object.assign(Error("资源下载超时"),{retryable:true});
+  if(ctrl.signal.aborted)throw new DOMException("Paused","AbortError");
+  throw err;
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
+ },automatic);
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -553,14 +590,26 @@ async function prepare(options={}){
     if(wasUsed||(!p.startsWith("/js/docs/")&&!/^\/css\/ai-(?:center|lab)\.css$/.test(p)&&e.bytes<=160000))paths.add(p);
   }
   total=paths.size+1;progress("检查本机已有资源");
-  for(const p of paths){
+  // Keep background work serial and interruptible. Manual updates use three
+  // workers at most. Drain active checks before allowing any new attempt.
+  const queue=[...paths];let failed=null;
+  async function consume(){
+   while(queue.length&&!failed){
+    try{
+    const p=queue.shift();
     pauseCheck();const e=m.assets[p],u=url(p,e);
-    let cached=await stable.match(u)||await caches.match(u);
+    const present=await stable.match(u);
+    let cached=present||await caches.match(u);
     if(!cached&&current.assets[p]?.sha256===e.sha256)cached=await caches.match(p+"?v="+version)||await caches.match(p);
     cached=await checked(cached,e,p);
     if(!cached){cached=await network(u,e,false,automatic);downloaded+=e.bytes;}else reused++;
-    await stable.put(u,cached.clone());done++;progress("复用 "+reused+" 项 · 已取得新资源 "+Math.ceil(downloaded/1024)+" KB（原始大小）");
+    if(cached!==present)await stable.put(u,cached.clone());
+    done++;progress("复用 "+reused+" 项 · 已取得新资源 "+Math.ceil(downloaded/1024)+" KB（原始大小）");
+    }catch(err){failed=err;}
+   }
   }
+  await Promise.all(Array.from({length:automatic||!safeNetwork()?1:3},consume));
+  if(failed)throw failed;
   // Stage only after verifying the exact published HTML. Never alias an old document
   // to a new version. Keeping a staged shell separate preserves all prior versions.
   pauseCheck();const doc=await network("/?iti_prepare="+encodeURIComponent(m.version),m.documents["/index.html"],true,automatic);
@@ -574,7 +623,8 @@ async function prepare(options={}){
   if(automatic)scheduleActivation();
  }catch(error){
   busy=false;prepared=false;
-  if(!automatic||autoRevealed)panel("本次更新未完成",m,"未启用新版本，原页面与学习记录保持不变。请检查网络后重试。",[["重试",prepare,true],["稍后",defer,false]]);
+  const why=error?.name==="QuotaExceededError"?"浏览器可用空间不足。请释放一些设备空间后重试。":String(error?.message).includes("完整性")?"资源校验失败，重试时会重新核对发布版本。":"请检查网络后重试，已校验的资源可以复用。";
+  if(!automatic||autoRevealed)panel("本次更新未完成",m,"原页面和学习记录保持不变。"+why,[["重试",()=>check(true),true],["稍后",defer,false]]);
   if(automatic){nextAuto=Date.now()+Math.min(15*60000,60000*Math.pow(2,autoFailures++));}
  }finally{autoPreparing=false;autoAbort=null;}
 }
@@ -3605,7 +3655,16 @@ window.Hub = (() => {
   const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
   const netIssue=q=>/^(网站|网页|页面|站点|网址|网络|服务).*(进不去|访问不了|无法访问|不能访问|打不开|连不上|不通|很慢|太慢|加载慢|超时|一直转圈)$|^(?:tcp)?(?:端口)?\d{0,5}(?:端口)?(?:不通|没通|连不上|无法连接|连接失败|连接超时)$|^(?:dns|域名)(?:解析)?(?:异常|失败|不通|超时|错误|不了)$|^(?:nginx)?(?:502|504)(?:错误)?$/.test(q);
   // Only allow fixed routes. Never pass user text, hosts or pasted logs into a URL.
+  // Index public titles only. Keep the template bodies out of the startup bundles.
+  const promptTitles=new Map(([["服务器性能故障分析","linux-performance"],["应用日志故障定位","log-diagnosis"],["上线前检查与回滚预案","release-check"],["代码审查与改进","code-review"],["功能拆解与实现方案","feature-plan"],["API 接口设计","api-design"],["功能测试用例设计","test-cases"],["API 测试与边界","api-test"],["版本回归验收","regression"],["网络连通性分层分析","network-check"],["HTTPS 证书与配置核查","tls-check"],["安全告警初步研判","security-triage"],["慢 SQL 分析","slow-query"],["备份恢复演练方案","backup-restore"],["数据库变更风险评审","schema-change"],["零基础技术学习计划","beginner-roadmap"],["结构化模拟面试","mock-interview"],["技术概念通俗讲解","explain-topic"],["RAG 证据式问答","rag-grounded"],["结构化 JSON 提取","json-output"],["Agent 工具权限与方案评审","agent-boundary"],["事件复盘与技术报告","incident-report"],["项目实施计划","project-plan"],["技术文档与操作手册","technical-doc"],["通用问答","general"],["方案比较","compare"],["通俗讲解","plain"],["改写与润色","rewrite"],["摘要与行动清单","summary"],["翻译与校对","translate"],["客户回复","reply"],["工单整理与交接","ticket"],["故障复盘","postmortem"],["两难选择","decision"],["商品对比","shopping"],["短途行程","travel"],["一周安排","week"],["搬家清单","move"],["活动策划","event"],["会议纪要","minutes"],["写邮件","email"],["工作周报","weekly"],["工作月报","monthly"],["通知公告","notice"],["PPT 大纲","slides"],["简历优化","resume"],["岗位匹配分析","fit"],["面试自我介绍","introduce"],["项目经历梳理","star"],["薪资沟通","salary"],["面试复盘","review"],["短视频脚本","short"],["公众号文章","wechat"],["小红书笔记","xiaohongshu"],["标题与封面文案","headline"],["系列选题规划","series"],["口播稿改写","voice"],["活动海报","poster"],["商品展示图","product"],["视频封面","cover"],["环境场景设计","scene"],["原创角色设定","character"],["知识配图","illustration"],["分镜表","shots"],["运镜设计","camera"],["图片转视频","imagevideo"],["微短剧情节","drama"],["字幕断句","subtitle"],["剪辑方案","editplan"],["Excel 公式","excel"],["数据清洗","clean"],["趋势分析","trend"],["报表设计","dashboard"],["数据透视表","pivot"],["反馈归类","feedback"],["零基础第一课","lesson"],["模拟考试","quiz"],["错题分析","mistakes"],["记忆卡片","flashcard"],["阅读笔记","reading"],["动手实操","practice"]]).map(([title,id])=>[norm(title),[null,"prompt-generator",id,title]]));
   const tasks=[
+    [/慢sql|sql.*慢|慢查询/,"prompt-generator","slow-query","慢 SQL 分析"],
+    [/服务器.*磁盘.*满|磁盘.*快满|日志.*存几天|磁盘告警|磁盘已满/,"capacity","","估算磁盘剩余时间"],
+    [/合并.*日志|日志.*排序|按时间.*日志/,"timeline","","合并日志并按时间排序"],
+    [/隐藏.*手机|手机.*打码/,"log-redact","","日志脱敏"],
+    [/对比.*文件|比较.*文件/,"config-diff","","对比文本文件"],
+    [/显卡.*模型|显存.*模型/,"vram","","大模型显存估算"],
+    [/每天凌晨|每天早上|定时执行/,"cron","","Cron 表达式"],
     [/工单整理|整理工单|工单交接|交接工单|工单交班/,"prompt-generator","ticket","工单整理与交接"],
     [/客户回复|回复客户/,"prompt-generator","reply","客户回复"],
     [/故障复盘|事故复盘/,"prompt-generator","postmortem","故障复盘","/tools/timeline","合并多份日志"],
@@ -3644,7 +3703,13 @@ window.Hub = (() => {
   ];
   const alias={luping:"录屏",pingmuluzhi:"录屏",tishici:"提示词",aitishici:"提示词",rizhituomin:"日志脱敏",shijianchuo:"时间戳",shipinbili:"视频比例",shipinzhuanshuping:"视频转竖屏",peizhiduibi:"配置对比",wangluo:"网络",dingshirenwu:"定时任务",duankou:"端口",jianli:"简历优化",gongdan:"工单整理",wangluogongju:"网络工具",zishu:"字数",rizhi:"日志",tuomin:"脱敏",wangye:"网页",shipin:"视频",zhoubao:"周报",xieyoujian:"写邮件"};
   const lookup=term=>{const q=norm(term);return Object.hasOwn(alias,q)?alias[q]:q};
-  const intent=term=>{const q=lookup(term);return tasks.find(r=>r[0].test(q))};
+  const intent=term=>{
+    const q=lookup(term);
+    if(!q)return;
+    const title=promptTitles.get(q);
+    if(title)return title[2]==="postmortem"?[...title,"/tools/timeline","合并多份日志"]:title;
+    return tasks.find(r=>r[0].test(q));
+  };
   function portOf(raw){
     const q=String(raw).normalize("NFKC").toLowerCase();
     const stripped=q.replace(/\[[\da-f:.]+\]/g," ").replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g," ").replace(/\bipv[46]\b/g," ");
@@ -3664,7 +3729,7 @@ window.Hub = (() => {
     const term=lookup(q),hit=intent(q);
     let pane=hit?.[1]===t.id?hit[2]:"";
     if(pane==="ratio")pane=term.match(/16:10|9:16|16:9|3:4|1:1/)[0];
-    if(pane==="general")pane=/客户|工单/.test(term)?"reply":/翻译/.test(term)?"translate":/润色|改写/.test(term)?"rewrite":/总结/.test(term)?"summary":/比较/.test(term)?"compare":"general";
+    if(pane==="general"&&!promptTitles.has(term))pane=/客户|工单/.test(term)?"reply":/翻译/.test(term)?"translate":/润色|改写/.test(term)?"rewrite":/总结/.test(term)?"summary":/比较/.test(term)?"compare":"general";
     if(pane.endsWith("kind=port")){
       const n=portOf(q);if(n>0&&n<65536)pane+="&port="+n;
     }
@@ -3873,7 +3938,8 @@ window.Hub = (() => {
         if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
       }
       const direct=exactAction(value);
-      if(intent(q)?.[1]==="prompt-generator"&&intent(q)?.[2])add("工具",toolURL({id:"prompt-generator"},value),intent(q)[3]);
+      const hit=intent(q);
+      if(hit?.[1]==="prompt-generator"&&hit[2])add("工具",toolURL({id:"prompt-generator"},value),hit[3]);
       for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
       if(netIssue(q)){
         const logs=/dns|域名/.test(q);
@@ -3908,7 +3974,7 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="prompt-generator"&&intent(term)?.[2])&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
         .map(t => row("工具", toolURL(t,term), taskName(t,term))));
       if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
         reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
@@ -3964,6 +4030,11 @@ window.Hub = (() => {
       clearTimeout(timer);
       const value=input.value.trim(),q=norm(value);
       const direct=exactAction(value),tool=catalog.find(t=>norm(t.title)===q||t.id===q);
+      if(promptTitles.has(q)){
+        const next=toolURL({id:"prompt-generator"},value);
+        if(window.App?.go)App.go(next);else location.assign(next);
+        return;
+      }
       if(direct||tool){
         const next=direct?direct[2]:toolURL(tool,value);
         if(window.App?.go)App.go(next);else location.assign(next);
@@ -4053,7 +4124,17 @@ window.Hub = (() => {
       }).join("")||'<p>没有匹配的工具。换个关键词，或<button type="button" class="btn btn-sm">重置筛选</button></p>';
       if(!visible.length)$("button",list).onclick=()=>{input.value="";filters[0].click();input.focus();};
       const act=intent(term);
-      if(act?.[4])list.insertAdjacentHTML("afterbegin",'<div class="tool-other"><a href="'+act[4]+'">'+act[5]+' →</a></div>');
+      const practice=[
+        [/502|504|网关错误/,"nginx",763,"网关故障"],
+        [/磁盘.*满|磁盘告警|磁盘空间不足/,"disk",375,"磁盘空间"],
+        [/慢sql|sql.*慢|慢查询/,"sql",35,"慢 SQL"]
+      ].find(([re])=>re.test(norm(term)));
+      const related=[];
+      if(practice&&act&&["network-toolbox","capacity","qingjian","prompt-generator"].includes(act[1])){
+        const [,item,id,label]=practice;
+        related.push(["/learn?section=workshop&item="+item,label+"演练"],["/tools/prompt-generator?open=postmortem","写故障复盘"],["/question/"+id,"练一道面试题"]);
+      }else if(act?.[4])related.push([act[4],act[5]]);
+      if(related.length)list.insertAdjacentHTML("afterbegin",'<div class="tool-other">'+related.map(([url,label])=>'<a href="'+esc(url)+'">'+esc(label)+' →</a>').join(" ")+'</div>');
       $("#tool-shelf").hidden=!!term||active!==filters[0];
       window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
     }
@@ -4079,10 +4160,14 @@ window.Hub = (() => {
     lastDirectory=null;
     if(saved&&typeof saved.term==="string"&&filters[saved.group]){
       input.value=saved.term.slice(0,100);choose(filters[saved.group]);
-      requestAnimationFrame(()=>{if(list.isConnected){
-        $$("a",list).find(a=>a.pathname===saved.path)?.focus({preventScroll:true});
-        window.scrollTo(0,Math.max(0,Number(saved.top)||0));
-      }});
+      // Restore keyboard focus now. A delayed focus can steal the first
+      // keystroke from someone already editing the restored search field.
+      const previousLink=$$("a",list).find(a=>a.pathname===saved.path);
+      previousLink?.focus({preventScroll:true});
+      requestAnimationFrame(()=>{
+        if(list.isConnected&&document.activeElement===previousLink)
+          window.scrollTo(0,Math.max(0,Number(saved.top)||0));
+      });
     }else draw();
   }
 
@@ -8752,7 +8837,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20270101a","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"a02dc7a0829d9cbe126677ba94f5e52c8b8677de0fb7649669422b37a51186fb","manifestSha":"b0453ddabddb8b4e7d170744faf737dc07b34dbd4cd4b68a61fda99d72e0dfab","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20270101b","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"c864262f143bbe0c641f941296c460a51f600e20ff7cc1adbe8b262e6874f59e","manifestSha":"35251939bf2834c4cc68f109681ef90c68f9c7813b3fae62a2c17fda60f1b964","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 

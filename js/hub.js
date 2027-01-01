@@ -146,7 +146,16 @@ window.Hub = (() => {
   const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
   const netIssue=q=>/^(网站|网页|页面|站点|网址|网络|服务).*(进不去|访问不了|无法访问|不能访问|打不开|连不上|不通|很慢|太慢|加载慢|超时|一直转圈)$|^(?:tcp)?(?:端口)?\d{0,5}(?:端口)?(?:不通|没通|连不上|无法连接|连接失败|连接超时)$|^(?:dns|域名)(?:解析)?(?:异常|失败|不通|超时|错误|不了)$|^(?:nginx)?(?:502|504)(?:错误)?$/.test(q);
   // Only allow fixed routes. Never pass user text, hosts or pasted logs into a URL.
+  // Index public titles only. Keep the template bodies out of the startup bundles.
+  const promptTitles=new Map(([["服务器性能故障分析","linux-performance"],["应用日志故障定位","log-diagnosis"],["上线前检查与回滚预案","release-check"],["代码审查与改进","code-review"],["功能拆解与实现方案","feature-plan"],["API 接口设计","api-design"],["功能测试用例设计","test-cases"],["API 测试与边界","api-test"],["版本回归验收","regression"],["网络连通性分层分析","network-check"],["HTTPS 证书与配置核查","tls-check"],["安全告警初步研判","security-triage"],["慢 SQL 分析","slow-query"],["备份恢复演练方案","backup-restore"],["数据库变更风险评审","schema-change"],["零基础技术学习计划","beginner-roadmap"],["结构化模拟面试","mock-interview"],["技术概念通俗讲解","explain-topic"],["RAG 证据式问答","rag-grounded"],["结构化 JSON 提取","json-output"],["Agent 工具权限与方案评审","agent-boundary"],["事件复盘与技术报告","incident-report"],["项目实施计划","project-plan"],["技术文档与操作手册","technical-doc"],["通用问答","general"],["方案比较","compare"],["通俗讲解","plain"],["改写与润色","rewrite"],["摘要与行动清单","summary"],["翻译与校对","translate"],["客户回复","reply"],["工单整理与交接","ticket"],["故障复盘","postmortem"],["两难选择","decision"],["商品对比","shopping"],["短途行程","travel"],["一周安排","week"],["搬家清单","move"],["活动策划","event"],["会议纪要","minutes"],["写邮件","email"],["工作周报","weekly"],["工作月报","monthly"],["通知公告","notice"],["PPT 大纲","slides"],["简历优化","resume"],["岗位匹配分析","fit"],["面试自我介绍","introduce"],["项目经历梳理","star"],["薪资沟通","salary"],["面试复盘","review"],["短视频脚本","short"],["公众号文章","wechat"],["小红书笔记","xiaohongshu"],["标题与封面文案","headline"],["系列选题规划","series"],["口播稿改写","voice"],["活动海报","poster"],["商品展示图","product"],["视频封面","cover"],["环境场景设计","scene"],["原创角色设定","character"],["知识配图","illustration"],["分镜表","shots"],["运镜设计","camera"],["图片转视频","imagevideo"],["微短剧情节","drama"],["字幕断句","subtitle"],["剪辑方案","editplan"],["Excel 公式","excel"],["数据清洗","clean"],["趋势分析","trend"],["报表设计","dashboard"],["数据透视表","pivot"],["反馈归类","feedback"],["零基础第一课","lesson"],["模拟考试","quiz"],["错题分析","mistakes"],["记忆卡片","flashcard"],["阅读笔记","reading"],["动手实操","practice"]]).map(([title,id])=>[norm(title),[null,"prompt-generator",id,title]]));
   const tasks=[
+    [/慢sql|sql.*慢|慢查询/,"prompt-generator","slow-query","慢 SQL 分析"],
+    [/服务器.*磁盘.*满|磁盘.*快满|日志.*存几天|磁盘告警|磁盘已满/,"capacity","","估算磁盘剩余时间"],
+    [/合并.*日志|日志.*排序|按时间.*日志/,"timeline","","合并日志并按时间排序"],
+    [/隐藏.*手机|手机.*打码/,"log-redact","","日志脱敏"],
+    [/对比.*文件|比较.*文件/,"config-diff","","对比文本文件"],
+    [/显卡.*模型|显存.*模型/,"vram","","大模型显存估算"],
+    [/每天凌晨|每天早上|定时执行/,"cron","","Cron 表达式"],
     [/工单整理|整理工单|工单交接|交接工单|工单交班/,"prompt-generator","ticket","工单整理与交接"],
     [/客户回复|回复客户/,"prompt-generator","reply","客户回复"],
     [/故障复盘|事故复盘/,"prompt-generator","postmortem","故障复盘","/tools/timeline","合并多份日志"],
@@ -185,7 +194,13 @@ window.Hub = (() => {
   ];
   const alias={luping:"录屏",pingmuluzhi:"录屏",tishici:"提示词",aitishici:"提示词",rizhituomin:"日志脱敏",shijianchuo:"时间戳",shipinbili:"视频比例",shipinzhuanshuping:"视频转竖屏",peizhiduibi:"配置对比",wangluo:"网络",dingshirenwu:"定时任务",duankou:"端口",jianli:"简历优化",gongdan:"工单整理",wangluogongju:"网络工具",zishu:"字数",rizhi:"日志",tuomin:"脱敏",wangye:"网页",shipin:"视频",zhoubao:"周报",xieyoujian:"写邮件"};
   const lookup=term=>{const q=norm(term);return Object.hasOwn(alias,q)?alias[q]:q};
-  const intent=term=>{const q=lookup(term);return tasks.find(r=>r[0].test(q))};
+  const intent=term=>{
+    const q=lookup(term);
+    if(!q)return;
+    const title=promptTitles.get(q);
+    if(title)return title[2]==="postmortem"?[...title,"/tools/timeline","合并多份日志"]:title;
+    return tasks.find(r=>r[0].test(q));
+  };
   function portOf(raw){
     const q=String(raw).normalize("NFKC").toLowerCase();
     const stripped=q.replace(/\[[\da-f:.]+\]/g," ").replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g," ").replace(/\bipv[46]\b/g," ");
@@ -205,7 +220,7 @@ window.Hub = (() => {
     const term=lookup(q),hit=intent(q);
     let pane=hit?.[1]===t.id?hit[2]:"";
     if(pane==="ratio")pane=term.match(/16:10|9:16|16:9|3:4|1:1/)[0];
-    if(pane==="general")pane=/客户|工单/.test(term)?"reply":/翻译/.test(term)?"translate":/润色|改写/.test(term)?"rewrite":/总结/.test(term)?"summary":/比较/.test(term)?"compare":"general";
+    if(pane==="general"&&!promptTitles.has(term))pane=/客户|工单/.test(term)?"reply":/翻译/.test(term)?"translate":/润色|改写/.test(term)?"rewrite":/总结/.test(term)?"summary":/比较/.test(term)?"compare":"general";
     if(pane.endsWith("kind=port")){
       const n=portOf(q);if(n>0&&n<65536)pane+="&port="+n;
     }
@@ -414,7 +429,8 @@ window.Hub = (() => {
         if(!seen.has(path)){results.push(row(type,path,label));seen.add(path);}
       }
       const direct=exactAction(value);
-      if(intent(q)?.[1]==="prompt-generator"&&intent(q)?.[2])add("工具",toolURL({id:"prompt-generator"},value),intent(q)[3]);
+      const hit=intent(q);
+      if(hit?.[1]==="prompt-generator"&&hit[2])add("工具",toolURL({id:"prompt-generator"},value),hit[3]);
       for(const [pattern,id,label] of incidents)if(pattern.test(q))add("演练","/learn?section=workshop&item="+id,label);
       if(netIssue(q)){
         const logs=/dns|域名/.test(q);
@@ -449,7 +465,7 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="prompt-generator"&&intent(term)?.[2])&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
         .map(t => row("工具", toolURL(t,term), taskName(t,term))));
       if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
         reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
@@ -505,6 +521,11 @@ window.Hub = (() => {
       clearTimeout(timer);
       const value=input.value.trim(),q=norm(value);
       const direct=exactAction(value),tool=catalog.find(t=>norm(t.title)===q||t.id===q);
+      if(promptTitles.has(q)){
+        const next=toolURL({id:"prompt-generator"},value);
+        if(window.App?.go)App.go(next);else location.assign(next);
+        return;
+      }
       if(direct||tool){
         const next=direct?direct[2]:toolURL(tool,value);
         if(window.App?.go)App.go(next);else location.assign(next);
@@ -594,7 +615,17 @@ window.Hub = (() => {
       }).join("")||'<p>没有匹配的工具。换个关键词，或<button type="button" class="btn btn-sm">重置筛选</button></p>';
       if(!visible.length)$("button",list).onclick=()=>{input.value="";filters[0].click();input.focus();};
       const act=intent(term);
-      if(act?.[4])list.insertAdjacentHTML("afterbegin",'<div class="tool-other"><a href="'+act[4]+'">'+act[5]+' →</a></div>');
+      const practice=[
+        [/502|504|网关错误/,"nginx",763,"网关故障"],
+        [/磁盘.*满|磁盘告警|磁盘空间不足/,"disk",375,"磁盘空间"],
+        [/慢sql|sql.*慢|慢查询/,"sql",35,"慢 SQL"]
+      ].find(([re])=>re.test(norm(term)));
+      const related=[];
+      if(practice&&act&&["network-toolbox","capacity","qingjian","prompt-generator"].includes(act[1])){
+        const [,item,id,label]=practice;
+        related.push(["/learn?section=workshop&item="+item,label+"演练"],["/tools/prompt-generator?open=postmortem","写故障复盘"],["/question/"+id,"练一道面试题"]);
+      }else if(act?.[4])related.push([act[4],act[5]]);
+      if(related.length)list.insertAdjacentHTML("afterbegin",'<div class="tool-other">'+related.map(([url,label])=>'<a href="'+esc(url)+'">'+esc(label)+' →</a>').join(" ")+'</div>');
       $("#tool-shelf").hidden=!!term||active!==filters[0];
       window.__itiObserveRecorderCard?.(list.querySelector('a[href="/tools/screen-recorder"]'));
     }
@@ -620,10 +651,14 @@ window.Hub = (() => {
     lastDirectory=null;
     if(saved&&typeof saved.term==="string"&&filters[saved.group]){
       input.value=saved.term.slice(0,100);choose(filters[saved.group]);
-      requestAnimationFrame(()=>{if(list.isConnected){
-        $$("a",list).find(a=>a.pathname===saved.path)?.focus({preventScroll:true});
-        window.scrollTo(0,Math.max(0,Number(saved.top)||0));
-      }});
+      // Restore keyboard focus now. A delayed focus can steal the first
+      // keystroke from someone already editing the restored search field.
+      const previousLink=$$("a",list).find(a=>a.pathname===saved.path);
+      previousLink?.focus({preventScroll:true});
+      requestAnimationFrame(()=>{
+        if(list.isConnected&&document.activeElement===previousLink)
+          window.scrollTo(0,Math.max(0,Number(saved.top)||0));
+      });
     }else draw();
   }
 

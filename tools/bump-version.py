@@ -24,7 +24,7 @@ def main():
         found = {}
         for p in FILES:
             s = read(p)
-            vers = set(re.findall(r"2026\d{4}[a-z]", s))
+            vers = set(re.findall(r"20\d{6}[a-z]", s))
             found[p] = sorted(vers)
         for p, v in found.items():
             print("%s: %s" % (p, v))

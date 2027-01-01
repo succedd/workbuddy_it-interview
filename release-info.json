@@ -1,8 +1,24 @@
 {
-  "version": "20270101a",
-  "previous": "20261231b",
+  "version": "20270101b",
+  "previous": "20270101a",
   "date": "2027-01-01",
   "records": [
+    {
+      "id": "tool-practice",
+      "date": "2027-01-01",
+      "version": "20270101b",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "排障与面试练习",
+      "summary": "排障后可复盘、练题。",
+      "href": "/tools",
+      "changes": [
+        "81 个模板可按名称直达。",
+        "排障后可复盘、练题。",
+        "更新中断可重试。"
+      ]
+    },
     {
       "id": "templates",
       "date": "2027-01-01",

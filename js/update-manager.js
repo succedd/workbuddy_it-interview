@@ -52,7 +52,7 @@ function guarded(){
  const p=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
  if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  const query=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.split("?").slice(1).join("?"):location.search;
- if(p==="/learn"&&(query.includes("lab=")||query.includes("practice")))return true;
+ if(p==="/learn"&&(query.includes("lab=")||query.includes("practice")||/section=(workshop|projects|sprint|report)\b/.test(query)))return true;
  if(["study","week-report"].some(s=>query.includes(s)))return true;
  if(document.querySelector('.modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,#doc-note[data-iti-dirty="1"],[contenteditable=true]:focus'))return true;
  if(window.ITIUpdateSyncBusy?.())return true;
@@ -162,21 +162,50 @@ function offer(m,force=false){
  target=m;prepared=false;autoPrepared=false;clearTimeout(controllerTimer);controllerTimer=0;
  panel("发现新版本",m,"只准备需要的资源，不自动刷新或删除学习记录。",[["立即更新",prepare,true],["稍后",defer,false]]);
 }
+// A short interruption must not throw away a verified partial download.
+async function retryRead(read,automatic){
+ for(let attempt=0;;attempt++){
+  try{return await read(attempt);}
+  catch(error){
+   if(attempt || navigator.onLine===false || error?.name==="AbortError" ||
+      !(error instanceof TypeError || error?.retryable))throw error;
+   await new Promise(resolve=>setTimeout(resolve,automatic?800:350));
+   if(navigator.onLine===false || automatic&&autoPreparing&&!automaticSafe(0))throw error;
+  }
+ }
+}
+function transient(r){
+ if([408,502,503,504,500].includes(r.status))throw Object.assign(Error("网络暂时不可用"),{retryable:true});
+ return r;
+}
+async function manifest(force){
+ return retryRead(async()=>{
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
+  try{
+   const res=transient(await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",signal:ctrl.signal,priority:force?"auto":"low"}));
+   if(!res.ok)throw Error("发布信息不可用");
+   return await res.json();
+  }catch(err){if(ctrl.signal.aborted)throw Object.assign(Error("检查超时"),{retryable:true});throw err;}
+  finally{clearTimeout(timer);}
+ },!force);
+}
 async function check(force=false){
  if(force&&busy&&autoPreparing){
   autoRevealed=true;const p=lastProgress||{done:0,total:1,msg:"准备变动资源"};
   panel("正在准备更新",target,p.msg+" · 已校验 "+p.done+"/"+p.total+" 项",[],{done:p.done,total:Math.max(1,p.total)});return;
  }
- if(!current||busy||checking||navigator.onLine===false)return;
+ if(!current||busy||checking)return;
+ if(navigator.onLine===false){
+  if(force)panel("暂时无法检查更新",null,"设备处于离线状态，联网后可继续。",[["重试",()=>check(true),true],["关闭",hide,false]]);
+  return;
+ }
  if(!force&&(!automaticSafe(IDLE_PREPARE)||box?.dataset.success==="true"||Date.now()<nextAuto||Date.now()-lastCheck<120000)){
   if(!force&&initOK&&safeNetwork()&&safeAutoRoute()&&Date.now()-lastInteraction<IDLE_PREPARE)scheduleAutomatic(IDLE_PREPARE);
   return;
  }
  checking=true;lastCheck=Date.now();
  try{
-  const res=await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",priority:force?"auto":"low"});
-  if(!res.ok)throw Error("发布信息不可用");
-  const m=await res.json();if(!valid(m))throw Error("发布信息校验失败");
+  const m=await manifest(force);if(!valid(m))throw Error("发布信息校验失败");
   // When the origin temporarily reports an older safe release, keep this
   // already confirmed tab on its current document until explicit rollback.
   if(m.version<version&&await alreadyApplied(version)){
@@ -252,25 +281,33 @@ async function verifiedCarrierHTML(r,v,e,u){
  }catch(_){return null;}finally{try{reader.releaseLock();}catch(_){}}
 }
 async function network(path,e,documentPath=false,automatic=false){
- const ctrl=new AbortController();if(automatic)autoAbort=ctrl;const t=setTimeout(()=>ctrl.abort(),30000);
+ return retryRead(async attempt=>{
+ let timedOut=false;
+ const ctrl=new AbortController();if(automatic)autoAbort=ctrl;
+ const t=setTimeout(()=>{timedOut=true;ctrl.abort();},attempt?30000:18000);
  try{
-   const options={cache:documentPath?"no-store":"default",credentials:"same-origin",signal:ctrl.signal,priority:automatic?"low":"auto"};
+   const options={cache:documentPath||attempt?"no-store":"default",credentials:"same-origin",signal:ctrl.signal,priority:automatic?"low":"auto"};
    let good=null;
    if(documentPath){
     const v=new URL(path,location.origin).searchParams.get("iti_prepare");
     if(!isVersion(v)||!entry(e)||e.bytes>=2*1024*1024)throw Error("更新文档参数不正确");
     const raw="/?iti_prepare="+encodeURIComponent(v)+"&iti_doc="+e.sha256+"&iti_format=bytes";
-    const r=await fetch(raw,{...options,redirect:"error"});
+    const r=transient(await fetch(raw,{...options,redirect:"error"}));
     good=await verifiedCarrierHTML(r,v,e,raw);
     // A previously published server may not implement raw bytes yet.
     // The older exact HTML path remains strict; do not strip injected markup.
     if(!good&&r.status===404)good=await checked(await fetch(path,{...options,redirect:"error"}),e,"/index.html");
-   }else good=await checked(await fetch(path,options),e,path.split("?")[0]);
+   }else good=await checked(transient(await fetch(path,options)),e,path.split("?")[0]);
    if(!good)throw Error("更新资源未通过完整性校验："+path.split("?")[0]);
    return good;
+ }catch(err){
+  if(timedOut)throw Object.assign(Error("资源下载超时"),{retryable:true});
+  if(ctrl.signal.aborted)throw new DOMException("Paused","AbortError");
+  throw err;
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
+ },automatic);
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -429,14 +466,26 @@ async function prepare(options={}){
     if(wasUsed||(!p.startsWith("/js/docs/")&&!/^\/css\/ai-(?:center|lab)\.css$/.test(p)&&e.bytes<=160000))paths.add(p);
   }
   total=paths.size+1;progress("检查本机已有资源");
-  for(const p of paths){
+  // Keep background work serial and interruptible. Manual updates use three
+  // workers at most. Drain active checks before allowing any new attempt.
+  const queue=[...paths];let failed=null;
+  async function consume(){
+   while(queue.length&&!failed){
+    try{
+    const p=queue.shift();
     pauseCheck();const e=m.assets[p],u=url(p,e);
-    let cached=await stable.match(u)||await caches.match(u);
+    const present=await stable.match(u);
+    let cached=present||await caches.match(u);
     if(!cached&&current.assets[p]?.sha256===e.sha256)cached=await caches.match(p+"?v="+version)||await caches.match(p);
     cached=await checked(cached,e,p);
     if(!cached){cached=await network(u,e,false,automatic);downloaded+=e.bytes;}else reused++;
-    await stable.put(u,cached.clone());done++;progress("复用 "+reused+" 项 · 已取得新资源 "+Math.ceil(downloaded/1024)+" KB（原始大小）");
+    if(cached!==present)await stable.put(u,cached.clone());
+    done++;progress("复用 "+reused+" 项 · 已取得新资源 "+Math.ceil(downloaded/1024)+" KB（原始大小）");
+    }catch(err){failed=err;}
+   }
   }
+  await Promise.all(Array.from({length:automatic||!safeNetwork()?1:3},consume));
+  if(failed)throw failed;
   // Stage only after verifying the exact published HTML. Never alias an old document
   // to a new version. Keeping a staged shell separate preserves all prior versions.
   pauseCheck();const doc=await network("/?iti_prepare="+encodeURIComponent(m.version),m.documents["/index.html"],true,automatic);
@@ -450,7 +499,8 @@ async function prepare(options={}){
   if(automatic)scheduleActivation();
  }catch(error){
   busy=false;prepared=false;
-  if(!automatic||autoRevealed)panel("本次更新未完成",m,"未启用新版本，原页面与学习记录保持不变。请检查网络后重试。",[["重试",prepare,true],["稍后",defer,false]]);
+  const why=error?.name==="QuotaExceededError"?"浏览器可用空间不足。请释放一些设备空间后重试。":String(error?.message).includes("完整性")?"资源校验失败，重试时会重新核对发布版本。":"请检查网络后重试，已校验的资源可以复用。";
+  if(!automatic||autoRevealed)panel("本次更新未完成",m,"原页面和学习记录保持不变。"+why,[["重试",()=>check(true),true],["稍后",defer,false]]);
   if(automatic){nextAuto=Date.now()+Math.min(15*60000,60000*Math.pow(2,autoFailures++));}
  }finally{autoPreparing=false;autoAbort=null;}
 }
