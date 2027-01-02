@@ -1,8 +1,21 @@
 {
-  "version": "20270102a",
-  "previous": "20270101b",
+  "version": "20270102b",
+  "previous": "20270102a",
   "date": "2027-01-02",
   "records": [
+    {
+      "id": "tool-retry",
+      "date": "2027-01-02",
+      "version": "20270102b",
+      "category": "tools",
+      "type": "fix",
+      "featured": true,
+      "title": "工具加载重试",
+      "summary": "弱网下优先恢复工具页。",
+      "changes": [
+        "加载中断后自动重试，也可手动重试。"
+      ]
+    },
     {
       "id": "tool-kits",
       "date": "2027-01-02",

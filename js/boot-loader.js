@@ -201,7 +201,18 @@
           fastAttempted = true;
           status.textContent = "正在准备可用页面…";
           document.getElementById("boot-pct").textContent = "准备页面";
-          const fastOK=await load(bundle("fast"), 0, 7000);
+          // Tool routes can run without the bank. Retry only their verified
+          // entry script, preserving the requested tool, mode and query.
+          const tools=window.__itiFastHubRoute.page==="tools";
+          const fastOK=await load(bundle("fast"), rounds, rounds?20000:7000);
+          if(!fastOK&&tools){
+            fastAttempted=false;
+            status.textContent=navigator.onLine===false?"已离线，联网后自动继续":"工具加载中断，稍后自动重试";
+            showRetry(true);
+            rounds++;
+            if(navigator.onLine!==false)timer=setTimeout(start,Math.min(30000,3000*2**Math.min(4,rounds-1)));
+            return;
+          }
           if(!fastOK&&(document.documentElement.classList.contains("iti-shell-home")||window.__itiFastHubRoute?.page==="docs")){
             fastAttempted=false;document.documentElement.classList.add("boot-skip");
             document.getElementById("iti-static-status")?.removeAttribute("hidden");

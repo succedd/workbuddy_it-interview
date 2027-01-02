@@ -447,6 +447,36 @@ async def learning_journeys(b):
  finally:
   await c.close()
 
+async def tool_start_retry(b):
+ # A failed fast bundle must not make tools depend on the interview database.
+ for manual in (False,True):
+  ctrl('phase=current&fault=&clear=1')
+  c,errs=await context(b)
+  try:
+   attempts=[]
+   async def interrupt(r):
+    attempts.append(r.request.url)
+    if len(attempts)==1:
+     if manual:
+      await r.fulfill(status=200,content_type='application/javascript',body='window.__badToolScript=true')
+     else:
+      await r.abort('failed')
+    else:
+     await r.continue_()
+   await c.route(O+'/js/bundle/bundle-fast.js*',interrupt)
+   p=await page(c,'/tools?kit=career' if manual else '/tools')
+   if manual:
+    await p.get_by_role('button',name='重新加载',exact=True).click(timeout=5000)
+    await p.locator('#kit-try').click(timeout=10000)
+    assert '模拟追问' in await p.locator('#kit-output').input_value()
+   else:
+    await expect(p.locator('.tool-start a')).to_have_count(4,timeout=9500)
+   assert len(attempts)==2 and 'h='+M['assets']['/js/bundle/bundle-fast.js']['sha256'] in attempts[1]
+   assert not await p.evaluate('!!window.__badToolScript')
+   assert not errs,errs[:2]
+   await no_heavy('tool retry '+('invalid script / manual' if manual else 'interruption / automatic'))
+  finally:await c.close()
+
 async def kit_journeys(b):
  ctrl('phase=current&fault=&clear=1')
  c,errs=await context(b)
@@ -513,7 +543,7 @@ async def main():
   line=await asyncio.to_thread(proc.stdout.readline);assert b'CI_QA_READY' in line,line.decode()[:250]
   async with async_playwright() as pw:
    b=await pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN') or None,headless=True,args=['--no-sandbox','--disable-background-networking','--autoplay-policy=no-user-gesture-required','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'])
-   try:await kit_journeys(b);await learning_journeys(b);await interview_navigation(b);await tool_journeys(b);await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
+   try:await kit_journeys(b);await tool_start_retry(b);await learning_journeys(b);await interview_navigation(b);await tool_journeys(b);await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
    finally:await b.close()
   print('CI_BROWSER_GATE_PASS',N,flush=True)
  finally:proc.terminate();proc.wait(timeout=10)
