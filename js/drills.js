@@ -100,7 +100,9 @@ function workshop(root,row){
    const report=["模拟演练 · "+name,"现场证据\n"+evidence,"排查方向\n"+yes,"处置建议\n"+fix,"选择依据\n"+why,"验收标准\n"+criteria,"处置后\n"+observed,(healthy?"进入观察期":"未恢复，继续跟踪"),"需复盘的步骤\n"+where,"面试追问\n"+follow].join("\n\n");
    let view='<div class="wj-line">'+labels.map((s,i)=>'<span class="'+(i===phase?'now':'')+'">'+(i<phase?'✓ ':i+1+' ')+s+'</span>').join("")+'</div>';
    if(passed){
-     view+=card("复盘 · "+(healthy?"进入观察期":"仍需跟踪"),'<p>'+esc(why)+'</p><p>'+esc(fix)+'</p>'+code(observed)+'<p>'+esc(criteria)+'</p><p>本轮记录 · '+esc(where)+'</p><h3>面试官追问</h3><p>'+esc(follow)+'</p><label>我的复盘（仅随文件导出）<textarea rows="3" maxlength="1600" placeholder="依据是什么？如果操作无效，如何回退？"></textarea></label><div class="wj-short">'+button("export","导出复盘")+button("retry","再练一次")+a(href("workshop",cases[(cases.indexOf(row)+1)%cases.length][0]),"下一题")+'</div>'+status);
+     const practice={nginx:[763,"网关错误"],disk:[375,"磁盘空间"],sql:[35,"慢 SQL"]}[id];
+     const next=practice?'<div class="wj-short"><a target="_blank" rel="noopener noreferrer" href="/question/'+practice[0]+'">练一道'+practice[1]+'面试题 ↗</a><a target="_blank" rel="noopener noreferrer" href="/tools?kit=incident&amp;case='+id+'">写故障复盘报告 ↗</a></div><p>新标签页打开，保留本页内容。复盘文字不会带过去。</p>':"";
+     view+=card("复盘 · "+(healthy?"进入观察期":"仍需跟踪"),'<p>'+esc(why)+'</p><p>'+esc(fix)+'</p>'+code(observed)+'<p>'+esc(criteria)+'</p><p>本轮记录 · '+esc(where)+'</p><h3>面试官追问</h3><p>'+esc(follow)+'</p><label>我的复盘（仅随文件导出）<textarea rows="3" maxlength="1600" placeholder="依据是什么？如果操作无效，如何回退？"></textarea></label><div class="wj-short">'+button("export","导出复盘")+button("retry","再练一次")+a(href("workshop",cases[(cases.indexOf(row)+1)%cases.length][0]),"下一题")+'</div>'+status+next);
    }else{
      const [ask,good,wrong]=steps[phase];
      const options=(id.charCodeAt(0)+id.length+phase)%2?[wrong,good]:[good,wrong];

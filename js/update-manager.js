@@ -179,9 +179,16 @@ function transient(r){
  if([408,502,503,504,500].includes(r.status))throw Object.assign(Error("网络暂时不可用"),{retryable:true});
  return r;
 }
+// A user can request a status while a background manifest read is in flight.
+let requested=false,checkingBox=null;
+function checkingPanel(retry=false){
+ panel("正在检查更新",null,retry?"网络较慢，正在重试。原页面仍可使用。":"正在核对发布版本，当前页面仍可使用。",[]);
+ checkingBox=box;
+}
 async function manifest(force){
- return retryRead(async()=>{
-  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
+ return retryRead(async attempt=>{
+  if(attempt&&requested)checkingPanel(true);
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),attempt?30000:12000);
   try{
    const res=transient(await fetch("/release-manifest.json",{cache:"no-store",credentials:"same-origin",signal:ctrl.signal,priority:force?"auto":"low"}));
    if(!res.ok)throw Error("发布信息不可用");
@@ -195,7 +202,11 @@ async function check(force=false){
   autoRevealed=true;const p=lastProgress||{done:0,total:1,msg:"准备变动资源"};
   panel("正在准备更新",target,p.msg+" · 已校验 "+p.done+"/"+p.total+" 项",[],{done:p.done,total:Math.max(1,p.total)});return;
  }
- if(!current||busy||checking)return;
+ if(!current||busy)return;
+ if(checking){
+  if(force&&!requested){requested=true;checkingPanel();}
+  return;
+ }
  if(navigator.onLine===false){
   if(force)panel("暂时无法检查更新",null,"设备处于离线状态，联网后可继续。",[["重试",()=>check(true),true],["关闭",hide,false]]);
   return;
@@ -204,7 +215,8 @@ async function check(force=false){
   if(!force&&initOK&&safeNetwork()&&safeAutoRoute()&&Date.now()-lastInteraction<IDLE_PREPARE)scheduleAutomatic(IDLE_PREPARE);
   return;
  }
- checking=true;lastCheck=Date.now();
+ checking=true;requested=force;lastCheck=Date.now();
+ if(force)checkingPanel();
  try{
   const m=await manifest(force);if(!valid(m))throw Error("发布信息校验失败");
   // When the origin temporarily reports an older safe release, keep this
@@ -214,9 +226,10 @@ async function check(force=false){
   }else if(m.version>=version&&serverOlder){
    serverOlder=false;try{sessionStorage.removeItem(lowerKey);}catch(_){}ackApplied();
   }
+  force=requested;
   if(m.version!==version){
    if(prepared&&target?.version===m.version){
-    if(force&&!box)panel("更新已校验，等待生效",m,preparedNote,[["应用更新",apply,true],["稍后",defer,false]]);
+    if(force)panel("更新已校验，等待生效",m,preparedNote,[["应用更新",apply,true],["稍后",defer,false]]);
     if(!force)scheduleActivation();return;
    }
    if(force){
@@ -227,13 +240,18 @@ async function check(force=false){
    }
   }else{
    const stable=await reconcileOpenedVersion(m);
-   if(force)panel("已是最新版本",m,"当前页面："+version+(stable===false?" · 新版离线保存尚待确认，联网后会继续处理。":""),[["关闭",hide,true]]);
+   if(requested)panel("已是最新版本",m,"当前页面："+version+(stable===false?" · 新版离线保存尚待确认，联网后会继续处理。":""),[["关闭",hide,true]]);
   }
   if(!force&&prepared)scheduleActivation();
  }catch(_){
-  if(force)panel("暂时无法检查更新",null,"当前版本仍可使用。请联网后重试。",[["重试",()=>check(true),true],["关闭",hide,false]]);
+  if(requested)panel("暂时无法检查更新",null,"未能取得有效的发布信息。当前版本仍可使用，请稍后重试。",[["重试",()=>check(true),true],["关闭",hide,false]]);
   else nextAuto=Date.now()+60000;
- }finally{checking=false;}
+ }finally{
+  // A click during background cache inspection must not leave a stale spinner.
+  const again=requested&&!force&&checkingBox&&box===checkingBox;
+  checking=false;requested=false;checkingBox=null;
+  if(again)check(true);
+ }
 }
 async function checked(response,e,path){
  if(!response?.ok)return null;
@@ -281,11 +299,15 @@ async function verifiedCarrierHTML(r,v,e,u){
   return new Response(bytes,{status:200,headers});
  }catch(_){return null;}finally{try{reader.releaseLock();}catch(_){}}
 }
-async function network(path,e,documentPath=false,automatic=false){
+async function network(path,e,documentPath=false,automatic=false,onRetry){
  return retryRead(async attempt=>{
  let timedOut=false;
  const ctrl=new AbortController();if(automatic)autoAbort=ctrl;
- const t=setTimeout(()=>{timedOut=true;ctrl.abort();},attempt?30000:18000);
+ // Large bundles and the final page can take more than 30 seconds on a slow link.
+ // Keep a hard cap shorter than the 120s preparation lease, including retry.
+ const large=documentPath||e.bytes>=256*1024;
+ if(attempt)onRetry?.();
+ const t=setTimeout(()=>{timedOut=true;ctrl.abort();},large?(attempt?70000:35000):(attempt?30000:18000));
  try{
    const options={cache:documentPath||attempt?"no-store":"default",credentials:"same-origin",signal:ctrl.signal,priority:automatic?"low":"auto"};
    let good=null;
@@ -479,7 +501,7 @@ async function prepare(options={}){
     let cached=present||await caches.match(u);
     if(!cached&&current.assets[p]?.sha256===e.sha256)cached=await caches.match(p+"?v="+version)||await caches.match(p);
     cached=await checked(cached,e,p);
-    if(!cached){cached=await network(u,e,false,automatic);downloaded+=e.bytes;}else reused++;
+    if(!cached){cached=await network(u,e,false,automatic,()=>progress("网络较慢，正在重试下载"));downloaded+=e.bytes;}else reused++;
     if(cached!==present)await stable.put(u,cached.clone());
     done++;progress("复用 "+reused+" 项 · 已取得新资源 "+Math.ceil(downloaded/1024)+" KB（原始大小）");
     }catch(err){failed=err;}
@@ -489,7 +511,7 @@ async function prepare(options={}){
   if(failed)throw failed;
   // Stage only after verifying the exact published HTML. Never alias an old document
   // to a new version. Keeping a staged shell separate preserves all prior versions.
-  pauseCheck();const doc=await network("/?iti_prepare="+encodeURIComponent(m.version),m.documents["/index.html"],true,automatic);
+  pauseCheck();progress("正在获取新版页面");const doc=await network("/?iti_prepare="+encodeURIComponent(m.version),m.documents["/index.html"],true,automatic,()=>progress("正在重试获取新版页面"));
   const text=await doc.clone().text();if(!text.includes('window.PAGE_VER = "'+m.version+'"'))throw Error("页面版本不一致");
   const stage=await caches.open("iti-staged-"+m.version);
   await stage.put("/index.html",doc.clone());

@@ -430,6 +430,28 @@ const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
  *   ⚠️ 缺省给严格版是有意的：万一某个调用点忘了传 path，宁可保守也不要
  *   把宽松策略漏给不该有的页面。所有真实调用点都在有 path 的作用域内。
  */
+// Old clients have short fixed timeouts. Only compress the two public,
+// immutable-in-content update payloads, after all existing checks. The browser
+// decodes the representation before the existing length and SHA checks.
+async function updateResponse(request,res){
+  const accepted=request.cf?.clientAcceptEncoding ?? request.headers.get("accept-encoding") ?? "";
+  res.headers.append("Vary","Accept-Encoding");
+  if(request.method!=="GET"||!res.body||res.headers.has("content-encoding")||
+     typeof CompressionStream!=="function"||!accepted.split(",").some(x=>/^\s*gzip\s*(?:;\s*q\s*=\s*1(?:\.0{0,3})?)?\s*$/i.test(x)))return res;
+  // Both payloads are small and contain public release data only.
+  const raw=await res.arrayBuffer();
+  try{
+    const zipped=await new Response(new Response(raw).body.pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+    if(zipped.byteLength<raw.byteLength){
+      const headers=new Headers(res.headers);
+      for(const name of ["content-length","etag","content-md5","accept-ranges"])headers.delete(name);
+      headers.set("content-encoding","gzip");
+      return new Response(zipped,{headers,encodeBody:"manual"});
+    }
+  }catch(_){/* If this runtime cannot encode gzip, serve the verified original. */}
+  return new Response(raw,{headers:res.headers});
+}
+
 function harden(res, path) {
   const out = new Response(NULL_BODY_STATUS.has(res.status) ? null : res.body, {
     status: res.status,
@@ -765,7 +787,8 @@ export default {
       const h=new Headers(r.headers);
       h.set("cache-control","no-store, no-transform");h.set("cdn-cache-control","no-store");
       h.set("x-robots-tag","noindex, nofollow");h.set("x-content-type-options","nosniff");
-      return harden(new Response(r.body,{status:200,headers:h}),path);
+      const response=harden(new Response(r.body,{status:200,headers:h}),path);
+      return path==="/release-manifest.json"?updateResponse(request,response):response;
     }
 
     const isData = path === "/data" || path.indexOf("/data/") === 0;
@@ -863,7 +886,7 @@ export default {
       for(const key of ["content-security-policy","permissions-policy","x-content-type-options","x-frame-options","referrer-policy","strict-transport-security"]){
         const value=out.headers.get(key);if(value)headers.set(key,value);
       }
-      return new Response(raw,{status:200,headers});
+      return updateResponse(request,new Response(raw,{status:200,headers}));
     }
     let selected = null;
     if (RELEASE_ASSETS && (url.searchParams.has("h") || url.searchParams.has("v"))) {

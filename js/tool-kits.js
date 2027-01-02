@@ -77,10 +77,37 @@ function mount(box,id){
  '<div class="kit-row"><button type="submit">'+(dev?"开始处理":"生成"+titleMap[id])+'</button><button type="button" id="kit-try">试用示例</button><button type="button" id="kit-clear">清空</button></div><p role="status" id="kit-note"></p></form></section>'+
  '<section><h2>'+titleMap[id]+'</h2><p>可直接编辑，复制或下载前请核对内容。</p><textarea aria-label="结果" id="kit-output" rows="17" placeholder="填写内容后生成，或先试用示例"></textarea><div class="kit-row"><button id="kit-copy" disabled>复制结果</button><button id="kit-down" disabled>下载 TXT</button></div><p role="status" id="kit-status"></p>'+
  (id==="career"?'<nav>'+links([["/mock","练习模拟面试"],[prompt("star"),"项目梳理提示词"],[prompt("fit"),"岗位匹配提示词"]])+'</nav>':"")+'</section></div>';
+ let exampleValues;
+ if(id==="incident"){
+  const caseId=new URLSearchParams(location.search).get("case");
+  const selected=cases.find(row=>row[1]===caseId);
+  const related=document.createElement("nav");
+  related.id="kit-practice";related.setAttribute("aria-label","复盘后练题");related.hidden=true;
+  related.innerHTML=links((selected?[selected]:cases).map(([label,key,n])=>["/question/"+n,"练题 · "+label+" ↗"]));
+  const tip=document.createElement("p");
+  tip.textContent="在新标签页练习，报告留在本页。";related.prepend(tip);
+  $("#kit-status").after(related);
+  for(const a of box.querySelectorAll(".kit-cases a,#kit-practice a")){
+   a.target="_blank";a.rel="noopener noreferrer";
+  }
+  if(selected){
+   exampleValues={
+    disk:["演练环境删除日志后磁盘仍满。","10:00 磁盘使用率 99%\n10:08 重开日志句柄","可见文件仅占 28%，采集进程仍持有已删除日志。","核实归档后滚动重开日志句柄。","使用率降至 43%，但新日志仍不可检索，继续跟踪。","日志轮转后检查空间和样例日志的可检索性。"],
+    sql:["演练环境订单列表查询变慢。","10:00 新版上线\n10:05 慢查询耗时升至 3.8 秒","执行计划由范围扫描变成全表扫描，锁等待为零。","在测试环境对比等价的时间范围过滤条件。","扫描行数降至 72，核对跨日和空结果用例。","为不同数据量增加性能回归用例。"]
+   }[caseId];
+   const label=$(".kit-pair h2");label.textContent="记录事件 · "+selected[0];
+   const active=$(".kit-cases").children[cases.indexOf(selected)];
+   $(".kit-cases").prepend(active);
+  }
+ }
  const form=$("form"),ins=[...form.querySelectorAll("textarea")],out=$("#kit-output"),note=$("#kit-note"),status=$("#kit-status"),mode=$("#kit-mode");
  let worker,timer,edited=false,busy=false;
  out.autocomplete="off";
- const buttons=()=>{$("#kit-copy").disabled=$("#kit-down").disabled=!out.value.trim()};
+ const buttons=()=>{
+  const empty=!out.value.trim();
+  $("#kit-copy").disabled=$("#kit-down").disabled=empty;
+  if(id==="incident")$("#kit-practice").hidden=empty;
+ };
  out.oninput=()=>{edited=true;buttons();status.textContent=""};
  function cancel(){out.readOnly=false;clearTimeout(timer);worker?.terminate();worker=null;busy=false;form.querySelector("[type=submit]").disabled=false}
  function changed(){cancel();note.textContent="";if(out.value)status.textContent="输入已变更，当前结果尚未更新。"}
@@ -94,7 +121,7 @@ function mount(box,id){
  function reset(example){
    if((out.value||ins.some(e=>e.value))&&!confirm("将替换已填写的资料和结果，是否继续？"))return;
    cancel();out.value="";buttons();note.textContent=status.textContent="";edited=false;
-   ins.forEach((e,i)=>e.value=example?(dev?modes[mode.value][2]:fields[id][i][2]):"");
+   ins.forEach((e,i)=>e.value=example?(dev?modes[mode.value][2]:(exampleValues?.[i]??fields[id][i][2])):"");
    if(dev)$("#kit-pattern").value=example?"[A-Z][0-9]+":"";
    if(example)form.requestSubmit();else ins[0].focus();
  }

@@ -1,8 +1,23 @@
 {
-  "version": "20270102c",
-  "previous": "20270102b",
+  "version": "20270102d",
+  "previous": "20270102c",
   "date": "2027-01-02",
   "records": [
+    {
+      "id": "review-practice",
+      "date": "2027-01-02",
+      "version": "20270102d",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "复盘练题",
+      "summary": "复盘后练题。",
+      "href": "/tools",
+      "changes": [
+        "复盘后可直接练题。",
+        "弱网更新显示重试进度。"
+      ]
+    },
     {
       "id": "tool-phrases",
       "date": "2027-01-02",

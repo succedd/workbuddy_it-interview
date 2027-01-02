@@ -1,5 +1,6 @@
 /* Loopback-only CI replay. All historical J bytes below are synthetic; the
  * modern predecessor consists only of SHA-verified public archived assets. */
+import {gunzipSync} from "node:zlib";
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import http from 'node:http';import {fileURLToPath} from 'node:url';import {createHash} from 'node:crypto';
 import {allowed} from './release-assets.mjs';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),dist=path.resolve(process.env.ITI_CI_DIST||path.join(repo,'dist')),port=Number(process.env.ITI_CI_PORT||4541);
@@ -79,6 +80,12 @@ const server=http.createServer(async(req,res)=>{try{
  else if(k==='j'||mode.includes('stale-home')&&['/','/index.html'].includes(p)&&!url.searchParams.has('iti_doc')||mode.includes('stale-deep')&&['/tools/network-toolbox','/tools','/learn'].includes(p)&&!url.searchParams.has('iti_doc')||mode.includes('old-worker')&&p==='/sw.js'&&url.searchParams.get('v')===J)out=jResponse(url);
  else {const headers={...req.headers,'user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'};out=await workers[k].fetch(new Request(url,{method:req.method,headers}),assetEnv(k));}
  const h=Object.fromEntries(out.headers.entries());let bytes=Buffer.from(await out.arrayBuffer());
+ // Compare document sizes on the same decoded bytes that a browser verifies.
+ // Run the existing synthetic corruption fixtures on decoded content, too.
+ const gzip=h["content-encoding"]==="gzip",wireBytes=bytes.length;
+ if(gzip&&mode.includes("carrier-")&&url.searchParams.get("iti_format")==="bytes"){
+  bytes=gunzipSync(bytes);delete h["content-encoding"];delete h["content-length"];
+ }
  if(k==='current'&&/^\/data\/shards\/s\d+\.json$/.test(p)&&out.status===200){
   if(mode.includes('slow-reviewed-shard'))await sleep(1800);
   if(mode.includes('bad-reviewed-bank')||mode.includes('bad-reviewed-new-bank')){
@@ -108,8 +115,21 @@ const server=http.createServer(async(req,res)=>{try{
  }
  if(mode.includes('bad-optional')&&k==='current'&&['/js/update-manager.js','/js/docs/lazy-home.js'].includes(p)){bytes=Buffer.from('window.__CI_BAD_OPTIONAL__=true;');h['cache-control']='no-store';delete h['content-length'];delete h['etag'];}
  if(mode.includes('corrupt')&&k==='current'&&p==='/js/update-manager.js'&&url.searchParams.has('h')){bytes=Buffer.from('/* intentionally corrupt public module */');h['cache-control']='no-store';delete h['content-length'];delete h['etag'];}
- requests.push({phase:k,path:p,query:url.search,status:out.status,bytes:bytes.length,cache:h['cache-control']||''});
- if(res.destroyed)return;res.writeHead(out.status,h);res.end(bytes);
+ requests.push({phase:k,path:p,query:url.search,status:out.status,wireBytes,bytes:h["content-encoding"]==="gzip"?gunzipSync(bytes).length:bytes.length,cache:h['cache-control']||''});
+ if(res.destroyed)return;
+ res.writeHead(out.status,h);
+ // Emulate the edge having sent HTTP 200 and a partial body, then stalling.
+ // Keep the retry on the real Worker path, with its complete encoded response.
+ const firstStall=(name,match)=>mode===name&&match(requests.at(-1))&&requests.filter(match).length===1;
+ if(out.status===200&&(
+    firstStall("stall-document-once",r=>r.query.includes("iti_format=bytes"))||
+    firstStall("stall-manifest-once",r=>r.path==="/release-manifest.json"))){
+  res.write(bytes.subarray(0,16));
+  const timer=setTimeout(()=>res.end(bytes.subarray(16)),45000);
+  res.on("close",()=>clearTimeout(timer));
+  return;
+ }
+ res.end(bytes);
 }catch(e){res.writeHead(500);res.end('CI fixture '+e.name);}});
 server.listen(port,'127.0.0.1',()=>console.log('CI_QA_READY',current.version,old.version,port));
 function shutdown(){server.close(()=>{if(tmp)fs.rmSync(tmp,{recursive:true,force:true});process.exit(0)});setTimeout(()=>{if(tmp)fs.rmSync(tmp,{recursive:true,force:true});process.exit(0)},1000).unref();}

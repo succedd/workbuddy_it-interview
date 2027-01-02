@@ -1255,7 +1255,7 @@ window.Hub = (() => {
     if(related&&["network-toolbox","capacity","qingjian","prompt-generator"].includes(hit?.[1])){
       const [,id,n,label]=related;
       lab(id,label+"演练");
-      add("/tools?kit=incident","写故障复盘");
+      add("/tools?kit=incident&case="+id,"写故障复盘");
       add("/question/"+n,"练一道面试题");
       if(id==="disk"&&!/服务器|日志/.test(q))add("/tools/qingjian","Windows 电脑清理");
     }else if(!result.length&&hit?.[4])add(hit[4],hit[5]);
@@ -1818,7 +1818,7 @@ window.Hub = (() => {
     </div>`);
     const work = $("#hub-work");
     bindPin(id,work);
-    const next={"network-toolbox":1,timeline:1,"log-redact":1,capacity:1,"config-diff":1,json:2,base64:2,url:2,"html-runner":2,"video-ratio":3,"prompt-generator":0}[id];
+    const next={"network-toolbox":1,timeline:1,"log-redact":1,capacity:1,"config-diff":1,json:2,base64:2,url:2,"html-runner":2,"video-ratio":3}[id];
     if(next!=null)work.insertAdjacentHTML("afterend",'<nav class="tool-other kit-next"><a href="/tools?kit='+kits[next][0]+'">'+kits[next][1]+' · '+kits[next][2]+' →</a></nav>');
     if(id==="url"||id==="base64"){
       const mode=document.createElement("nav");mode.className="codec-switch";mode.setAttribute("aria-label","编解码方式");

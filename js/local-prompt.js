@@ -230,7 +230,18 @@ function mount(work,summary){
   for(const k of ["role","background","rules"])if(inputs[k].parentElement)inputs[k].parentElement.hidden=!expanded;
   if(adv){adv.setAttribute("aria-expanded",String(value));adv.textContent=value?"收起角色、背景和约束":"展开角色、背景和约束";}
  }
- function updateName(name){editing=name;shelf?.paint();if(current)current.textContent="正在编辑 · "+name;}
+ function updateName(name,id){
+  editing=name;shelf?.paint();if(current)current.textContent="正在编辑 · "+name;
+  if(work.id!=="hub-work")return;
+  const nav=work.parentElement.querySelector(".kit-next")||document.createElement("nav");
+  nav.className="tool-other kit-next";
+  const incident=["slow-query","postmortem","network-check","log-diagnosis","linux-performance"].includes(id);
+  const a=document.createElement("a");
+  a.href=incident?"/tools?kit=incident"+(id==="slow-query"?"&case=sql":""):"/tools?kit=career";
+  a.textContent=incident?"写故障复盘与练习面试题 ↗":"求职准备 · 简历、项目与面试追问 ↗";
+  a.target="_blank";a.rel="noopener noreferrer";
+  nav.replaceChildren(a);work.after(nav);
+ }
  function cards(){
   if(!cardBox)return;
   cardBox.replaceChildren();
@@ -287,13 +298,13 @@ function mount(work,summary){
  cat.addEventListener("change",()=>filter());search.addEventListener("input",()=>filter());sel.addEventListener("change",()=>showSelected(sel.options.length));
  function applyTemplate(t){
   if(!t||!replace(t.values,"套用模板"))return false;
-  if($("#pt-example").textContent==="恢复当前模板")resetTo=t;updateName(t.title);message("已套用「"+t.title+"」，请替换示例资料。");return true;
+  if($("#pt-example").textContent==="恢复当前模板")resetTo=t;updateName(t.title,t.id);message("已套用「"+t.title+"」，请替换示例资料。");return true;
  }
  apply.addEventListener("click",()=>applyTemplate(templateMap.get(sel.value)));
  function blank(){if(replace({},"清空")){updateName("空白任务");cards();message("已清空，可以开始填写。");inputs.task.focus();}}
  $("#pt-clear").addEventListener("click",blank);
  if($("#pt-blank"))$("#pt-blank").onclick=blank;
- $("#pt-example").addEventListener("click",()=>{const t=resetTo;if(replace(t.values,"恢复模板")){cat.value="";search.value="";filter(t.id);updateName(t.title);cards();message("已恢复「"+t.title+"」。");}});
+ $("#pt-example").addEventListener("click",()=>{const t=resetTo;if(replace(t.values,"恢复模板")){cat.value="";search.value="";filter(t.id);updateName(t.title,t.id);cards();message("已恢复「"+t.title+"」。");}});
  function selectOutput(){out.focus();out.select();try{out.setSelectionRange(0,out.value.length);}catch(_){}}
  select.addEventListener("click",()=>{selectOutput();message("已全选，可按 Ctrl / Command + C，手机可长按复制。");});
  copy.addEventListener("click",async()=>{
@@ -326,7 +337,7 @@ function mount(work,summary){
    if(shelfBox)$(".pt-columns").after(shelfBox);
    const vars=$(".pt-vars");if(vars)form.before(vars);
  }
- updateName(init.title);cat.value=templateMap.has(openId)&&openId!=="mock-interview"?init.category:"";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");return ()=>shelf?.destroy();
+ updateName(init.title,init.id);cat.value=templateMap.has(openId)&&openId!=="mock-interview"?init.category:"";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");return ()=>shelf?.destroy();
 }
 const service=Object.freeze({fields,categories,templates,sources,buildPrompt,searchTemplates,mount});
 if(typeof module!=="undefined"&&module.exports)module.exports=service;else root.ITLocalPrompt=service;

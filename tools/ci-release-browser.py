@@ -54,7 +54,14 @@ async def cold_and_routes(b):
  await p.goto(O+'/docs',wait_until='domcontentloaded');await p.locator('#docs-query').wait_for(timeout=25000);ok(True,'real technical catalog opens')
  ctrl('fault=delay-bank,bad-doc-body');await p.goto(O+'/docs/ops/basic/fs-basics',wait_until='domcontentloaded');await p.get_by_text('正文暂未加载成功。',exact=True).wait_for(timeout=40000);retry_origin=await p.evaluate('performance.timeOrigin');ctrl('fault=delay-bank');await p.get_by_role('link',name='重新加载').click();await p.locator('.doc-body h2').first.wait_for(timeout=30000);ok(len(await p.locator('.doc-body').inner_text())>100 and await p.evaluate('performance.timeOrigin')==retry_origin,'real tutorial chapter recovers via actual same-document retry after 503')
  await p.goto(O+'/tools',wait_until='domcontentloaded');await p.get_by_role('searchbox',name='搜索工具').fill('JSON');await p.locator('.hub-tool[href="/tools/json"]').click();await p.locator('#tool-input').fill('{"n":1234567890123456789,"n":2}');await p.locator('#convert').click();ok('1234567890123456789' in await p.locator('#tool-output').input_value(),'JSON formatter gives true output without losing precision')
- await p.goto(O+'/tools/html-runner',wait_until='domcontentloaded');await p.locator('#hr-grid').wait_for(timeout=25000);await p.locator('#hr-example-select').select_option('hello');await p.locator('#hr-example').click();f=p.frame_locator('iframe.hr-frame');await f.get_by_role('button',name='点我一下').click();ok('1' in await f.locator('#count').inner_text(),'isolated actual HTML preview executes and updates')
+ await p.goto(O+'/tools/html-runner',wait_until='domcontentloaded');await p.locator('#hr-grid').wait_for(timeout=25000);await p.locator('#hr-example-select').select_option('hello');await p.locator('#hr-example').click()
+ # The iframe's button can be visible before the sample script is listening.
+ await expect(p.locator('#hr-status')).to_have_text('运行完成', timeout=15000)
+ f=p.frame_locator('iframe.hr-frame')
+ await expect(f.locator('#count')).to_have_text('已点击 0 次')
+ await f.get_by_role('button',name='点我一下').click()
+ await expect(f.locator('#count')).to_have_text('已点击 1 次')
+ ok(True,'isolated actual HTML preview executes and updates')
  await p.goto(O+'/tools/video-ratio',wait_until='domcontentloaded');await p.locator('#vr-canvas').wait_for(timeout=25000);ok(True,'actual lightweight video workbench opens, no model until requested')
  await p.goto(O+'/',wait_until='domcontentloaded');await home(p,V)
  # Keep a real browser idle past the former 25-second full-shell prefetch.
@@ -165,7 +172,11 @@ async def legacy_j(b):
 async def modern(b):
  ctrl('phase=previous&fault=&clear=1');c,errs=await context(b,media=True)
  editor=await page(c,'/tools/html-runner','#hr-grid');await editor.locator('#hr-file').set_input_files({'name':'ci-fixture.html','mimeType':'text/html','buffer':b'<p>unpublished synthetic draft</p>'});await wait(editor,"document.querySelector('#hr-html').value.includes('unpublished synthetic draft')")
- rec=await page(c,'/tools/screen-recorder?v='+P,'#sr-state');await rec.locator('#sr-countdown').uncheck();await rec.locator('#sr-system').uncheck();await rec.locator('#sr-mic').uncheck();await rec.locator('#sr-start').click();await expect(rec.locator('#sr-state')).to_have_text('● 正在录制');t1=await editor.evaluate('performance.timeOrigin');t2=await rec.evaluate('performance.timeOrigin');ok(True,'prior exact public HTML and isolated recorder actually active')
+ rec=await page(c,'/tools/screen-recorder?v='+P,'#sr-state');await rec.locator('#sr-countdown').uncheck();await rec.locator('#sr-system').uncheck();await rec.locator('#sr-mic').uncheck();await rec.bring_to_front();await rec.locator('#sr-start').click()
+ # Wait for MediaRecorder.onstart from the synthetic canvas stream. A visible
+ # permission prompt alone is not evidence that recording actually started.
+ await expect(rec.locator('#sr-state')).to_have_text('● 正在录制', timeout=20000)
+ t1=await editor.evaluate('performance.timeOrigin');t2=await rec.evaluate('performance.timeOrigin');ok(True,'prior exact public HTML and isolated recorder actually active')
  oldnet=await page(c,'/tools/network-toolbox','.ln-box')
  if await oldnet.locator('[data-mode=basic]').count():await oldnet.locator('[data-mode=basic]').click()
  if await oldnet.locator('[data-family="0"]').count():await oldnet.locator('[data-family="0"]').click()
