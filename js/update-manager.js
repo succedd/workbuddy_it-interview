@@ -52,6 +52,7 @@ function guarded(){
  const p=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.slice(1).split("?")[0]:location.pathname.replace(/\/$/,"")||"/";
  if(!["/","/index.html","/learn","/interview","/tools","/docs","/updates","/about","/help","/terms","/privacy"].includes(p)&&!p.startsWith("/docs/"))return true;
  const query=location.hash!=="#/"&&location.hash.startsWith("#/")?location.hash.split("?").slice(1).join("?"):location.search;
+ if(p==="/tools"&&new URLSearchParams(query).has("kit"))return true;
  if(p==="/learn"&&(query.includes("lab=")||query.includes("practice")||/section=(workshop|projects|sprint|report)\b/.test(query)))return true;
  if(["study","week-report"].some(s=>query.includes(s)))return true;
  if(document.querySelector('.modal:not([hidden]),#hr-grid,#vr-canvas,#mock-save-state,#doc-note[data-iti-dirty="1"],[contenteditable=true]:focus'))return true;

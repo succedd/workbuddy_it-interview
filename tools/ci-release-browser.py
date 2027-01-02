@@ -447,13 +447,73 @@ async def learning_journeys(b):
  finally:
   await c.close()
 
+async def kit_journeys(b):
+ ctrl('phase=current&fault=&clear=1')
+ c,errs=await context(b)
+ try:
+  p=await page(c,'/tools','.tool-start a')
+  p.set_default_timeout(15000)
+  s=p.get_by_role("searchbox",name="搜索工具")
+  terms='简历|简历优化|写简历|自我介绍|项目经历|项目经历梳理|面试复盘|模拟面试|面试题|岗位匹配|JD|薪资|谈薪|项目复盘|面试|根据简历提问|Redis|MySQL|慢 SQL|502|磁盘满|磁盘已满|服务器磁盘满|磁盘空间不足|C盘满|CPU 100%|DNS解析失败|端口不通|443|视频压缩|时间戳|JSON|格式化SQL|HAR|Excel|会议纪要|日志脱敏|网关超时'.split('|')
+  for term in terms:
+   await s.fill(term)
+   a=p.locator('.tools-by-task a')
+   assert await a.count(),term
+   if term=='视频压缩':assert '暂不支持' in await a.first.inner_text()
+  ok(True,'38 sample queries provide an entry or explain an unsupported operation')
+  for w in [360,390,1366]:
+   await p.set_viewport_size({'width':w,'height':844})
+   await s.fill('')
+   assert await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+   for theme in ['light','dark','paper','aurora','contrast']:
+    await p.evaluate('t=>ITITheme.set(t)',theme)
+    for term,sel in [('', '.ti-quick button'),('502','.tool-other a')]:
+     await s.fill(term)
+     assert await p.locator(sel).evaluate_all("""els=>els.length>0&&els.every(el=>{
+       const l=s=>{const a=s.match(/[\\d.]+/g).slice(0,3).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*a[0]+.7152*a[1]+.0722*a[2]};
+       const c=getComputedStyle(el),a=l(c.color),b=l(c.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5})"""),(w,theme,term)
+  ok(True,'directory fits phones and desktop, readable quick and practice links in five palettes')
+  await p.evaluate('ITITheme.set("light")')
+  await s.fill('模拟面试')
+  assert await p.locator('.tools-by-task a').first.get_attribute('href')=='/mock'
+  await s.press('Enter');await p.wait_for_url('**/mock');await p.get_by_role('button',name='开始模拟面试',exact=True).wait_for(timeout=40000)
+  ok(True,'Enter starts real mock setup')
+  await p.set_viewport_size({'width':390,'height':844})
+  await p.goto(O+'/tools/prompt-generator?open=resume')
+  await expect(p.locator('#pt-filled')).to_contain_text('待填 2')
+  fields=p.locator('.pt-vars textarea,.pt-vars input')
+  assert (await fields.first.bounding_box())['y']<844
+  await fields.first.fill('合成简历，测试记录');await fields.last.fill('运维')
+  assert '合成简历' in await p.locator('#pt-output').input_value()
+  await p.locator('.pt-switch summary').click();await p.locator('#pt-search').fill('项目经历');await expect(p.locator('[data-pt-id=star]')).to_be_visible()
+  ok(True,'direct resume opens at required fields, supports switching templates')
+  for task,phrase in [('career','模拟追问'),('incident','恢复验证'),('media','录制前检查')]:
+   await p.goto(O+'/tools');await p.locator('.tool-start a[href$="'+task+'"]').click();await p.locator('#kit-try').click()
+   assert phrase in await p.locator('#kit-output').input_value()
+   assert await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+   await p.locator('#kit-output').fill('local-only-kit-draft')
+   assert not await p.evaluate("JSON.stringify(localStorage).includes('local-only-kit-draft')")
+   await p.reload();await expect(p.locator('#kit-output')).to_have_value('')
+  ok(True,'local interview, incident and media worksheets, no automatic draft storage')
+  for term,mode,phrase in [('格式化SQL','sql','\n'),('正则','regex','A1024'),('YAML','yaml','"ports"'),('JSON转YAML','json','enabled: true')]:
+   await p.goto(O+'/tools');await s.fill(term);await s.press('Enter');await expect(p.locator('#kit-mode')).to_have_value(mode,timeout=18000)
+   await p.locator('#kit-try').click()
+   await p.wait_for_function("()=>document.querySelector('#kit-output').value||!document.querySelector('#kit-box form button').disabled")
+   result=await p.locator('#kit-output').input_value()
+   assert phrase in result,(term,result,await p.locator('#kit-note').inner_text())
+  ok(True,'worker isolation and real SQL, regex, YAML, JSON examples')
+  ok(not errs,'no tool journey script errors '+str(errs[:2]))
+ finally:await c.close()
+
+
+
 async def main():
  proc=subprocess.Popen(['node','tools/ci-release-ui-server.mjs'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=os.environ.copy())
  try:
   line=await asyncio.to_thread(proc.stdout.readline);assert b'CI_QA_READY' in line,line.decode()[:250]
   async with async_playwright() as pw:
    b=await pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN') or None,headless=True,args=['--no-sandbox','--disable-background-networking','--autoplay-policy=no-user-gesture-required','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'])
-   try:await learning_journeys(b);await interview_navigation(b);await tool_journeys(b);await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
+   try:await kit_journeys(b);await learning_journeys(b);await interview_navigation(b);await tool_journeys(b);await featured_home(b);await prompt_generator(b);await native_slow_shell(b);await cold_and_routes(b);await legacy_j(b);await modern(b)
    finally:await b.close()
   print('CI_BROWSER_GATE_PASS',N,flush=True)
  finally:proc.terminate();proc.wait(timeout=10)

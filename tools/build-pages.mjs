@@ -72,6 +72,14 @@ const isPrivateBuildPath = rel => PRIVATE_BUILD_PATHS.has(rel.split(path.sep).jo
 // These three editable sources are included in the integrity-checked app bundle.
 // Never duplicate them as independently loaded assets or enlarge first-document SHA metadata.
 const BUNDLE_ONLY_SOURCES=new Set(["js/ai-revision-common.js","js/ai-revision-client.js","js/ai-revision-trust.js"]);
+// Keep the editable sources in Git. The runtime requests only bundle.css for
+// these styles. Verify their contents before dropping redundant manifest entries.
+const bundledCSS=fs.readFileSync(path.join(ROOT,"css/bundle.css"),"utf8");
+for(const [,name] of bundledCSS.matchAll(/^\/\* ===== ([a-z0-9-]+\.css) ===== \*\/$/gm)){
+  const source="css/"+name;
+  if(!bundledCSS.includes(fs.readFileSync(path.join(ROOT,source),"utf8").replace(/\r\n?/g,"\n").trimEnd()))fail("CSS bundle out of date: "+source);
+  if(name!=="theme-menu.css")BUNDLE_ONLY_SOURCES.add(source); // recorder runtime also reads theme-menu.css
+}
 const excludePublicCopy=rel=>isPrivateBuildPath(rel)||BUNDLE_ONLY_SOURCES.has(rel.split(path.sep).join("/"));
 
 // 高级模式 Worker：必须落在 dist 根（Pages 只认部署目录根的 _worker.js）
@@ -353,7 +361,7 @@ for (const d of ROOT_DIRS) {
 for(const rel of PRIVATE_BUILD_PATHS)if(fs.existsSync(path.join(DIST,rel)))fail("private backup path must never enter public output");
 console.log("[OK] 私有备份路径未进入静态发布目录（仅检查路径）");
 for(const f of BUNDLE_ONLY_SOURCES)if(!fs.existsSync(path.join(ROOT,f))||fs.existsSync(path.join(DIST,f)))fail("bundle-only AI source copy policy "+f);
-console.log("[OK] three AI source modules retained in source and included only by the app bundle");
+console.log("[OK] verified bundle-only AI and CSS source files");
 
 // Dedicated recorder boot: two small parallel assets, no global bundle or
 // third-party dependency. Source modules remain editable; trim is loaded separately.

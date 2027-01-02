@@ -1,8 +1,24 @@
 {
-  "version": "20270101b",
-  "previous": "20270101a",
-  "date": "2027-01-01",
+  "version": "20270102a",
+  "previous": "20270101b",
+  "date": "2027-01-02",
   "records": [
+    {
+      "id": "tool-kits",
+      "date": "2027-01-02",
+      "version": "20270102a",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "工具与实战",
+      "summary": "求职、排障与开发。",
+      "href": "/tools",
+      "changes": [
+        "新增求职与复盘。",
+        "新增开发工具。",
+        "改进搜索和显示。"
+      ]
+    },
     {
       "id": "tool-practice",
       "date": "2027-01-01",

@@ -165,6 +165,7 @@ function searchTemplates(category="",query=""){
  return templates.filter(t=>(!category||t.category===category)&&terms.every(word=>([t.title,t.category,t.summary,...Object.values(t.values)].join(" ").normalize("NFKC").toLowerCase()).includes(word)));
 }
 function mount(work,summary){
+ let resetTo=templates[0];
  extend(root.ITPromptLibrary);
  for(const t of templates)templateMap.set(t.id,t);
  let shelf;
@@ -256,9 +257,10 @@ function mount(work,summary){
  function message(s,err=false){status.textContent=s;status.classList.toggle("pt-error",err);}
  function render(){
   const v=values();out.value=buildPrompt(shelf?shelf.expand(v):v);const n=fields.filter(([k])=>!!clean(v[k])).length;
-  $("#pt-filled").textContent=n+" / 6 已填写";$("#pt-chars").textContent=Array.from(out.value).length+" 字符";
+  const missing=new Set(out.value.match(/\{\{[^{}\n]{1,24}\}\}/g)||[]).size;
+  $("#pt-filled").textContent=missing?"待填 "+missing+" 项资料":n+" / 6 已填写";$("#pt-chars").textContent=Array.from(out.value).length+" 字符";
   const available=!!out.value;copy.disabled=!available||!clean(v.task);select.disabled=!available;
-  $("#pt-output-hint").textContent=/\{\{[^{}]+\}\}/.test(out.value)?"请填写下方变量或将占位内容替换成实际资料。":!clean(v.task)?"先填写任务目标，再复制完整提示词。":"只组合你填写的内容，不补造信息。";
+  $("#pt-output-hint").textContent=/\{\{[^{}]+\}\}/.test(out.value)?"仍有待填项，请补充资料或替换占位内容。":!clean(v.task)?"先填写任务目标，再复制完整提示词。":"只组合你填写的内容，不补造信息。";
   changed=fields.some(([k])=>v[k]!==baseline[k]);return v;
  }
  function showSelected(n){
@@ -285,17 +287,18 @@ function mount(work,summary){
  cat.addEventListener("change",()=>filter());search.addEventListener("input",()=>filter());sel.addEventListener("change",()=>showSelected(sel.options.length));
  function applyTemplate(t){
   if(!t||!replace(t.values,"套用模板"))return false;
-  updateName(t.title);message("已套用「"+t.title+"」，请替换示例资料。");return true;
+  if($("#pt-example").textContent==="恢复当前模板")resetTo=t;updateName(t.title);message("已套用「"+t.title+"」，请替换示例资料。");return true;
  }
  apply.addEventListener("click",()=>applyTemplate(templateMap.get(sel.value)));
  function blank(){if(replace({},"清空")){updateName("空白任务");cards();message("已清空，可以开始填写。");inputs.task.focus();}}
  $("#pt-clear").addEventListener("click",blank);
  if($("#pt-blank"))$("#pt-blank").onclick=blank;
- $("#pt-example").addEventListener("click",()=>{const t=templates[0];if(replace(t.values,"恢复示例")){cat.value="";search.value="";filter(t.id);updateName(t.title);cards();message("已恢复运维示例。");}});
+ $("#pt-example").addEventListener("click",()=>{const t=resetTo;if(replace(t.values,"恢复模板")){cat.value="";search.value="";filter(t.id);updateName(t.title);cards();message("已恢复「"+t.title+"」。");}});
  function selectOutput(){out.focus();out.select();try{out.setSelectionRange(0,out.value.length);}catch(_){}}
  select.addEventListener("click",()=>{selectOutput();message("已全选，可按 Ctrl / Command + C，手机可长按复制。");});
  copy.addEventListener("click",async()=>{
   const text=out.value;if(!text||copy.disabled)return;
+  if(/\{\{[^{}\n]{1,24}\}\}/.test(text)&&!confirm("还有未填写的资料，仍要复制含占位符的模板吗？"))return;
   try{
    if(navigator.clipboard&&typeof navigator.clipboard.writeText==="function"){await navigator.clipboard.writeText(text);if(work.isConnected)message("已复制提示词。");return;}
   }catch(_){}
@@ -307,13 +310,22 @@ function mount(work,summary){
  if(typeof summary==="string"&&summary){
   const t=templateMap.get("network-check");
   const data=summary.length>6000?summary.slice(0,5960)+"\n（仅展示前段，请复核完整报告）":summary;
-  $(".pt-templates").hidden=true;updateName(t.title);
+  $(".pt-templates").hidden=true;$("#pt-example").hidden=true;updateName(t.title);
   replace({...t.values,background:"依据下方脱敏记录排查，未提供的环境和现象请先询问。",data},"",true);
   message("已带入脱敏摘要。请核对后再复制，关闭后不保留修改。");return;
  }
  const openId=typeof location!=="undefined"?new URLSearchParams(location.search).get("open"):"";
  if(extension&&cardBox)shelf=extension.attach(work,{templates,fields,values,render,current:()=>editing,load:t=>{if(applyTemplate(t)){cards();inputs.task.focus()}}});
  const init=templateMap.get(openId)||templateMap.get("general");
+ if(templateMap.has(openId)){
+   resetTo=init;$("#pt-example").textContent="恢复当前模板";
+   const lib=$(".pt-templates"),fold=document.createElement("details");
+   fold.className="pt-switch";fold.innerHTML="<summary>更换模板 · 查看全部分类</summary>";
+   lib.before(fold);fold.append(lib);
+   const shelfBox=$(".pt-library");
+   if(shelfBox)$(".pt-columns").after(shelfBox);
+   const vars=$(".pt-vars");if(vars)form.before(vars);
+ }
  updateName(init.title);cat.value=templateMap.has(openId)&&openId!=="mock-interview"?init.category:"";filter(init.id);replace(init.values,"",true);message("当前示例为「"+init.title+"」，请按实际情况修改。");return ()=>shelf?.destroy();
 }
 const service=Object.freeze({fields,categories,templates,sources,buildPrompt,searchTemplates,mount});

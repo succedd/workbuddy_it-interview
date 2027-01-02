@@ -68,7 +68,7 @@ function attach(work,{templates,fields,values,load,current,render}){
    const next=[...new Set([...Object.values(v).join("\n").matchAll(re)].map(m=>m[1]))].slice(0,16);
    if(JSON.stringify(next)!==JSON.stringify(labels)){
      labels=next;vars.replaceChildren();const previous=inputs;inputs=new Map();
-     for(const name of next){const lab=document.createElement("label"),box=document.createElement("input");lab.textContent=name;box.type="text";box.maxLength=300;box.autocomplete="off";box.value=previous.get(name)?.value||"";box.oninput=render;lab.append(box);vars.append(lab);inputs.set(name,box)}
+     for(const name of next){const lab=document.createElement("label"),long=/简历|说明|材料|项目|内容|原文|资料|经历|记录|背景|代码|日志|描述|证据/.test(name),box=document.createElement(long?"textarea":"input");lab.textContent=name;if(long){box.rows=4;lab.style.gridColumn="1/-1"}else box.type="text";box.maxLength=long?6000:500;box.autocomplete="off";box.value=previous.get(name)?.value||"";box.oninput=render;lab.append(box);vars.append(lab);inputs.set(name,box)}
    }
    return Object.fromEntries(Object.entries(v).map(([k,s])=>[k,fill(s)]))
  }

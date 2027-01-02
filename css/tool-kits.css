@@ -1,0 +1,26 @@
+#kit-box{color:var(--text);padding-bottom:24px}
+#kit-box h1{font-size:26px;margin:0 0 6px}
+#kit-box h2{font-size:18px;margin:0 0 6px}
+#kit-box p{font-size:14px;line-height:1.65;color:var(--sub);margin:4px 0 12px}
+#kit-box nav,.kit-row{display:flex;gap:8px;flex-wrap:wrap}
+#kit-box a,#kit-box button{box-sizing:border-box;color:var(--text);background:var(--bg-elevated);border:1px solid var(--border);border-radius:9px;padding:9px 13px;cursor:pointer;font:inherit;font-size:14px;line-height:1.5}
+#kit-box .kit-row button:first-child,#kit-box>nav a:first-child{background:var(--c-primary);color:var(--primary-ink);border-color:var(--c-primary)}
+#kit-box button:disabled{opacity:.6;cursor:default}
+#kit-box a:hover,#kit-box button:hover{border-color:var(--c-primary)}
+.kit-pair,.kit-cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px;align-items:start}
+.kit-cases{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kit-cases b{display:block;margin-bottom:10px}
+.kit-cases section,.kit-pair section{padding:20px;min-width:0;border:1px solid var(--border);border-radius:14px;background:var(--bg-elevated)}
+#kit-box label{display:block;font-size:14px;font-weight:600;margin-bottom:12px}
+#kit-box [hidden]{display:none}
+#kit-box textarea,#kit-box input:not([type=checkbox]),#kit-box select{display:block;box-sizing:border-box;padding:10px 12px;margin:5px 0 12px;width:100%;border-radius:8px;background:var(--bg);color:var(--text);border:1px solid var(--border);font:inherit;font-weight:400;line-height:1.55;resize:vertical}
+#kit-box input[type=checkbox]{margin-right:6px}
+#kit-box :is(input,textarea,select):focus{outline:2px solid var(--c-primary);outline-offset:1px}
+#kit-box #kit-output{font-size:15px}
+#kit-box textarea[rows="1"]{min-height:46px}
+#kit-box .kit-pair nav{margin-top:14px}
+#kit-box p[role=status]{overflow-wrap:anywhere}
+#kit-box p[role=status]:not(:empty){margin-top:10px;color:var(--text)}
+#kit-box p[role=status]:empty{margin:0}
+@media(min-width:800px) and (min-height:770px){.kit-pair section+section{position:sticky;top:84px}}
+@media(max-width:799px){.kit-pair,.kit-cases{grid-template-columns:minmax(0,1fr);gap:12px}.kit-cases section,.kit-pair section{padding:14px}#kit-box textarea,#kit-box input:not([type=checkbox]),#kit-box select{font-size:16px}#kit-box button,#kit-box a{padding:8px 10px}#kit-box h1{font-size:22px}}
