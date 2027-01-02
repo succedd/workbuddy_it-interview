@@ -1161,7 +1161,7 @@ window.Hub = (() => {
     [/^(视频转竖屏|竖屏视频|视频改竖屏|转竖屏|横屏转竖屏|横转竖)$/,"video-ratio","9:16","转为 9:16 竖屏"],
     [/^(视频转横屏|转横屏|竖屏转横屏|竖转横)$/,"video-ratio","16:9","转为 16:9 横屏"],
     [/电脑空间不够|磁盘空间不足|空间不够|系统盘满/,"qingjian","","清鉴 · Windows 维护"],
-    [/^录屏$/,"screen-recorder","","在线录屏"],
+    [/^录屏$|录(制)?(电脑)?屏幕(视频)?$/,"screen-recorder","","在线录屏"],
     [/三网|多地测速|全国拨测|itdog/,"network-toolbox","carrier","全国三网拨测 · 第三方 ITDOG"],
     [/证书|ssl|tls/,"network-toolbox","proDiag&kind=tls","TLS 证书排查"],
     [/mtr|路由追踪|tracert|traceroute/,"network-toolbox","proDiag&kind=route","路由与 MTR 分析"],
@@ -1181,7 +1181,30 @@ window.Hub = (() => {
     [/通用|润色|改写|总结|翻译|方案比较|写作|客户回复|工单整理/,"prompt-generator","general","通用与工作提示词"]
   ];
   const alias={luping:"录屏",pingmuluzhi:"录屏",tishici:"提示词",aitishici:"提示词",rizhituomin:"日志脱敏",shijianchuo:"时间戳",shipinbili:"视频比例",shipinzhuanshuping:"视频转竖屏",peizhiduibi:"配置对比",wangluo:"网络",dingshirenwu:"定时任务",duankou:"端口",jianli:"简历优化",gongdan:"工单整理",wangluogongju:"网络工具",zishu:"字数",rizhi:"日志",tuomin:"脱敏",wangye:"网页",shipin:"视频",zhoubao:"周报",xieyoujian:"写邮件"};
-  const lookup=term=>{const q=norm(term);return Object.hasOwn(alias,q)?alias[q]:q};
+  // Both search boxes use the same fixed destinations. Keep server storage
+  // distinct from Windows cleanup, and preserve exact prompt titles.
+  const phrases=[
+    [/^(写|改|修改|优化)(一下|下)?(我的|个人)?简历$|^简历(要|应该)?(怎么|如何)(写|改|优化)$/,"简历"],
+    [/^(岗位|职位|招聘)(要求|描述)(怎么|如何)?(对照|匹配|分析)$|^(对照|匹配)(岗位|职位|招聘)要求$/,"岗位匹配"],
+    [/^(项目经验|项目经历)(怎么|如何)(写|说|讲|介绍|整理)$|^(写|整理|梳理)(项目经历|项目经验)$/,"项目经历"],
+    [/^面试(后|没过|失败|结束后)?(怎么|如何)?复盘$|^复盘(一下)?面试$/,"面试复盘"],
+    [/^面试(官)?(会|可能)?(怎么|如何)?追问(项目|简历)?$|^(项目|简历)(会)?(怎么|如何)被追问$/,"项目追问"],
+    [/^(服务器|主机|linux)(的)?(磁盘|硬盘|存储)?(空间|容量)?(不够用?|不足|快满|满|已满)了?(怎么办)?$/,"服务器磁盘满"],
+    [/^日志(中|里)?(含有?|有|出现|包含|带有?)?(手机(号|号码)?|电话号码|邮箱|个人信息|敏感信息)(怎么办|怎么处理)?$/,"日志脱敏"],
+    [/^((美化|排版|格式化)(一下)?sql|sql(语句)?(美化|排版|格式化))$/,"sql格式化"],
+    [/^(测试|验证)?(正则(表达式)?|regex)(匹配|测试|调试|验证)?$/,"正则"],
+    [/^(yml|yaml)(转(换成|成|为)?json)?$/,"yaml转json"],
+    [/^json转(换成|成|为)?ya?ml$/,"json转yaml"],
+    [/^录(制)?(一?个|一?段)?(操作|演示|教学|教程|屏幕)视频$/,"录屏"],
+    [/^(项目|产品|操作)?演示(视频)?(提纲|大纲|计划|步骤|脚本)$/,"录制演示"]
+  ];
+  const lookup=term=>{
+    const q=norm(term);
+    if(Object.hasOwn(alias,q))return alias[q];
+    if(promptTitles.has(q))return q;
+    const short=q.replace(/^(请问|请帮我|帮我|我想|我要|如何|怎么)/,"").replace(/[?。!]+$/,"");
+    return phrases.find(([re])=>re.test(short))?.[1]||q;
+  };
   const intent=term=>{
     const q=lookup(term);
     if(!q)return;
@@ -1204,7 +1227,7 @@ window.Hub = (() => {
     ["media","录制演示","试录、剪辑与发布","monitor"]
   ];
   function routes(term){
-    const q=norm(term),hit=intent(q),result=[];
+    const q=lookup(term),hit=intent(q),result=[];
     if(!q)return result;
     const add=(path,label)=>result.push([path,label]);
     const kit=i=>add("/tools?kit="+kits[i][0],kits[i][1]);
@@ -1453,6 +1476,7 @@ window.Hub = (() => {
       const key=topics.has(url)?url:url.split("?")[0];
       if(topics.has(key))try{localStorage.setItem(recentKey,JSON.stringify([key,...recent().filter(x=>x!==key)].slice(0,4)))}catch(_){}
     });
+    const directUtility=hit=>hit&&["capacity","log-redact","screen-recorder"].includes(hit[1]);
     function discovery(value){
       const q=norm(value),results=[],seen=new Set();
       function add(type,path,label){
@@ -1460,6 +1484,7 @@ window.Hub = (() => {
       }
       const direct=exactAction(value);
       const hit=intent(q),related=routes(value);
+      if(directUtility(hit))add("工具",toolURL({id:hit[1]},value),hit[3]);
       const lead=hit?.[1]==="prompt-generator"&&hit[2]&&!/^(模拟面试|面试|面试模拟|jd|招聘要求|简历诊断|项目复盘|根据简历提问)$/.test(q);
       const template=()=>add("提示词",toolURL({id:"prompt-generator"},value),hit[3]);
       if(lead)template();
@@ -1499,7 +1524,8 @@ window.Hub = (() => {
     function suggest(allowLoad=true) {
       const value = input.value.trim(), term = value.toLowerCase();
       if (!term) return close();
-      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!(t.id==="prompt-generator"&&intent(term)?.[2])&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
+      const hit=intent(term);
+      const list = discovery(value).concat(catalog.filter(t=>matches(t,term)&&!directUtility(hit)&&!(t.id==="prompt-generator"&&hit?.[2])&&!(t.id==="network-toolbox"&&netIssue(norm(term)))).sort((a,b)=>Number(b.id===term)-Number(a.id===term)).slice(0, 5)
         .map(t => row("工具", toolURL(t,term), taskName(t,term))));
       if(allowLoad&&!window.ITIDocsCatalog&&!window.DOCS?.dirs&&!reading){
         reading=U.loadScript("ITIDocsCatalog","/js/docs/lazy-catalog.js").then(()=>{
@@ -1556,6 +1582,8 @@ window.Hub = (() => {
       const value=input.value.trim(),q=norm(value);
       const direct=exactAction(value),tool=catalog.find(t=>norm(t.title)===q||t.id===q);
       const first=routes(q)[0];
+      const hit=intent(q);
+      if(directUtility(hit)&&results[0]?.getAttribute("href")===toolURL({id:hit[1]},value)){results[0].click();return;}
       if(first&&!promptTitles.has(q)&&!tool&&(!intent(q)?.[2]||/^(根据简历提问|简历诊断|项目复盘)$/.test(q))&&!direct&&results[0]?.getAttribute("href")===first[0]){results[0].click();return;}
       if(promptTitles.has(q)||intent(q)?.[1]==="prompt-generator"&&!direct&&results[0]?.getAttribute("href")===toolURL({id:"prompt-generator"},value)){
         const next=toolURL({id:"prompt-generator"},value);

@@ -1,8 +1,23 @@
 {
-  "version": "20270102b",
-  "previous": "20270102a",
+  "version": "20270102c",
+  "previous": "20270102b",
   "date": "2027-01-02",
   "records": [
+    {
+      "id": "tool-phrases",
+      "date": "2027-01-02",
+      "version": "20270102c",
+      "category": "tools",
+      "type": "improve",
+      "featured": true,
+      "title": "工具搜索",
+      "summary": "支持日常问法。",
+      "href": "/tools",
+      "changes": [
+        "区分服务器容量与电脑清理。",
+        "补充求职、开发和录屏问法。"
+      ]
+    },
     {
       "id": "tool-retry",
       "date": "2027-01-02",

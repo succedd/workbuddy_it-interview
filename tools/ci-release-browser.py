@@ -481,8 +481,31 @@ async def kit_journeys(b):
  ctrl('phase=current&fault=&clear=1')
  c,errs=await context(b)
  try:
+  destinations={
+   '帮我改简历':'/tools/prompt-generator?open=resume','岗位要求怎么对照':'/tools/prompt-generator?open=fit',
+   '项目经验怎么写':'/tools/prompt-generator?open=star','面试没过怎么复盘':'/tools/prompt-generator?open=review',
+   '面试官会怎么追问':'/tools?kit=career','服务器空间不够了':'/tools/capacity',
+   '日志里有手机号':'/tools/log-redact','美化SQL':'/tools?kit=dev&mode=sql','SQL排版':'/tools?kit=dev&mode=sql',
+   '正则匹配':'/tools?kit=dev&mode=regex','YML转JSON':'/tools?kit=dev&mode=yaml','JSON 转 YAML':'/tools?kit=dev&mode=json',
+   '录个操作视频':'/tools/screen-recorder','怎么录电脑屏幕':'/tools/screen-recorder','项目演示提纲':'/tools?kit=media'
+  }
+  p=await page(c,'/','#hub-search')
+  await wait(p,"typeof document.querySelector('#hub-search')?.onsubmit==='function'")
+  for term,url in destinations.items():
+   await p.locator('#hub-search input').fill(term)
+   await expect(p.locator('#hub-results a').first).to_have_attribute('href',url,timeout=5500)
+  await p.locator('#hub-search input').fill('服务器空间不够了')
+  await p.locator('#hub-search input').press('Enter')
+  await p.wait_for_url(O+'/tools/capacity',timeout=12000)
+  ok(True,'homepage first choices and Enter for server capacity')
+  await p.close()
   p=await page(c,'/tools','.tool-start a')
   p.set_default_timeout(15000)
+  for term,url in {**destinations,'C盘满':'/tools/qingjian','Nginx 502':'/tools/network-toolbox?open=proDiag&kind=http','查慢查询':'/tools/prompt-generator?open=slow-query','网站打不开':'/tools/network-toolbox?open=guide','录屏':'/tools/screen-recorder','横屏转竖屏':'/tools/video-ratio?open=9:16'}.items():
+   await p.locator('.hub-find input').fill(term)
+   await expect(p.locator('.tools-by-task a').first).to_have_attribute('href',url,timeout=4000)
+   if term=='服务器空间不够了':assert not await p.locator('.tools-by-task a[href="/tools/qingjian"]').count()
+  ok(True,'conversational tool searches, conversion direction and server vs PC')
   s=p.get_by_role("searchbox",name="搜索工具")
   terms='简历|简历优化|写简历|自我介绍|项目经历|项目经历梳理|面试复盘|模拟面试|面试题|岗位匹配|JD|薪资|谈薪|项目复盘|面试|根据简历提问|Redis|MySQL|慢 SQL|502|磁盘满|磁盘已满|服务器磁盘满|磁盘空间不足|C盘满|CPU 100%|DNS解析失败|端口不通|443|视频压缩|时间戳|JSON|格式化SQL|HAR|Excel|会议纪要|日志脱敏|网关超时'.split('|')
   for term in terms:

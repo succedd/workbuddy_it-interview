@@ -220,7 +220,16 @@ async def migration(b):
    await asyncio.sleep(.5)
   print("MIGRATION_OBSERVED",json.dumps({"restoredVersion":version,"latestPageVersion":page_version,"workers":workers,"boundedSeconds":35,"forcedRefresh":False}),flush=True)
   ok(page_version in (P,V),"migration stays on a formal working page within observation window")
-  actual=await p.evaluate("async()=>{const r=await(await caches.open('iti-applied-shell-v2')).match('/__iti_applied_release_v2');return (await r?.json())?.version}")
+  # PAGE_VER and the new controller are visible before the ready handshake
+  # commits the cache pointer. After migration require the new version, not
+  # the transient value sampled between those events.
+  pointer="(async()=>{const r=await(await caches.open('iti-applied-shell-v2')).match('/__iti_applied_release_v2');return (await r?.json())?.version})()"
+  if page_version==V and V in workers:
+   await wait(p,pointer+".then(v=>v==="+json.dumps(V)+")",secs=10)
+   actual=V
+  else:
+   actual=await p.evaluate(pointer)
+   assert actual in (P,V),"migration must retain a formal applied release"
   await verify_records(p,actual)
  finally:await c.close()
 async def invalid(b,fault):
