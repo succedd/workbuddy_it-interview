@@ -455,7 +455,7 @@ async function network(path,e,documentPath=false,automatic=false,onRetry){
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
  },automatic);
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|cleanaway|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|cleanaway|software|lenomusic|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -3608,6 +3608,8 @@ window.Hub = (() => {
     {id:"capacity",title:"容量与带宽规划",description:"算磁盘还能用多久，估算备份带宽",group:"运维",icon:"layers",keys:"容量规划 磁盘空间 服务器容量 日志增长 备份多久 带宽计算 硬盘"},
     {id:"cron",title:"Cron 表达式",description:"解释五段式定时任务，预览执行时间",group:"开发",icon:"clock",keys:"定时任务 计划任务 cron表达式 crontab 调度"},
     { id: "ai-selector", title: "AI 工具选型助手", description: "按任务、费用和隐私筛选 AI 工具", group: "AI 工具", icon: "filter", keys: "AI选型 AI工具推荐 选AI 大模型对比 写代码 PPT 视频生成 本地部署 知识库 Copilot Qoder Kimi ChatGPT 即梦 Ollama Dify" },
+    {id:"software",title:"软件收藏",description:"按用途浏览软件，查看版本和下载来源",group:"软件分类",icon:"bookmark",keys:"软件库",collection:"按用途浏览"},
+    {id:"lenomusic",title:"LenoMusic",description:"导入歌单、查看歌词，整理音乐库",group:"音乐与音频",icon:"play",keys:"听歌 歌曲 音乐播放器 音乐下载 歌词 音频 cheng8214",collection:"音乐与音频 · 第三方"},
     {id:"cleanaway",win:"0.5.0 预览",title:"净卸",description:"卸载 Windows 软件，核对并清理残留",group:"电脑维护",icon:"download",keys:"jingxie"},
     { id: "qingjian", win:"1.6.1 公测", title: "清鉴", description: "Windows 便携版 · 查占用、卡顿与启动项", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
@@ -3629,7 +3631,8 @@ window.Hub = (() => {
     ["录屏与视频","screen-recorder","video-ratio"],
     ["开发与数据","html-runner","json","timestamp","base64","url"],
     ["运维与日志","config-diff","timeline","log-redact","capacity","cron"],
-    ["电脑与系统","qingjian","cleanaway"]
+    ["电脑与系统","qingjian","cleanaway"],
+    ["软件收藏","software","lenomusic"]
   ];
   for(const item of catalog){
     item.keys+=" "+item.group;
@@ -3728,7 +3731,7 @@ window.Hub = (() => {
   };
   const toolLinks = (tools,staticMode=false,isFeatured=false) => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t,staticMode)}
-      <span><b>${t.title}${isFeatured ? newLabel(t) : ""}${ownLabel(t)}${t.win ? `<small>${t.win}下载</small>` : ""}</b>
+      <span><b>${t.title}${isFeatured ? newLabel(t) : ""}${ownLabel(t)}${t.collection ? `<small>${t.collection}</small>` : ""}${t.win ? `<small>${t.win}下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -4297,7 +4300,7 @@ window.Hub = (() => {
       const visible=subset.length?subset:found;
       status.textContent=term&&found.length&&!subset.length?"本分类没有匹配，已显示其他分类的结果。":"";
       status.hidden=!status.textContent;
-      const renderLink=t=>toolLinks([{...t,title:taskName(t,term),description:t.id==="prompt-generator"&&intent(term)?"填写资料，复制提示词到常用 AI":t.description}]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"');
+      const renderLink=t=>toolLinks([{...t,title:t.id==="software"?"全部分类":taskName(t,term),description:t.id==="prompt-generator"&&intent(term)?"填写资料，复制提示词到常用 AI":t.description}]).replace('href="/tools/'+t.id+'"','href="'+toolURL(t,term)+'"');
       const available=new Map(visible.map(t=>[t.id,t]));
       list.innerHTML=groups.map(([name,...ids])=>{
         const rows=ids.filter(id=>available.has(id));
@@ -4382,7 +4385,7 @@ window.Hub = (() => {
     localDetail(body,"prompt-generator",summary);
   }
   async function localDetail(work,id,summary) {
-    const [file,globalName]=extraTools.includes(id)?["local-workbench","ITWorkBench"]:{
+    const [file,globalName]=(id==="software"||id==="lenomusic")?["software","ITSoftware"]:extraTools.includes(id)?["local-workbench","ITWorkBench"]:{
       "ai-selector":["local-selector","ITLocalSelector"],
       "prompt-generator":["local-prompt","ITLocalPrompt"],
       "config-diff":["local-diff","ITLocalDiff"],
@@ -4431,7 +4434,7 @@ window.Hub = (() => {
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
       <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>${ownLabel(tool)}
-        <span>${tool.win ? "Windows · "+tool.win+"版" : id==="ai-selector" ? "筛选在本机完成" : "浏览器本地处理"}</span>
+        <span>${tool.collection || (tool.win ? "Windows · "+tool.win+"版" : id==="ai-selector" ? "筛选在本机完成" : "浏览器本地处理")}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);
@@ -4444,6 +4447,7 @@ window.Hub = (() => {
       mode.innerHTML=["base64","url"].map(key=>'<a '+(key===id?'aria-current="page" ':'')+'href="/tools/'+key+'">'+(key==="url"?"URL 参数":"Base64 文本")+'</a>').join("");
       work.before(mode);
     }
+    if(tool.collection)return localDetail(work,id,tool);
     if (isLocalDetail(id)) return localDetail(work,id);
     if(id==="cleanaway") window.CleanAwayGuide(work);
     else if (id === "qingjian") window.QingJianGuide(work);
@@ -9023,7 +9027,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20270102e","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"91048e6db8e676e0d64b2d4247f8caf19409d197b55091b2f5bd27b9ac711117","manifestSha":"f0f75bc8be6cfc8de14abdb3036dd20141f527c6450df065be0d3f40e3c40fa2","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20270102f","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"7560e2a28a834408ebea255dbf16ee698101767b96258f65ce07b22f4ec9ea11","manifestSha":"9c18d612993616ad731a9370d8e16a9038b869ee417cbce9651a12a99d2ef34d","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 
@@ -9158,7 +9162,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
   const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
-  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|cleanaway|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?(?:[?#]|$)/.test(path);
+  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|cleanaway|software|lenomusic|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?(?:[?#]|$)/.test(path);
   const videoActive = () => isVideoTool(parseHash());
   function mayLeaveVideo() {
     const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");

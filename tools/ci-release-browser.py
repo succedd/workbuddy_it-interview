@@ -249,7 +249,7 @@ async def tool_journeys(b):
  ctrl('phase=current&fault=&clear=1');c,errs=await context(b,media=True)
  p=await page(c,'/tools','.tools-by-task a')
  directory=p.locator('.tools-by-task a')
- ids={'timeline','log-redact','vram','capacity','cron','network-toolbox','config-diff','json','timestamp','base64','url','html-runner','prompt-generator','ai-selector','text','screen-recorder','video-ratio','qingjian','cleanaway'}
+ ids={'timeline','log-redact','vram','capacity','cron','network-toolbox','config-diff','json','timestamp','base64','url','html-runner','prompt-generator','ai-selector','text','screen-recorder','video-ratio','qingjian','cleanaway','software','lenomusic'}
  paths=await directory.evaluate_all("a=>a.map(e=>e.pathname.split('/').pop())")
  ok(len(paths)==len(ids) and set(paths)==ids,'all tool destinations retained exactly once')
  await p.locator('.tools-by-task a[href="/tools/ai-selector"]').click()
@@ -287,6 +287,14 @@ async def tool_journeys(b):
  await p.locator('#vr-pin').click();await p.reload()
  await expect(p.locator('[data-ratio="16:10"]')).to_have_attribute('aria-pressed','true',timeout=20000)
  await p.locator('#vr-pin').click()
+ await p.goto(O+'/tools/software')
+ await expect(p.locator('#software-list h2')).to_have_text(['音乐与音频','电脑与系统'])
+ await p.locator('#software-list a[href="/tools/lenomusic"]').click()
+ await expect(p.locator('#lm-files .lm-file a')).to_have_count(4)
+ await expect(p.locator('#lm-files')).to_contain_text('v0.2.15.1-mac.1')
+ await expect(p.locator('#lm-files .lm-file a').first).to_have_attribute('href','https://github.com/cheng8214/LenoMusic/releases/download/v0.2.16/LenoMusic.exe')
+ await p.locator('#lm-verify summary').click()
+ await expect(p.locator('#lm-verify code')).to_have_count(4)
  await p.goto(O+'/tools/cleanaway');await p.locator('#ca-portable').wait_for()
  await expect(p.locator('#ca-setup')).to_have_attribute('download','CleanAway-0.5.0-Setup-x64.msi')
  await expect(p.locator('#ca-safety')).to_contain_text('未签名')

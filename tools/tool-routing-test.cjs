@@ -13,7 +13,9 @@ for(const t of p.templates){
    assert(urls.length===1&&urls[0]===expected,title+" "+urls);
  }
 }
-assert.equal(route("").length,19);
+assert.equal(route("").length,21);
+for(const q of ["LenoMusic","leno music","听歌","音乐与音频","歌单","歌词","音乐播放器","音乐下载","音乐库"])assert.deepEqual([...route(q)],["/tools/lenomusic"],q);
+assert.equal(route("软件收藏")[0],"/tools/software");
 for(const term of ["净卸","CleanAway","怎么卸载软件","软件残留","卸不干净","清理残留"])assert.deepEqual([...route(term)],["/tools/cleanaway"],term);
 assert.equal(route("Prompt")[0],"/tools/prompt-generator");
 for(const t of p.templates){const txt=p.buildPrompt(t.values);assert(txt.length>70);assert(t.id&&t.category&&t.title);assert(p.searchTemplates(t.category,t.title).includes(t))}

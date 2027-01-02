@@ -7,7 +7,7 @@
   if (!["portal","learn","ai","interview","tools","updates","docs"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main||!topbar||!footer) return;
-  const localTools=/^\/tools(?:\/(qingjian|cleanaway|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?$/;
+  const localTools=/^\/tools(?:\/(qingjian|cleanaway|software|lenomusic|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?$/;
   const modules={cleanaway:["CleanAwayGuide","/js/cleanaway.js","净卸"],qingjian:["QingJianGuide","/js/qingjian.js","清鉴"],"html-runner":["HtmlRunner","/js/html-runner.js","HTML 在线运行"],"video-ratio":["VideoRatio","/js/video-ratio.js","视频比例转换"]};
   const standalone=page!=="interview";
   const isLight=r=>["portal","learn","ai","tools","docs"].includes(r.page);

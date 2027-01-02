@@ -9,7 +9,9 @@ export async function minifyBundles(dist) {
     const file = path.join(dist, "js", "bundle", "bundle-" + part + ".js");
     const input = fs.readFileSync(file, "utf8");
     const { code } = await minify(input, {
-      compress: false,
+      // Leave the app bundles untouched. Compact the growing public tool directory
+      // without property mangling, inlining, unused-code removal or reordering.
+      compress: part === "fast" ? { defaults: false, booleans: true, conditionals: true, join_vars: true, sequences: true } : false,
       mangle: { keep_fnames: true, keep_classnames: true },
       format: { comments: "some" }
     });

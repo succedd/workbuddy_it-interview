@@ -681,3 +681,6 @@ html[data-theme=dark] #ca-safety {background:#392d20;color:#ffdfa3}
 .ca-steps b:before {content:counter(step,decimal-leading-zero);font:600 14px var(--font-mono);margin-right:10px;color:var(--c-primary)}
 @media(max-width:820px){.ca-intro,.ca-steps ol{grid-template-columns:1fr}.ca-steps ol{gap:12px}.ca-steps li{padding-top:11px}.ca-lead h2 br{display:none}}
 @media(max-width:520px){.ca-files a{width:100%}.ca-tabs button{padding:8px 7px;font-size:13px}.ca-page figure{padding:8px}.ca-lead h2 br{display:block}.ca-tabs{margin-top:8px}.ca-page figcaption{padding:3px}.ca-page{font-size:14px}}
+
+.hub-lenomusic { background:#126352; color:#fff }
+.hub-software { background:#e9e5ff; color:#5436a1 }

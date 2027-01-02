@@ -1,8 +1,23 @@
 {
-  "version": "20270102e",
-  "previous": "20270102d",
+  "version": "20270102f",
+  "previous": "20270102e",
   "date": "2027-01-02",
   "records": [
+    {
+      "id": "software-collection",
+      "date": "2027-01-02",
+      "version": "20270102f",
+      "category": "tools",
+      "type": "feature",
+      "featured": true,
+      "title": "软件收藏",
+      "summary": "按用途找软件，查看 LenoMusic、清鉴和净卸。",
+      "href": "/tools/software",
+      "changes": [
+        "按音乐与音频、电脑与系统分类，附软件简介和适用系统。",
+        "LenoMusic 收录 v0.2.16 发布页的四个下载入口，标明 Mac 社区版和各文件校验值。"
+      ]
+    },
     {
       "id": "cleanaway-preview",
       "date": "2027-01-02",
