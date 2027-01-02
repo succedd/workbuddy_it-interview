@@ -49,8 +49,8 @@
   }
 
   const isHubPage = r => ["portal", "tools", "learn", "ai", "updates"].includes(r.parts[0]);
-  const hubNav = r => isHubPage(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
-  const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]) || isStudyView(r);
+  const hubNav = r => isHubPage(r) || isStudyView(r) || ["docs", "about", "terms", "privacy"].includes(r.parts[0]);
+  const learningSection = r => ["learn","docs","favorites","history","review","roadmap","account","feedback","me"].includes(r.parts[0]);
 
   let videoToolOnly = false, toolShellOnly = false;
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
@@ -303,7 +303,7 @@
         return;
       case "home":
         document.title = (isStudyView(r) ? "我的学习" : "IT面试题库") + " · IT智汇";
-        setCanonical("/interview");
+        setCanonical(isStudyView(r) ? "/?view=study" : "/interview");
         return pageHome();
       case "category": return pageCategory(r.q);
       case "position": return r.parts[1] ? pagePositionDetail(r.parts[1]) : pagePositions();
@@ -407,7 +407,7 @@
       ${group("tech", "知识点题库", [["/category", "layers", "按技术分类"], ["/panorama?view=all", "grid", "题库全景"]])}
       ${group("practice", "刷题练习", [["/practice", "refresh", "自由练习"], ["/practice/interviews", "fileText", "面试实录"], ["/quiz", "clock", "限时小测"], ["/random", "dice", "随机一题"]])}
       ${link("mock", "模拟面试", "/mock")}
-      ${group("study", "我的学习", [["/?view=study", "barChart", "学习进度"], ["/roadmap", "map", "刷题计划"], ["/review", "alert", "错题重练"], ["/favorites", "bookmark", "收藏夹"], ["/history", "history", "浏览历史"], ["/submit", "plus", "投稿题目"], ...(window.Account?.isLoggedIn() ? [["/me/submissions", "fileText", "我的投稿"]] : [])])}
+      ${group("study", "刷题记录", [["/?view=study&tab=it", "barChart", "查看学习记录"], ["/roadmap", "map", "刷题计划"], ["/review", "alert", "错题重练"], ["/favorites", "bookmark", "收藏夹"], ["/history", "history", "浏览历史"], ["/submit", "plus", "投稿题目"], ...(window.Account?.isLoggedIn() ? [["/me/submissions", "fileText", "我的投稿"]] : [])])}
     </nav>`;
   }
   function accountLink() {
@@ -445,7 +445,7 @@
     document.getElementById("interview-subnav")?.remove();
     document.getElementById("learning-subnav")?.remove();
     if (!workspace && learningSection(r)) {
-      topbar.insertAdjacentHTML("afterend", '<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><a href="/?view=study" data-learn-nav="study">我的学习</a><div class="interview-actions"></div></nav></div>');
+      topbar.insertAdjacentHTML("afterend", '<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><div class="interview-actions"></div></nav></div>');
       const sub = document.getElementById("learning-subnav");
       if (!hub) {
         sub.querySelector("nav").prepend(topbar.querySelector("#menu-toggle"));
@@ -487,7 +487,7 @@
     document.body.classList.toggle("hub-site", hubNav(r));
     document.body.classList.toggle("public-site", page !== "admin");
     document.body.dataset.page = isStudyView(r) ? "study" : page;
-    const primary = learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools", "ai"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
+    const primary = study ? "study" : learningSection(r) ? "learn" : page === "updates" ? "portal" : ["portal", "tools", "ai"].includes(page) ? page : hubNav(r) || page === "admin" ? "" : "interview";
     const activeLearning = page === "docs" ? "docs" : page === "learn" ? (r.q.lab || r.q.section === "practice" ? "practice" : "routes") : "study";
     document.querySelectorAll("#learning-subnav [data-learn-nav]").forEach(a => { if (a.dataset.learnNav === activeLearning) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
     document.querySelectorAll("#topbar [data-nav], #interview-subnav [data-nav]").forEach(item => {
@@ -549,7 +549,7 @@
   const NAV_SECS = {
     nav:    { label: "面试题库", def: false },
     practice: { label: "刷题练习", def: false },
-    study:  { label: "我的学习", def: false },
+    study:  { label: "刷题记录", def: false },
     submit: { label: "投稿", def: false },
     more:   { label: "更多", def: true },
     admin:  { label: "题库管理", def: false },
@@ -649,7 +649,7 @@
         ${navItem("/mock", "play", "模拟面试", p0 === "mock")}
         ${navItem("/random", "dice", "随机一题", p0 === "random")}`)}
       ${navSec("study", "", `
-        ${navItem("/?view=study", "barChart", "学习进度", isStudyView(r))}
+        ${navItem("/?view=study&tab=it", "barChart", "查看学习记录", isStudyView(r))}
         ${navItem("/review", "alert", "错题重练", p0 === "review", App.reviewDue || 0)}
         ${navItem("/roadmap", "map", "刷题计划", p0 === "roadmap")}
         ${navItem("/favorites", "bookmark", "收藏夹", p0 === "favorites")}
@@ -1251,7 +1251,54 @@
   // Independent session-only experiment progress. Never joins DB, account sync,
   // question mastery or tutorial progress, and never requests the AI bundle.
   const sessionLabIds=Object.freeze(["foundation-rule-learning","foundation-classification","foundation-kmeans","foundation-gradient","foundation-reward","foundation-overfit","neuron-activation","cnn-filter","toy-tokenizer","embedding-cosine","self-attention","llm-pretrain","llm-sft-lora","llm-sampling","llm-context","llm-quant","llm-kv","local-rag","agent-mcp","eval-metrics","prompt-injection","deployment-queue","vision-pixels","audio-samples","vision-denoise","support-diagnosis"]);
-  function aiSessionStudy(){
+  function studyTab(r) {
+    return r.q.to !== "week-report" && ["it","ai"].includes(r.q.tab) ? r.q.tab : "all";
+  }
+  const studyURL = tab => "/?view=study" + (tab === "all" ? "" : "&tab=" + tab);
+  function studyHeading(tab, plan="") {
+    const tabs = [["all","全部"],["it","IT 学习"],["ai","AI 学习"]];
+    return `<div class="section-head study-head"><h1>我的学习</h1>
+      <div class="study-actions">${plan}<a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a></div></div>
+      <nav class="study-tabs" aria-label="学习记录分类">${tabs.map(([key,label]) =>
+        `<a href="${U.esc(studyURL(key))}"${key===tab?' aria-current="page"':""}>${label}</a>`).join("")}</nav>`;
+  }
+
+  function recentStudy(tab) {
+    const last = LearningHub.nextStudy(tab);
+    const dest = last?.href || "/learn";
+    return `<div class="study-recent">
+      <div><small>${last?"最近学习":"开始学习"}</small><h2>${last?U.esc(last.title):tab==="it"?"选择想学的岗位":"选择学习方向"}</h2></div>
+      <div class="study-actions"><a class="btn btn-primary" data-study-resume href="${U.esc(dest)}">${last?"继续上次学习":"开始 IT 学习"} ${U.icon("chevronRight")}</a>
+       ${!last && tab==="all"?'<a class="btn" href="/ai">开始 AI 学习</a>':""}</div></div>`;
+  }
+
+  // No classroom bundle is loaded here. Match only known IDs and numeric scores.
+  const projectCases = [["rag","知识库更新验收"],["agent","审批助手设计"],["support","模型接口故障复盘"],
+    ["capacity","推理服务容量评估"],["eval","模型上线评审"],["label","标注质量仲裁"]];
+  function aiPractice() {
+    let readable = true;
+    function result(id) {
+      try {
+        const raw=sessionStorage.getItem("iti-ai-practice-v1:"+id);
+        if(id==="tickets")return /^(?:[0-9]|10)$/.test(raw)?Number(raw):null;
+        return raw==="true"?true:raw==="false"?false:null;
+      } catch (_) { readable=false; return null; }
+    }
+    const score=result("tickets"), rows=[];
+    for(const [id,name] of projectCases){
+      const ok=result(id);
+      if(ok!==null)rows.push(`<li><a href="/ai?view=project&amp;case=${id}">${name}</a><span>${ok?"判断正确":"待复习"}</span></li>`);
+    }
+    return `<section class="learn-card" data-study-project><h2>AI 项目实战</h2>
+      <p>${readable?`客服工单 · ${score===null?"尚未提交":"最近答对 "+score+" / 10 题"}<br>案例判断 · 已练 ${rows.length} / ${projectCases.length} 项`:"本次实战记录暂时无法读取"}</p>
+      ${rows.length?' <ul class="study-results">'+rows.join("")+'</ul>':""}
+      <small>仅当前标签页，记录最近得分和判断结果。方案正文不保存。</small>
+      <div class="learn-actions"><a href="/ai?view=project">${score===null?"进入项目实战":"再练一次工单"} →</a>
+      <a href="/learn?section=report">实操报告</a></div></section>`;
+  }
+
+
+  function aiSessionStudy(full){
     let done=new Set(),readable=true;
     try{
       const raw=sessionStorage.getItem("iti-ai-lab-completed-v1")||"[]";
@@ -1263,19 +1310,43 @@
     const next=sessionLabIds.find(id=>!done.has(id));
     const dest=readable&&next?"/ai?view=lab&amp;experiment="+next:"/ai?view=labs";
     const count=readable?"本会话已确认 "+done.size+" / "+sessionLabIds.length+" 项":"本会话实验记录暂时无法读取";
-    let resume='<a class="btn" href="/ai">打开 AI 学习</a>';
-    try{
-      const d=JSON.parse((sessionStorage.getItem("iti-ai-session-mode")==="1"?sessionStorage:localStorage).getItem("iti-ai-study-v1")||"null");
-      if(d&&Number.isInteger(d.at)&&d.at>=1&&d.at<=8&&[1,2,3].includes(d.step)&&Array.isArray(d.done)){
-        const n=new Set(d.done.filter(v=>Number.isInteger(v)&&v>=1&&v<=8)).size;
-        resume='<a class="btn btn-primary" href="/ai?lesson='+d.at+'&amp;step='+d.step+'">继续第 '+d.at+' 课 · 已通过 '+n+' / 8</a>';
-        if(n===8)resume='<a class="btn" href="/ai?view=project">入门 8 课已通过 · 进入项目实战</a>';
-      }
-    }catch(_){}
-    return '<section class="card" data-study-ai-intro><h2>AI 入门短课</h2>'+resume+'</section><section class="card" data-ai-progress><h2>AI 仿真实验进度</h2><p>'+count+'</p><p class="muted">仅当前浏览器会话；不上传、不关联帐号，不计入原有学习进度。</p><div class="pill-row"><a class="btn btn-primary" data-ai-continue href="'+dest+'">'+(readable&&next?"继续未完成实验 →":"查看全部实验 →")+'</a><a class="btn" href="/ai?view=labs">实验中心 →</a></div></section>';
+    const a=LearningHub.aiCourse();
+    const label=a.done.length===8?"开始项目实战":a.started?"继续第 "+a.at+" 课":"开始 AI 学习";
+    const detail=a.started && a.done.length<8 ? " · 第 "+a.at+" 课，第 "+a.step+" 步" : "";
+    const lessons=Array.from({length:8},(_,i)=>{
+      const n=i+1, ok=a.done.includes(n), review=a.review.includes(n);
+      const state=review?"待复习":ok?"已通过":a.at===n&&a.started?"学习中":"未开始";
+      return `<li><a href="/ai?lesson=${n}">第 ${n} 课</a><span>${state}</span></li>`;
+    }).join("");
+    return `<section class="study-section" aria-label="AI 学习记录">
+      <div class="study-row"><h2>AI 学习</h2>${full?'<a href="/ai">进入 AI 学习 →</a>':'<a href="/?view=study&amp;tab=ai">查看 AI 学习记录 →</a>'}</div>
+      <div class="study-grid">
+        <section class="learn-card" data-study-ai-intro>
+          <h2>AI 入门短课</h2>
+          <p>${a.readable?"已通过 "+a.done.length+" / 8 课"+detail:"短课记录暂时无法读取"}</p>
+          ${a.readable?`<progress aria-label="已通过短课" max="8" value="${a.done.length}"></progress>`:""}
+          <small>${a.session?"仅当前标签页":"进度保存在本机浏览器"}</small>
+          ${full&&a.readable?`<details><summary>课程明细${a.review.length?" · "+a.review.length+" 课待复习":""}</summary><ul class="study-results">${lessons}</ul></details>`:""}
+          <div class="learn-actions"><a href="${U.esc(a.href)}">${label} →</a></div>
+        </section>
+        <section class="learn-card" data-ai-progress>
+          <h2>AI 仿真实验进度</h2><p>${count}</p>
+          ${readable?`<progress aria-label="已确认实验" max="${sessionLabIds.length}" value="${done.size}"></progress>`:""}
+          <small>仅当前浏览器会话。实验结束时点击「确认完成此实验」即可记录。</small>
+          <div class="learn-actions"><a data-ai-continue href="${dest}">${readable&&next?(done.size?"继续未完成实验":"开始第一个实验"):"查看全部实验"} →</a>
+          ${readable&&next?'<a href="/ai?view=labs">实验中心</a>':""}</div>
+        </section>
+        ${aiPractice()}
+      </div></section>`;
   }
+
+
   async function pageHome() {
-    const study = isStudyView(parseHash());
+    const route = parseHash(), study = isStudyView(route), tab = studyTab(route);
+    if(study && tab==="ai") {
+      setMain(`<div class="study-center">${studyHeading(tab)}${aiSessionStudy(true)}</div>`);
+      return;
+    }
     const { byId, five, doneSet, fiveLeft, completed } = await dailyProgress();
     const published = Services.published();
     const hotTags = ["Java", "MySQL", "Redis", "Vue3", "Kubernetes", "AI大模型"];
@@ -1597,7 +1668,7 @@
       }
     } catch (e) {}
     const current = parseHash();
-    if (!["", "home", undefined].includes(current.parts[0]) || study !== isStudyView(current)) return;
+    if (!["", "home", undefined].includes(current.parts[0]) || study !== isStudyView(current) || (study && tab !== studyTab(current))) return;
     const returning = !!(target || resumeHtml || dueBannerHtml || completed || quizStats.count || sk.total);
     const progress = [
       target && U.esc(Services.posFullName(target)),
@@ -1632,32 +1703,39 @@
         const top=[...groups].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([label,count])=>U.esc(label)+" "+count+" 题").join(" · ");
         goalsHtml=`<section class="learn-card" id="goal-evidence"><h2>${U.esc(LearningHub.focusRole()?.name||(target?Services.posFullName(target):"全部岗位"))} · 复习建议</h2><p>当前范围 ${pool.length} 题，已标记掌握 ${done.length} 题，错题 ${weak.length} 题。仅按学习记录统计。</p>${weak.length?`<p>建议优先复习 ${top}</p><a href="/question/${weak[0].id}">重练 · ${U.esc(weak[0].title)}</a>`:'<a href="/interview?to=today-set">完成今日题单，找出薄弱点 →</a>'}</section>`;
       }catch(_){}
-      if(!isStudyView(parseHash()))return;
+      if(!isStudyView(parseHash()) || tab !== studyTab(parseHash()))return;
     }
     setMain(study ? `
-      <div class="section-head study-head"><h1>我的学习</h1>${plan}</div>
-      <p class="study-progress">${progress}</p>
-      <div class="wj-short"><a href="/questions?quality=oral">口述示范 50 题</a><a href="/learn?section=report">换设备 · 实战进度</a>${profile.route&&target?'<button type="button" class="btn btn-sm" id="goal-to-plan">将当前方向保存为备考计划</button>':""}</div>
-      <nav class="pill-row" aria-label="我的学习">
-        <a class="btn btn-sm" href="/favorites">${U.icon("bookmark")}收藏夹</a><a class="btn btn-sm" href="/history">${U.icon("history")}浏览历史</a>
-        <a class="btn btn-sm" href="/review">${U.icon("alert")}错题重练</a><a class="btn btn-sm" href="/roadmap">${U.icon("map")}刷题计划</a>
-        <a class="btn btn-sm" href="/account">${U.icon("user")}我的帐号</a>
-      </nav>
-      ${goalsHtml}${LearningHub.studyPanel()}
-      ${aiSessionStudy()}
-      <section class="home-learning">
-        ${resumeHtml}
-        ${dueBannerHtml}
-        <div class="grid grid-cols-2"><div class="card"><h2>今日面试练习</h2><p>继续今日题单、JD 练习或模拟面试。</p><a class="btn btn-primary" href="/interview">前往 IT 面试 →</a></div>${streakHtml}</div>
-        <div class="muted">题库同步 · <a href="/account" data-learning-status>${window.Account?.learningStatus() || "登录后自动同步"}</a></div>
-      </section>
-      ${weekHtml}
-      ${quizStatsHtml}
-      
+      <div class="study-center">
+        ${studyHeading(tab,plan)}
+        ${recentStudy(tab)}
+        ${tab==="all"?aiSessionStudy(false):""}
+        <section class="study-section" aria-label="IT 学习与面试记录">
+          <div class="study-row"><h2>IT 学习与面试</h2><a href="${tab==="all"?"/?view=study&amp;tab=it":"/learn"}">${tab==="all"?"查看 IT 学习记录":"进入 IT 学习"} →</a></div>
+          <p class="study-progress">${progress}</p>
+          <nav class="pill-row study-shortcuts" aria-label="学习和刷题记录">
+            <a class="btn btn-sm" href="/favorites">${U.icon("bookmark")}收藏夹</a>
+            <a class="btn btn-sm" href="/history">${U.icon("history")}刷题历史</a>
+            <a class="btn btn-sm" href="/review">${U.icon("alert")}错题重练</a>
+            <a class="btn btn-sm" href="/roadmap">${U.icon("map")}刷题计划</a>
+            <a class="btn btn-sm" href="/learn?section=report">实战练习报告</a>
+            ${profile.route&&target?'<button type="button" class="btn btn-sm" id="goal-to-plan">将当前方向保存为备考计划</button>':""}
+          </nav>
+          ${goalsHtml}${LearningHub.studyPanel()}
+          <section class="home-learning">
+            ${resumeHtml}${dueBannerHtml}
+            <div class="grid grid-cols-2"><div class="card"><h2>今日面试练习</h2><p>继续今日题单、JD 练习或模拟面试。</p><a class="btn btn-primary" href="/interview">前往 IT 面试 →</a></div>${streakHtml}</div>
+            <div class="muted">题库同步 · <a href="/account" data-learning-status>${window.Account?.learningStatus() || "登录后自动同步"}</a></div>
+          </section>
+          ${weekHtml}${quizStatsHtml}
+        </section>
+      </div>
+
+
     ` : `
       <section class="hero home-search">
         <h1>${returning ? "今日面试练习" : "IT 面试题库"}</h1>
-        ${returning ? `<a class="study-progress" href="/?view=study">${progress || "我的学习"} ${U.icon("chevronRight")}</a>` : ""}
+        <a class="study-progress" href="/?view=study&amp;tab=it">${returning && progress ? progress + " · " : ""}查看学习记录 ${U.icon("chevronRight")}</a>
         <div class="hero-search" role="search">
           <input id="hero-search" type="search" autocomplete="off" aria-label="搜索题库" placeholder="搜索 ${published.length.toLocaleString("zh-CN")} 道面试题" />
           <button class="btn btn-primary btn-lg" id="hero-go">${U.icon("search")} 搜索</button>

@@ -1,8 +1,23 @@
 {
-  "version": "20270102f",
-  "previous": "20270102e",
+  "version": "20270102g",
+  "previous": "20270102f",
   "date": "2027-01-02",
   "records": [
+    {
+      "id": "study-center",
+      "date": "2027-01-02",
+      "version": "20270102g",
+      "category": "learn",
+      "type": "improve",
+      "featured": true,
+      "title": "我的学习",
+      "summary": "从顶部继续学习，按 IT 或 AI 查看学习记录。",
+      "href": "/?view=study",
+      "changes": [
+        "IT 学习、AI 学习和 IT 面试共用一个学习中心，原有学习周报、错题与收藏入口保留。",
+        "AI 短课沿用所选保存方式。实验和项目练习结果仅在当前标签页内记录，方案正文不会保存。"
+      ]
+    },
     {
       "id": "software-collection",
       "date": "2027-01-02",

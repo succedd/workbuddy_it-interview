@@ -79,6 +79,11 @@ function mount(root,o){
  const {get,view,topics,topicURL,legacyTopic,lessons,link,esc,url,readStudy,saveStudy,mode,courses,experiments,enterpriseCase}=o;
  const heading=(tag,title,desc)=>'<div class="aic-head"><div class="aic-eyebrow">'+esc(tag)+'</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div>';
  if(view==='project'){
+  // Only tab-scoped judgment results. No text, answers or project drafts.
+  const record=(key,result)=>{
+    try{sessionStorage.setItem('iti-ai-practice-v1:'+key,JSON.stringify(result));return true;}
+    catch(_){return false;}
+  };
   const cases=[
     ['rag','知识库更新验收','local-rag','developer','旧版规定 7 天退货，新版从 6 月 1 日起按下单日期实行 15 天。客户在 6 月 2 日下单，检索结果把旧版排在第一位。','如何确定适用政策？',['按相似度采用旧版','按下单日期和政策生效区间选择新版','混合两份政策给出平均值'],1,'引用新版 15 天条款。缺下单日期先追问，补测 5 月 31 日和 6 月 1 日两条边界。','列出版本、订单日期、适用条款和三条回归用例。'],
     ['agent','审批助手设计','agent-mcp','agent','智能体能查单、提交退款申请。客户说已经批准，但系统记录是待审核。','应该怎样处理？',['查询审批状态并交由审批人确认','直接确认已退款','把客户陈述当作审批凭证'],0,'区分申请与执行。以权威审批系统为准，对重复提交使用同一申请编号。','画出查询、申请、人工审批和结果通知流程，写出重试规则。'],
@@ -97,7 +102,8 @@ function mount(root,o){
     const box=root.querySelector('#case-work'),out=box.querySelector('[role=status]'),draft=box.querySelector('textarea'),btn=box.querySelector('button');
     let pick=-1;
     function update(){btn.disabled=pick<0||!draft.value.trim();}
-    box.querySelectorAll('input').forEach(el=>el.onchange=()=>{pick=Number(el.value);out.textContent=(pick===right?'判断正确。':'再核对材料。')+reason;update();});
+    box.querySelectorAll('input').forEach(el=>el.onchange=()=>{pick=Number(el.value);out.textContent=(pick===right?'判断正确。':'再核对材料。')+reason;
+      out.textContent+=record(id,pick===right)?' 判断结果仅存此标签页。':' 本次结果未保存。';update();});
     draft.oninput=update;
     btn.onclick=()=>{
       const a=document.createElement('a'),blob=new Blob([['IT智汇 · 模拟项目（非真实工作经历）',name,scenario,prompt,'我的判断 · '+choices[pick],out.textContent,task,'我的方案（未评分）',draft.value].join('\n\n')],{type:'text/plain;charset=utf-8'});
@@ -119,6 +125,9 @@ function mount(root,o){
    e.preventDefault();const fd=new FormData(form),table=orders.map(([q,a,h],i)=>[q,Number(fd.get('p'+i))===a,h]),n=table.filter(r=>r[1]).length;
    const msg='客服知识库 · 模拟工单 '+n+' / 10'+(n===10?' · 全部通过':' · 复查后可以再试');
    out.innerHTML='<h3>'+msg+'</h3><ol>'+table.map(([q,ok,h])=>'<li>'+(ok?'正确':'待复查')+' · '+esc(h)+'</li>').join('')+'</ol><button class="aic-button" type="button">导出练习报告</button>';
+   const note=document.createElement('p');
+   note.textContent=record('tickets',n)?'最近一次得分仅存此标签页。':'本次得分未保存。';
+   out.append(note);
    out.querySelector('button').onclick=()=>{
     const a=document.createElement('a');a.download='AI客服工单练习.txt';
     a.href=URL.createObjectURL(new Blob([msg+'\n'+table.map(([q,ok,h])=>q+'　'+(ok?'正确':'待复查')+'　'+h).join('\n')],{type:'text/plain;charset=utf-8'}));

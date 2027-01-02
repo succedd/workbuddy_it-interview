@@ -654,7 +654,7 @@ window.LearningHub = (() => {
     try { localStorage.setItem(KEY,JSON.stringify(d)); window.Account?.learningChanged(); return true; }
     catch (_) { return false; }
   }
-  const link=(href,text,cls="")=>'<a class="'+cls+'" href="'+href+'">'+text+'</a>';
+  const link=(href,text,cls="")=>'<a'+(cls?' class="'+cls+'"':'')+' href="'+href+'">'+text+'</a>';
   const section=(title,more,href)=>'<div class="hub-heading"><h2>'+title+'</h2>'+link(href,more+icon("chevronRight"))+'</div>';
   const listLinks=()=>'<div class="learn-quick">'+[["/roadmap","map","岗位刷题计划","按周掌握岗位题目"],["/docs","bookOpen","技术教程","系统阅读与动手项目"],["/practice","refresh","题库练习","自由选题、错题复习"],["/mock","play","模拟面试","练习回答与追问"]].map(([href,ic,title,sub])=>link(href,icon(ic)+'<span><b>'+title+'</b><small>'+sub+'</small></span>'+icon("chevronRight"),"learn-quick-link")).join("")+'</div>';
   function dailyHtml(staticMode=false) {
@@ -703,7 +703,22 @@ window.LearningHub = (() => {
     if(["1","case","code"].includes(last.lab))args.set("lab",last.lab);
     return "/question/"+Number(last.id)+(args.toString()?"?"+args:"");
   }
-  function nextStudy(){
+  // Read only progress markers. No course catalog or classroom request on startup.
+  function aiCourse(){
+    let a,session=false,readable=true;
+    try{
+      session=sessionStorage.getItem("iti-ai-session-mode")==="1";
+      const raw=(session?sessionStorage:localStorage).getItem("iti-ai-study-v1");
+      if(raw && raw.length>8192)throw Error("invalid course record");
+      a=JSON.parse(raw||"null");
+    }catch(_){readable=false;}
+    const valid=n=>Number.isInteger(n)&&n>0&&n<=8;
+    const ids=xs=>Array.isArray(xs)?[...new Set(xs.filter(valid))]:[];
+    const started=valid(a?.at)&&[1,2,3].includes(a?.step), done=started?ids(a.done):[];
+    const href=done.length===8?"/ai?view=project":started?"/ai?lesson="+a.at+"&step="+a.step:"/ai";
+    return {started,done,href,session,readable,review:started?ids(a.review):[],at:a?.at,step:a?.step,visited:a?.visited};
+  }
+  function nextStudy(scope="all"){
     const p=focusRole(),seen=docLocal("iti_doc_last_v1",null),last=docLocal("last_question",null);
     const options=[],add=(at,title,href,action)=>options.push({at:Number(at)||0,title,href,action});
     if(p){
@@ -711,14 +726,10 @@ window.LearningHub = (() => {
       add(docLocal(focusKey,{})?.at,i<0?p.name:p.stages[i][0],i<0?trial(p):"/learn?role="+p.id+"&stage="+i,i<0?"进入岗位面试":"继续岗位路线");
     }
     if(docPath(seen?.href)&&typeof seen.title==="string")add(seen.at,seen.title,seen.href,"继续阅读");
-    try{
-      const store=sessionStorage.getItem("iti-ai-session-mode")==="1"?sessionStorage:localStorage;
-      const a=JSON.parse(store.getItem("iti-ai-study-v1")||"null");
-      if(Number.isInteger(a?.at)&&a.at>=1&&a.at<=8&&[1,2,3].includes(a.step)){
-        const passed=new Set((Array.isArray(a.done)?a.done:[]).filter(x=>Number.isInteger(x)&&x>0&&x<=8)).size===8;
-        add(a.visited,passed?"AI 入门已完成":"AI 入门 · 第 "+a.at+" 课",passed?"/ai?view=project":"/ai?lesson="+a.at+"&step="+a.step,passed?"开始项目实战":"继续短课");
-      }
-    }catch(_){}
+    if(scope!=="it"){
+      const a=aiCourse();
+      if(a.started)add(a.visited,a.done.length===8?"AI 入门已完成":"AI 入门 · 第 "+a.at+" 课",a.href,a.done.length===8?"开始项目实战":"继续短课");
+    }
     if(Number.isSafeInteger(last?.id)&&typeof last.title==="string"&&(window.Services?.fuse?Services.published().some(q=>q.id===last.id):window.ITIHomeData?.publishedIds?.includes(last.id)))
       add(last.at,last.title,resumePath(last),"继续上次练习");
     const recent=docLocal("iti_drills_last_v1",null);
@@ -726,11 +737,11 @@ window.LearningHub = (() => {
       add(recent.at,recent.title,"/learn?section="+recent.section+"&item="+recent.item,"继续实战与冲刺");
     return options.sort((a,b)=>b.at-a.at)[0];
   }
-  function progressHtml(staticMode=false){
-    const next=!staticMode&&nextStudy(),p=!staticMode&&focusRole();
+  function progressHtml(staticMode=false,it=false){
+    const next=!staticMode&&nextStudy(it?"it":"all"),p=!staticMode&&focusRole();
     const count=p?p.stages.filter((x,i)=>read().done.includes(p.id+":"+i)).length:0;
-    const note=p?p.name+" · "+count+" / 3 阶段":next?"继续最近打开的内容，或选择岗位目标。":"先选想做的工作，再按路线学一课、练一题。";
-    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+' 我的学习</span><small>路线进度仅存本机</small></div><h3 id="learn-recent-title">'+esc(next?.title||"你想胜任哪个岗位？")+'</h3><p id="learn-recent-caption">'+esc(note)+'</p><div class="learn-actions"><a class="learn-action" id="learn-resume" href="'+esc(next?.href||"/learn")+'">'+esc(next?.action||"选择学习目标")+'</a>'+link("/?view=study","学习进度")+link("/favorites","收藏")+link("/review","错题")+'</div>';
+    const note=p?p.name+" · "+count+" / 3 阶段":next?"继续学习，或选择新岗位。":"从感兴趣的岗位开始。";
+    return '<div class="learn-card-top"><span class="learn-chip learn-green">'+icon("history")+(it?" IT 学习进度":" 最近学习")+'</span><small>路线进度仅存本机</small></div><h3 id="learn-recent-title">'+esc(next?.title||"选择岗位路线")+'</h3><p id="learn-recent-caption">'+esc(note)+'</p><div class="learn-actions"><a class="learn-action" id="learn-resume" href="'+esc(next?.href||"/learn")+'">'+esc(next?(it?"继续上次学习":next.action):"选择学习目标")+'</a>'+link(it?"/?view=study&amp;tab=it":"/?view=study","查看学习记录")+link("/favorites","收藏")+link("/review","错题")+'</div>';
   }
   function docLocal(key, fallback) {
     try { const v=JSON.parse(localStorage.getItem(key)||"null"); return v ?? fallback; } catch (_) { return fallback; }
@@ -744,7 +755,7 @@ window.LearningHub = (() => {
     const noteRows=Object.entries(notes && typeof notes==="object" ? notes : {}).filter(([href,value])=>docPath(href)&&typeof value==="string"&&value.trim()).slice(-12).reverse();
     const total=Object.keys(progress && typeof progress==="object" ? progress : {}).filter(k=>docPath("/docs/"+k)&&progress[k]).length;
     const p=focusRole();
-    return (p?'<section class="learn-card">'+daily(p)+'</section>':'')+'<section class="learn-card study-desk"><h2>技术学习档案</h2><div class="wj-short"><a href="/learn?section=report">实战练习报告</a><a href="/learn?section=sprint">面试冲刺</a></div><p>已标记学完 '+total+' 章 · 教程阅读、收藏和笔记保存在本浏览器，登录后实战进度自动同步。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'<div id="learn-progress">'+progressHtml()+'</div></section>';
+    return (p?'<section class="learn-card">'+daily(p)+'</section>':'')+'<section class="learn-card study-desk"><h2>技术学习档案</h2><div class="wj-short"><a href="/learn?section=report">实战练习报告</a><a href="/learn?section=sprint">面试冲刺</a></div><p>已标记学完 '+total+' 章 · 教程阅读、收藏和笔记保存在本浏览器，登录后实战进度自动同步。</p><div class="learn-actions">'+(last&&docPath(last.href)&&typeof last.title==="string"?link(last.href,"继续阅读："+esc(last.title),"learn-action"):link("/docs","开始阅读教程","learn-action"))+link("/learn","岗位路线")+link("/docs","全部教程")+'</div><h3>收藏的教程</h3>'+(rows.length?'<div class="learn-quick">'+rows.map(([href,title])=>link(href,icon("bookOpen")+esc(title),"learn-quick-link")).join("")+'</div>':'<p>阅读页点击「收藏教程」后会出现在这里。</p>')+'<h3>我的笔记</h3>'+(noteRows.length?'<div class="learn-quick">'+noteRows.map(([href,value])=>link(href,'<span><b>'+esc(saved?.[href]||(last?.href===href?last.title:href.split("/").pop()))+'</b><small>'+esc(value.slice(0,90))+'</small></span>',"learn-quick-link")).join("")+'</div>':'<p>教程中记录的笔记会在这里显示。</p>')+'</section>';
   }
   function homePanels(staticMode=false) {
     const flag=staticMode?' data-iti-start="1"':'';
@@ -754,7 +765,7 @@ window.LearningHub = (() => {
     const daily=$("#learn-daily"), progress=$("#learn-progress");
     if(daily&&(!daily.dataset.itiStart||window.ITIHomeData||window.Services?.fuse)){const html=dailyHtml();if(daily.innerHTML!==html)daily.innerHTML=html;delete daily.dataset.itiStart;}
     if(!progress)return;
-    const html=progressHtml();
+    const html=progressHtml(false,!!progress.closest(".learn-center"));
     if(!progress.contains(document.activeElement)&&progress.innerHTML!==html)progress.innerHTML=html;
     delete progress.dataset.itiStart;
   }
@@ -933,8 +944,8 @@ window.LearningHub = (() => {
     }
     const p=paths.find(x=>x.id===query.role), l=labs.find(x=>x.id===query.lab);
     document.title=(p?p.name+" · 学习路线":l?l.name+" · 模拟练习":"IT学习 · 岗位成长路线")+" · IT智汇";
-    setMain('<div id="hub-content" class="learn-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<a href="/learn">IT 学习</a></nav><header class="learn-hero"><span class="learn-chip">岗位能力路线 · 从学到会</span><h1>从真实岗位要求出发，学会实际工作</h1><p>'+syncHint()+'</p><p>选择目标岗位，循序渐进学习知识、完成项目、练习面试。</p><div class="learn-actions">'+link("/learn","选择岗位","learn-action")+link("/docs/it-foundation","零基础入门")+link("/docs","全部技术教程")+link("/?view=study","我的学习")+'</div><div class="wj-short"><a href="/learn?section=workshop">故障演练</a><a href="/learn?section=projects">AI 项目实操</a><a href="/learn?section=sprint">面试冲刺</a><a href="/learn?section=report">练习报告</a></div></header>'+
-      '<div class="learn-card learn-compact" id="learn-progress">'+progressHtml()+'</div><section id="learn-routes">'+section("岗位学习路线","岗位题库","/position")+(p?roleView(p):'<p class="learn-intro">九大岗位方向。技能来自招聘样本，路线和验收任务由本站整理；不是对学历或录用结果的承诺。</p>'+routeCards())+'</section>'+
+    setMain('<div id="hub-content" class="learn-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>'+icon("chevronRight")+'<a href="/learn">IT 学习</a></nav><header class="learn-hero"><span class="learn-chip">岗位能力路线 · 从学到会</span><h1>从真实岗位要求出发，学会实际工作</h1><p>'+syncHint()+'</p><p>选择目标岗位，循序渐进学习知识、完成项目、练习面试。</p><div class="learn-actions">'+link("/learn","选择岗位","learn-action")+link("/docs/it-foundation","零基础入门")+link("/docs","全部技术教程")+'</div><div class="wj-short"><a href="/learn?section=workshop">故障演练</a><a href="/learn?section=projects">AI 项目实操</a><a href="/learn?section=sprint">面试冲刺</a><a href="/learn?section=report">练习报告</a></div></header>'+
+      '<div class="learn-card learn-compact" id="learn-progress">'+progressHtml(false,true)+'</div><section id="learn-routes">'+section("岗位学习路线","岗位题库","/position")+(p?roleView(p):'<p class="learn-intro">九大岗位方向。技能来自招聘样本，路线和验收任务由本站整理；不是对学历或录用结果的承诺。</p>'+routeCards())+'</section>'+
       '<section id="learn-practice">'+section("实战情景练习","精选实战题","/questions?quality=curated")+'<p class="learn-intro">根据模拟现场证据选择合理操作，得到解释与关联教程。真实系统实践须在自己的测试环境进行。</p>'+(l?labView(l):labCards())+'</section>'+
       '<section>'+section("更多学习资源","全部技术教程","/docs")+listLinks()+'</section></div>');
     if(p){
@@ -956,14 +967,14 @@ window.LearningHub = (() => {
       const ok=save(d); if(!ok)box.checked=!box.checked;
       if(ok&&focusRole()?.id===p.id)try{localStorage.setItem(focusKey,JSON.stringify({id:p.id,at:Date.now()}));}catch(_){}
       $("#learn-stage-status").textContent=ok?"进度已保存":"本机存储不可用，进度未保存。";
-      $("#learn-progress").innerHTML=progressHtml(); refresh();
+      $("#learn-progress").innerHTML=progressHtml(false,true); refresh();
     });
     $$("[data-answer]").forEach(btn=>btn.onclick=()=>{
       const correct=Number(btn.dataset.answer)===l.answer;
       $$("[data-answer]").forEach(b=>b.classList.remove("learn-wrong","learn-right"));
       btn.classList.add(correct?"learn-right":"learn-wrong");
       const out=$("#learn-lab-result"); out.className="learn-lab-result "+(correct?"learn-right":"learn-wrong");
-      if(correct) {const d=read(); if(!d.labs.includes(l.id))d.labs.push(l.id); const ok=save(d); out.textContent="判断合理。"+l.explain+(ok?" 已记录本机完成进度。":" 本机记录保存失败。"); $("#learn-progress").innerHTML=progressHtml();refresh();}
+      if(correct) {const d=read(); if(!d.labs.includes(l.id))d.labs.push(l.id); const ok=save(d); out.textContent="判断合理。"+l.explain+(ok?" 已记录本机完成进度。":" 本机记录保存失败。"); $("#learn-progress").innerHTML=progressHtml(false,true);refresh();}
       else {out.textContent="这个操作缺少证据或可能带来风险。再看一下模拟检查结果，重新判断。";}
     });
     refresh();
@@ -973,7 +984,7 @@ window.LearningHub = (() => {
       (target||$("#learn-routes"))?.scrollIntoView({block:"start"});
     });
   }
-  return { startSync, syncHint, routes:paths, labIds:labs.map(l=>l.id), focusRole, resumePath, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
+  return { aiCourse, nextStudy, startSync, syncHint, routes:paths, labIds:labs.map(l=>l.id), focusRole, resumePath, daily, homePanels, updates, mountUpdates, bindUpdateTheme, refresh, mount, studyPanel };
 })();
 
 ;/* ===== << js/learn-hub.js ===== */
@@ -1102,6 +1113,7 @@ window.Hub = (() => {
       <a href="/ai" data-nav="ai">AI 学习</a>
       <a href="/interview" data-nav="interview">IT 面试</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
+      <a href="/?view=study" data-nav="study">我的学习</a>
     </nav>`;
   }
 
@@ -2182,7 +2194,7 @@ window.Hub = (() => {
     topbar.querySelector('[data-nav="'+(r.page==="updates"?"portal":r.page==="docs"?"learn":r.page)+'"]')?.setAttribute("aria-current","page");window.ITITheme.bind();
     document.getElementById("learning-subnav")?.remove();document.getElementById("interview-subnav")?.remove();
     if(r.page==="learn"||r.page==="docs"){
-      topbar.insertAdjacentHTML("afterend",'<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><a href="/?view=study" data-learn-nav="study">我的学习</a><div class="interview-actions"></div></nav></div>');
+      topbar.insertAdjacentHTML("afterend",'<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><div class="interview-actions"></div></nav></div>');
       document.querySelector('#learning-subnav [data-learn-nav="'+(r.page==="docs"?"docs":r.query.lab||r.query.section==="practice"?"practice":"routes")+'"]')?.setAttribute("aria-current","page");
     }
     const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=location.origin+(r.page==="portal"?"/":r.page==="tools"?"/tools"+(r.tool?"/"+r.tool:""):r.page==="docs"?"/docs"+(r.dir?"/"+r.dir:"")+(r.chapter?"/"+r.level+"/"+r.chapter:""):"/"+r.page);

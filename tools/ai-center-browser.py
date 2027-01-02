@@ -54,7 +54,7 @@ async def view(p,name):
  await center_ready(p)
 async def nav_order(p):
  got=await p.locator(NAV).evaluate_all("els=>els.map(e=>e.dataset.nav)")
- ck(got==["portal","learn","ai","interview","tools"],"actual top navigation exact order "+str(got))
+ ck(got==["portal","learn","ai","interview","tools","study"],"actual top navigation exact order "+str(got))
 async def verify_journey(b):
  ctrl("phase=current&fault=&clear=1");c,req,errors=await context(b,360)
  p=await c.new_page()

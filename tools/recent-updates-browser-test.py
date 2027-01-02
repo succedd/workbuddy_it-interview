@@ -63,10 +63,10 @@ async def run():
    await p.locator("[data-update-category=all]").click();await log_ready(p)
    # Only the links declared by the release records, excluding self-links.
    expected={r["href"] for r in RECORDS if r.get("href") and r["href"]!="/updates"}
-   journeys={"/tools/software","/tools/cleanaway","/tools/screen-recorder","/tools/video-ratio","/learn","/tools/html-runner","/tools/qingjian","/questions?quality=curated"}
+   journeys={"/?view=study","/tools/software","/tools/cleanaway","/tools/screen-recorder","/tools/video-ratio","/learn","/tools/html-runner","/tools/qingjian","/questions?quality=curated"}
    actions=set(await p.locator(".updates-entry a.update-action").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('href'))"))
    check(actions==expected and journeys<=actions,"所有功能入口与更新记录一致，日志不链接自身")
-   selectors={"/tools/software":"#software-list","/tools/cleanaway":"#ca-portable","/learn":"#learn-routes","/tools/screen-recorder":"#sr-start","/tools/video-ratio":"#vr-canvas","/tools/html-runner":"#hr-grid","/tools/qingjian":"#hub-content","/questions?quality=curated":"#main"}
+   selectors={"/?view=study":".study-tabs","/tools/software":"#software-list","/tools/cleanaway":"#ca-portable","/learn":"#learn-routes","/tools/screen-recorder":"#sr-start","/tools/video-ratio":"#vr-canvas","/tools/html-runner":"#hr-grid","/tools/qingjian":"#hub-content","/questions?quality=curated":"#main"}
    for href in sorted(journeys):
     await p.locator(".updates-entry a[href='"+href+"']").first.click()
     await p.locator(selectors[href]).first.wait_for(state="visible",timeout=40000)

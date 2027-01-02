@@ -46,7 +46,7 @@
     topbar.querySelector('[data-nav="'+(r.page==="updates"?"portal":r.page==="docs"?"learn":r.page)+'"]')?.setAttribute("aria-current","page");window.ITITheme.bind();
     document.getElementById("learning-subnav")?.remove();document.getElementById("interview-subnav")?.remove();
     if(r.page==="learn"||r.page==="docs"){
-      topbar.insertAdjacentHTML("afterend",'<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><a href="/?view=study" data-learn-nav="study">我的学习</a><div class="interview-actions"></div></nav></div>');
+      topbar.insertAdjacentHTML("afterend",'<div id="learning-subnav"><nav class="learning-subnav-inner" aria-label="学习功能导航"><a href="/learn" data-learn-nav="routes">岗位路线</a><a href="/docs" data-learn-nav="docs">技术教程</a><a href="/learn?section=practice" data-learn-nav="practice">实战练习</a><div class="interview-actions"></div></nav></div>');
       document.querySelector('#learning-subnav [data-learn-nav="'+(r.page==="docs"?"docs":r.query.lab||r.query.section==="practice"?"practice":"routes")+'"]')?.setAttribute("aria-current","page");
     }
     const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=location.origin+(r.page==="portal"?"/":r.page==="tools"?"/tools"+(r.tool?"/"+r.tool:""):r.page==="docs"?"/docs"+(r.dir?"/"+r.dir:"")+(r.chapter?"/"+r.level+"/"+r.chapter:""):"/"+r.page);

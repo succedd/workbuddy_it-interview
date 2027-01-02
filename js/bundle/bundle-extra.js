@@ -5089,13 +5089,13 @@ async function pageHelp() {
       <div id="g-search-hint" class="muted" style="font-size:12px;margin-top:6px;display:none"></div>
     </div>
     ${sec("quick", "🚀 快速上手", `
-      ${li("IT智汇首页", `<a href="/">首页</a>可搜索路线、教程、实验、题目和工具。在岗位路线点击「设为学习目标」，首页就会显示今日任务。进入<a href="/interview">IT 面试</a>后可登录、查看「我的学习」、刷题或模拟面试。下文的刷题首页指面试首页。`)}
+      ${li("IT智汇首页", `<a href="/">首页</a>可搜索路线、教程、实验、题目和工具。在岗位路线点击「设为学习目标」，首页就会显示今日任务。进入<a href="/interview">IT 面试</a>后可登录、刷题或模拟面试。顶部<a href="/?view=study">我的学习</a>统一显示 IT 学习、面试练习和 AI 学习记录。下文的刷题首页指面试首页。`)}
       ${li("IT 工具", `<a href="/tools">工具箱</a>提供 JSON、Base64、URL、时间戳和字数工具，输入内容只在浏览器内处理。<a href="/tools/qingjian">清鉴 1.6.1 公开测试版</a>提供 Windows 便携包、SHA-256 校验值、图文指南和 PDF 手册。程序未获商业代码签名，首次使用建议只读体检。旧版本若检查更新报TLS错误请先手动解压修复版；之后通过官网及官方备用线路经独立签名与SHA-256核验后升级，不强制更新或覆盖旧版。<a href="/tools/cleanaway">净卸</a>可调用原厂卸载器、核对残留并备份所选项目。<a href="/tools/software">软件收藏</a>按用途列出软件简介、适用系统和下载来源，可在「音乐与音频」中找到 <a href="/tools/lenomusic">LenoMusic</a>。`)}
       ${li("三种开始方式", "顶部搜索框直接搜 · 「技术体系 / 岗位体系」分类浏览 · 「随机一题」随缘学习")}
       ${li("数据在哪", "计划、掌握标记、练习断点、批注、收藏、历史、错题和每日完成记录会在登录后自动同步。")}
       ${li("装到手机桌面", "浏览器菜单选「添加到主屏幕」，之后像 App 一样打开，断网也能刷题；页面右下角的「安装应用」胶囊点右侧 × 可关闭，关闭后不再提示")}
       ${li("站点信息在哪", "「关于本站」页有站点与站长介绍、联系入口，以及<b>本机访问计数</b>（只统计你这台设备打开过多少次，不是全站流量）。这类本机统计原先挂在顶栏，现已移到关于页，顶栏更清爽；想看全站访问量请到后台「数据」页")}
-      ${li("侧栏分区可折叠", "「导航」可进入题库和练习，「我的学习」包含错题重练、刷题计划、收藏夹和浏览历史。「投稿」在学习入口下方，使用指南和关于本站收在「更多」里。点击分区标题可折叠，进入对应页面时会自动展开。")}
+      ${li("侧栏分区可折叠", "「导航」可进入题库和练习，「刷题记录」包含错题重练、刷题计划、收藏夹和浏览历史。「投稿」在学习入口下方，使用指南和关于本站收在「更多」里。点击分区标题可折叠，进入对应页面时会自动展开。")}
     `)}
     ${sec("find", "🔍 找题与浏览", `
       ${li("搜索", "顶栏 / 首页搜索框支持标题、标签、岗位、分类名；输入框聚焦会弹出最近搜索和热门词，边输入还会实时弹出最多 8 条联想建议（带所属分类，点选直达）。手机上顶栏也保留一个放大镜入口，点它直接展开搜索，不必先拉出侧栏", true)}
@@ -5795,7 +5795,7 @@ async function pageHelp() {
     const ok=await ensureDocs(true); if(serial!==renderSerial||!onDocsRoute())return;
     if(!ok){setMain(docsLoadFailHtml());return;}
     const dirs=(window.DOCS.dirs||[]).filter(Boolean), entries=dirs.flatMap(d=>flat(d).filter(x=>hasBody(x.ch)).map(x=>({d,...x,group:groupOf(d.id)})));
-    setMain('<div class="docs-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a> › <a href="/learn">IT 学习</a> › 技术教程</nav><header class="docs-hero"><span class="learn-chip">统一技术知识库</span><h1>从零基础到能独立解决问题</h1><p>按技术系统学习，按岗位组合课程。每个知识点只维护一份教程，已有 '+dirs.length+' 个方向、'+entries.length+' 篇可读内容。</p><div class="learn-actions"><a class="learn-action" href="/docs/it-foundation">零基础从这里开始</a><a href="/learn">选择目标岗位 →</a><a href="/?view=study">继续我的学习 →</a></div></header>'+
+    setMain('<div class="docs-center"><nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a> › <a href="/learn">IT 学习</a> › 技术教程</nav><header class="docs-hero"><span class="learn-chip">统一技术知识库</span><h1>从零基础到能独立解决问题</h1><p>按技术系统学习，按岗位组合课程。每个知识点只维护一份教程，已有 '+dirs.length+' 个方向、'+entries.length+' 篇可读内容。</p><div class="learn-actions"><a class="learn-action" href="/docs/it-foundation">零基础从这里开始</a><a href="/learn">选择目标岗位 →</a><a href="/?view=study&amp;tab=it">查看学习记录 →</a></div></header>'+
       '<div class="docs-search-panel"><label for="docs-query">搜教程、命令或报错信息</label><input id="docs-query" type="search" maxlength="120" autocomplete="off" placeholder="例如：Kafka 积压、401、PowerShell、Windows Server 2022"><div class="docs-controls"><label>技术分类 <select id="docs-group"><option value="all">全部分类</option>'+groups.map(g=>'<option value="'+g[0]+'">'+g[1]+'</option>').join("")+'<option value="other">其它</option></select></label><label>学习阶段 <select id="docs-level"><option value="all">全部阶段</option><option value="basic">初级</option><option value="mid">中级</option><option value="adv">高级</option></select></label><label>学习目的 <select id="docs-focus"><option value="all">全部内容</option><option value="project">项目实战 / 验收</option><option value="fault">故障案例 / 排障</option></select></label><label>时长 <select id="docs-time"><option value="all">不限</option><option value="20">20分钟以内</option><option value="40">40分钟以内</option></select></label><button class="btn btn-sm" id="docs-reset" type="button">清除筛选</button></div><p id="docs-result-count" role="status"></p><button type="button" class="btn btn-sm" id="docs-search-cancel" hidden>取消正文搜索</button></div>'+
       '<div id="docs-results"></div><div class="docs-footer"><a href="/learn?section=practice">项目与故障模拟练习</a> · <a href="/feedback">纠错反馈</a> <span>教程进度为本机手动标记；适用版本见各章。</span></div></div>');
     const query=$("#docs-query"), group=$("#docs-group"), level=$("#docs-level"), time=$("#docs-time"), focus=$("#docs-focus"), out=$("#docs-results"), status=$("#docs-result-count");
@@ -5976,7 +5976,7 @@ async function pageHelp() {
               <dt>验证结果</dt><dd>${U.esc((ch.body.split(/## [^\n]*(?:自检清单|验收标准)[^\n]*\n/)[1] || "").match(/^- (.+)$/m)?.[1] || "按正文示例逐步核对输入、输出与最终状态。")}</dd>
               <dt>失败记录</dt><dd>保留最早失败的步骤、版本和实际输出，对照正文的排错说明。</dd>
               </dl></details>` : ""}
-            <div class="docs-reader-tools"><button class="btn btn-sm" id="doc-bookmark" type="button" aria-pressed="${!!saved[href]}">${saved[href]?"已收藏 · 取消":"收藏教程"}</button><a class="btn btn-sm" href="/?view=study">我的学习</a></div>
+            <div class="docs-reader-tools"><button class="btn btn-sm" id="doc-bookmark" type="button" aria-pressed="${!!saved[href]}">${saved[href]?"已收藏 · 取消":"收藏教程"}</button><a class="btn btn-sm" href="/?view=study&amp;tab=it">查看学习记录</a></div>
             ${bodyHtml}
             ${ch.body ? docLabLinks(dirId+"/"+lvId+"/"+chId) : ""}
             <section class="docs-notes"><label for="doc-note">我的笔记（仅本机）</label><textarea rows="3" maxlength="8000" id="doc-note" placeholder="记录理解、实验结果或待解决的问题"></textarea><div class="learn-actions"><button class="btn btn-sm" id="doc-note-save" type="button">保存笔记</button><span id="doc-note-status" role="status"></span></div></section>

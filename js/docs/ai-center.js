@@ -76,7 +76,7 @@ function hero(view){
  const nav='<nav class="aic-tabs" aria-label="AI 学习导航">'+tabs.map(([k,t])=>'<a href="/ai?view='+k+'"'+((view===k||view==='lab'&&k==='labs'||view==='lesson'&&k==='main')?' aria-current="page"':'')+'>'+t+'</a>').join('')+'</nav>';
  if(view!=='main')return nav;
  const n=s.at,[name,goal,mins]=lessons[n-1];
- return '<header class="aic-hero ai-start"><div><div class="aic-eyebrow">AI 学习　/　零基础入门 · '+(all?'已通过 8 课':'第 '+n+' 课，共 8 课')+'</div><h1>'+(all?'做一个有依据的客服助手':esc(name))+'</h1><p>'+(all?'拿 10 条模拟工单，检验你的回答是否可靠。':esc(goal)+'。约 '+mins+' 分钟，不用写代码。')+'</p><div class="aic-actions">'+link(all?'/ai?view=project':url(n,s.step),all?'开始项目实战':(s.started?'继续第 '+n+' 课':'开始第 1 课')+' →','aic-primary')+link('/ai?view=main#ai-mainline','已有基础，选知识点')+'</div></div><aside class="ai-explore"><h2>用生活中的例子学 AI</h2>'+topics.map(t=>link(topicURL(t),t.title+' →')).join('')+'</aside></header>'+nav;
+ return '<header class="aic-hero ai-start"><div><div class="aic-eyebrow">AI 学习　/　零基础入门 · '+(all?'已通过 8 课':'第 '+n+' 课，共 8 课')+'</div><h1>'+(all?'做一个有依据的客服助手':esc(name))+'</h1><p>'+(all?'拿 10 条模拟工单，检验你的回答是否可靠。':esc(goal)+'。约 '+mins+' 分钟，不用写代码。')+'</p><div class="aic-actions">'+link(all?'/ai?view=project':url(n,s.step),all?'开始项目实战':(s.started?'继续第 '+n+' 课':'开始第 1 课')+' →','aic-primary')+link('/?view=study&tab=ai','查看学习记录')+link('/ai?view=main#ai-mainline','已有基础，选知识点')+'</div></div><aside class="ai-explore"><h2>用生活中的例子学 AI</h2>'+topics.map(t=>link(topicURL(t),t.title+' →')).join('')+'</aside></header>'+nav;
 }
 function startList(){
  const s=readStudy();

@@ -121,6 +121,7 @@ window.Hub = (() => {
       <a href="/ai" data-nav="ai">AI 学习</a>
       <a href="/interview" data-nav="interview">IT 面试</a>
       <a href="/tools" data-nav="tools">IT 工具</a>
+      <a href="/?view=study" data-nav="study">我的学习</a>
     </nav>`;
   }
 

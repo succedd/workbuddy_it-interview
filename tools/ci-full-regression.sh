@@ -7,6 +7,7 @@ unset CASES BASELINE_J
 : "${CHROMIUM_BIN:?Chromium executable must be configured by the workflow}"
 export CHROMIUM="${CHROMIUM_BIN}"
 python tools/recent-updates-browser-test.py
+python tools/study-center-browser.py
 python tools/theme-browser-test.py
 python tools/weak-sync-browser.py
 python tools/account-body-sync-browser.py

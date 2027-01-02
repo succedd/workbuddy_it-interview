@@ -2,7 +2,7 @@
 html:not(.iti-shell-home) [data-iti-first]{display:none!important}html.boot-skip #boot-loader{display:none!important}
 .hc *,.hc *::before,.hc *::after{box-sizing:border-box}
 .hc [hidden]{display:none!important}
-.hc body{margin:0;font:14px/1.6 var(--font-zh);color:var(--text);background:var(--bg);--topbar-h:68px}
+.hc body{margin:0;font:14px/1.6 var(--font-zh);color:var(--text);background:var(--bg)}
 .hc a{color:var(--c-primary);text-decoration:none}
 .hc :is(a,button,input,summary):focus-visible{outline:3px solid var(--c-primary);outline-offset:3px}
 .hc .skip-link:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
