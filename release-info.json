@@ -1,8 +1,23 @@
 {
-  "version": "20270102d",
-  "previous": "20270102c",
+  "version": "20270102e",
+  "previous": "20270102d",
   "date": "2027-01-02",
   "records": [
+    {
+      "id": "cleanaway-preview",
+      "date": "2027-01-02",
+      "version": "20270102e",
+      "category": "tools",
+      "type": "feature",
+      "featured": true,
+      "title": "净卸上线",
+      "summary": "卸载 Windows 软件后，逐项检查剩余文件和设置。",
+      "href": "/tools/cleanaway",
+      "changes": [
+        "电脑与系统新增净卸 0.5.0 预览版，可选免安装包或安装包。",
+        "查看卸载前后的变化，核对残留后再清理。净卸默认备份所选项目，不能撤销原厂卸载操作。"
+      ]
+    },
     {
       "id": "review-practice",
       "date": "2027-01-02",

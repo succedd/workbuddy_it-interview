@@ -2,7 +2,7 @@
 Requires formal dist and an exact privacy-safe previous replay archive.
 """
 from pathlib import Path
-import asyncio,ast,json,os,subprocess,time,urllib.request
+import asyncio,ast,hashlib,json,os,subprocess,time,urllib.request
 from urllib.parse import urlsplit
 import re
 from playwright.async_api import async_playwright,expect
@@ -249,7 +249,7 @@ async def tool_journeys(b):
  ctrl('phase=current&fault=&clear=1');c,errs=await context(b,media=True)
  p=await page(c,'/tools','.tools-by-task a')
  directory=p.locator('.tools-by-task a')
- ids={'timeline','log-redact','vram','capacity','cron','network-toolbox','config-diff','json','timestamp','base64','url','html-runner','prompt-generator','ai-selector','text','screen-recorder','video-ratio','qingjian'}
+ ids={'timeline','log-redact','vram','capacity','cron','network-toolbox','config-diff','json','timestamp','base64','url','html-runner','prompt-generator','ai-selector','text','screen-recorder','video-ratio','qingjian','cleanaway'}
  paths=await directory.evaluate_all("a=>a.map(e=>e.pathname.split('/').pop())")
  ok(len(paths)==len(ids) and set(paths)==ids,'all tool destinations retained exactly once')
  await p.locator('.tools-by-task a[href="/tools/ai-selector"]').click()
@@ -287,6 +287,20 @@ async def tool_journeys(b):
  await p.locator('#vr-pin').click();await p.reload()
  await expect(p.locator('[data-ratio="16:10"]')).to_have_attribute('aria-pressed','true',timeout=20000)
  await p.locator('#vr-pin').click()
+ await p.goto(O+'/tools/cleanaway');await p.locator('#ca-portable').wait_for()
+ await expect(p.locator('#ca-setup')).to_have_attribute('download','CleanAway-0.5.0-Setup-x64.msi')
+ await expect(p.locator('#ca-safety')).to_contain_text('未签名')
+ await p.locator('#ca-verify summary').click()
+ await expect(p.locator('#ca-verify code')).to_have_count(3)
+ ok(not any(r['path'].endswith(('.zip','.msi')) for r in ctrl()['requests']),'no utility downloads before a user click')
+ for i,(button,package) in enumerate([('#ca-portable','Portable-x64.zip'),('#ca-setup','Setup-x64.msi')]):
+  name='CleanAway-0.5.0-'+package
+  async with p.expect_download(timeout=20000) as event:
+   await p.locator(button).click()
+  download=await event.value
+  digest=hashlib.sha256((await download.path()).read_bytes()).hexdigest()
+  published=await p.locator('#ca-verify code').nth(i).inner_text()
+  ok(download.suggested_filename==name and digest==published.lower()==hashlib.sha256((ROOT/'assets/hub/cleanaway-0.5.0'/name).read_bytes()).hexdigest(),'CleanAway actual download and SHA-256 '+name)
  await p.goto(O+'/tools/qingjian');await p.locator('#qj-copy-link').wait_for()
  await expect(p.locator('#qj-guide .hub-screen')).to_be_hidden()
  await p.locator('#qj-guide>summary').click();await expect(p.locator('#qj-guide .hub-screen')).to_be_visible()

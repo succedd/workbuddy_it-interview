@@ -7,9 +7,8 @@
   if (!["portal","learn","ai","interview","tools","updates","docs"].includes(page)) return;
   const main=document.getElementById("main"),topbar=document.getElementById("topbar"),footer=document.getElementById("footer");
   if (!main||!topbar||!footer) return;
-  const localTools=/^\/tools(?:\/(qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?$/;
-  const modules={qingjian:["QingJianGuide","/js/qingjian.js"],"html-runner":["HtmlRunner","/js/html-runner.js"],"video-ratio":["VideoRatio","/js/video-ratio.js"]};
-  const labels={qingjian:"清鉴", "html-runner":"HTML 在线运行", "video-ratio":"视频比例转换"};
+  const localTools=/^\/tools(?:\/(qingjian|cleanaway|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?$/;
+  const modules={cleanaway:["CleanAwayGuide","/js/cleanaway.js","净卸"],qingjian:["QingJianGuide","/js/qingjian.js","清鉴"],"html-runner":["HtmlRunner","/js/html-runner.js","HTML 在线运行"],"video-ratio":["VideoRatio","/js/video-ratio.js","视频比例转换"]};
   const standalone=page!=="interview";
   const isLight=r=>["portal","learn","ai","tools","docs"].includes(r.page);
   window.__ITI_LIGHT_OFFLINE_PATHS__=[];
@@ -181,9 +180,9 @@
     else if(r.page==="tools"){
       const m=modules[r.tool];
       if(m&&!window[m[0]]){
-        window.setMain(`<div id="hub-content"><div class="hub-head"><h1>${labels[r.tool]}</h1><p role="status">正在打开本地工具…</p></div></div>`);
+        window.setMain(`<div id="hub-content"><div class="hub-head"><h1>${m[2]}</h1><p role="status">正在打开本地工具…</p></div></div>`);
         try{await U.loadScript(m[0],window.itiAsset?window.itiAsset(m[1]):m[1]);}
-        catch(_){if(g!==generation)return false;window.setMain(`<div id="hub-content"><h1>${labels[r.tool]}</h1><p role="alert">本地工具加载失败，请重新尝试。</p><button class="btn" id="fast-tool-retry" type="button">重试打开</button></div>`);document.getElementById("fast-tool-retry").onclick=()=>{window.__ITI_LIGHT_READY__=mount(r);window.__ITI_LIGHT_READY__.then(ok=>{if(ok)window.dispatchEvent(new Event("iti:app-ready"));});};return false;}
+        catch(_){if(g!==generation)return false;window.setMain(`<div id="hub-content"><h1>${m[2]}</h1><p role="alert">本地工具加载失败，请重新尝试。</p><button class="btn" id="fast-tool-retry" type="button">重试打开</button></div>`);document.getElementById("fast-tool-retry").onclick=()=>{window.__ITI_LIGHT_READY__=mount(r);window.__ITI_LIGHT_READY__.then(ok=>{if(ok)window.dispatchEvent(new Event("iti:app-ready"));});};return false;}
       }
       if(g!==generation||url!==current())return false;
       if (!await Hub.tools(r.tool||undefined)) return false;

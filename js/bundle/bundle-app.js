@@ -1,13 +1,14 @@
 /* =========================================================================
  *  js/bundle/bundle-app.js  —— **自动生成，请勿直接编辑**
  * =========================================================================
- *  由 tools/bundle-js.py 按依赖顺序拼接以下 17 个文件（应用主体：路由 / 首屏页面）：
+ *  由 tools/bundle-js.py 按依赖顺序拼接以下 18 个文件（应用主体：路由 / 首屏页面）：
  *    · js/theme.js
  *    · js/update-manager.js
  *    · js/daily-quote.js
  *    · js/docs-loader.js
  *    · js/sharecard.js
  *    · js/learning-data.js
+ *    · js/cleanaway.js
  *    · js/qingjian.js
  *    · js/html-runner.js
  *    · js/video-ratio.js
@@ -454,7 +455,7 @@ async function network(path,e,documentPath=false,automatic=false,onRetry){
  }finally{clearTimeout(t);if(autoAbort===ctrl)autoAbort=null;}
  },automatic);
 }
-function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
+function shellPath(p){return /^\/(?:index\.html|interview|learn|ai|tools(?:\/(?:qingjian|cleanaway|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?|updates|home|about|help|category(?:\/[^/]+)?|position(?:\/[^/]+)?|roadmap(?:\/[^/]+)?|questions|question(?:\/[^/]+)?|quiz|favorites|history|feedback|practice(?:\/interviews)?|review|random|mock|panorama|submit|me(?:\/submissions)?|account|admin(?:\/.*)?|docs(?:\/.*)?)?\/?$/.test(p);}
 function holdURL(input){
  if(!holdVersion||input==null)return input;
  try{const u=new URL(input,location.href);
@@ -2065,6 +2066,71 @@ setInterval(()=>{scheduleAutomatic();scheduleActivation();scheduleOfflinePrime()
 
 ;/* ===== << js/learning-data.js ===== */
 
+;/* ===== >> js/cleanaway.js ===== */
+/* Net-free Windows utility. Download files only after an explicit user click. */
+window.CleanAwayGuide = function CleanAwayGuide(work) {
+  const base = "/assets/hub/cleanaway-0.5.0";
+  const files = [
+    ["便携版 ZIP","CleanAway-0.5.0-Portable-x64.zip","64345E0444336C09F64A3E9C55728928DB6A888C6C9775174A09ABE3EF8B7017"],
+    ["安装版 MSI","CleanAway-0.5.0-Setup-x64.msi","3DC0C1ADB060A03B9B954CBAE228DE984FBAAF7DDC41E6F71CEB442C4273FDA3"],
+    ["主程序 EXE","CleanAway.exe","0121D1EA88EF93746C246ECED451D1D605CFCE61CD9D2F0CB0E010B6F1F66DC9"]
+  ];
+  const screens = [
+    ["apps","软件卸载","选中软件后，可先预查相关文件，再决定是否启动原厂卸载程序。"],
+    ["review","残留确认","逐项核对拟清理的内容。灰色项目仅供查看，应用数据需要单独勾选。"],
+    ["scan","手动复查","用完整软件名再查一次。如果有同名备份，可直接进入恢复区。"]
+  ];
+  work.innerHTML = `<article class="ca-page">
+    <div class="ca-intro">
+      <div class="ca-lead">
+        <strong>CleanAway　/　Windows 10、11 64 位</strong>
+        <h2>卸载软件后，<br>看看还留下了什么</h2>
+        <p>净卸调用软件自带的卸载程序，再检查相关目录、快捷方式和注册表记录。你可以逐项核对，决定哪些保留、哪些清理。</p>
+        <div class="ca-files">
+          <a id="ca-portable" href="${base}/${files[0][1]}" download="${files[0][1]}">${U.icon("download")}下载便携版 <small>ZIP · 128 KB</small></a>
+          <a id="ca-setup" href="${base}/${files[1][1]}" download="${files[1][1]}">下载安装版 <small>MSI · 644 KB</small></a>
+        </div>
+        <p class="ca-environment">二选一即可。便携版解压后运行 CleanAway.exe，需要 .NET Framework 4.8 或更新版本。</p>
+        <button id="ca-share" type="button">复制下载页链接</button><span id="ca-state" role="status"></span>
+      </div>
+      <figure>
+        <a id="ca-image" href="${base}/apps.png" target="_blank" rel="noopener" aria-label="在新标签页查看示例原图"><img width="1100" height="720" src="${base}/apps.png" alt="净卸软件卸载界面示例"></a>
+        <div class="ca-tabs" role="group" aria-label="查看界面示例">${screens.map(([,label],i)=>`<button type="button" aria-pressed="${!i}">${label}</button>`).join("")}</div>
+        <figcaption aria-live="polite">${screens[0][2]}</figcaption>
+      </figure>
+    </div>
+    <aside id="ca-safety"><b>下载前请留意</b>　0.5.0 是未签名的预览版，Windows 可能提示发布者未知。请核对文件校验值，保留系统安全防护，使用普通用户权限运行。</aside>
+    <details id="ca-verify"><summary>核对下载文件的 SHA-256</summary>
+      <p>在文件所在目录打开 PowerShell，输入 Get-FileHash 和文件名，将输出与对应的值逐字比较。如有不同，请勿运行。校验值只能核对文件是否一致，不能证明发布者身份。</p>
+      ${files.map(([label,name,hash])=>`<div class="ca-hash"><b>${label}</b> · ${name}<code>${hash}</code></div>`).join("")}
+    </details>
+    <section class="ca-steps"><h2>第一次使用</h2><ol>
+      <li><b>先保存工作，备份重要资料</b>在「软件卸载」确认软件名、发布者和版本。点击「一键卸载」后有 4 秒可取消，部分软件还需在原厂窗口确认。</li>
+      <li><b>对照路径，按需清理</b>双击候选项查看位置，建议保留默认备份。若仍发现程序文件，净卸会暂停后续卸载，锁定这款软件的清理选项。</li>
+      <li><b>复查并保留恢复机会</b>同一次运行中可用「清理残留」重查原路径。恢复区只还原净卸备份的内容，无法撤销原厂卸载器的操作。</li>
+    </ol></section>
+    <details><summary>没有找到残留，就表示卸干净了吗？</summary><p>没有匹配只说明已检查的位置未发现相关项。自定义路径、部分商店应用和系统组件可能未覆盖。净卸不会停用或删除服务、计划任务和驱动。不要仅凭文件夹同名就删除个人资料。</p></details>
+    <details><summary>软件清单和备份存在哪里？</summary><p>净卸在电脑本地处理，不向网站上传软件清单。卸载前的路径线索仅保留到退出。备份在 %LOCALAPPDATA%\\CleanAway\\Vault，仍会占用磁盘空间，卸载净卸后也会保留。选择永久删除则无法还原。</p></details>
+  </article>`;
+  const image = work.querySelector("#ca-image");
+  const tabs = [...work.querySelectorAll(".ca-tabs button")];
+  tabs.forEach((button,i)=>button.onclick=()=>{
+    const [filename,label,note]=screens[i];
+    tabs.forEach((tab,j)=>tab.setAttribute("aria-pressed",String(i===j)));
+    image.href=base+"/"+filename+".png";
+    image.firstElementChild.src=image.href;
+    image.firstElementChild.alt="净卸"+label+"界面示例";
+    work.querySelector("figcaption").textContent=note;
+  });
+  work.querySelector("#ca-share").onclick=async()=>{
+    const message=work.querySelector("#ca-state"),link=location.origin+"/tools/cleanaway";
+    try{await navigator.clipboard.writeText(link);message.textContent="已复制";}
+    catch{message.textContent=link;}
+  };
+};
+
+;/* ===== << js/cleanaway.js ===== */
+
 ;/* ===== >> js/qingjian.js ===== */
 /* 网页与印刷手册共用同一份操作说明。编号与桌面端侧栏、演示图一致。 */
 window.QingJianGuide = (() => {
@@ -3542,7 +3608,8 @@ window.Hub = (() => {
     {id:"capacity",title:"容量与带宽规划",description:"算磁盘还能用多久，估算备份带宽",group:"运维",icon:"layers",keys:"容量规划 磁盘空间 服务器容量 日志增长 备份多久 带宽计算 硬盘"},
     {id:"cron",title:"Cron 表达式",description:"解释五段式定时任务，预览执行时间",group:"开发",icon:"clock",keys:"定时任务 计划任务 cron表达式 crontab 调度"},
     { id: "ai-selector", title: "AI 工具选型助手", description: "按任务、费用和隐私筛选 AI 工具", group: "AI 工具", icon: "filter", keys: "AI选型 AI工具推荐 选AI 大模型对比 写代码 PPT 视频生成 本地部署 知识库 Copilot Qoder Kimi ChatGPT 即梦 Ollama Dify" },
-    { id: "qingjian", title: "清鉴", description: "Windows 便携版 · 查占用、卡顿与启动项", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 软件残留 挖矿 Defender 启动项 维护报告 图文手册" },
+    {id:"cleanaway",win:"0.5.0 预览",title:"净卸",description:"卸载 Windows 软件，核对并清理残留",group:"电脑维护",icon:"download",keys:"jingxie"},
+    { id: "qingjian", win:"1.6.1 公测", title: "清鉴", description: "Windows 便携版 · 查占用、卡顿与启动项", group: "电脑维护", icon: "shield", keys: "Windows 磁盘 C盘 木马 病毒 安全 空间清理 电脑清理 电脑体检 清理优化 小米 挖矿 Defender 启动项 维护报告 图文手册" },
     { id: "html-runner", title: "HTML 在线运行", description: "HTML / CSS / JS 编辑与安全预览，支持控制台与导出", group: "开发工具", icon: "&lt;/&gt;", keys: "HTML 在线运行 HTML在线运行 HTML编辑器 网页在线运行 编辑器 代码预览 网页前端 CSS JavaScript CodePen JSFiddle playground" },
     { id: "screen-recorder", title: "在线录屏", description: "电脑录屏、试录声音、裁剪片段", group: "创作者工具", icon: "monitor", keys: "录屏 在线录屏 屏幕录制 录制电脑 录屏软件 录像 屏幕 窗口 标签页 系统声音 麦克风 教程 WebM MP4 screen recorder" },
     { id: "video-ratio", title: "视频比例转换", description: "横屏改竖屏，预览补边和字幕位置", group: "创作者工具", icon: "monitor", keys: "视频比例转换 视频尺寸 横屏 竖屏 9:16 16:9 抖音 视频号 快手 小红书 B站 YouTube 裁切 补边 安全区域" },
@@ -3562,7 +3629,7 @@ window.Hub = (() => {
     ["录屏与视频","screen-recorder","video-ratio"],
     ["开发与数据","html-runner","json","timestamp","base64","url"],
     ["运维与日志","config-diff","timeline","log-redact","capacity","cron"],
-    ["电脑与系统","qingjian"]
+    ["电脑与系统","qingjian","cleanaway"]
   ];
   for(const item of catalog){
     item.keys+=" "+item.group;
@@ -3661,7 +3728,7 @@ window.Hub = (() => {
   };
   const toolLinks = (tools,staticMode=false,isFeatured=false) => tools.map(t =>
     `<a class="hub-tool" href="/tools/${t.id}">${badge(t,staticMode)}
-      <span><b>${t.title}${isFeatured ? newLabel(t) : ""}${ownLabel(t)}${t.id === "qingjian" ? `<small>1.6.1 公测下载</small>` : ""}</b>
+      <span><b>${t.title}${isFeatured ? newLabel(t) : ""}${ownLabel(t)}${t.win ? `<small>${t.win}下载</small>` : ""}</b>
       <span>${t.description}</span></span>${icon("chevronRight")}</a>`).join("");
   const heading = (title, more, path) => `<div class="hub-heading"><h2>${title}</h2>
     <a href="${path}">${more}${icon("chevronRight")}</a></div>`;
@@ -3681,6 +3748,7 @@ window.Hub = (() => {
   // Index public titles only. Keep the template bodies out of the startup bundles.
   const promptTitles=new Map(([["服务器性能故障分析","linux-performance"],["应用日志故障定位","log-diagnosis"],["上线前检查与回滚预案","release-check"],["代码审查与改进","code-review"],["功能拆解与实现方案","feature-plan"],["API 接口设计","api-design"],["功能测试用例设计","test-cases"],["API 测试与边界","api-test"],["版本回归验收","regression"],["网络连通性分层分析","network-check"],["HTTPS 证书与配置核查","tls-check"],["安全告警初步研判","security-triage"],["慢 SQL 分析","slow-query"],["备份恢复演练方案","backup-restore"],["数据库变更风险评审","schema-change"],["零基础技术学习计划","beginner-roadmap"],["结构化模拟面试","mock-interview"],["技术概念通俗讲解","explain-topic"],["RAG 证据式问答","rag-grounded"],["结构化 JSON 提取","json-output"],["Agent 工具权限与方案评审","agent-boundary"],["事件复盘与技术报告","incident-report"],["项目实施计划","project-plan"],["技术文档与操作手册","technical-doc"],["通用问答","general"],["方案比较","compare"],["通俗讲解","plain"],["改写与润色","rewrite"],["摘要与行动清单","summary"],["翻译与校对","translate"],["客户回复","reply"],["工单整理与交接","ticket"],["故障复盘","postmortem"],["两难选择","decision"],["商品对比","shopping"],["短途行程","travel"],["一周安排","week"],["搬家清单","move"],["活动策划","event"],["会议纪要","minutes"],["写邮件","email"],["工作周报","weekly"],["工作月报","monthly"],["通知公告","notice"],["PPT 大纲","slides"],["简历优化","resume"],["岗位匹配分析","fit"],["面试自我介绍","introduce"],["项目经历梳理","star"],["薪资沟通","salary"],["面试复盘","review"],["短视频脚本","short"],["公众号文章","wechat"],["小红书笔记","xiaohongshu"],["标题与封面文案","headline"],["系列选题规划","series"],["口播稿改写","voice"],["活动海报","poster"],["商品展示图","product"],["视频封面","cover"],["环境场景设计","scene"],["原创角色设定","character"],["知识配图","illustration"],["分镜表","shots"],["运镜设计","camera"],["图片转视频","imagevideo"],["微短剧情节","drama"],["字幕断句","subtitle"],["剪辑方案","editplan"],["Excel 公式","excel"],["数据清洗","clean"],["趋势分析","trend"],["报表设计","dashboard"],["数据透视表","pivot"],["反馈归类","feedback"],["零基础第一课","lesson"],["模拟考试","quiz"],["错题分析","mistakes"],["记忆卡片","flashcard"],["阅读笔记","reading"],["动手实操","practice"]]).map(([title,id])=>[norm(title),[null,"prompt-generator",id,title]]));
   const tasks=[
+    [/卸载|卸不干净|卸不掉|软件残留|残留清理|清理残留/,"cleanaway","","净卸 · 软件卸载与残留检查"],
     [/^(写|改|修改|个人|求职)?简历(怎么写|诊断|检查)?$/,"prompt-generator","resume","简历优化"],
     [/^(岗位匹配|jd|招聘要求|职位匹配|人岗匹配)$/,"prompt-generator","fit","岗位匹配分析"],
     [/^(项目经历|项目复盘|项目经验|项目介绍|根据简历提问)$/,"prompt-generator","star","项目经历梳理"],
@@ -4363,7 +4431,7 @@ window.Hub = (() => {
       <nav class="hub-crumb" aria-label="当前位置"><a href="/">首页</a>${icon("chevronRight")}
         <a href="/tools">IT 工具</a>${icon("chevronRight")}${tool.title}</nav>
       <div class="hub-head">${badge(tool)}<h1>${tool.title}</h1>${ownLabel(tool)}
-        <span>${id === "qingjian" ? "Windows · 1.6.1 公开测试版" : id==="ai-selector" ? "筛选在本机完成" : "浏览器本地处理"}</span>
+        <span>${tool.win ? "Windows · "+tool.win+"版" : id==="ai-selector" ? "筛选在本机完成" : "浏览器本地处理"}</span>
       </div>
       <div id="hub-work"></div>
     </div>`);
@@ -4377,7 +4445,8 @@ window.Hub = (() => {
       work.before(mode);
     }
     if (isLocalDetail(id)) return localDetail(work,id);
-    if (id === "qingjian") window.QingJianGuide(work);
+    if(id==="cleanaway") window.CleanAwayGuide(work);
+    else if (id === "qingjian") window.QingJianGuide(work);
     else if (id === "html-runner") window.HtmlRunner.mount(work);
     else if (id === "video-ratio") window.VideoRatio.mount(work);
     else if (id === "timestamp") timestamp(work);
@@ -8954,7 +9023,7 @@ g.AIRevisionCommon=C;if(typeof module==="object"&&module.exports)module.exports=
 
 ;/* ===== >> js/ai-revision-trust.js ===== */
 /* Generated from approved release. Public verification key only. */
-globalThis.IAITrust={"profile":{"release":"20270102d","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"ba8fd4fca2a9023c432e77154cf1d64f2457f3144044bce04323f177a5677e1d","manifestSha":"901de458e5248c246b4730c650784ebee0db8fd94c826231d85f987d237fc8da","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
+globalThis.IAITrust={"profile":{"release":"20270102e","version":132,"at":1798363333183,"bankSha":"1c9890a5b1d679b2c0ed303d238abda756c97aeb4c08d214e6ea67d8fb264441","receiptSha":"91048e6db8e676e0d64b2d4247f8caf19409d197b55091b2f5bd27b9ac711117","manifestSha":"f0f75bc8be6cfc8de14abdb3036dd20141f527c6450df065be0d3f40e3c40fa2","contentProof":"133d32658ba6f74f5af8fcefa77421e6819535bb002c43675777fa00dcbb7b6b"},"key":{"kty":"EC","crv":"P-256","x":"8eGT0QubO-wDDxRVZRp7MAGKuTSiU9aEBUWlbJjDkv0","y":"s2LaAXq8gvxuwieU9zGcWWus7UdlNsyJ4i-1A1fW0TU"}};
 
 ;/* ===== << js/ai-revision-trust.js ===== */
 
@@ -9089,7 +9158,7 @@ g.AIRevisionClient={createClient};if(typeof module==="object"&&module.exports)mo
   const isVideoTool = r => r.parts[0] === "tools" && r.parts[1] === "video-ratio" && r.parts.length === 2;
   const isVideoPath = path => /^\/tools\/video-ratio\/?(?:[?#]|$)/.test(path);
   const isVideoShell = path => /^\/tools\/?(?:[?#]|$)/.test(path) || isVideoPath(path);
-  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?(?:[?#]|$)/.test(path);
+  const isLocalToolsShell = path => /^\/tools(?:\/(?:qingjian|cleanaway|html-runner|json|base64|url|timestamp|text|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?\/?(?:[?#]|$)/.test(path);
   const videoActive = () => isVideoTool(parseHash());
   function mayLeaveVideo() {
     const busy = main?.querySelector("#vr-cancel:not([hidden]), #vr-ai-stop:not([hidden])");

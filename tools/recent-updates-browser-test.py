@@ -57,17 +57,18 @@ async def run():
     button=p.locator("[data-update-category="+cat+"]");await button.click();await log_ready(p,n)
     check(await button.get_attribute("aria-pressed")=="true" and str(n) in await p.locator("#updates-status").inner_text(),"切换筛选 "+cat+" 条数 "+str(n))
     if cat!="all":check(len(set(await p.locator(".update-category").all_text_contents()))==1,"筛选不混栏目 "+cat)
-   await p.locator("[data-update-category=tools]").focus();await p.keyboard.press("Enter");await log_ready(p,7)
+   await p.locator("[data-update-category=tools]").focus();await p.keyboard.press("Enter");await log_ready(p,category_counts["tools"])
    check(await p.locator("[data-update-category=tools]").get_attribute("aria-pressed")=="true","键盘筛选可用")
-   await p.reload(wait_until="domcontentloaded");await log_ready(p,7);check("category=tools" in p.url,"刷新保留筛选")
+   await p.reload(wait_until="domcontentloaded");await log_ready(p,category_counts["tools"]);check("category=tools" in p.url,"刷新保留筛选")
    await p.locator("[data-update-category=all]").click();await log_ready(p)
-   # Feature links only; performance/fixes only detail.
-   expected={"/tools/screen-recorder","/tools/video-ratio","/learn","/tools/html-runner","/tools/qingjian","/questions?quality=curated"}
+   # Only the links declared by the release records, excluding self-links.
+   expected={r["href"] for r in RECORDS if r.get("href") and r["href"]!="/updates"}
+   journeys={"/tools/cleanaway","/tools/screen-recorder","/tools/video-ratio","/learn","/tools/html-runner","/tools/qingjian","/questions?quality=curated"}
    actions=set(await p.locator(".updates-entry a.update-action").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('href'))"))
-   check(actions==expected,"立即体验链接全部指真实功能，无纯修复伪链接")
-   selectors={"/learn":"#learn-routes","/tools/screen-recorder":"#sr-start","/tools/video-ratio":"#vr-canvas","/tools/html-runner":"#hr-grid","/tools/qingjian":"#hub-content","/questions?quality=curated":"#main"}
-   for href in expected:
-    await p.locator(".updates-entry a[href='"+href+"']").click()
+   check(actions==expected and journeys<=actions,"所有功能入口与更新记录一致，日志不链接自身")
+   selectors={"/tools/cleanaway":"#ca-portable","/learn":"#learn-routes","/tools/screen-recorder":"#sr-start","/tools/video-ratio":"#vr-canvas","/tools/html-runner":"#hr-grid","/tools/qingjian":"#hub-content","/questions?quality=curated":"#main"}
+   for href in sorted(journeys):
+    await p.locator(".updates-entry a[href='"+href+"']").first.click()
     await p.locator(selectors[href]).first.wait_for(state="visible",timeout=40000)
     check(urlparse(p.url).path==urlparse(href).path,"真实功能链接 "+href)
     await goto(p,"/updates");await log_ready(p)
@@ -91,9 +92,17 @@ async def run():
    check(all(x in t for x in [VER,RECORDS[0]["title"],*RECORDS[0]["changes"]]),"当前版本弹窗与首页和完整日志同源")
    await p.get_by_role("button",name="关闭",exact=True).last.click()
    await p.locator(".hub-nav a[href='/']").click();await expect(p.locator(".learn-updates-list .update-row")).to_have_count(3)
-   current_id=RECORDS[0]['id'];await p.locator(".learn-updates-list a[href='/updates#"+current_id+"']").click();await log_ready(p)
-   await poll(p,"document.querySelector('#"+current_id+"').getBoundingClientRect().top>=0&&document.querySelector('#"+current_id+"').getBoundingClientRect().top<innerHeight/2")
-   check(True,"纯性能更新详情进入正确对应历史条目")
+   newest=RECORDS[0]
+   if newest.get("href"):
+    await p.locator(".learn-updates-list .update-row").first.locator("a.update-action").click()
+    await p.wait_for_url(ORIGIN+newest["href"])
+    if newest["href"] in selectors:await p.locator(selectors[newest["href"]]).first.wait_for()
+    check(True,"首页首条更新打开对应功能 "+newest["href"])
+   elif not newest.get("action"):
+    current_id=newest["id"]
+    await p.locator(".learn-updates-list a[href='/updates#"+current_id+"']").click();await log_ready(p)
+    await poll(p,"document.querySelector('#"+current_id+"').getBoundingClientRect().top>=0&&document.querySelector('#"+current_id+"').getBoundingClientRect().top<innerHeight/2")
+    check(True,"更新详情进入正确对应历史条目")
    await goto(p,"/about");await p.locator(".about-contact-list").wait_for(state="visible",timeout=40000)
    about=await p.locator(".about-contact").inner_text()
    check("公众号" in about and "站内反馈" in about and not re.search(r"(?<![0-9])1[3-9]\d{9}(?![0-9])",about),"关于页不显示手机格式微信联系方式，公众号及站内反馈保留")
@@ -104,12 +113,12 @@ async def run():
     c,p,req,err=await ctx(b,{"width":w,"height":844})
     await goto(p,"/");await expect(p.locator(".learn-updates-list .update-row")).to_have_count(3)
     check(await p.locator(".learn-updates-list").evaluate("(x)=>x.scrollWidth<=x.clientWidth+1"),"移动首页更新无横向溢出 "+str(w))
-    check(await p.locator(".update-row small").first.evaluate("(x)=>getComputedStyle(x).webkitLineClamp==='2'&&x.clientHeight<=2*parseFloat(getComputedStyle(x).lineHeight)+2"),"移动说明最多两行 "+str(w))
+    check(await p.locator(".update-row .update-title b").evaluate_all("xs=>xs.length===3&&xs.every(x=>x.getBoundingClientRect().height<=2*parseFloat(getComputedStyle(x).lineHeight)+2)"),"移动标题最多两行 "+str(w))
     await p.locator(".learn-updates").scroll_into_view_if_needed()
     if w==390:await p.screenshot(path=str(OUT/"home-mobile.png"))
     await p.get_by_role("link",name="查看全部更新",exact=False).first.click();await log_ready(p)
     check(await p.evaluate("document.documentElement.scrollWidth<=innerWidth+2"),"移动日志无横向溢出 "+str(w))
-    await p.locator("[data-update-category=tools]").click();await log_ready(p,7)
+    await p.locator("[data-update-category=tools]").click();await log_ready(p,category_counts["tools"])
     if w==390:await p.screenshot(path=str(OUT/"log-mobile.png"))
     await c.close()
    # Cold direct log: never requests the full app or interview bank, even with SW enabled.

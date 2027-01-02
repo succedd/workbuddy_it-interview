@@ -13,7 +13,8 @@ for(const t of p.templates){
    assert(urls.length===1&&urls[0]===expected,title+" "+urls);
  }
 }
-assert.equal(route("").length,18);
+assert.equal(route("").length,19);
+for(const term of ["净卸","CleanAway","怎么卸载软件","软件残留","卸不干净","清理残留"])assert.deepEqual([...route(term)],["/tools/cleanaway"],term);
 assert.equal(route("Prompt")[0],"/tools/prompt-generator");
 for(const t of p.templates){const txt=p.buildPrompt(t.values);assert(txt.length>70);assert(t.id&&t.category&&t.title);assert(p.searchTemplates(t.category,t.title).includes(t))}
 for(const val of ['姓名：测试甲，手机号：13800000000','账号：demo','用户：测试甲','{"name":"测试甲","account":"demo","password":"demo"}','联系人：测试甲','user=demo ip=192.0.2.15 email=demo@example.invalid'])assert(!/测试甲|demo|13800000000|192\.0\./.test(redact(val).s));

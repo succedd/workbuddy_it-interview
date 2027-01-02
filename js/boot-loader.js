@@ -140,7 +140,7 @@
       vendor: ["vendor/dexie.min.js", "vendor/purify.min.js", "vendor/marked.min.js", "vendor/fuse.min.js"],
       core: ["js/utils.js", "js/turnstile.js", "js/db.js", "js/auth.js", "js/search.js", "js/aiprompts.js",
         "js/api.js", "js/services.js", "js/roadmap.js", "js/cloud.js", "js/backup.js"],
-      app: ["js/theme.js", "js/update-manager.js", "js/daily-quote.js", "js/docs-loader.js", "js/sharecard.js", "js/learning-data.js", "js/qingjian.js", "js/html-runner.js", "js/video-ratio.js", "js/learn-hub.js", "js/hub.js", "js/mock-rubrics.js", "js/mock-depth.js", "js/app.js"]
+      app: ["js/theme.js", "js/update-manager.js", "js/daily-quote.js", "js/docs-loader.js", "js/sharecard.js", "js/learning-data.js", "js/cleanaway.js", "js/qingjian.js", "js/html-runner.js", "js/video-ratio.js", "js/learn-hub.js", "js/hub.js", "js/mock-rubrics.js", "js/mock-depth.js", "js/app.js"]
     };
     var status = document.getElementById("boot-status");
     var skip = document.getElementById("boot-skip");

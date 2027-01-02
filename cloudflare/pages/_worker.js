@@ -163,7 +163,7 @@ const INTERNAL_RE =
 const RECORDER_BUILD_VERSION = "__ITI_RECORDER_BUILD__";
 const RELEASE_ASSETS = null;
 const RECORDER_RE = /^\/tools\/screen-recorder\/?$/;
-const HUB_RE = /^\/(?:interview|learn|ai|updates|tools(?:\/(?:qingjian|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?)\/?$/;
+const HUB_RE = /^\/(?:interview|learn|ai|updates|tools(?:\/(?:qingjian|cleanaway|json|base64|url|timestamp|text|html-runner|video-ratio|config-diff|network-toolbox|prompt-generator|ai-selector|log-redact|timeline|vram|capacity|cron))?)\/?$/;
 
 // SPA history 路由：这些路径没有对应静态文件，资源 404 时回退到首页壳。
 const SPA_ROUTE_RE =
